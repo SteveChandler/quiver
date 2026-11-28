@@ -236,7 +236,7 @@ function safetyReason(
         const range = `${rejection.allowed.minimumWaveHeightFt}-${rejection.allowed.maximumWaveHeightFt} ft`;
         const appliedSkill = rejection.allowed.skill ?? 'profile';
         return decision.skillEligibility?.skill === 'unknown' || skillDefaulted
-          ? `Forecast ${observed} exceeds the ${appliedSkill} safety range of ${range} applied when skill is unknown.`
+          ? `Above the ${appliedSkill} limit.`
           : `Forecast ${observed} exceeds the ${appliedSkill} safety range of ${range}.`;
       }
       return 'Forecast wave height exceeds your profile range.';
