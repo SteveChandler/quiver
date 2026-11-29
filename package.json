@@ -166,7 +166,7 @@
     "react-hook-form": "^7.67.0",
     "recharts": "2.15.0",
     "resend": "^6.8.0",
-    "sharp": "^0.35.4",
+    "sharp": "^0.35.5",
     "sonner": "^1.7.1",
     "suncalc": "^1.9.0",
     "supercluster": "^8.0.1",
@@ -259,7 +259,7 @@
     "@supabase/supabase-js/**/ws": "^8.20.1",
     "jest-environment-jsdom/**/ws": "^8.20.1",
     "dompurify": "^3.4.13",
-    "sharp": "^0.35.4",
+    "sharp": "^0.35.5",
     "esbuild": "^0.28.1"
   }
 }
