@@ -35,6 +35,7 @@
     "scripts/replay-model-swell-calibration.ts",
     "scripts/backtest-storm-class.ts",
     "scripts/replay-storm-class.ts",
+    "scripts/measure-break-shape.ts",
     "scripts/terrain-analysis.ts",
     "scripts/db/rollback-validate-advisor-cleanup.mjs",
     "scripts/qa/accounts.ts",

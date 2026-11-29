@@ -48,6 +48,8 @@ import {
   type TideSeriesSample,
 } from "@/lib/services/tide-series-loader";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { breakShapeForForecast, type BreakShape, type MopStepForShape } from "@/lib/domains/scoring/break-shape";
+import { fetchMopForecast, MopRequestError } from "@/lib/services/cdip-mop/mop-client";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +113,11 @@ interface TimeSlot {
   };
   appliedEffects?: string[];
   boardLift?: boolean;
+  /**
+   * Peel vs closeout for the hour; null when there is no surf or no signal. A description of the waves, not a
+   * recommendation, so a major-event hold clears the score but keeps it.
+   */
+  breakShape: BreakShape | null;
 }
 
 interface GoldenWindow {
@@ -211,6 +218,7 @@ export function scoreForecastSlots(
   skillLevel?: SkillLevel | string | null,
   boardClasses: readonly BoardClass[] = [],
   boardsForPicks: BoardForPick[] = [],
+  mopSteps: readonly MopStepForShape[] | null = null,
 ): TimeSlot[] {
   return forecasts.map((forecast) => {
     const scoreDetails = scoreWindowConditionDetails(
@@ -319,6 +327,7 @@ export function scoreForecastSlots(
       scoreComponents: scoreDetails.components,
       appliedEffects: scoreDetails.appliedEffects,
       boardLift: scoreDetails.boardClass !== null,
+      breakShape: breakShapeForForecast(forecast, beach, mopSteps),
     };
   });
 }
@@ -448,6 +457,24 @@ async function loadScoredTideSeries(
   }
 }
 
+/**
+ * The MOP forecast when the beach has a point. When THREDDS is down or slow, null: beach-break hours then get no
+ * break shape (the scene's neutral wave). Any other error is a bug and still fails the request.
+ */
+export async function loadMopSteps(
+  pointId: string | null | undefined,
+  fetchForecast: typeof fetchMopForecast = fetchMopForecast,
+): Promise<MopStepForShape[] | null> {
+  if (!pointId) return null;
+  try {
+    return await fetchForecast(pointId);
+  } catch (error) {
+    if (!(error instanceof MopRequestError)) throw error;
+    console.warn(`[scored-forecast] CDIP MOP ${pointId} forecast unavailable; beach-break shapes are null:`, error);
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Route handler
 // ---------------------------------------------------------------------------
@@ -491,7 +518,7 @@ const handleGet = withNoStore(withAuth(
     const bridgeEndMs = Math.min(Date.parse(endsAt), bridgeStartMs + HOURLY_BRIDGE_SPAN_MS);
     const bridgeHourly = isHourlyBridgeEnabledFor("scored");
 
-    const [forecastsResult, latestObservation, tideSeries] = await Promise.all([
+    const [forecastsResult, latestObservation, tideSeries, mopSteps] = await Promise.all([
       supabase
         .from("enhanced_forecasts")
         .select("*")
@@ -504,6 +531,7 @@ const handleGet = withNoStore(withAuth(
       bridgeHourly
         ? loadScoredTideSeries(supabase as unknown as TideSeriesClient, validBeachId, bridgeStartMs, bridgeEndMs)
         : Promise.resolve(undefined),
+      loadMopSteps((beach as Beach).mop_point_id),
     ]);
 
     const { data: forecasts, error: forecastError } = forecastsResult;
@@ -548,7 +576,7 @@ const handleGet = withNoStore(withAuth(
       : null;
     const timeSlots = scoreForecastSlots(
       forecastList, beach as Beach, ratingSkillLevel, boardContext?.boardClasses,
-      boardContext?.boardsForPicks,
+      boardContext?.boardsForPicks, mopSteps,
     );
 
     // Identify golden windows
