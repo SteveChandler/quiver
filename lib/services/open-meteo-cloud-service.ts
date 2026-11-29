@@ -94,18 +94,19 @@ export async function fetchHourlyCloudCover(
 const WET_WORDS = /\b(rain|showers?|drizzle|thunderstorms?|t-storms?|snow|sleet|fog|haze|mist|smoke)\b/i;
 
 /**
- * NWS sky-cover bands (SKC 0-5, FEW 6-25, SCT 26-50, BKN 51-87, OVC 88-100),
- * with the NWS day and night words.
+ * NWS forecast sky terms by opaque cover in eighths: 1/8 or less clear,
+ * to 3/8 mostly clear, to 5/8 partly cloudy, to 7/8 mostly cloudy, above
+ * that cloudy (https://www.weather.gov/bgm/forecast_terms).
  */
 export function skyWordsForCover(coverPct: number, isDay: boolean): string {
-  if (coverPct <= 5) return isDay ? 'Sunny' : 'Clear';
-  if (coverPct <= 25) return isDay ? 'Mostly Sunny' : 'Mostly Clear';
-  if (coverPct <= 50) return 'Partly Cloudy';
-  if (coverPct <= 87) return 'Mostly Cloudy';
+  if (coverPct <= 12.5) return isDay ? 'Sunny' : 'Clear';
+  if (coverPct <= 37.5) return isDay ? 'Mostly Sunny' : 'Mostly Clear';
+  if (coverPct <= 62.5) return 'Partly Cloudy';
+  if (coverPct <= 87.5) return 'Mostly Cloudy';
   return 'Cloudy';
 }
 
-const NWS_SKY_WORDS = /\b(?:(?:mostly|partly)\s+)?(?:sunny|clear|cloudy)\b(?:\s+(?:and|with)\b)?/gi;
+const NWS_SKY_WORDS = /(?:\b(?:and|with)\s+)?\b(?:(?:mostly|partly)\s+)?(?:sunny|clear|cloudy)\b(?:\s+(?:and|with)\b)?/gi;
 
 /** The rain and fog parts of an NWS text, with its sky words removed. */
 function nwsWetPhrase(nws: string): string | null {

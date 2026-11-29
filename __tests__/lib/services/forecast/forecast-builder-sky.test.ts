@@ -90,7 +90,7 @@ describe("ForecastBuilder sky condition", () => {
 
   it("adds NWS rain words after the cloud-% sky words", async () => {
     const rows = await build(
-      [{ ms: ROW_1PM, coverPct: 30, isDay: true }],
+      [{ ms: ROW_1PM, coverPct: 50, isDay: true }],
       [nwsHour(ROW_1PM, "Chance Light Rain")],
     );
     expect(conditionAt(rows, ROW_1PM)).toBe("Partly Cloudy, Chance Light Rain");

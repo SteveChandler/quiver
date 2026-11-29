@@ -11,12 +11,12 @@ const point = (coverPct: number, isDay = true): CloudCoverPoint => ({ ms: 0, cov
 describe("skyWordsForCover", () => {
   it.each([
     [0, "Sunny", "Clear"],
-    [5, "Sunny", "Clear"],
-    [6, "Mostly Sunny", "Mostly Clear"],
-    [25, "Mostly Sunny", "Mostly Clear"],
-    [26, "Partly Cloudy", "Partly Cloudy"],
-    [50, "Partly Cloudy", "Partly Cloudy"],
-    [51, "Mostly Cloudy", "Mostly Cloudy"],
+    [12, "Sunny", "Clear"],
+    [13, "Mostly Sunny", "Mostly Clear"],
+    [37, "Mostly Sunny", "Mostly Clear"],
+    [38, "Partly Cloudy", "Partly Cloudy"],
+    [62, "Partly Cloudy", "Partly Cloudy"],
+    [63, "Mostly Cloudy", "Mostly Cloudy"],
     [87, "Mostly Cloudy", "Mostly Cloudy"],
     [88, "Cloudy", "Cloudy"],
     [100, "Cloudy", "Cloudy"],
@@ -33,9 +33,9 @@ describe("resolveSkyCondition", () => {
   });
 
   it("puts NWS rain and fog words after the cloud-% sky words", () => {
-    expect(resolveSkyCondition(point(10), "Chance Light Rain")).toBe("Mostly Sunny, Chance Light Rain");
+    expect(resolveSkyCondition(point(20), "Chance Light Rain")).toBe("Mostly Sunny, Chance Light Rain");
     expect(resolveSkyCondition(point(100), "Patchy Fog")).toBe("Cloudy, Patchy Fog");
-    expect(resolveSkyCondition(point(40), "Slight Chance Showers And Thunderstorms")).toBe(
+    expect(resolveSkyCondition(point(50), "Slight Chance Showers And Thunderstorms")).toBe(
       "Partly Cloudy, Slight Chance Showers And Thunderstorms",
     );
   });
@@ -44,6 +44,8 @@ describe("resolveSkyCondition", () => {
     expect(resolveSkyCondition(point(100), "Patchy Fog then Mostly Sunny")).toBe("Cloudy, Patchy Fog");
     expect(resolveSkyCondition(point(70), "Mostly Cloudy with Patchy Drizzle")).toBe("Mostly Cloudy, Patchy Drizzle");
     expect(resolveSkyCondition(point(2, false), "Mostly Clear")).toBe("Clear");
+    expect(resolveSkyCondition(point(95), "Patchy Fog And Mostly Cloudy")).toBe("Cloudy, Patchy Fog");
+    expect(resolveSkyCondition(point(10), "Areas Of Fog then Sunny")).toBe("Sunny, Areas Of Fog");
   });
 
   it("keeps the whole NWS text when there is no cloud %", () => {
