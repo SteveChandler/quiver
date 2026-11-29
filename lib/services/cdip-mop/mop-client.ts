@@ -45,9 +45,18 @@ type TimeAxisEntry = { fetchedAt: number; axis: Promise<number[]> };
 
 const timeAxisCaches = new WeakMap<FetchImpl, Map<string, TimeAxisEntry>>();
 
-async function fetchAscii(pointId: string, query: string, fetchImpl: FetchImpl): Promise<Record<string, number[]>> {
-  const url = `${MOP_BASE_URL}/${encodeURIComponent(pointId)}_nowcast.nc.ascii?${encodeURI(query)}`;
+type MopDataset = "nowcast" | "forecast";
+
+async function fetchAscii(
+  pointId: string,
+  query: string,
+  fetchImpl: FetchImpl,
+  dataset: MopDataset = "nowcast",
+  init: RequestInit = {},
+): Promise<Record<string, number[]>> {
+  const url = `${MOP_BASE_URL}/${encodeURIComponent(pointId)}_${dataset}.nc.ascii?${encodeURI(query)}`;
   const response = await fetchImpl(url, {
+    ...init,
     headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -210,4 +219,40 @@ export async function fetchMopFocusRatio(pointId: string, at: Date, fetchImpl: F
   if (heights.length < 2) return null;
   const mean = heights.reduce((sum, height) => sum + height, 0) / heights.length;
   return mean > 0 ? Math.round((centre.hsM / mean) * 100) / 100 : null;
+}
+
+export interface MopForecastStep {
+  at: string;
+  hsM: number;
+  tpS: number;
+  dpDeg: number;
+}
+
+/** MOP runs every 12 h; an hour-old copy is current enough and keeps THREDDS load to one request per point per hour. */
+const FORECAST_REVALIDATE_S = 60 * 60;
+
+/**
+ * The 3-hourly MOP forecast at one point (about 10 days from the run start, so ~7 days ahead). Steps with a fill
+ * value or a questionable/bad flag are dropped. Throws on HTTP or network failure so the caller decides the fallback.
+ */
+export async function fetchMopForecast(pointId: string, fetchImpl: FetchImpl = fetch): Promise<MopForecastStep[]> {
+  const parsed = await fetchAscii(
+    pointId,
+    "waveTime,waveHs,waveTp,waveDp,waveFlagPrimary",
+    fetchImpl,
+    "forecast",
+    { next: { revalidate: FORECAST_REVALIDATE_S } } as RequestInit,
+  );
+  const times = parsed.waveTime ?? [];
+  const steps: MopForecastStep[] = [];
+  times.forEach((seconds, i) => {
+    const hsM = parsed.waveHs?.[i];
+    const tpS = parsed.waveTp?.[i];
+    const dpDeg = parsed.waveDp?.[i];
+    const flag = parsed.waveFlagPrimary?.[i];
+    if (!valid(seconds) || !valid(hsM) || !valid(tpS) || !valid(dpDeg)) return;
+    if (flag === undefined || !USABLE_FLAGS.has(flag)) return;
+    steps.push({ at: new Date(seconds * 1000).toISOString(), hsM, tpS, dpDeg });
+  });
+  return steps;
 }
