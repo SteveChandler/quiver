@@ -143,3 +143,61 @@ describe("CDIP MOP client", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("CDIP MOP forecast", () => {
+  // Recorded from thredds.cdip.ucsd.edu on 2026-11-29 (run 2026-11-26 00Z): 80 steps at 3 h.
+  const forecastFixture = fixture("D0505-forecast-20261129.ascii") as string;
+  const forecastFetch = (body: string) =>
+    jest.fn(async (input: string | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("MOP_alongshore/D0505_forecast.nc.ascii?");
+      expect((init as { next?: { revalidate?: number } } | undefined)?.next?.revalidate).toBe(3600);
+      return { ok: true, status: 200, text: async () => body };
+    });
+
+  it("parses every 3-hourly step of the recorded La Jolla Shores forecast", async () => {
+    const { fetchMopForecast } = await import("@/lib/services/cdip-mop/mop-client");
+    const steps = await fetchMopForecast("D0505", forecastFetch(forecastFixture) as unknown as typeof fetch);
+    expect(steps).toHaveLength(80);
+    expect(steps[0].at).toBe("2026-11-26T00:00:00.000Z");
+    expect(Date.parse(steps[1].at) - Date.parse(steps[0].at)).toBe(3 * 3600 * 1000);
+    for (const step of steps) {
+      expect(step.dpDeg).toBeGreaterThanOrEqual(0);
+      expect(step.dpDeg).toBeLessThan(360);
+      expect(step.tpS).toBeGreaterThan(0);
+    }
+  });
+
+  it("drops fill values and bad flags", async () => {
+    const { fetchMopForecast } = await import("@/lib/services/cdip-mop/mop-client");
+    const body = forecastFixture
+      .replace(/(waveDp\[80\]\n)[^,]+/, "$1-999.99")
+      .replace(/(waveFlagPrimary\[80\]\n)1, 1/, "$11, 4");
+    const steps = await fetchMopForecast("D0505", forecastFetch(body) as unknown as typeof fetch);
+    expect(steps).toHaveLength(78);
+  });
+
+  it("throws on an HTTP failure so the caller picks the fallback", async () => {
+    const { fetchMopForecast } = await import("@/lib/services/cdip-mop/mop-client");
+    const failing = jest.fn(async () => ({ ok: false, status: 503, text: async () => "" }));
+    await expect(fetchMopForecast("D0505", failing as unknown as typeof fetch)).rejects.toThrow("HTTP 503");
+  });
+
+  it("reports a network failure or timeout as a MopRequestError", async () => {
+    const { fetchMopForecast, MopRequestError } = await import("@/lib/services/cdip-mop/mop-client");
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const failing = jest.fn(async () => {
+      throw timeout;
+    });
+    const result = fetchMopForecast("D0505", failing as unknown as typeof fetch);
+    await expect(result).rejects.toBeInstanceOf(MopRequestError);
+    await expect(result).rejects.toMatchObject({ cause: timeout });
+  });
+
+  it("gives up on the forecast after 3 s", async () => {
+    const { fetchMopForecast } = await import("@/lib/services/cdip-mop/mop-client");
+    const timeoutSpy = jest.spyOn(AbortSignal, "timeout");
+    await fetchMopForecast("D0505", forecastFetch(forecastFixture) as unknown as typeof fetch);
+    expect(timeoutSpy).toHaveBeenCalledWith(3_000);
+    timeoutSpy.mockRestore();
+  });
+});

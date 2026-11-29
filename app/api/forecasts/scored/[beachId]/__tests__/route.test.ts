@@ -5,8 +5,9 @@
  * These tests exercise pure logic without any HTTP layer or Supabase mocking.
  */
 
-import { scoreForecastSlots, identifyGoldenWindows } from "../route";
+import { scoreForecastSlots, identifyGoldenWindows, loadMopSteps } from "../route";
 import type { EnhancedForecastEntity } from "@/types/forecast";
+import { MopRequestError } from "@/lib/services/cdip-mop/mop-client";
 import fixture from '@/__tests__/fixtures/grandview-crossing-swells-20260911.json';
 import { buildDiscoveryDisplayScore } from '@/lib/services/discovery/surf-discovery-orchestrator';
 import type { BoardClass } from '@/lib/domains/rideability';
@@ -268,6 +269,7 @@ describe("identifyGoldenWindows", () => {
       swellTrains: 1,
       dominantBeatIntervalS: null,
       forecastDataConfidence: 80,
+      breakShape: null,
     };
   }
 
@@ -373,4 +375,44 @@ describe('timeline and discovery rating contract', () => {
       expect(slot.compositeScore).toBeGreaterThan(0);
     },
   );
+});
+
+describe("breakShape on scored slots", () => {
+  it("adds a break shape to each slot from the beach and the MOP steps", () => {
+    const at = new Date(Date.now() + 3_600_000).toISOString();
+    const [slot] = scoreForecastSlots(
+      [makeForecast({ forecast_at: at })],
+      { ...makeBeach(), break_type: "beach", aspect_deg: 270, mop_point_id: "D0505", mop_shore_normal_deg: 270 } as Beach,
+      null, [], [], [{ at, tpS: 14, dpDeg: 305 }],
+    );
+    expect(slot.breakShape).toMatchObject({ basis: "mop_angle", label: "peeling" });
+  });
+
+  it("is null for a flat hour", () => {
+    const [slot] = scoreForecastSlots([makeForecast({ wave_height: "0 ft" })], makeBeach());
+    expect(slot.breakShape).toBeNull();
+  });
+});
+
+describe("loadMopSteps", () => {
+  it("skips THREDDS for a beach with no MOP point", async () => {
+    const fetchForecast = jest.fn();
+    await expect(loadMopSteps(null, fetchForecast)).resolves.toBeNull();
+    expect(fetchForecast).not.toHaveBeenCalled();
+  });
+
+  it("returns the steps, and null when THREDDS fails", async () => {
+    const steps = [{ at: "2026-11-30T15:00:00.000Z", hsM: 1, tpS: 12, dpDeg: 280 }];
+    await expect(loadMopSteps("D0505", jest.fn().mockResolvedValue(steps))).resolves.toBe(steps);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const outage = new MopRequestError("CDIP MOP D0505 request failed: HTTP 503");
+    await expect(loadMopSteps("D0505", jest.fn().mockRejectedValue(outage))).resolves.toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("does not hide an unrelated error as a THREDDS outage", async () => {
+    const bug = new TypeError("Cannot read properties of undefined");
+    await expect(loadMopSteps("D0505", jest.fn().mockRejectedValue(bug))).rejects.toBe(bug);
+  });
 });
