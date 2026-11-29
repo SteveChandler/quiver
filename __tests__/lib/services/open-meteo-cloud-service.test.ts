@@ -1,0 +1,105 @@
+import {
+  fetchHourlyCloudCover,
+  parseOpenMeteoCloudResponse,
+  resolveSkyCondition,
+  skyWordsForCover,
+  type CloudCoverPoint,
+} from "@/lib/services/open-meteo-cloud-service";
+
+const point = (coverPct: number, isDay = true): CloudCoverPoint => ({ ms: 0, coverPct, isDay });
+
+describe("skyWordsForCover", () => {
+  it.each([
+    [0, "Sunny", "Clear"],
+    [5, "Sunny", "Clear"],
+    [6, "Mostly Sunny", "Mostly Clear"],
+    [25, "Mostly Sunny", "Mostly Clear"],
+    [26, "Partly Cloudy", "Partly Cloudy"],
+    [50, "Partly Cloudy", "Partly Cloudy"],
+    [51, "Mostly Cloudy", "Mostly Cloudy"],
+    [87, "Mostly Cloudy", "Mostly Cloudy"],
+    [88, "Cloudy", "Cloudy"],
+    [100, "Cloudy", "Cloudy"],
+  ])("%i%% reads %s by day and %s by night", (pct, day, night) => {
+    expect(skyWordsForCover(pct, true)).toBe(day);
+    expect(skyWordsForCover(pct, false)).toBe(night);
+  });
+});
+
+describe("resolveSkyCondition", () => {
+  it("uses the model cloud % over a sunny NWS text (La Jolla marine layer, Nov 29 2026)", () => {
+    expect(resolveSkyCondition(point(100), "Partly Sunny")).toBe("Cloudy");
+    expect(resolveSkyCondition(point(92), "Partly Sunny")).toBe("Cloudy");
+  });
+
+  it("keeps the NWS text when it has rain or fog words", () => {
+    expect(resolveSkyCondition(point(10), "Chance Light Rain")).toBe("Chance Light Rain");
+    expect(resolveSkyCondition(point(100), "Patchy Fog")).toBe("Patchy Fog");
+    expect(resolveSkyCondition(point(40), "Slight Chance Showers And Thunderstorms")).toBe(
+      "Slight Chance Showers And Thunderstorms",
+    );
+  });
+
+  it("falls back to the NWS text for the hour when there is no cloud %", () => {
+    expect(resolveSkyCondition(null, " Partly Sunny ")).toBe("Partly Sunny");
+  });
+
+  it("stores null, never a stand-in, when both are missing", () => {
+    expect(resolveSkyCondition(null, null)).toBeNull();
+    expect(resolveSkyCondition(null, "  ")).toBeNull();
+  });
+
+  it("labels an hour with cloud % and no NWS text (outside NWS coverage)", () => {
+    expect(resolveSkyCondition(point(3, false), undefined)).toBe("Clear");
+  });
+});
+
+describe("parseOpenMeteoCloudResponse", () => {
+  it("takes max(total, low) so a low marine layer counts in full", () => {
+    const points = parseOpenMeteoCloudResponse({
+      hourly: {
+        time: ["2026-11-29T21:00", "2026-11-29T22:00", "2026-11-29T23:00"],
+        cloud_cover: [60, null, 40],
+        cloud_cover_low: [96, 30, null],
+        is_day: [1, 1, null],
+      },
+    });
+    expect(points).toEqual([
+      { ms: Date.parse("2026-11-29T21:00Z"), coverPct: 96, isDay: true },
+      { ms: Date.parse("2026-11-29T22:00Z"), coverPct: 30, isDay: true },
+    ]);
+  });
+});
+
+describe("fetchHourlyCloudCover", () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.restoreAllMocks();
+  });
+
+  it("returns [] when Open-Meteo gives no HTTP response", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    global.fetch = jest.fn().mockRejectedValue(new TypeError("fetch failed")) as never;
+    await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).resolves.toEqual([]);
+  });
+
+  it("returns [] on a non-2xx status", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 429 }) as never;
+    await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).resolves.toEqual([]);
+  });
+
+  it("throws an unrelated error instead of quietly falling back to the NWS text", async () => {
+    global.fetch = jest.fn().mockRejectedValue(new RangeError("bad url")) as never;
+    await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).rejects.toThrow("bad url");
+  });
+
+  it("throws when a 2xx body is not JSON", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.reject(new SyntaxError("Unexpected token <")),
+    }) as never;
+    await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).rejects.toThrow(SyntaxError);
+  });
+});

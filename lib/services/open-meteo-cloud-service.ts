@@ -1,0 +1,121 @@
+/**
+ * Open-Meteo Weather API hourly cloud cover, for the sky words on forecast rows.
+ *
+ * NWS hourly text missed the marine layer (Nov 29 2026, La Jolla Shores:
+ * "Partly Sunny" all day under 96-100% low cloud). The model cloud % drives
+ * the sky label instead; NWS text stays for rain and fog words.
+ *
+ * @see https://open-meteo.com/en/docs
+ */
+
+import { createContextLogger } from '@/lib/logger';
+import { isOpenMeteoUpstreamError } from '@/lib/services/open-meteo-wind-service';
+
+const log = createContextLogger('OpenMeteoCloud');
+
+const BASE_URL = 'https://api.open-meteo.com/v1/forecast';
+
+export interface CloudCoverPoint {
+  /** Hour start, epoch ms UTC. */
+  ms: number;
+  /** max(total, low) cloud cover in percent, so a marine layer counts in full. */
+  coverPct: number;
+  isDay: boolean;
+}
+
+interface OpenMeteoCloudResponse {
+  hourly?: {
+    time?: string[];
+    cloud_cover?: (number | null)[];
+    cloud_cover_low?: (number | null)[];
+    is_day?: (number | null)[];
+  };
+}
+
+export function buildOpenMeteoCloudUrl(lat: number, lon: number, forecastDays: number): string {
+  const params = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    hourly: 'cloud_cover,cloud_cover_low,is_day',
+    forecast_days: String(Math.min(16, Math.max(1, forecastDays))),
+    timezone: 'UTC',
+  });
+  return `${BASE_URL}?${params.toString()}`;
+}
+
+export function parseOpenMeteoCloudResponse(data: OpenMeteoCloudResponse): CloudCoverPoint[] {
+  const hourly = data?.hourly;
+  if (!hourly?.time?.length) return [];
+  const total = hourly.cloud_cover ?? [];
+  const low = hourly.cloud_cover_low ?? [];
+  const isDay = hourly.is_day ?? [];
+
+  const points: CloudCoverPoint[] = [];
+  hourly.time.forEach((t, i) => {
+    const values = [total[i], low[i]].filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const day = isDay[i];
+    if (values.length === 0 || (day !== 0 && day !== 1)) return;
+    points.push({ ms: Date.parse(`${t}Z`), coverPct: Math.max(...values), isDay: day === 1 });
+  });
+  return points;
+}
+
+/**
+ * Hourly cloud cover for one beach. Returns [] when Open-Meteo answers with a
+ * non-2xx status or gives no HTTP response; the builder then uses the NWS text.
+ * Any other error is a bug and is thrown so the caller logs it as an error.
+ */
+export async function fetchHourlyCloudCover(
+  lat: number,
+  lon: number,
+  forecastDays: number
+): Promise<CloudCoverPoint[]> {
+  let response: Response;
+  try {
+    response = await fetch(buildOpenMeteoCloudUrl(lat, lon, forecastDays), {
+      headers: { 'User-Agent': 'QuiverSurf/1.0 (forecast-sky)' },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err) {
+    if (!isOpenMeteoUpstreamError(err)) throw err;
+    log.warn(`Open-Meteo cloud cover gave no response for ${lat},${lon}`, { name: (err as Error).name });
+    return [];
+  }
+
+  if (!response.ok) {
+    log.warn(`Open-Meteo cloud cover returned ${response.status} for ${lat},${lon}`);
+    return [];
+  }
+
+  return parseOpenMeteoCloudResponse((await response.json()) as OpenMeteoCloudResponse);
+}
+
+const WET_WORDS = /\b(rain|showers?|drizzle|thunderstorms?|t-storms?|snow|sleet|fog|haze|mist|smoke)\b/i;
+
+/**
+ * NWS sky-cover bands (SKC 0-5, FEW 6-25, SCT 26-50, BKN 51-87, OVC 88-100),
+ * with the NWS day and night words.
+ */
+export function skyWordsForCover(coverPct: number, isDay: boolean): string {
+  if (coverPct <= 5) return isDay ? 'Sunny' : 'Clear';
+  if (coverPct <= 25) return isDay ? 'Mostly Sunny' : 'Mostly Clear';
+  if (coverPct <= 50) return 'Partly Cloudy';
+  if (coverPct <= 87) return 'Mostly Cloudy';
+  return 'Cloudy';
+}
+
+/**
+ * The stored weather_condition for one hour. Rain and fog words in the NWS
+ * text for that hour win, because the app reads them; otherwise the model
+ * cloud % for that hour sets the sky words. With no cloud % for the hour the
+ * NWS text stays; with neither, null.
+ */
+export function resolveSkyCondition(
+  cloud: CloudCoverPoint | null,
+  nwsText: string | null | undefined
+): string | null {
+  const nws = nwsText?.trim() || null;
+  if (nws && WET_WORDS.test(nws)) return nws;
+  if (cloud) return skyWordsForCover(cloud.coverPct, cloud.isDay);
+  return nws;
+}

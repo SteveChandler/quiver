@@ -66,7 +66,7 @@ curl "http://localhost:3000/api/surf?beach=Ocean%20Beach"
 }
 ```
 
-`weather_condition` (and the row's `air_temperature`) is `null` when NWS has no forecast period within 6 h of the hour: beaches outside NWS coverage, and hours past NWS's last period (about day 7).
+`weather_condition` gives the sky words (Sunny / Mostly Sunny / Partly Cloudy / Mostly Cloudy / Cloudy; Clear / Mostly Clear at night) from the Open-Meteo cloud cover for the hour, `max(cloud_cover, cloud_cover_low)`. When the NWS text for the hour has rain or fog words, that NWS text is used. With no cloud cover for the hour it is the NWS text, and `null` when neither source has the hour. `air_temperature` is `null` when NWS has no forecast period within 6 h of the hour: beaches outside NWS coverage, and hours past NWS's last period (about day 7).
 
 ### Enhanced Forecasts
 
