@@ -37,7 +37,8 @@ export function buildOpenMeteoCloudUrl(lat: number, lon: number, forecastDays: n
     latitude: String(lat),
     longitude: String(lon),
     hourly: 'cloud_cover,cloud_cover_low,is_day',
-    forecast_days: String(Math.min(16, Math.max(1, forecastDays))),
+    // Over 14 days Open-Meteo counts one request as more than one call.
+    forecast_days: String(Math.min(14, Math.max(1, forecastDays))),
     timezone: 'UTC',
   });
   return `${BASE_URL}?${params.toString()}`;
@@ -104,18 +105,31 @@ export function skyWordsForCover(coverPct: number, isDay: boolean): string {
   return 'Cloudy';
 }
 
+const NWS_SKY_WORDS = /\b(?:(?:mostly|partly)\s+)?(?:sunny|clear|cloudy)\b(?:\s+(?:and|with)\b)?/gi;
+
+/** The rain and fog parts of an NWS text, with its sky words removed. */
+function nwsWetPhrase(nws: string): string | null {
+  const segments = nws
+    .split(/\s+then\s+/i)
+    .filter((segment) => WET_WORDS.test(segment))
+    .map((segment) => segment.replace(NWS_SKY_WORDS, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  return segments.length > 0 ? segments.join(' then ') : null;
+}
+
 /**
- * The stored weather_condition for one hour. Rain and fog words in the NWS
- * text for that hour win, because the app reads them; otherwise the model
- * cloud % for that hour sets the sky words. With no cloud % for the hour the
- * NWS text stays; with neither, null.
+ * The stored weather_condition for one hour. The model cloud % for that hour
+ * sets the sky words; rain and fog words from the NWS text for the same hour
+ * are added after them, because the app reads them ("Cloudy, Patchy Fog").
+ * With no cloud % for the hour the NWS text stays; with neither, null.
  */
 export function resolveSkyCondition(
   cloud: CloudCoverPoint | null,
   nwsText: string | null | undefined
 ): string | null {
   const nws = nwsText?.trim() || null;
-  if (nws && WET_WORDS.test(nws)) return nws;
-  if (cloud) return skyWordsForCover(cloud.coverPct, cloud.isDay);
-  return nws;
+  if (!cloud) return nws;
+  const sky = skyWordsForCover(cloud.coverPct, cloud.isDay);
+  const wet = nws ? nwsWetPhrase(nws) : null;
+  return wet ? `${sky}, ${wet}` : sky;
 }

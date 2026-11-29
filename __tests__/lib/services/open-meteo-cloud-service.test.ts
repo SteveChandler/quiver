@@ -32,12 +32,22 @@ describe("resolveSkyCondition", () => {
     expect(resolveSkyCondition(point(92), "Partly Sunny")).toBe("Cloudy");
   });
 
-  it("keeps the NWS text when it has rain or fog words", () => {
-    expect(resolveSkyCondition(point(10), "Chance Light Rain")).toBe("Chance Light Rain");
-    expect(resolveSkyCondition(point(100), "Patchy Fog")).toBe("Patchy Fog");
+  it("puts NWS rain and fog words after the cloud-% sky words", () => {
+    expect(resolveSkyCondition(point(10), "Chance Light Rain")).toBe("Mostly Sunny, Chance Light Rain");
+    expect(resolveSkyCondition(point(100), "Patchy Fog")).toBe("Cloudy, Patchy Fog");
     expect(resolveSkyCondition(point(40), "Slight Chance Showers And Thunderstorms")).toBe(
-      "Slight Chance Showers And Thunderstorms",
+      "Partly Cloudy, Slight Chance Showers And Thunderstorms",
     );
+  });
+
+  it("drops the NWS sky words from a wet text, so a marine layer is not called sunny", () => {
+    expect(resolveSkyCondition(point(100), "Patchy Fog then Mostly Sunny")).toBe("Cloudy, Patchy Fog");
+    expect(resolveSkyCondition(point(70), "Mostly Cloudy with Patchy Drizzle")).toBe("Mostly Cloudy, Patchy Drizzle");
+    expect(resolveSkyCondition(point(2, false), "Mostly Clear")).toBe("Clear");
+  });
+
+  it("keeps the whole NWS text when there is no cloud %", () => {
+    expect(resolveSkyCondition(null, "Patchy Fog then Mostly Sunny")).toBe("Patchy Fog then Mostly Sunny");
   });
 
   it("falls back to the NWS text for the hour when there is no cloud %", () => {
@@ -88,6 +98,12 @@ describe("fetchHourlyCloudCover", () => {
     jest.spyOn(console, "warn").mockImplementation(() => {});
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 429 }) as never;
     await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).resolves.toEqual([]);
+  });
+
+  it("asks for at most 14 days, so one request counts as one call", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) }) as never;
+    await fetchHourlyCloudCover(32.85, -117.26, 16);
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toContain("forecast_days=14");
   });
 
   it("throws an unrelated error instead of quietly falling back to the NWS text", async () => {

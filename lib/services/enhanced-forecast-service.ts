@@ -206,7 +206,7 @@ export class EnhancedForecastService {
             this.fetchCDIPDataWithRetry(beach),
             this.fetchIOOSWaterTemp(beach),
             this.fetchCOOPSWaterTemp(beach),
-            fetchHourlyCloudCover(beach.lat, beach.lon, FORECAST_CONSTANTS.DAYS + 1),
+            fetchHourlyCloudCover(beach.lat, beach.lon, 14),
           ]);
         // Process results and handle failures gracefully
         const processedData = {

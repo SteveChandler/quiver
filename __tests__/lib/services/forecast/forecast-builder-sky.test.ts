@@ -88,12 +88,12 @@ describe("ForecastBuilder sky condition", () => {
     expect(rows[rows.length - 1].weather_condition).toBeNull();
   });
 
-  it("keeps NWS rain words over the cloud %", async () => {
+  it("adds NWS rain words after the cloud-% sky words", async () => {
     const rows = await build(
       [{ ms: ROW_1PM, coverPct: 30, isDay: true }],
       [nwsHour(ROW_1PM, "Chance Light Rain")],
     );
-    expect(conditionAt(rows, ROW_1PM)).toBe("Chance Light Rain");
+    expect(conditionAt(rows, ROW_1PM)).toBe("Partly Cloudy, Chance Light Rain");
   });
 
   it("labels rows from cloud % alone when NWS has no coverage", async () => {
