@@ -181,4 +181,23 @@ describe("CDIP MOP forecast", () => {
     const failing = jest.fn(async () => ({ ok: false, status: 503, text: async () => "" }));
     await expect(fetchMopForecast("D0505", failing as unknown as typeof fetch)).rejects.toThrow("HTTP 503");
   });
+
+  it("reports a network failure or timeout as a MopRequestError", async () => {
+    const { fetchMopForecast, MopRequestError } = await import("@/lib/services/cdip-mop/mop-client");
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const failing = jest.fn(async () => {
+      throw timeout;
+    });
+    const result = fetchMopForecast("D0505", failing as unknown as typeof fetch);
+    await expect(result).rejects.toBeInstanceOf(MopRequestError);
+    await expect(result).rejects.toMatchObject({ cause: timeout });
+  });
+
+  it("gives up on the forecast after 3 s", async () => {
+    const { fetchMopForecast } = await import("@/lib/services/cdip-mop/mop-client");
+    const timeoutSpy = jest.spyOn(AbortSignal, "timeout");
+    await fetchMopForecast("D0505", forecastFetch(forecastFixture) as unknown as typeof fetch);
+    expect(timeoutSpy).toHaveBeenCalledWith(3_000);
+    timeoutSpy.mockRestore();
+  });
 });

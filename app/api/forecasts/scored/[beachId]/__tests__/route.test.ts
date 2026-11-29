@@ -7,6 +7,7 @@
 
 import { scoreForecastSlots, identifyGoldenWindows, loadMopSteps } from "../route";
 import type { EnhancedForecastEntity } from "@/types/forecast";
+import { MopRequestError } from "@/lib/services/cdip-mop/mop-client";
 import fixture from '@/__tests__/fixtures/grandview-crossing-swells-20260911.json';
 import { buildDiscoveryDisplayScore } from '@/lib/services/discovery/surf-discovery-orchestrator';
 import type { BoardClass } from '@/lib/domains/rideability';
@@ -400,12 +401,18 @@ describe("loadMopSteps", () => {
     expect(fetchForecast).not.toHaveBeenCalled();
   });
 
-  it("returns the steps, and null (offshore fallback) when THREDDS fails", async () => {
+  it("returns the steps, and null when THREDDS fails", async () => {
     const steps = [{ at: "2026-11-30T15:00:00.000Z", hsM: 1, tpS: 12, dpDeg: 280 }];
     await expect(loadMopSteps("D0505", jest.fn().mockResolvedValue(steps))).resolves.toBe(steps);
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    await expect(loadMopSteps("D0505", jest.fn().mockRejectedValue(new Error("HTTP 503")))).resolves.toBeNull();
+    const outage = new MopRequestError("CDIP MOP D0505 request failed: HTTP 503");
+    await expect(loadMopSteps("D0505", jest.fn().mockRejectedValue(outage))).resolves.toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it("does not hide an unrelated error as a THREDDS outage", async () => {
+    const bug = new TypeError("Cannot read properties of undefined");
+    await expect(loadMopSteps("D0505", jest.fn().mockRejectedValue(bug))).rejects.toBe(bug);
   });
 });

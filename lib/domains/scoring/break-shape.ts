@@ -7,9 +7,9 @@
  * wave angle at the break: a swell square to the beach closes out, an angled one peels.
  *
  * The angle at the break comes from Snell's law (sin θ / c is constant along a ray over parallel contours), refracted
- * from the CDIP MOP angle at ~10 m depth when the beach has a MOP point and the hour is in the MOP forecast, else
- * from the offshore swell against the beach aspect. MOP already includes the island shadowing and the shelf
- * refraction that the offshore angle misses.
+ * from the CDIP MOP angle at ~10 m depth when the beach has a MOP point and the hour is in the MOP forecast. MOP
+ * includes the island shadowing and the shelf refraction that the offshore angle misses. The offshore-angle fallback
+ * (offshore swell against the beach aspect) is off; see OFFSHORE_ANGLE_FALLBACK_ENABLED.
  *
  * Not calibrated against observed peel/closeout (no labels exist yet). It shapes the scene and copy only; it adds no
  * score ceiling.

@@ -49,7 +49,7 @@ import {
 } from "@/lib/services/tide-series-loader";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { breakShapeForForecast, type BreakShape, type MopStepForShape } from "@/lib/domains/scoring/break-shape";
-import { fetchMopForecast } from "@/lib/services/cdip-mop/mop-client";
+import { fetchMopForecast, MopRequestError } from "@/lib/services/cdip-mop/mop-client";
 
 export const dynamic = "force-dynamic";
 
@@ -113,7 +113,10 @@ interface TimeSlot {
   };
   appliedEffects?: string[];
   boardLift?: boolean;
-  /** Peel vs closeout for the hour; null when there is no surf or no signal. */
+  /**
+   * Peel vs closeout for the hour; null when there is no surf or no signal. A description of the waves, not a
+   * recommendation, so a major-event hold clears the score but keeps it.
+   */
   breakShape: BreakShape | null;
 }
 
@@ -454,7 +457,10 @@ async function loadScoredTideSeries(
   }
 }
 
-/** The MOP forecast when the beach has a point; null (offshore-angle fallback) when THREDDS fails. */
+/**
+ * The MOP forecast when the beach has a point. When THREDDS is down or slow, null: beach-break hours then get no
+ * break shape (the scene's neutral wave). Any other error is a bug and still fails the request.
+ */
 export async function loadMopSteps(
   pointId: string | null | undefined,
   fetchForecast: typeof fetchMopForecast = fetchMopForecast,
@@ -463,7 +469,8 @@ export async function loadMopSteps(
   try {
     return await fetchForecast(pointId);
   } catch (error) {
-    console.warn(`[scored-forecast] CDIP MOP ${pointId} forecast unavailable; using the offshore angle:`, error);
+    if (!(error instanceof MopRequestError)) throw error;
+    console.warn(`[scored-forecast] CDIP MOP ${pointId} forecast unavailable; beach-break shapes are null:`, error);
     return null;
   }
 }
