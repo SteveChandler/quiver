@@ -17,6 +17,7 @@ import {
   runHogQL,
   selectAllPages,
 } from "@/lib/analytics/report-guards";
+import { localDate as discoveryLocalDate } from "@/lib/services/discovery/local-date";
 
 describe("profile exclusions", () => {
   it("preserves the internal account reasons and overrides a real-user flag", () => {
@@ -170,6 +171,70 @@ describe("complete local days", () => {
     expect(window.start.toISOString()).toBe("2026-10-31T07:00:00.000Z");
     expect(window.end.toISOString()).toBe("2026-11-02T08:00:00.000Z");
     expect(window.days).toBe(2);
+  });
+
+  it("shares discovery localDate with identical formatToParts output across zones, DST, and midnight", () => {
+    expect(localDate).toBe(discoveryLocalDate);
+
+    const legacyFormatToPartsLocalDate = (instant: Date, timeZone: string): string => {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(instant);
+      const map = Object.fromEntries(
+        parts.filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]),
+      );
+      return `${map.year}-${String(map.month).padStart(2, "0")}-${String(map.day).padStart(2, "0")}`;
+    };
+
+    const cases: Array<[string, string, string]> = [
+      // UTC midnight and year rollover
+      ["2025-12-31T23:59:59.999Z", "UTC", "2025-12-31"],
+      ["2026-01-01T00:00:00.000Z", "UTC", "2026-01-01"],
+      // America/Los_Angeles PST midnight (UTC-8) and year rollover
+      ["2026-01-01T07:59:59.999Z", "America/Los_Angeles", "2025-12-31"],
+      ["2026-01-01T08:00:00.000Z", "America/Los_Angeles", "2026-01-01"],
+      // America/Los_Angeles spring-forward DST (2026-03-08: PST UTC-8 -> PDT UTC-7)
+      ["2026-03-08T07:59:59.999Z", "America/Los_Angeles", "2026-03-07"],
+      ["2026-03-08T08:00:00.000Z", "America/Los_Angeles", "2026-03-08"],
+      ["2026-03-08T09:59:59.999Z", "America/Los_Angeles", "2026-03-08"],
+      ["2026-03-08T10:00:00.000Z", "America/Los_Angeles", "2026-03-08"],
+      ["2026-03-09T06:59:59.999Z", "America/Los_Angeles", "2026-03-08"],
+      ["2026-03-09T07:00:00.000Z", "America/Los_Angeles", "2026-03-09"],
+      // America/Los_Angeles fall-back DST (2026-11-01: PDT UTC-7 -> PST UTC-8)
+      ["2026-11-01T06:59:59.999Z", "America/Los_Angeles", "2026-10-31"],
+      ["2026-11-01T07:00:00.000Z", "America/Los_Angeles", "2026-11-01"],
+      ["2026-11-01T08:59:59.999Z", "America/Los_Angeles", "2026-11-01"],
+      ["2026-11-01T09:00:00.000Z", "America/Los_Angeles", "2026-11-01"],
+      ["2026-11-02T07:59:59.999Z", "America/Los_Angeles", "2026-11-01"],
+      ["2026-11-02T08:00:00.000Z", "America/Los_Angeles", "2026-11-02"],
+      // Pacific/Honolulu midnight (UTC-10, no DST)
+      ["2026-01-01T09:59:59.999Z", "Pacific/Honolulu", "2025-12-31"],
+      ["2026-01-01T10:00:00.000Z", "Pacific/Honolulu", "2026-01-01"],
+      ["2026-03-08T09:59:59.999Z", "Pacific/Honolulu", "2026-03-07"],
+      ["2026-03-08T10:00:00.000Z", "Pacific/Honolulu", "2026-03-08"],
+      ["2026-11-01T09:59:59.999Z", "Pacific/Honolulu", "2026-10-31"],
+      ["2026-11-01T10:00:00.000Z", "Pacific/Honolulu", "2026-11-01"],
+      // Leap day across zones
+      ["2028-02-29T09:59:59.999Z", "Pacific/Honolulu", "2028-02-28"],
+      ["2028-02-29T10:00:00.000Z", "Pacific/Honolulu", "2028-02-29"],
+      ["2028-03-01T07:59:59.999Z", "America/Los_Angeles", "2028-02-29"],
+      ["2028-03-01T08:00:00.000Z", "America/Los_Angeles", "2028-03-01"],
+    ];
+
+    for (const [iso, timeZone, expected] of cases) {
+      const instant = new Date(iso);
+      expect(localDate(instant, timeZone)).toBe(expected);
+      expect(localDate(instant, timeZone)).toBe(legacyFormatToPartsLocalDate(instant, timeZone));
+    }
+
+    expect(() => localDate(new Date("2026-06-01T00:00:00Z"), "Not/A_Zone")).toThrow(RangeError);
   });
 });
 
