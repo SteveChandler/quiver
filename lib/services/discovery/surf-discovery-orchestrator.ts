@@ -148,6 +148,7 @@ import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
 import { withDisplayWindow } from './window-authority';
 import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
+import { haversineCentralAngle } from '@/lib/utils/geo-utils';
 import { rowToSwellPartition } from '@/lib/domains/conditions/map-forecast';
 import {
   apiReasons,
@@ -461,26 +462,14 @@ export async function getBatchSunTimes(
 // Helper Functions
 // ============================================================================
 
-/**
- * Calculate distance between two coordinates (Haversine formula)
- */
+// Discovery has always used 3959 mi, not EARTH_RADIUS_MI (3958.8); keep it so radius filters do not move.
+const DISCOVERY_EARTH_RADIUS_MI = 3959;
+
 function calculateDistance(
   from: { lat: number; lon: number },
   to: { lat: number; lon: number }
 ): number {
-  const R = 3959; // Earth radius in miles
-  const dLat = ((to.lat - from.lat) * Math.PI) / 180;
-  const dLon = ((to.lon - from.lon) * Math.PI) / 180;
-
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((from.lat * Math.PI) / 180) *
-      Math.cos((to.lat * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+  return DISCOVERY_EARTH_RADIUS_MI * haversineCentralAngle(from.lat, from.lon, to.lat, to.lon);
 }
 
 function boundingBoxForRadius(
