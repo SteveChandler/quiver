@@ -38,6 +38,7 @@ import {
 } from "@/lib/config/forecast-staleness";
 import type { Beach } from "@/types/database";
 import { createContextLogger } from "@/lib/logger";
+import { fetchHourlyCloudCover, type CloudCoverPoint } from "@/lib/services/open-meteo-cloud-service";
 import { isForecastVerboseLoggingEnabled } from "@/lib/monitoring/forecast-logger";
 import {
   FORECAST_CONSTANTS,
@@ -197,7 +198,7 @@ export class EnhancedForecastService {
         // Note: NDBC buoy fetch was removed — it picked a random buoy (no geographic
         // filtering) so its wave/temp data was incorrect for non-local beaches.
         // Water temp is now sourced from IOOS; wave data from CDIP + WaveWatch.
-        const [waveData, tideData, weatherData, cdipData, ioosWaterTempResult, coopsWaterTempResult] =
+        const [waveData, tideData, weatherData, cdipData, ioosWaterTempResult, coopsWaterTempResult, cloudCoverData] =
           await Promise.allSettled([
             this.fetchWaveDataWithRetry(beach),
             this.fetchTidalDataWithRetry(beach),
@@ -205,6 +206,7 @@ export class EnhancedForecastService {
             this.fetchCDIPDataWithRetry(beach),
             this.fetchIOOSWaterTemp(beach),
             this.fetchCOOPSWaterTemp(beach),
+            fetchHourlyCloudCover(beach.lat, beach.lon, 14),
           ]);
         // Process results and handle failures gracefully
         const processedData = {
@@ -213,6 +215,7 @@ export class EnhancedForecastService {
           tideData: tideData.status === "fulfilled" ? tideData.value : null,
           weatherData:
             weatherData.status === "fulfilled" ? weatherData.value : [],
+          cloudCoverData: cloudCoverData.status === "fulfilled" ? cloudCoverData.value : null,
           buoyData: null,
           cdipData: cdipData.status === "fulfilled" ? cdipData.value.data : null,
           ioosWaterTempC: ioosWaterTempResult.status === "fulfilled" ? ioosWaterTempResult.value : null,
@@ -245,6 +248,8 @@ export class EnhancedForecastService {
           });
         if (cdipData.status === "rejected")
           logError(cdipData.reason, { beachId: beach.id, dataSource: "cdip" });
+        if (cloudCoverData.status === "rejected")
+          logError(cloudCoverData.reason, { beachId: beach.id, dataSource: "cloud_cover" });
         if (ioosWaterTempResult.status === "rejected")
           logError(ioosWaterTempResult.reason, {
             beachId: beach.id,
@@ -610,6 +615,7 @@ export class EnhancedForecastService {
     waveData,
     tideData,
     weatherData,
+    cloudCoverData,
     buoyData,
     cdipData,
     ioosWaterTempC,
@@ -622,6 +628,7 @@ export class EnhancedForecastService {
     waveData: any;
     tideData: any;
     weatherData: any[];
+    cloudCoverData: CloudCoverPoint[] | null;
     buoyData: any;
     cdipData: CDIPBuoyData | null;
     ioosWaterTempC: number | null;
@@ -649,6 +656,7 @@ export class EnhancedForecastService {
       waveData,
       tideData,
       weatherData,
+      cloudCoverData,
       buoyData,
       cdipData,
       ioosWaterTempC,
