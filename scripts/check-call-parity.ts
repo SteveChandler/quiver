@@ -52,8 +52,8 @@ export function missingParityEnv(env: Readonly<Record<string, string | undefined
  * around, so "cron-anchor" is the like-for-like Home. "no-fix" is a cold open with no fix under
  * Home's 15-minute rule, where Home falls back to the home beach.
  */
-export type HomeReplayModel = "cron-anchor" | "no-fix";
-export const HOME_REPLAY_MODELS: readonly HomeReplayModel[] = ["cron-anchor", "no-fix"];
+type HomeReplayModel = "cron-anchor" | "no-fix";
+const HOME_REPLAY_MODELS: readonly HomeReplayModel[] = ["cron-anchor", "no-fix"];
 export const HOME_REPLAY_LABELS: Readonly<Record<HomeReplayModel, string>> = {
   "cron-anchor": "Home with the cron's anchor",
   "no-fix": "Home with no fix (home anchor)",
