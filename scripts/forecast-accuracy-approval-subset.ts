@@ -7,6 +7,7 @@ import {
   validateForecastAccuracyReport,
   type ForecastAccuracyReport,
 } from "./forecast-accuracy-report-validate";
+import { isRecord } from "../lib/utils/guards";
 
 const DEFAULT_MIN_GATE_SAMPLES = 75;
 const DEFAULT_MAX_REPORT_AGE_HOURS = 24;
@@ -745,10 +746,6 @@ function findDuplicateStrings(values: string[]): string[] {
     }
   }
   return Array.from(duplicates).sort((a, b) => a.localeCompare(b));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isUuidLike(value: string): boolean {

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../types/database.generated";
 import { config } from "./load-env.mjs";
+import { isRecord } from "../lib/utils/guards";
 
 type Source = "all" | "user-events" | "email" | "notifications";
 
@@ -142,10 +143,6 @@ function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required env var: ${name}`);
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function sanitizeValue(value: unknown, depth = 0): unknown {
