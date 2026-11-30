@@ -1,3 +1,4 @@
+import { haversineDistance } from "@/lib/utils/geo-utils";
 import { COUNTY_FEED_COVERAGE_BOUNDS } from "@/lib/services/county-beach-advisories/types";
 import type { RainAdvisoryEvent } from "./rain-advisory-events";
 
@@ -66,13 +67,6 @@ export interface RainRunoffMetadata {
   expires_at?: string;
 }
 
-function km(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const rad = Math.PI / 180;
-  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2
-    + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(a));
-}
-
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /** Beaches the County of San Diego feed covers get the County's notices, not ours. */
@@ -83,7 +77,7 @@ export function rainClusterFor(lat: number | null | undefined, lon: number | nul
   let best: RainCluster | null = null;
   let bestKm = MAX_CLUSTER_DISTANCE_KM;
   for (const cluster of RAIN_CLUSTERS) {
-    const d = km(lat, lon, cluster.lat, cluster.lon);
+    const d = haversineDistance(lat, lon, cluster.lat, cluster.lon);
     if (d <= bestKm) { best = cluster; bestKm = d; }
   }
   return best;
