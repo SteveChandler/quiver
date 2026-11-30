@@ -23,3 +23,13 @@ export function getSwellOutlookAllowlist(): Set<string> {
 export function isSwellOutlookUserAllowed(userId: string): boolean {
   return getSwellOutlookAllowlist().has(userId);
 }
+
+export const SWELL_FIRST_SIGHTING_HOME_MATCH_FLAG = "SWELL_FIRST_SIGHTING_HOME_MATCH_ENABLED";
+
+/**
+ * On unless set to "false": a first-sighting push goes out only for a swell the Home Swell Watch card shows, and
+ * takes its days from that card's swell. "false" restores the pulse-only rule.
+ */
+export function isFirstSightingHomeMatchEnabled(): boolean {
+  return process.env[SWELL_FIRST_SIGHTING_HOME_MATCH_FLAG] !== "false";
+}

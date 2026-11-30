@@ -8,7 +8,7 @@ jest.mock("@/lib/alerts/swell-events/regional-narrative", () => {
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadRegionForecastEvents, type InternalRegionEvent, type RegionBuild } from "@/lib/alerts/swell-events/regional";
-import { createPushStoryCache, loadPushRegionStory, matchRegionEvent } from "@/lib/alerts/swell-events/regional-match";
+import { createPushStoryCache, loadHomeSwellEvent, loadPushRegionStory, matchHomeSwellEvent, matchRegionEvent } from "@/lib/alerts/swell-events/regional-match";
 import { loadRegionNarrativeEdition, prepareRegionNarration, regionEventStory, type NarrativeEdition } from "@/lib/alerts/swell-events/regional-narrative";
 import { buildEventCandidates, storyEventsFromRegion } from "@/lib/services/discovery/week-scout-story-candidates";
 import { buildRegionGateContext } from "@/lib/services/discovery/week-scout-story-region-gate";
@@ -41,6 +41,37 @@ const build = (events: InternalRegionEvent[]): RegionBuild => ({ region: "San Di
   beaches: [], events, rowsByBeach: {} });
 const push = (overrides: Partial<Parameters<typeof matchRegionEvent>[1]> = {}) => ({
   eventKey: `${SOLANA}:SSW:2026-11-23:p`, beachId: SOLANA, peakAt: "2026-11-23T21:00:00.000Z", directionDeg: 200, ...overrides,
+});
+
+describe("matchHomeSwellEvent", () => {
+  it("finds the card's swell of either kind: a pulse reported as a swell can be the card's storm", () => {
+    const pulse = push({ eventKey: `${OTHER}:W:2026-11-20:p`, beachId: OTHER, peakAt: "2026-11-20T18:00:00.000Z", directionDeg: 268 });
+    expect(matchRegionEvent(build([STORM]), pulse)).toBeNull();
+    expect(matchHomeSwellEvent(build([STORM]), pulse)?.key).toBe(STORM.key);
+  });
+
+  it("is null when the card shows no swell within 24 hours, or only an early look", () => {
+    expect(matchHomeSwellEvent(build([SSW]), push({ peakAt: "2026-11-24T18:00:01.000Z" }))).toBeNull();
+    expect(matchHomeSwellEvent(build([{ ...SSW, source: "wam" }]), push())).toBeNull();
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberFaceFt: {} }]), push({ directionDeg: 251 }))).toBeNull();
+    expect(matchHomeSwellEvent(build([]), push())).toBeNull();
+    // A member swell from another direction is a different swell on the same day.
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberDirections: { [SOLANA]: 290 } }]), push())).toBeNull();
+  });
+
+  it("keeps the nearest peak when the card has two candidates, and a member before a direction match", () => {
+    const later = { ...SSW, key: "San Diego:SSW:2026-11-24", peakAt: "2026-11-24T12:00:00.000Z" };
+    expect(matchHomeSwellEvent(build([later, SSW]), push())?.key).toBe(SSW.key);
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberFaceFt: {} }, later]), push())?.key).toBe(later.key);
+  });
+
+  it("reads the same cached region build the card reads", async () => {
+    jest.mocked(loadRegionForecastEvents).mockResolvedValueOnce(build([SSW]));
+    const client = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { region: "San Diego", timezone: TIMEZONE }, error: null }) }) }) }) };
+    const found = await loadHomeSwellEvent({ client: client as never as SupabaseClient<Database>, swell: push(), now: NOW });
+    expect(found?.key).toBe(SSW.key);
+    expect(loadRegionForecastEvents).toHaveBeenCalledWith(expect.objectContaining({ region: "San Diego", now: NOW, timezone: TIMEZONE }));
+  });
 });
 
 describe("matchRegionEvent", () => {
