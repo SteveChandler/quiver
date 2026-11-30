@@ -171,6 +171,7 @@ function parseWindSpeedMs(windSpeed: string | null | undefined): number | null {
 import type { TideStatus } from "@/lib/services/noaa-coops/types";
 import { getHourlyTideHeightAtTime } from "@/lib/services/noaa-coops/tide-analysis";
 import { MODEL_TIDE_SOURCE } from "@/lib/services/tides/model-tides";
+import { resolveSkyCondition, type CloudCoverPoint } from "@/lib/services/open-meteo-cloud-service";
 import type {
   WaveWatchForecast,
   WaveWatchData,
@@ -266,6 +267,8 @@ export interface ForecastInputs {
   waveData: WaveWatchForecast | null;
   tideData: COOPSForecast | null;
   weatherData: WeatherPeriod[];
+  /** Open-Meteo hourly cloud cover; sets the sky words. Missing = NWS text only. */
+  cloudCoverData?: CloudCoverPoint[] | null;
   buoyData: NDBCBuoyRow | null;
   cdipData: CDIPBuoyData | null;
   ioosWaterTempC: number | null;
@@ -475,6 +478,7 @@ export class ForecastBuilder {
       waveData,
       tideData,
       weatherData,
+      cloudCoverData,
       buoyData,
       cdipData,
       ioosWaterTempC,
@@ -544,6 +548,7 @@ export class ForecastBuilder {
     // Track processed dates to store tide_schedule only once per day
     const processedDates = new Set<string>();
     // Every WAM hour, days 1-9 included: the ECMWF hybrid scale reads it per slot.
+    const cloudByHour = new Map((cloudCoverData ?? []).map((point) => [point.ms, point]));
     const wamHsByHour = new Map((waveData?.ecmwf_wam ?? []).map((point) => [point.ms, point.hsM]));
 
     // Rows are stored at forecast_at, the 3-hour grid mark at or before the
@@ -563,6 +568,7 @@ export class ForecastBuilder {
       const ecmwfWamHsM = wamHsByHour.get(Math.floor(forecastTime.getTime() / 3_600_000) * 3_600_000) ?? null;
       const tideInfo = this.getTideInfo(tideData, forecastTime, beach.timezone);
       const weatherPoint = this.getWeatherDataForTime(weatherData, forecastTime);
+      const cloudPoint = cloudByHour.get(forecastTime.getTime()) ?? null;
       const cdipPoint = this.getCDIPDataForTime(cdipData, forecastTime, cdipHoldHours);
 
       const useBuoyData = i === 0 && buoyData;
@@ -601,6 +607,7 @@ export class ForecastBuilder {
         cdipPoint,
         tideInfo,
         weatherPoint,
+        cloudPoint,
         buoyData: useBuoyData ? buoyData : null,
         useCDIPData,
         forecastHoursAhead: i * FORECAST_CONSTANTS.INTERVAL_HOURS,
@@ -960,6 +967,8 @@ export class ForecastBuilder {
     cdipPoint: CDIPDataPoint | null;
     tideInfo: ResolvedTideInfo;
     weatherPoint: WeatherPeriod | null;
+    /** Model cloud cover at this row's forecast_at hour. */
+    cloudPoint?: CloudCoverPoint | null;
     buoyData: NDBCBuoyRow | null;
     useCDIPData: boolean;
     forecastHoursAhead: number;
@@ -990,6 +999,7 @@ export class ForecastBuilder {
       cdipPoint,
       tideInfo,
       weatherPoint,
+      cloudPoint,
       buoyData,
       useCDIPData,
       forecastHoursAhead,
@@ -1426,8 +1436,12 @@ export class ForecastBuilder {
       coops_station_id: tideData?.station_id || null,
 
       // Weather conditions
-      // No NWS point (Mexico, Canada, a failed fetch): store no weather rather than a stand-in.
-      weather_condition: this.weatherForHour(weatherPoint, forecastTime)?.shortForecast?.trim() || null,
+      // Sky words from the model cloud % at this hour; NWS rain/fog words win.
+      // No cloud % for the hour: the NWS text for the same hour; neither: null.
+      weather_condition: resolveSkyCondition(
+        cloudPoint ?? null,
+        this.weatherForHour(weatherPoint, forecastTime)?.shortForecast,
+      ),
       air_temperature: this.getAirTemperature(this.weatherForHour(weatherPoint, forecastTime)),
 
       beach_id: beach.id,
