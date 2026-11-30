@@ -15,6 +15,8 @@ import {
   type CountyIngestState,
   type CountyNotificationResponse,
 } from "@/lib/services/county-beach-advisories";
+import { distanceMeters } from "@/lib/services/county-beach-advisories/normalizer";
+import { haversineDistance } from "@/lib/utils/geo-utils";
 
 function fixture(name: string): unknown {
   return JSON.parse(
@@ -323,5 +325,11 @@ describe("County advisory ingest safety controls", () => {
 
     expect(normalized.records).toHaveLength(2);
     expect(normalized.countsByType).toMatchObject({ advisory: 1, closure: 1 });
+  });
+
+  it("matches shared geo-utils Haversine distance in meters", () => {
+    expect(distanceMeters(32.8475, -117.2782, 32.8475, -117.2782)).toBe(0);
+    expect(distanceMeters(32.8475, -117.2782, 32.805, -117.2628))
+      .toBeCloseTo(haversineDistance(32.8475, -117.2782, 32.805, -117.2628) * 1000, 9);
   });
 });
