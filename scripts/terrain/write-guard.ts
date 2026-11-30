@@ -9,6 +9,7 @@ import {
   validateTerrainProposedExportArtifact,
 } from './proposed-export'
 import type { BeachAnalysisResult, TerrainAnalysisArgs } from './types'
+import { isRecord } from '../../lib/utils/guards'
 
 const DEFAULT_MAX_APPROVAL_REPORT_AGE_HOURS = 24
 const DEFAULT_MIN_APPROVAL_GATE_SAMPLES = 75
@@ -452,10 +453,6 @@ function assertNoDuplicateValues({
 
 function loadJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function normalizeUniqueStrings(values: string[]): string[] {

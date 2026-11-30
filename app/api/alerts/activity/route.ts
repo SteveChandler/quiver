@@ -7,6 +7,7 @@ import {
 } from "@/lib/middleware/api-wrappers";
 import { majorSwellSurfWindowSchema } from "@/lib/notifications/types/major-swell";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { isRecord } from "@/lib/utils/guards";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,10 +61,6 @@ function parseDays(rawDays: string | null): number {
   const parsed = Number(rawDays);
   if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_DAYS;
   return Math.min(Math.floor(parsed), MAX_DAYS);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function nonEmptyString(value: unknown): string | null {

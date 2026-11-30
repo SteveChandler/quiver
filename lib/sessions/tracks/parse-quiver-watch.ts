@@ -1,15 +1,10 @@
 import type { NormalizedTrack, TrackSample, WatchWaveHeightFt } from "./types";
 import { TrackFileError, WATCH_WAVE_HEIGHTS_FT } from "./types";
 import { WATCH_CONTRACT } from "@/lib/watch/contract";
-
-type RecordValue = Record<string, unknown>;
+import { isRecord } from "@/lib/utils/guards";
 
 function corrupt(message: string): never {
   throw new TrackFileError("corrupt", message);
-}
-
-function isRecord(value: unknown): value is RecordValue {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isInteger(value: unknown): value is number {

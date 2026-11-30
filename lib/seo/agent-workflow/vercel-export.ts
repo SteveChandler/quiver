@@ -1,4 +1,5 @@
 import type { VercelExportInput } from "./types";
+import { isRecord } from "../../utils/guards";
 
 export const DEFAULT_BOT_PATHS = [
   "/",
@@ -82,8 +83,4 @@ function optionalNumber(raw: unknown): number | undefined {
 
 function numberOrZero(raw: unknown): number {
   return optionalNumber(raw) ?? 0;
-}
-
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }

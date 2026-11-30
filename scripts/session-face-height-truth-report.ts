@@ -13,6 +13,7 @@ import { config } from "./load-env.mjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { getForecastAccuracyHorizonBucket } from "../lib/services/forecast/accuracy-metrics";
+import { isRecord } from "../lib/utils/guards";
 
 config({ path: ".env.local" });
 config({ path: ".env.production.local" });
@@ -2396,10 +2397,6 @@ function validateRateOrNull(
   if (value !== null) {
     validateRate(value, blockerCode, blockers);
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isNonNegativeIntegerValue(value: unknown): value is number {
