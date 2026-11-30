@@ -1,13 +1,13 @@
 # Quiver AI Model Instructions
 
-This file is a compatibility entry point for AI coding environments. The canonical repository guidance is in [`../AGENTS.md`](../AGENTS.md), with product and design context in [`../CLAUDE.md`](../CLAUDE.md).
+This file is a compatibility entry point for AI coding environments. Read the canonical repository rules in [`../soul.md`](../soul.md) and [`../AGENTS.md`](../AGENTS.md). When this repository runs in the Quiver workspace, follow the workspace standing git rules.
 
 ## Working Style
 
 - Work directly unless optional delegation is genuinely useful and supported by the current runtime.
 - Do not require a named agent, orchestrator, MCP server, skill, or model-specific command.
 - Inspect the affected code and nearest relevant `ARCHITECTURE.md`, make focused changes, run proportionate checks, and review the final diff.
-- Preserve existing user changes and do not commit unless asked.
+- Keep existing user changes untouched. Follow the workspace standing git rules for commits, branches, and pull requests.
 - Never expose secrets or mutate production data without the repository's approval protocol.
 
 ## Model Choice

@@ -5,6 +5,9 @@
 /** Earth's radius in kilometers */
 export const EARTH_RADIUS_KM = 6371;
 
+/** Earth's radius in meters */
+export const EARTH_RADIUS_M = 6_371_000;
+
 /** Earth's radius in miles */
 export const EARTH_RADIUS_MI = 3958.8;
 
