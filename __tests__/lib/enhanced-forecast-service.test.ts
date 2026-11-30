@@ -4,6 +4,11 @@ import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 import { FORECAST_CONSTANTS, TOTAL_FORECASTS } from "@/types/forecast";
 
 // Mock the Supabase client
+// The suite stubs global fetch for NOAA; the cloud-cover feed is not under test here.
+jest.mock("@/lib/services/open-meteo-cloud-service", () => ({
+  ...jest.requireActual("@/lib/services/open-meteo-cloud-service"),
+  fetchHourlyCloudCover: jest.fn().mockResolvedValue([]),
+}));
 jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServiceRoleClient: jest.fn(() => ({
     from: jest.fn(() => ({
