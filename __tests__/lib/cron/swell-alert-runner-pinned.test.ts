@@ -294,6 +294,8 @@ describe("pinned swell follow-ups on the real detector", () => {
       hasFirstSightingAlert: async () => false,
       insertAlert: async () => ({ id: "first-alert" }), markAlertEnqueued: async () => undefined,
       loadFirstSightingHazard: async () => null, loadBeachDistancesKm: async () => new Map(), saveFirstTold,
+      // The Home card shows this swell with the same days.
+      loadHomeSwellEvent: async (swell) => ({ key: "home", arrivalAt: swell.arrivalAt, peakAt: swell.peakAt, fadeAt: swell.fadeAt ?? null }),
     });
     expect(first.result.errors).toBe(0);
     expect(first.result.sentByKind).toEqual({ coming: 1 });
