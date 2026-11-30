@@ -669,5 +669,4 @@ async function syncObservations(
   return result;
 }
 
-
 export const GET = withErrorNoStore(handleGet, "/api/cron/ioos-sync");

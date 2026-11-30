@@ -10,7 +10,7 @@ import { RAIN_CLUSTERS, rainClusterFor } from "@/lib/services/water-quality/rain
 import { haversineCentralAngle, haversineDistance } from "@/lib/utils/geo-utils";
 
 // Frozen copies of the local Haversine bodies that now use haversineCentralAngle.
-// Steven accepted last-floating-bit differences (2026-11-23) if no distance decision changes.
+// Rounding may differ in the last few bits; no distance decision may change.
 
 /** surf-discovery-orchestrator calculateDistance, R = 3959 mi. */
 function legacyDiscoveryMiles(from: Point, to: Point): number {
@@ -155,7 +155,7 @@ describe("Haversine copies moved onto haversineCentralAngle", () => {
   });
 
   describe.each(COPIES)("$name", ({ legacy, shared, cutoffs }) => {
-    // Measured 2026-11-30: at most 5 units in the last place (4.5e-12 km) on this set.
+    // Formula order (asin vs atan2, deg * (PI / 180) vs deg * PI / 180) moves the result by a few ulps.
     it("differs from the old copy only by floating-point rounding", () => {
       const worst = Math.max(...PAIRS.map(([from, to]) => ulpsApart(shared(from, to), legacy(from, to))));
       expect(worst).toBeLessThanOrEqual(8);
