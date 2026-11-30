@@ -9,6 +9,7 @@ import {
 
 import { InstallAppCtaSection } from "@/components/app-store/install-app-cta-section";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
+import { useInstallAskClaim } from "@/hooks/use-install-ask-claim";
 import { shouldShowBeachSubPageInstallCta } from "@/lib/app-store/beach-subpage-install-cta";
 import {
   installBarOwnsInstallAsk,
@@ -69,9 +70,14 @@ export function BeachSubPageCtaSwitch({
     );
   }, [installCtaEnabled, pathname]);
 
+  // Once the cam sheet claims the visit the card steps aside; the slot then
+  // falls back to the signup bar, as it does with the flag off.
+  const claim = useInstallAskClaim();
+  const showInstallCta = shouldRenderInstallCta && claim === "none";
+
   return (
     <>
-      {shouldRenderInstallCta ? (
+      {showInstallCta ? (
         <div className="container mx-auto px-4">
           <InstallAppCtaSection
             platform="ios"
@@ -86,7 +92,7 @@ export function BeachSubPageCtaSwitch({
 
       {children}
 
-      {shouldRenderInstallCta ? null : (
+      {showInstallCta ? null : (
         <StickyInstallAsk
           stickySignup={{
             source,
