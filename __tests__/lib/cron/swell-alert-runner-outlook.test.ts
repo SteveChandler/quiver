@@ -191,17 +191,37 @@ describe("swell alert cron: outlook users", () => {
       expect(summary.skippedCounts.skipped_not_on_home).toBe(1);
     });
 
-    it("names the days the Home card shows, all from the card's swell", async () => {
-      // The pulse peaks Mon Sep 21; the card's swell peaks Tue Sep 22 and fades Wed.
-      const home = { key: "San Diego:WNW:2026-09-22", arrivalAt: "2026-09-21T22:00:00.000Z",
-        peakAt: "2026-09-22T18:00:00.000Z", fadeAt: "2026-09-23T15:00:00.000Z" };
-      const deps = makeDeps({ loadHomeSwellEvent: jest.fn(async () => home) });
+    it("names the Home card's days when its swell peaks on the beach's day, and pins the beach's own times", async () => {
+      // The pulse peaks Mon Sep 21 08:00 PT; the card's swell (its lead beach) peaks Mon 16:00 PT, from Sunday.
+      const candidate = outlookSwell({ notable: true });
+      const home = { key: "San Diego:WNW:2026-09-21", arrivalAt: "2026-09-20T22:00:00.000Z",
+        peakAt: "2026-09-21T23:00:00.000Z", fadeAt: "2026-09-22T15:00:00.000Z" };
+      const deps = makeDeps({ loadOutlook: jest.fn(async () => [candidate]), loadHomeSwellEvent: jest.fn(async () => home) });
       await runSwellAlertCron({ now: MORNING, deps: deps as never });
       const payload = deps.enqueue.mock.calls[0][0].payload;
-      expect(payload).toMatchObject({ peak_date: "2026-09-22", forecast_at: home.peakAt, event_start_date: "2026-09-21",
-        event_key: outlookSwell().eventKey });
-      expect(payload.body).toContain("Builds from Monday Sep 21, peaks Tuesday Sep 22");
-      expect(deps.insertAlert).toHaveBeenCalledWith(expect.objectContaining({ peakDate: "2026-09-22" }));
+      expect(payload).toMatchObject({ peak_date: "2026-09-21", forecast_at: home.peakAt, event_start_date: "2026-09-20",
+        event_key: candidate.eventKey });
+      expect(payload.body).toContain("Builds from Sunday Sep 20, peaks Monday Sep 21 in the afternoon");
+      // Follow-ups compare this beach's detector against the told times; the lead beach's peak is 8 h off.
+      expect(deps.saveFirstTold).toHaveBeenCalledWith(expect.objectContaining({
+        told: expect.objectContaining({ arrivalAt: candidate.arrivalAt, peakAt: candidate.peakAt }) }));
+    });
+
+    it("keeps the beach's own days when the card's swell peaks on another local day", async () => {
+      const candidate = outlookSwell();
+      const home = { key: "San Diego:WNW:2026-09-22", arrivalAt: "2026-09-21T22:00:00.000Z",
+        peakAt: "2026-09-22T12:00:00.000Z", fadeAt: "2026-09-23T15:00:00.000Z" }; // Tue 05:00 PT
+      const deps = makeDeps({ loadHomeSwellEvent: jest.fn(async () => home) });
+      const summary = await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      expect(summary.sentByKind.coming).toBe(1);
+      expect(deps.enqueue.mock.calls[0][0].payload).toMatchObject({ peak_date: "2026-09-21", forecast_at: candidate.peakAt,
+        event_start_date: "2026-09-21" });
+    });
+
+    it("does not look up the card for a swell this user was already told", async () => {
+      const deps = makeDeps({ hasFirstSightingAlert: jest.fn(async () => true) });
+      await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      expect(deps.loadHomeSwellEvent).not.toHaveBeenCalled();
     });
 
     it("skips and reports a failed Home lookup; a later failure is not counted as one", async () => {

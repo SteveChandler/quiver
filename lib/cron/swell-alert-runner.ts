@@ -1716,18 +1716,22 @@ async function sendFirstSighting(
   let rarityAssessments = 0;
   let rejectedForRarity = false;
   for (const candidate of candidates) {
-    const home = await homeSwellFor(deps, summary, candidate, now);
-    if (home === "skip") continue;
-    // The card's days, all from one swell: the push names the days the Home card shows.
-    const swell: OutlookSwell = home
-      ? { ...candidate, arrivalAt: home.arrivalAt, peakAt: home.peakAt, fadeAt: home.fadeAt }
-      : candidate;
     if (dailyCallOwnsToday(profile)
-      && getLocalDateString(new Date(swell.peakAt), profile.timezone) === getLocalDateString(now, profile.timezone)) {
+      && getLocalDateString(new Date(candidate.peakAt), profile.timezone) === getLocalDateString(now, profile.timezone)) {
       increment(summary, "skipped_daily_call_owns_today");
       continue;
     }
-    if (await deps.hasFirstSightingAlert(profile.id, [swell.id, swell.eventKey])) continue;
+    if (await deps.hasFirstSightingAlert(profile.id, [candidate.id, candidate.eventKey])) continue;
+    const home = await homeSwellFor(deps, summary, candidate, now);
+    if (home === "skip") continue;
+    // The region event's times are its lead beach's. They name the push's days, all three from that one event,
+    // only when it peaks on the candidate's local day; else the beach's own days stand, so neither the card's day
+    // nor the beach's day strip is contradicted.
+    const sameDay = home !== null && getLocalDateString(new Date(home.peakAt), profile.timezone)
+      === getLocalDateString(new Date(candidate.peakAt), profile.timezone);
+    const swell: OutlookSwell = home && sameDay
+      ? { ...candidate, arrivalAt: home.arrivalAt, peakAt: home.peakAt, fadeAt: home.fadeAt }
+      : candidate;
 
     let decision = decideSend(gate.state, now, "first_sighting", false);
     if (!decision.ok && decision.exceptionEligible) {
@@ -1854,9 +1858,10 @@ async function sendFirstSighting(
           userId: profile.id,
           eventKey: swell.eventKey,
           beachId: swell.beach.id,
+          // The beach's own times: follow-ups compare this beach's detector run against them (12 h -> "moved").
           told: {
-            arrivalAt: swell.arrivalAt ?? swell.peakAt,
-            peakAt: swell.peakAt,
+            arrivalAt: candidate.arrivalAt ?? candidate.peakAt,
+            peakAt: candidate.peakAt,
             faceHeightFt: firstSightingFaceHeightFt(swell),
             periodS: swell.periodS,
             directionDeg: swell.directionDeg,
