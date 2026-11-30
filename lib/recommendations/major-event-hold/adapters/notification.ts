@@ -13,6 +13,7 @@ import type {
 import { resolveMajorEventHoldBoundary } from "./shared";
 import { canonicalSessionDecisionSchema } from "@/lib/recommendations/canonical-decision/contract";
 import { parseSkillLevel } from "@/lib/domains/user-preferences/skill-level";
+import { isRecord } from "@/lib/utils/guards";
 
 const POSITIVE_NOTIFICATION_TYPES = new Set([
   "forecast_alert",
@@ -67,10 +68,6 @@ export type NotificationMajorEventHoldResult =
       auditCode: typeof AUDIT_CODE;
       candidate: MajorEventHoldCandidate | null;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isPositivePolicyContext(
   value: unknown,

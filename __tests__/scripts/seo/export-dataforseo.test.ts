@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { isRecord } from "@/lib/utils/guards";
 
 const SCRIPT_PATH = path.join(process.cwd(), "scripts", "seo", "export-dataforseo.ts");
 const TSX_LOADER_PATH = require.resolve("tsx");
@@ -746,8 +747,4 @@ async function readRequestBody(request: http.IncomingMessage): Promise<string> {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks).toString("utf8");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

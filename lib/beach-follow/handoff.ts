@@ -9,6 +9,7 @@ import {
   type HandoffResolutionResult,
   type PriorRecommendationSummary,
 } from "@/types/exact-handoff";
+import { isRecord } from "@/lib/utils/guards";
 
 const DEFAULT_TTL_MS = 30 * 60 * 1000;
 const MAX_TTL_MS = 24 * 60 * 60 * 1000;
@@ -73,10 +74,6 @@ interface HandoffResolutionAvailability {
 
 export function isCanonicalHandoffId(value: unknown): value is string {
   return typeof value === "string" && CANONICAL_HANDOFF_ID_PATTERN.test(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasOnlyKeys(

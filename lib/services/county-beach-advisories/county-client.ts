@@ -14,6 +14,7 @@ import {
   type CountyNotificationResponse,
   type CountySiteNotification,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 const ANONYMOUS_CSRF_TOKEN = "T6C+9iB49TLra4jEsMeSckDMNhQ=";
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -28,10 +29,6 @@ export class CountyFeedError extends Error {
     this.name = "CountyFeedError";
     this.kind = kind;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJson(raw: string, endpoint: string): unknown {

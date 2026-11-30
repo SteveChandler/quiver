@@ -10,6 +10,7 @@ import {
   resolveMajorEventHoldBoundary,
   type MajorEventHoldBoundaryDecision,
 } from "./shared";
+import { isRecord } from "@/lib/utils/guards";
 
 const CIVIL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const POSTGRES_TIME_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
@@ -65,10 +66,6 @@ type SanitizedDailyIntelResponse<TIntel extends DailyIntelResponseLike> =
     raw_intel_data: unknown;
     recommendationAvailability: RecommendationAvailability;
   };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;

@@ -1,4 +1,5 @@
 import type { CompetitorDelta, StoreListingSnapshot, StoreSnapshotInput } from "./types";
+import { isRecord } from "../../utils/guards";
 
 interface StoreTarget {
   app: string;
@@ -75,8 +76,4 @@ function numberOrUndefined(raw: unknown): number | undefined {
 
 function isString(value: string | undefined): value is string {
   return typeof value === "string";
-}
-
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }
