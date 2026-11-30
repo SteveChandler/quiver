@@ -10,6 +10,7 @@ import type {
   VercelExportInput,
   VercelReferrerMetric,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 const OUTREACH_STATUS_VALUES = new Set([
   "queued",
@@ -444,8 +445,4 @@ function booleanFieldValue(value: unknown): boolean | undefined {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

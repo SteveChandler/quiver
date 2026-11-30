@@ -35,6 +35,7 @@ import type {
 } from "../../lib/seo/agent-workflow/dataforseo-export";
 import { loadSeoEnv } from "./load-env";
 import { fetchWithRetry } from "./resilient-fetch";
+import { isRecord } from "../../lib/utils/guards";
 
 loadSeoEnv();
 
@@ -782,10 +783,6 @@ function dataForSeoMessage(raw: unknown): string {
     return "";
   }
   return `: ${raw.status_message}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function unique<T>(values: T[]): T[] {

@@ -1,4 +1,5 @@
 import { FollowTopic } from '@/types/beach-follow';
+import { isRecord } from '@/lib/utils/guards';
 
 // =============================================================================
 // Event Configuration
@@ -359,10 +360,6 @@ const BFR_ONLY_EVENT_SET = new Set<string>([
   ...BFR_WEB_EVENT_TYPES,
   BFR_EXACT_CALL_HANDOFF_EVENTS.resolved,
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function hasOnlyKeys(
   value: Record<string, unknown>,

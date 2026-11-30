@@ -6,15 +6,12 @@ import type {
   ResolvedMajorEventHold,
   SafetyCohort,
 } from "./types";
+import { isRecord } from "@/lib/utils/guards";
 
 export const P0_PROTECTED_ALTERNATIVE_POLICY_VERSION =
   "protected-alternative-explicit-none-v1" as const;
 
 const ISO_INSTANT_PATTERN = /(?:Z|[+-]\d{2}:\d{2})$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseInstant(value: unknown): number | null {
   if (typeof value !== "string" || !ISO_INSTANT_PATTERN.test(value))

@@ -10,6 +10,7 @@ import { readLatestCompetitorReportDeltas } from "../../lib/seo/agent-workflow/c
 import { currentAuditDate, resolveSeoAuditFile } from "../../lib/seo/agent-workflow/audit-paths";
 import type { StoreListingSnapshot } from "../../lib/seo/agent-workflow/types";
 import { fetchJsonWithRetry } from "./resilient-fetch";
+import { isRecord } from "../../lib/utils/guards";
 
 const outputPath = getFlag("--output") ??
   resolveSeoAuditFile("STORE-SNAPSHOT.json", currentAuditDate());
@@ -109,8 +110,4 @@ function writeJson(value: unknown): void {
 function getFlag(name: string): string | null {
   const index = process.argv.indexOf(name);
   return index === -1 ? null : process.argv[index + 1] ?? null;
-}
-
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }
