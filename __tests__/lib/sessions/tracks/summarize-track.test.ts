@@ -30,6 +30,11 @@ describe("track geometry", () => {
     expect(angleDiffDeg(350, 10)).toBe(20);
     expect(angleDiffDeg(10, 190)).toBe(180);
   });
+
+  it("returns a finite distance for antipodal GPS coordinates", () => {
+    expect(haversineM({ lat: 8, lon: 0 }, { lat: -8, lon: 180 }))
+      .toBeCloseTo(Math.PI * 6_371_000);
+  });
 });
 
 describe("summarizeTrack", () => {

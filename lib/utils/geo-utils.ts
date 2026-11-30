@@ -29,7 +29,9 @@ export function haversineCentralAngle(
       Math.cos((lat2 * Math.PI) / 180) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
-  return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  // Floating-point rounding can push the value above 1 for antipodal points.
+  const clamped = Math.max(0, Math.min(1, a));
+  return 2 * Math.atan2(Math.sqrt(clamped), Math.sqrt(1 - clamped));
 }
 
 /**
