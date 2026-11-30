@@ -35,6 +35,8 @@ import * as outlookLoader from "@/lib/services/discovery/swell-outlook-loader";
 import snapshot from "@/__tests__/fixtures/grandview-crossing-swells-20260911.json";
 import { firstSightingHazardFrom, runSwellAlertCron, type SwellAlertProfile, type SwellOutlookDeps, type PinnedSwellEvaluation } from "@/lib/cron/swell-alert-runner";
 import type { PushRegionStory } from "@/lib/alerts/swell-outlook/first-sighting";
+import type { OutlookSwell } from "@/lib/services/discovery/swell-outlook-types";
+import { SWELL_FIRST_SIGHTING_HOME_MATCH_FLAG } from "@/lib/flags/swell-outlook";
 import { EMPTY_SWELL_ENGAGEMENT, type SwellEngagementState } from "@/lib/alerts/swell-outlook/engagement";
 import { EMPTY_SWELL_OUTLOOK_USER_STATE, SwellOutlookStateConflictError, type SwellOutlookStateTransition, type SwellOutlookUserState } from "@/lib/alerts/swell-outlook/state";
 import type { SwellFollowupState } from "@/lib/alerts/swell-followup/state";
@@ -93,8 +95,14 @@ function makeDeps(overrides: Record<string, unknown> = {}): SwellOutlookDeps & R
     loadFirstSightingHazard: jest.fn(async () => null),
     loadBeachDistancesKm: jest.fn(async (_profile: SwellAlertProfile, beachIds: readonly string[]) =>
       new Map(beachIds.map((beachId) => [beachId, 0]))),
+    // The Home card shows the swell with the same days unless a test says otherwise.
+    loadHomeSwellEvent: jest.fn(async (swell: OutlookSwell) => homeEcho(swell)),
     ...overrides,
   } as never as SwellOutlookDeps & Record<string, jest.Mock>;
+}
+
+function homeEcho(swell: OutlookSwell): { key: string; arrivalAt: string | null; peakAt: string; fadeAt: string | null } {
+  return { key: `San Diego:${swell.directionLabel}:${swell.peakAt.slice(0, 10)}`, arrivalAt: swell.arrivalAt, peakAt: swell.peakAt, fadeAt: swell.fadeAt ?? null };
 }
 
 function savedState(deps: ReturnType<typeof makeDeps>, fresh: SwellOutlookUserState = EMPTY_SWELL_OUTLOOK_USER_STATE): SwellOutlookUserState {
@@ -155,6 +163,72 @@ describe("swell alert cron: outlook users", () => {
     expect(sent.payload).toMatchObject({ event_key: swell.eventKey, kind: "coming" });
     expect(deps.saveEngagement).toHaveBeenCalledTimes(1);
     expect(savedState(deps)).toMatchObject({ consecutiveUnanswered: 1, lastFirstSightingAt: MORNING.toISOString() });
+  });
+
+  describe("Home Swell Watch parity", () => {
+    afterEach(() => { delete process.env[SWELL_FIRST_SIGHTING_HOME_MATCH_FLAG]; });
+
+    it("sends nothing for a swell the Home card does not show, and tries the next candidate", async () => {
+      const unseen = outlookSwell({ id: "unseen", eventKey: `${HOME}:SW:2026-09-22:p`, faceHeightFt: { min: 5, max: 6 } });
+      const shown = outlookSwell();
+      const deps = makeDeps({
+        loadOutlook: jest.fn(async () => [unseen, shown]),
+        loadHomeSwellEvent: jest.fn(async (swell: OutlookSwell) => (swell.id === "unseen" ? null : homeEcho(swell))),
+      });
+      const summary = await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      expect(deps.loadHomeSwellEvent).toHaveBeenCalledTimes(2);
+      expect(summary.skippedCounts.skipped_not_on_home).toBe(1);
+      expect(summary.sentByKind.coming).toBe(1);
+      expect(deps.enqueue.mock.calls[0][0].payload).toMatchObject({ event_key: shown.eventKey });
+    });
+
+    it("sends nothing when the Home card shows no swell at all", async () => {
+      const deps = makeDeps({ loadHomeSwellEvent: jest.fn(async () => null) });
+      const summary = await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      expect(summary.sentByKind.coming).toBeUndefined();
+      expect(deps.insertAlert).not.toHaveBeenCalled();
+      expect(deps.enqueue).not.toHaveBeenCalled();
+      expect(summary.skippedCounts.skipped_not_on_home).toBe(1);
+    });
+
+    it("names the days the Home card shows, all from the card's swell", async () => {
+      // The pulse peaks Mon Sep 21; the card's swell peaks Tue Sep 22 and fades Wed.
+      const home = { key: "San Diego:WNW:2026-09-22", arrivalAt: "2026-09-21T22:00:00.000Z",
+        peakAt: "2026-09-22T18:00:00.000Z", fadeAt: "2026-09-23T15:00:00.000Z" };
+      const deps = makeDeps({ loadHomeSwellEvent: jest.fn(async () => home) });
+      await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      const payload = deps.enqueue.mock.calls[0][0].payload;
+      expect(payload).toMatchObject({ peak_date: "2026-09-22", forecast_at: home.peakAt, event_start_date: "2026-09-21",
+        event_key: outlookSwell().eventKey });
+      expect(payload.body).toContain("Builds from Monday Sep 21, peaks Tuesday Sep 22");
+      expect(deps.insertAlert).toHaveBeenCalledWith(expect.objectContaining({ peakDate: "2026-09-22" }));
+    });
+
+    it("skips and reports a failed Home lookup; a later failure is not counted as one", async () => {
+      const failing = makeDeps({ loadHomeSwellEvent: jest.fn(async () => { throw new Error("region build down"); }) });
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+      const summary = await runSwellAlertCron({ now: MORNING, deps: failing as never });
+      expect(summary.skippedCounts.skipped_home_match_failed).toBe(1);
+      expect(failing.enqueue).not.toHaveBeenCalled();
+      expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error),
+        expect.objectContaining({ tags: expect.objectContaining({ component: "swell-home-match" }) }));
+
+      jest.mocked(Sentry.captureException).mockClear();
+      const later = makeDeps({ enqueue: jest.fn(async () => ({ enqueued: false as const, reason: "error" })) });
+      const laterSummary = await runSwellAlertCron({ now: MORNING, deps: later as never });
+      expect(laterSummary.skippedCounts.skipped_home_match_failed).toBeUndefined();
+      expect(laterSummary.skippedCounts.enqueue_failed).toBe(1);
+      expect(Sentry.captureException).not.toHaveBeenCalledWith(expect.anything(),
+        expect.objectContaining({ tags: expect.objectContaining({ component: "swell-home-match" }) }));
+    });
+
+    it("keeps the pulse-only rule while SWELL_FIRST_SIGHTING_HOME_MATCH_ENABLED is false", async () => {
+      process.env[SWELL_FIRST_SIGHTING_HOME_MATCH_FLAG] = "false";
+      const deps = makeDeps({ loadHomeSwellEvent: jest.fn(async () => null) });
+      const summary = await runSwellAlertCron({ now: MORNING, deps: deps as never });
+      expect(deps.loadHomeSwellEvent).not.toHaveBeenCalled();
+      expect(summary.sentByKind.coming).toBe(1);
+    });
   });
 
   it("passes beginner to the lead hold check only on the go-check path (:1548)", async () => {

@@ -83,7 +83,8 @@ import {
   type FirstSightingHazard,
   type PushRegionStory,
 } from "@/lib/alerts/swell-outlook/first-sighting";
-import { createPushStoryCache, loadPushRegionStory, type PushSwell } from "@/lib/alerts/swell-events/regional-match";
+import { createPushStoryCache, loadHomeSwellEvent, loadPushRegionStory, type PushSwell } from "@/lib/alerts/swell-events/regional-match";
+import type { InternalRegionEvent } from "@/lib/alerts/swell-events/regional";
 import { namesSize } from "@/lib/services/discovery/week-scout-story-claims";
 import { isSwellStoryPushEnabled } from "@/lib/flags/swell-story";
 import {
@@ -95,7 +96,7 @@ import {
 } from "@/lib/alerts/swell-outlook/state";
 import { findTideAwareWindow, type TideAwareWindowResult } from "@/lib/alerts/surf-window/tide-aware-window";
 import { isTideReasonEligibleBeach } from "@/lib/alerts/surf-window/unverified-tide-bands";
-import { isSwellOutlookEnabled, isSwellOutlookUserAllowed, isSwellOutlookTideWindowEnabled } from "@/lib/flags/swell-outlook";
+import { isFirstSightingHomeMatchEnabled, isSwellOutlookEnabled, isSwellOutlookUserAllowed, isSwellOutlookTideWindowEnabled } from "@/lib/flags/swell-outlook";
 import { loadSwellOutlookForUser } from "@/lib/services/discovery/swell-outlook-loader";
 import type { OutlookSwell, StoredOutlookList } from "@/lib/services/discovery/swell-outlook-types";
 import { enqueueNotification } from "@/lib/notifications/enqueue";
@@ -276,6 +277,8 @@ export interface SwellAlertDeps {
   isStoryPushEnabled?: () => Promise<boolean>;
   /** The region swell behind a push and its card sentence; null when none matches. */
   loadPushStory?: (userId: string, swell: PushSwell, now: Date, options: PushStoryOptions) => Promise<PushRegionStory | null>;
+  /** The Home Swell Watch card's swell for a first sighting; null when the card does not show it. */
+  loadHomeSwellEvent?: (swell: OutlookSwell, now: Date) => Promise<Pick<InternalRegionEvent, "arrivalAt" | "peakAt" | "fadeAt" | "key"> | null>;
 }
 
 export interface SwellFollowupDeps {
@@ -1291,6 +1294,9 @@ function defaultDependencies(args: {
     isStoryPushEnabled: args.deps?.isStoryPushEnabled ?? isSwellStoryPushEnabled,
     loadPushStory: args.deps?.loadPushStory
       ?? ((userId, swell, now, options) => loadPushRegionStory({ client: getClient(), userId, swell, now, ...options, cache: pushStoryCache })),
+    loadHomeSwellEvent: args.deps?.loadHomeSwellEvent
+      ?? ((swell, now) => loadHomeSwellEvent({ client: getClient(), now, cache: pushStoryCache,
+        swell: { eventKey: swell.eventKey, beachId: swell.beach.id, peakAt: swell.peakAt, directionDeg: swell.directionDeg } })),
     hazardLookupFailures: hazardRun.failures,
   };
 }
@@ -1650,6 +1656,36 @@ export async function loadSurfWindow(
     verdictFor: (row) => verdictFor(row, beach), isTideReasonEligible: isTideReasonEligibleBeach });
 }
 
+type HomeSwell = Pick<InternalRegionEvent, "arrivalAt" | "peakAt" | "fadeAt" | "key">;
+
+/**
+ * The Home Swell Watch card's swell for a first-sighting candidate. "skip" when the card does not show it, or when
+ * the card's swell can't be read: a push about a swell Home does not show is the false alarm this gate removes.
+ * Null (no gate) while SWELL_FIRST_SIGHTING_HOME_MATCH_ENABLED is "false" or no lookup is wired.
+ */
+async function homeSwellFor(
+  deps: OutlookRunnerDeps,
+  summary: SwellAlertRunSummary,
+  swell: OutlookSwell,
+  now: Date,
+): Promise<HomeSwell | "skip" | null> {
+  if (!deps.loadHomeSwellEvent || !isFirstSightingHomeMatchEnabled()) return null;
+  let home: HomeSwell | null;
+  try {
+    home = await deps.loadHomeSwellEvent(swell, now);
+  } catch (error) {
+    console.warn(`[swell-alert] Home swell lookup failed for ${swell.beach.id}:`, error);
+    Sentry.captureException(error, { level: "warning", tags: { cron_route: "/api/cron/swell-alert", component: "swell-home-match" } });
+    increment(summary, "skipped_home_match_failed");
+    return "skip";
+  }
+  if (!home) {
+    increment(summary, "skipped_not_on_home");
+    return "skip";
+  }
+  return home;
+}
+
 async function sendFirstSighting(
   deps: OutlookRunnerDeps,
   summary: SwellAlertRunSummary,
@@ -1679,7 +1715,13 @@ async function sendFirstSighting(
 
   let rarityAssessments = 0;
   let rejectedForRarity = false;
-  for (const swell of candidates) {
+  for (const candidate of candidates) {
+    const home = await homeSwellFor(deps, summary, candidate, now);
+    if (home === "skip") continue;
+    // The card's days, all from one swell: the push names the days the Home card shows.
+    const swell: OutlookSwell = home
+      ? { ...candidate, arrivalAt: home.arrivalAt, peakAt: home.peakAt, fadeAt: home.fadeAt }
+      : candidate;
     if (dailyCallOwnsToday(profile)
       && getLocalDateString(new Date(swell.peakAt), profile.timezone) === getLocalDateString(now, profile.timezone)) {
       increment(summary, "skipped_daily_call_owns_today");
