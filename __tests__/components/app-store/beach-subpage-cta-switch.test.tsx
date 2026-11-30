@@ -134,6 +134,20 @@ describe("BeachSubPageCtaSwitch", () => {
     expect(screen.queryByTestId("install-app-cta")).not.toBeInTheDocument();
   });
 
+  it("gives the signup bar back once the cam install sheet has claimed the visit", async () => {
+    // The sheet owns the install ask for the rest of the visit; with the card
+    // stepping aside the slot must fall back to the signup bar, as it does with
+    // the flag off, not stay empty.
+    window.sessionStorage.setItem("quiver_install_ask_claimed_v1", "cam_install_sheet");
+    setUserAgent(IPHONE_SAFARI_UA);
+    render(createSwitch());
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sticky-signup-bar")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("install-app-cta")).not.toBeInTheDocument();
+  });
+
   it("keeps the server-default path when the install flag is off", async () => {
     setUserAgent(IPHONE_SAFARI_UA);
     render(createSwitch(false));
