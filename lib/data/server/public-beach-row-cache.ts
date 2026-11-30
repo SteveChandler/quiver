@@ -99,20 +99,6 @@ export async function tryReadCachedPublicBeachRows<T>(
   }
 }
 
-export async function readPublicBeachRows<T, E>(
-  client: object,
-  key: string,
-  ttl: number,
-  load: () => PromiseLike<{ data: T; error: E | null }>,
-  isValid: (data: T) => boolean,
-): Promise<{ data: T; error: E | null }> {
-  if (!canCachePublicBeachRows(client)) return load();
-  const cached = await tryReadCachedPublicBeachRows(client, key, ttl, load, isValid);
-  if (cached.kind === "hit") return { data: cached.rows, error: null };
-  if (cached.kind === "error") return cached.result as { data: T; error: E | null };
-  return load();
-}
-
 export async function readPublicBeachRowsForIds<T, E>(
   client: object,
   key: string,

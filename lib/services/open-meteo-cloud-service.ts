@@ -32,7 +32,7 @@ interface OpenMeteoCloudResponse {
   };
 }
 
-export function buildOpenMeteoCloudUrl(lat: number, lon: number, forecastDays: number): string {
+function buildOpenMeteoCloudUrl(lat: number, lon: number, forecastDays: number): string {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
