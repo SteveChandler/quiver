@@ -12,7 +12,7 @@ export type GateScopeRule = {
   label: string;
 };
 
-export type GateEventScope = "counted" | "out-of-scope" | "dev-build";
+type GateEventScope = "counted" | "out-of-scope" | "dev-build";
 
 function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
