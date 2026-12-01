@@ -266,9 +266,12 @@ export function getWaterTempComparisonDisplay(
   const stations = readings.map(({ source, station }) =>
     parseWaterTempStation({ ...station, water_temp_source: source }, now),
   );
-  const stationTags = stations.map((station) =>
-    station && formatWaterTempStationName(station.name, station.id).short.toUpperCase(),
-  );
+  // A bare place name on a card reads as the break's own location.
+  const stationTags = stations.map((station) => {
+    if (!station) return null;
+    const { short } = formatWaterTempStationName(station.name, station.id);
+    return (short.startsWith("Station ") ? short : `${short} station`).toUpperCase();
+  });
   const first = stations[0];
   if (stations.length < 2 || !first?.id || !stations.every((station) => station?.id === first.id)) {
     return { intro: getPhaseOneGridIntro(readings), stationTags };

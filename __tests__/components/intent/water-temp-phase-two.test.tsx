@@ -134,7 +134,7 @@ it("uses the newest observation in the shared grid intro even when the next card
   );
   for (const beach of gridBeaches) {
     const card = screen.getByRole("link", { name: new RegExp(beach.beachName) });
-    expect(within(card).getByText("LA JOLLA")).toHaveClass("font-mono", "truncate");
+    expect(within(card).getByText("LA JOLLA STATION")).toHaveClass("font-mono", "truncate");
   }
 });
 
@@ -153,8 +153,8 @@ it("preserves the Phase 1 intro and gives mixed-station cards their own names", 
 
   expect(screen.getByText("Each value comes from the nearest station or sensor on record, or a seasonal estimate where none is in range. Water at each break can run a degree or two off.")).toBeVisible();
   expect(screen.queryByText("Tue 4:30 AM")).toBeNull();
-  expect(within(screen.getByRole("link", { name: /La Jolla Shores/ })).getByText("LA JOLLA")).toBeVisible();
-  expect(within(screen.getByRole("link", { name: /Windansea/ })).getByText("SAN DIEGO")).toBeVisible();
+  expect(within(screen.getByRole("link", { name: /La Jolla Shores/ })).getByText("LA JOLLA STATION")).toBeVisible();
+  expect(within(screen.getByRole("link", { name: /Windansea/ })).getByText("SAN DIEGO STATION")).toBeVisible();
 });
 
 it.each([
@@ -166,7 +166,7 @@ it.each([
 
   expect(screen.queryByText(/breaks share one reading/)).toBeNull();
   const otherCard = screen.getByRole("link", { name: /Windansea/ });
-  expect(within(otherCard).queryByText("LA JOLLA") !== null).toBe(
+  expect(within(otherCard).queryByText("LA JOLLA STATION") !== null).toBe(
     override.station?.water_temp_observed_at !== undefined,
   );
   expect(within(otherCard).getByText("72°F")).toBeVisible();
