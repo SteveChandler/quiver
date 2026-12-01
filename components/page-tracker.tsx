@@ -16,6 +16,7 @@ import type { ReadonlyURLSearchParams } from "next/navigation";
 import { useTrackEvent } from "@/hooks/use-track-event";
 import { getLaunchPageMetadata } from "@/lib/analytics/launch-campaign";
 import { getWebAnalyticsContext } from "@/lib/analytics/web-context";
+import { recordAuthOrigin, type AuthOriginArrival } from "@/lib/auth/leave-auth-page";
 
 type ShareAttributionMetadata = {
   share_id?: string;
@@ -58,6 +59,38 @@ export function PageTracker() {
   const prevTrackingKey = useRef<string | null>(null);
   const prevPathname = useRef<string | null>(null);
   const trackedShareIds = useRef<Set<string>>(new Set());
+  const authOriginLoaded = useRef(false);
+  const onAuthOrigin = useRef(false);
+  const traversedHistory = useRef(false);
+
+  // Close on an auth page returns here in browsers without the Navigation API.
+  useEffect(() => {
+    const arrival: AuthOriginArrival = !authOriginLoaded.current
+      ? "load"
+      : onAuthOrigin.current && !traversedHistory.current
+        ? "push-from-origin"
+        : "other";
+    onAuthOrigin.current = recordAuthOrigin(arrival);
+    authOriginLoaded.current = true;
+    traversedHistory.current = false;
+  }, [pathname, searchParams]);
+
+  useEffect(() => {
+    const onPopState = (): void => {
+      traversedHistory.current = true;
+    };
+    // popstate fires first; a hash-only move runs no route effect to reset it.
+    const onHashChange = (): void => {
+      onAuthOrigin.current = recordAuthOrigin("other");
+      traversedHistory.current = false;
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, []);
 
   useEffect(() => {
     const attributionMetadata = getShareAttributionMetadata(searchParams);
