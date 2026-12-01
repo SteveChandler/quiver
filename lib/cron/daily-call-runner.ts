@@ -77,6 +77,9 @@ import {
 const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const GRID_MS = 3 * HOUR_MS;
+const DAILY_CALL_CONCURRENCY = 5;
+// Reserve 60 seconds of the route's 300-second limit for active users and the run summary.
+const DAILY_CALL_START_BUDGET_MS = 240_000;
 
 export interface DailyCallCandidate {
   pool: PoolBeach;
@@ -106,6 +109,7 @@ export const RANKING_VERDICT_MISMATCH_RECORD_CAP = 20;
 
 interface DailyCallRunSummary {
   evaluated: number;
+  unreached: number;
   sent: number;
   silent: number;
   skippedCounts: Record<string, number>;
@@ -1106,10 +1110,12 @@ export async function runDailyCallCron(args: {
   deps?: Partial<DailyCallDeps & DailyCallRankingDeps>;
 }): Promise<DailyCallRunSummary> {
   const startedAt = Date.now();
+  const deadline = startedAt + DAILY_CALL_START_BUDGET_MS;
   const supabase = args.supabase ?? createSupabaseServiceRoleClient();
   const deps = { ...defaultDeps(supabase), ...args.deps };
   const summary: DailyCallRunSummary = {
     evaluated: 0,
+    unreached: 0,
     sent: 0,
     silent: 0,
     skippedCounts: skippedCounts(),
@@ -1124,25 +1130,26 @@ export async function runDailyCallCron(args: {
   }
 
   const profiles = await deps.loadProfiles(supabase);
-  for (const loadedProfile of profiles) {
-    const { anchor, source } = resolveLocationAnchor(
-      loadedProfile.location,
-      args.now,
-      loadedProfile.homeBeach,
-      DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS,
-    );
-    const profile = { ...loadedProfile, location: source === "location" ? loadedProfile.location : null, anchorSource: source, anchor };
+  async function processProfile(loadedProfile: DailyCallProfile): Promise<void> {
     summary.evaluated += 1;
-    if (profile.notifPushEnabled !== true || profile.notifForecastAlerts !== true) {
-      increment(summary, "disabled");
-      continue;
-    }
-    if (!deps.isUserAllowed(profile.id)) {
-      increment(summary, "allowlist");
-      continue;
-    }
 
     try {
+      const { anchor, source } = resolveLocationAnchor(
+        loadedProfile.location,
+        args.now,
+        loadedProfile.homeBeach,
+        DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS,
+      );
+      const profile = { ...loadedProfile, location: source === "location" ? loadedProfile.location : null, anchorSource: source, anchor };
+      if (profile.notifPushEnabled !== true || profile.notifForecastAlerts !== true) {
+        increment(summary, "disabled");
+        return;
+      }
+      if (!deps.isUserAllowed(profile.id)) {
+        increment(summary, "allowlist");
+        return;
+      }
+
       const timezone = deps.resolveTimezone(profile);
       if (!isSendHour({
         now: args.now,
@@ -1151,18 +1158,18 @@ export async function runDailyCallCron(args: {
         sunrise: deps.getSunrise(profile, args.now),
       })) {
         increment(summary, "not_send_hour");
-        continue;
+        return;
       }
       const alertDate = getLocalDateString(args.now, timezone);
       // Home-beach picks are for a place the surfer is not; say nothing rather than send them.
       if (source === "home" && isAwayFromHome(loadedProfile.location, args.now, profile.homeBeach)) {
         increment(summary, "away_from_home");
         summary.silent += 1;
-        continue;
+        return;
       }
       if (await deps.alreadySentToday(profile.id, alertDate)) {
         increment(summary, "already_sent_today");
-        continue;
+        return;
       }
       // The same skill-first cap as Home's Week Scout, so the two choose from one list.
       const { pool } = capNearbyPool(await deps.loadPool({
@@ -1175,7 +1182,7 @@ export async function runDailyCallCron(args: {
       if (pool.length === 0) {
         increment(summary, "no_pool");
         summary.silent += 1;
-        continue;
+        return;
       }
       let winner: DailyCallCandidate;
       let options: DailyCallCandidate[];
@@ -1191,7 +1198,7 @@ export async function runDailyCallCron(args: {
             if (records.length < RANKING_VERDICT_MISMATCH_RECORD_CAP) records.push(shared.mismatch);
             summary.rankingVerdictMismatches = records;
           }
-          continue;
+          return;
         }
         ({ winner, options, home } = shared);
       } else {
@@ -1205,7 +1212,7 @@ export async function runDailyCallCron(args: {
         if (!built.hadForecasts) {
           increment(summary, "no_forecast");
           summary.silent += 1;
-          continue;
+          return;
         }
         // The push never names a beach the app withholds; that includes home in the comparison line.
         const held = await deps.resolveHeldBeaches({
@@ -1241,7 +1248,7 @@ export async function runDailyCallCron(args: {
               ? "no_in_window_row" : "no_go_window");
           }
           summary.silent += 1;
-          continue;
+          return;
         }
         const seenBeachIds = new Set([winner.pool.beach.id]);
         options = [...eligible].sort((left, right) =>
@@ -1270,7 +1277,7 @@ export async function runDailyCallCron(args: {
       if (!vars.swell) {
         increment(summary, "no_swell_copy");
         summary.silent += 1;
-        continue;
+        return;
       }
       const title = deps.selectTitle({
         pool: "daily",
@@ -1311,11 +1318,25 @@ export async function runDailyCallCron(args: {
         });
       }
     } catch (error) {
-      console.error(`[daily-call] Error processing ${profile.id}:`, error);
+      console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;
     }
   }
 
+  let nextIndex = 0;
+  async function worker(): Promise<void> {
+    while (nextIndex < profiles.length && Date.now() < deadline) {
+      const index = nextIndex;
+      nextIndex += 1;
+      await processProfile(profiles[index]);
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(DAILY_CALL_CONCURRENCY, profiles.length) }, worker));
+  summary.unreached = profiles.length - nextIndex;
   summary.durationMs = Date.now() - startedAt;
+  if (summary.unreached > 0) {
+    console.warn("[daily-call] Stopped taking profiles at the run deadline", { unreached: summary.unreached });
+  }
   return summary;
 }

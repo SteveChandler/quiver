@@ -983,6 +983,54 @@ describe("shared ranking (flag on)", () => {
     refiner.mockReturnValue(null);
   });
 
+  it.each([
+    { users: 120, perUserMs: 5_000, reached: 120, durationMs: 120_000 },
+    { users: 28, perUserMs: 50_000, reached: 25, durationMs: 250_000 },
+  ])("bounds ranking and counts unreached users ($users users, $perUserMs ms each)", async ({ users, perUserMs, reached, durationMs }) => {
+    jest.useFakeTimers({ now });
+    const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const profiles = Array.from({ length: users }, (_, index) => ({
+      ...profile, id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    }));
+    const events = new Set<string>();
+    const dayResult = { days: [day([window(blacksId)])] } as CanonicalWeekScoutResponse;
+    let active = 0;
+    let peak = 0;
+    const mocked = sharedDeps(undefined, {
+      loadProfiles: async () => profiles,
+      rankDay: jest.fn(async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise<void>((resolve) => setTimeout(resolve, perUserMs));
+        active -= 1;
+        return dayResult;
+      }),
+      alreadySentToday: async (id, date) => events.has(`daily_call:${id}:${date}`),
+      enqueue: jest.fn(async ({ dedupeKey }) => {
+        if (dedupeKey) events.add(dedupeKey);
+        return { enqueued: true as const, eventId: "daily-call-event" };
+      }),
+    });
+    try {
+      const run = runDailyCallCron({ now, supabase, deps: mocked });
+      await jest.runAllTimersAsync();
+      expect(await run).toMatchObject({ evaluated: reached, sent: reached, unreached: users - reached, errors: 0, durationMs });
+      expect(peak).toBe(5);
+      expect(active).toBe(0);
+      expect(mocked.rankDay).toHaveBeenCalledTimes(reached);
+      expect(warning).toHaveBeenCalledTimes(reached < users ? 1 : 0);
+
+      const retry = runDailyCallCron({ now, supabase, deps: mocked });
+      await jest.runAllTimersAsync();
+      expect(await retry).toMatchObject({ sent: users - reached, unreached: 0, skippedCounts: { already_sent_today: reached } });
+      expect(mocked.enqueue).toHaveBeenCalledTimes(users);
+      expect(events).toEqual(new Set(profiles.map(({ id }) => `daily_call:${id}:2026-09-16`)));
+    } finally {
+      warning.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   afterEach(() => {
     verdict.mockReset().mockImplementation(
       jest.requireActual("@/lib/alerts/canonical-forecast-verdict").evaluateForecastVerdict,
@@ -1404,7 +1452,10 @@ describe("shared ranking (flag on)", () => {
     try {
       const result = await runDailyCallCron({ now: new Date("2026-09-16T13:08:00.000Z"), supabase, deps: mocked });
       expect(result.skippedCounts.ranking_verdict_mismatch).toBe(total);
-      expect(result.rankingVerdictMismatches?.map((record) => record.userId)).toEqual(ids.slice(0, RANKING_VERDICT_MISMATCH_RECORD_CAP));
+      expect(result.rankingVerdictMismatches).toHaveLength(RANKING_VERDICT_MISMATCH_RECORD_CAP);
+      const sampledIds = new Set(result.rankingVerdictMismatches?.map((record) => record.userId));
+      expect(sampledIds.size).toBe(RANKING_VERDICT_MISMATCH_RECORD_CAP);
+      expect(ids).toEqual(expect.arrayContaining([...sampledIds]));
       expect(Buffer.byteLength(JSON.stringify({ data: result }))).toBeLessThan(8192);
     } finally {
       info.mockRestore();
