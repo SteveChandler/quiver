@@ -156,7 +156,7 @@ export function WaterTempHeroSection({ data, cityName }: WaterTempHeroSectionPro
                       strokeOpacity={0}
                     />
                     <ReferenceLine
-                      y={currentTemp}
+                      y={points.at(-1)?.tempF}
                       stroke="#B65F1A"
                       strokeDasharray="6 5"
                       strokeOpacity={0.55}

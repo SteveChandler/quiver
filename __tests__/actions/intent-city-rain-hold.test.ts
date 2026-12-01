@@ -37,7 +37,7 @@ const BEACHES = [
 ];
 
 /** Every chained call returns the query; awaiting it yields `rows`, `.single()` the first row. */
-function query(rows: unknown[], onSelect?: (columns: string) => void) {
+function query(rows: Array<Record<string, unknown>>, onSelect?: (columns: string) => void) {
   const result = { data: rows, error: null };
   const chain: Record<string, unknown> = {
     single: jest.fn(async () => ({ data: rows[0] ?? null, error: null })),
@@ -48,7 +48,11 @@ function query(rows: unknown[], onSelect?: (columns: string) => void) {
     onSelect?.(columns);
     return chain;
   });
-  for (const method of ["or", "eq", "in", "ilike", "gte", "lt", "lte", "not", "order", "limit"]) {
+  chain.eq = jest.fn((column: string, value: unknown) => {
+    if (column === "beach_id") result.data = rows.filter((row) => row.beach_id === value);
+    return chain;
+  });
+  for (const method of ["or", "in", "ilike", "gte", "lt", "lte", "not", "order", "limit"]) {
     chain[method] = jest.fn(() => chain);
   }
   return chain;
