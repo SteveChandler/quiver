@@ -1,5 +1,7 @@
 import {
+  CLOUD_REFRESH_S,
   fetchHourlyCloudCover,
+  resetCloudCoverCacheForTests,
   parseOpenMeteoCloudResponse,
   resolveSkyCondition,
   skyWordsForCover,
@@ -85,6 +87,7 @@ describe("parseOpenMeteoCloudResponse", () => {
 
 describe("fetchHourlyCloudCover", () => {
   const realFetch = global.fetch;
+  beforeEach(() => resetCloudCoverCacheForTests());
   afterEach(() => {
     global.fetch = realFetch;
     jest.restoreAllMocks();
@@ -119,5 +122,108 @@ describe("fetchHourlyCloudCover", () => {
       json: () => Promise.reject(new SyntaxError("Unexpected token <")),
     }) as never;
     await expect(fetchHourlyCloudCover(32.85, -117.26, 16)).rejects.toThrow(SyntaxError);
+  });
+});
+
+describe("fetchHourlyCloudCover reuses one request per beach inside the refresh window", () => {
+  const realFetch = global.fetch;
+  const body = {
+    hourly: { time: ["2026-11-29T21:00"], cloud_cover: [40], cloud_cover_low: [97], is_day: [1] },
+  };
+  const okResponse = () => ({ ok: true, status: 200, json: async () => body });
+  const windansea: [number, number] = [32.8299, -117.2823];
+  const marineStreet: [number, number] = [32.840443, -117.282078];
+  const start = Date.parse("2026-11-30T12:00:00Z");
+  const fetchMock = () => global.fetch as jest.Mock;
+  const fetchedUrl = (i: number) => new URL(fetchMock().mock.calls[i][0] as string);
+  const fetchFor = ([lat, lon]: [number, number]) => fetchHourlyCloudCover(lat, lon, 14);
+
+  beforeEach(() => resetCloudCoverCacheForTests());
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.restoreAllMocks();
+  });
+
+  it("makes one request for one beach fetched twice inside the window, and a new one after it", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => okResponse()) as never;
+    const now = jest.spyOn(Date, "now").mockReturnValue(start);
+
+    const first = await Promise.all([fetchFor(windansea), fetchFor(windansea)]);
+    now.mockReturnValue(start + 25 * 60 * 1000);
+    await fetchFor(windansea);
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+    expect(first[0]).toEqual([{ ms: Date.parse("2026-11-29T21:00Z"), coverPct: 97, isDay: true }]);
+    expect(first[1]).toEqual(first[0]);
+
+    now.mockReturnValue(start + CLOUD_REFRESH_S * 1000 + 1);
+    await fetchFor(windansea);
+    expect(fetchMock()).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks at each beach's own point, one request per beach", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => okResponse()) as never;
+
+    await Promise.all([fetchFor(windansea), fetchFor(marineStreet), fetchFor(windansea), fetchFor(marineStreet)]);
+
+    expect(fetchMock()).toHaveBeenCalledTimes(2);
+    expect([fetchedUrl(0).searchParams.get("latitude"), fetchedUrl(0).searchParams.get("longitude")]).toEqual([
+      "32.8299",
+      "-117.2823",
+    ]);
+    expect([fetchedUrl(1).searchParams.get("latitude"), fetchedUrl(1).searchParams.get("longitude")]).toEqual([
+      "32.8404",
+      "-117.2821",
+    ]);
+  });
+
+  it("builds one URL for one beach when the coordinates differ past 4 decimals", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => okResponse()) as never;
+
+    await fetchHourlyCloudCover(32.8299, -117.2823, 14);
+    await fetchHourlyCloudCover(32.82990000001, -117.28229999999, 14);
+
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the Next Data Cache to keep each beach for 6 hours, so other instances and shards reuse it", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => okResponse()) as never;
+
+    await fetchFor(windansea);
+
+    expect(CLOUD_REFRESH_S).toBe(6 * 60 * 60);
+    expect(fetchMock().mock.calls[0][1]?.next).toEqual({ revalidate: CLOUD_REFRESH_S });
+  });
+
+  it.each([
+    ["a non-2xx status", () => Promise.resolve({ ok: false, status: 503 })],
+    ["no HTTP response", () => Promise.reject(new TypeError("fetch failed"))],
+  ])("gives [] (the NWS fallback) on %s, does not keep it for the window, and tries again later", async (_, fail) => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    global.fetch = jest.fn().mockImplementationOnce(fail).mockImplementation(async () => okResponse()) as never;
+    const now = jest.spyOn(Date, "now").mockReturnValue(start);
+
+    const failed = await Promise.all([fetchFor(windansea), fetchFor(windansea)]);
+    expect(failed).toEqual([[], []]);
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(start + 6 * 60 * 1000);
+    const retried = await fetchFor(windansea);
+
+    expect(fetchMock()).toHaveBeenCalledTimes(2);
+    expect(retried).toHaveLength(1);
+  });
+
+  it("throws an unrelated error to each waiting caller and does not keep it", async () => {
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(() => Promise.reject(new RangeError("bad url")))
+      .mockImplementation(async () => okResponse()) as never;
+
+    const settled = await Promise.allSettled([fetchFor(windansea), fetchFor(windansea)]);
+    expect(settled.map((s) => s.status)).toEqual(["rejected", "rejected"]);
+    expect((settled[0] as PromiseRejectedResult).reason).toBeInstanceOf(RangeError);
+
+    await expect(fetchFor(windansea)).resolves.toHaveLength(1);
+    expect(fetchMock()).toHaveBeenCalledTimes(2);
   });
 });

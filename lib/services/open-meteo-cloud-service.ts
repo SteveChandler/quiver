@@ -32,10 +32,10 @@ interface OpenMeteoCloudResponse {
   };
 }
 
-function buildOpenMeteoCloudUrl(lat: number, lon: number, forecastDays: number): string {
+function buildOpenMeteoCloudUrl(lat: string, lon: string, forecastDays: number): string {
   const params = new URLSearchParams({
-    latitude: String(lat),
-    longitude: String(lon),
+    latitude: lat,
+    longitude: lon,
     hourly: 'cloud_cover,cloud_cover_low,is_day',
     // Over 14 days Open-Meteo counts one request as more than one call.
     forecast_days: String(Math.min(14, Math.max(1, forecastDays))),
@@ -62,6 +62,51 @@ export function parseOpenMeteoCloudResponse(data: OpenMeteoCloudResponse): Cloud
 }
 
 /**
+ * Next Data Cache window for one beach. It is shared by every instance and
+ * every cron shard, so each beach is fetched about 4 times a day, not on each build.
+ */
+export const CLOUD_REFRESH_S = 6 * 60 * 60;
+/** In-process copy, so callers on a warm instance wait on one request. */
+const LOCAL_TTL_MS = 30 * 60 * 1000;
+/** After an upstream failure, callers in this run use the NWS text, and a later run tries again. */
+const FAILURE_RETRY_MS = 5 * 60 * 1000;
+
+interface CacheEntry {
+  expiresAt: number;
+  points: Promise<CloudCoverPoint[] | null>;
+}
+
+const pointCache = new Map<string, CacheEntry>();
+
+export function resetCloudCoverCacheForTests(): void {
+  pointCache.clear();
+}
+
+/** null means Open-Meteo gave a non-2xx status or no HTTP response. */
+async function fetchPointCloudCover(lat: string, lon: string, forecastDays: number): Promise<CloudCoverPoint[] | null> {
+  let response: Response;
+  try {
+    response = await fetch(buildOpenMeteoCloudUrl(lat, lon, forecastDays), {
+      headers: { 'User-Agent': 'QuiverSurf/1.0 (forecast-sky)' },
+      signal: AbortSignal.timeout(10000),
+      // The Data Cache stores only status 200, so a failure is not kept for the window.
+      next: { revalidate: CLOUD_REFRESH_S },
+    } as RequestInit);
+  } catch (err) {
+    if (!isOpenMeteoUpstreamError(err)) throw err;
+    log.warn(`Open-Meteo cloud cover gave no response for ${lat},${lon}`, { name: (err as Error).name });
+    return null;
+  }
+
+  if (!response.ok) {
+    log.warn(`Open-Meteo cloud cover returned ${response.status} for ${lat},${lon}`);
+    return null;
+  }
+
+  return parseOpenMeteoCloudResponse((await response.json()) as OpenMeteoCloudResponse);
+}
+
+/**
  * Hourly cloud cover for one beach. Returns [] when Open-Meteo answers with a
  * non-2xx status or gives no HTTP response; the builder then uses the NWS text.
  * Any other error is a bug and is thrown so the caller logs it as an error.
@@ -71,24 +116,29 @@ export async function fetchHourlyCloudCover(
   lon: number,
   forecastDays: number
 ): Promise<CloudCoverPoint[]> {
-  let response: Response;
-  try {
-    response = await fetch(buildOpenMeteoCloudUrl(lat, lon, forecastDays), {
-      headers: { 'User-Agent': 'QuiverSurf/1.0 (forecast-sky)' },
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch (err) {
-    if (!isOpenMeteoUpstreamError(err)) throw err;
-    log.warn(`Open-Meteo cloud cover gave no response for ${lat},${lon}`, { name: (err as Error).name });
-    return [];
+  // Fixed decimals give one URL, and so one Data Cache entry, for each beach.
+  const latKey = lat.toFixed(4);
+  const lonKey = lon.toFixed(4);
+  const key = `${latKey},${lonKey},${forecastDays}`;
+  const now = Date.now();
+
+  let entry = pointCache.get(key);
+  if (!entry || entry.expiresAt <= now) {
+    const points = fetchPointCloudCover(latKey, lonKey, forecastDays);
+    const created: CacheEntry = { expiresAt: now + LOCAL_TTL_MS, points };
+    entry = created;
+    pointCache.set(key, created);
+    points.then(
+      (result) => {
+        if (result === null) created.expiresAt = Math.min(created.expiresAt, Date.now() + FAILURE_RETRY_MS);
+      },
+      () => {
+        if (pointCache.get(key) === created) pointCache.delete(key);
+      },
+    );
   }
 
-  if (!response.ok) {
-    log.warn(`Open-Meteo cloud cover returned ${response.status} for ${lat},${lon}`);
-    return [];
-  }
-
-  return parseOpenMeteoCloudResponse((await response.json()) as OpenMeteoCloudResponse);
+  return (await entry.points) ?? [];
 }
 
 const WET_WORDS = /\b(rain|showers?|drizzle|thunderstorms?|t-storms?|snow|sleet|fog|haze|mist|smoke)\b/i;
