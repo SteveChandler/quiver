@@ -79,12 +79,15 @@ export function trackAndroidWaitlistCtaClick(
 
 export function trackAndroidInstallCtaClick(
   attribution: InstallAttribution,
+  { attributed = true }: { attributed?: boolean } = {},
 ): void {
   const metadata = {
     cta_family: "android_install",
     platform: "android" as const,
     destination_type: "google_play_store_listing",
-    destination_status: "attributed_outbound",
+    destination_status: attributed
+      ? "attributed_outbound"
+      : "unattributed_outbound",
     ...attribution,
   };
   track(ANDROID_INSTALL_CTA_CLICK_EVENT, metadata);

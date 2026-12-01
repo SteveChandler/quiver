@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { withRateLimit } from "@/lib/middleware/api-wrappers";
 import {
-  normalizeInstallAttribution,
+  normalizeStorableInstallAttribution,
   toCoarseDate,
 } from "@/lib/install-attribution";
 import {
@@ -76,7 +76,7 @@ const handler = async (request: NextRequest): Promise<NextResponse> => {
       return noStoreJson(TERMINAL_RESPONSE);
     }
 
-    const attribution = normalizeInstallAttribution({
+    const attribution = normalizeStorableInstallAttribution({
       source: row.source,
       surface: row.surface,
       placement: row.placement,

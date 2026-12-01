@@ -32,6 +32,7 @@ import {
 } from "@/lib/app-store/post-signup-handoff";
 import { buildAppHandoffUrl } from "@/lib/constants/app-handoff";
 import { ANDROID_WAITLIST_CTA } from "@/lib/constants/android-waitlist";
+import { isAndroidPlayHandoffEnabled } from "@/lib/flags/android-play-handoff";
 import { cn } from "@/lib/utils";
 
 export type PostSignupHandoffCloseMethod = "not_now" | "escape" | "cta";
@@ -120,7 +121,10 @@ export function PostSignupHandoffPanel({
       surface: POST_SIGNUP_HANDOFF_SURFACE,
       placement: POST_SIGNUP_HANDOFF_PLACEMENT,
       platform: ANALYTICS_PLATFORM[platform],
-      destination_type: platform === "android" ? "android_beta_handoff" : "app_handoff",
+      destination_type:
+        platform === "android" && !isAndroidPlayHandoffEnabled()
+          ? "android_beta_handoff"
+          : "app_handoff",
     });
     return () => closeInstallAskClaim();
     // One view per panel.
@@ -215,6 +219,7 @@ export function PostSignupHandoffPanel({
         placement={POST_SIGNUP_HANDOFF_PLACEMENT}
         className={CTA_CLASSES}
         onClickTrack={() => onClose("cta")}
+        publicPlayHandoff
       >
         {ANDROID_WAITLIST_CTA}
       </AndroidWaitlistCta>
@@ -231,7 +236,10 @@ export function PostSignupHandoffPanel({
     );
   }
 
-  const storeLine = STORE_LINE[platform];
+  const playHandoff = platform === "android" && isAndroidPlayHandoffEnabled();
+  // With the public Play handoff on, the Android copy must not say "beta".
+  const eyebrow = playHandoff ? "Quiver for Android" : EYEBROW[platform];
+  const storeLine = playHandoff ? "Google Play · free" : STORE_LINE[platform];
 
   return createPortal(
     <div
@@ -271,7 +279,7 @@ export function PostSignupHandoffPanel({
               className="size-10 rounded-[10px] border-2 border-[#11100D]"
             />
             <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#AA4918]">
-              {EYEBROW[platform]}
+              {eyebrow}
             </span>
           </div>
           <h2
