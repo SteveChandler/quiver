@@ -401,5 +401,44 @@
     "licenseStatus": "defensible",
     "usageNotes": "Mavericks viewing guide boat section image: aerial view of spectator boats and jet skis beside the break during a contest. Licence checked on the Flickr source page on 2026-11-24; stored at the native 1023 px Flickr size, no crop, no upscale.",
     "runtimeAssetPath": "public/images/learn/learn-mavericks-spectator-boats.webp"
+  },
+  {
+    "slug": "how-to-turtle-roll-a-surfboard",
+    "name": "learn-turtle-roll-paddle-out",
+    "imageUrl": "https://live.staticflickr.com/1762/43383452842_a5a0f44771_b.jpg",
+    "sourceUrl": "https://www.flickr.com/photos/23089307@N02/43383452842",
+    "title": "Surfer Paddles Out at Coal Oil Point",
+    "creator": "Glenn Beltz (beltz6)",
+    "licenseCode": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "Turtle roll guide hero/thumbnail: a surfer paddling a red and yellow board out through a small line of whitewater. Licence checked on the Flickr source page on 2026-12-01; stored at the native 1024 px Flickr size, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-turtle-roll-paddle-out.webp"
+  },
+  {
+    "slug": "how-to-turtle-roll-a-surfboard",
+    "name": "learn-turtle-roll-duck-dive-spray",
+    "imageUrl": "https://live.staticflickr.com/7293/16435952202_3f9ced956e_b.jpg",
+    "sourceUrl": "https://www.flickr.com/photos/126928999@N04/16435952202",
+    "title": "this feeling",
+    "creator": "Chris Kuga",
+    "licenseCode": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "Turtle roll guide duck-dive section image: a surfer pressed up off a short board as a wave breaks into spray beside them (the source caption describes a duck dive). Licence checked on the Flickr source page on 2026-12-01; stored at the native 1024 px Flickr size, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-turtle-roll-duck-dive-spray.webp"
+  },
+  {
+    "slug": "how-to-turtle-roll-a-surfboard",
+    "name": "learn-turtle-roll-whitewater-set",
+    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d1/Surfer_paddling_out_into_waves.jpg",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Surfer_paddling_out_into_waves.jpg",
+    "title": "Surfer paddling out into waves",
+    "creator": "bigwavephoto",
+    "licenseCode": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "Turtle roll guide too-big section image: a surfer wading out with a short board into lines of whitewater as a larger wave breaks behind. Licence checked on the Wikimedia Commons file page on 2026-12-01; stored at the native 5750 px size, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-turtle-roll-whitewater-set.webp"
   }
 ]
