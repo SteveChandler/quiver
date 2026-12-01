@@ -99,7 +99,7 @@ python3 - "$test_dir" <<'PYTEST'
 import pathlib,sys
 texts = [p.read_text() for p in pathlib.Path(sys.argv[1]).glob('launch-worker-*.log')]
 assert sum('"allowed": true' in s for s in texts)==1, texts
-assert sum('"reason": "list_done"' in s for s in texts)==1, texts
+assert sum('"reason": "in_flight"' in s for s in texts)==1, texts
 PYTEST
 if [[ "${1:-}" == "--feedback-contract" ]]; then
   LIFECYCLE_TEST_SOCKET="$test_dir" LIFECYCLE_TEST_PSQL="$pg_bin/psql" \

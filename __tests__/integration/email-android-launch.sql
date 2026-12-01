@@ -137,7 +137,8 @@ BEGIN
     'a1000000-0000-4000-8000-000000000004','suppressed','a1000000-0000-4000-8000-000000000005','ineligible_profile',
     'a1000000-0000-4000-8000-000000000007','ineligible_profile','a1000000-0000-4000-8000-000000000008','ineligible_profile',
     'a1000000-0000-4000-8000-000000000009','permission_unverified');
-  ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
+  -- No pending row, but the app user's reservation is live: not done yet.
+  ASSERT public.claim_android_launch_email(h)->>'reason'='in_flight';
 
   -- A user who becomes suppressed between claim and begin gets no email and a recorded skip.
   attempt := (SELECT id FROM public.email_contact_attempts WHERE user_id='a1000000-0000-4000-8000-000000000010' AND state='reserved');
@@ -190,6 +191,109 @@ BEGIN
   END;
   ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
   ASSERT NOT has_function_privilege('authenticated','public.skip_android_launch_email(uuid,text)','EXECUTE');
+
+END $$;
+
+-- Alert users, deferrals, stale reservations and release.
+DO $$
+DECLARE
+  h text := repeat('a',64);
+  d jsonb; x uuid;
+  payload jsonb := jsonb_build_object('to','launch-recent@example.com','subject','Quiver is on Google Play','html','<p>x</p>','text','x',
+    'headers',jsonb_build_object('List-Unsubscribe','<https://example.com/u>','List-Unsubscribe-Post','List-Unsubscribe=One-Click'));
+BEGIN
+  ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000014','launch-alerts@example.com','web','14 seconds');
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000015','launch-recent@example.com','web','15 seconds');
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000016','launch-recent-alert@example.com','web','16 seconds');
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000017','launch-mid-send@example.com','web','17 seconds');
+  -- A requested alert email would be held 24 h by a launch send, so alert users are left out.
+  INSERT INTO public.alert_rules(user_id,enabled,notify_email) VALUES ('a1000000-0000-4000-8000-000000000014',true,true);
+  INSERT INTO public.email_send_log(user_id,email_type,resend_message_id,sent_at,subject,local_date,meta)
+    VALUES ('a1000000-0000-4000-8000-000000000015','welcome','prov-recent-1',now()-interval '1 day','x',current_date-1,'{}');
+  INSERT INTO public.email_contact_attempts(user_id,email_type,lifecycle_job,episode,state,provider_id,sent_at,claimed_at)
+    VALUES ('a1000000-0000-4000-8000-000000000016','conditions_alert','conditions_alert','ep16','accepted','prov-recent-2',now()-interval '1 day',now()-interval '1 day');
+  INSERT INTO public.email_contact_attempts(user_id,email_type,lifecycle_job,episode,state,handoff_at)
+    VALUES ('a1000000-0000-4000-8000-000000000017','conditions_alert','conditions_alert','ep17','handoff_started',now());
+  -- Contact older than 72 hours does not count.
+  INSERT INTO public.email_send_log(user_id,email_type,resend_message_id,sent_at,subject,local_date,meta)
+    VALUES ('a1000000-0000-4000-8000-000000000014','welcome','prov-old',now()-interval '4 days','x',current_date-4,'{}');
+  DELETE FROM public.alert_rules WHERE user_id='a1000000-0000-4000-8000-000000000014';
+  ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000014')='eligible';
+  INSERT INTO public.alert_rules(user_id,enabled,notify_email) VALUES ('a1000000-0000-4000-8000-000000000014',true,true);
+  ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000014')='has_email_alert';
+  ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000015')='recent_contact';
+  ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000016')='recent_contact';
+  ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000017')='unresolved_handoff';
+
+  -- has_email_alert is a final skip; the two deferrals leave the row pending.
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'reason'='has_email_alert' AND NOT (d->>'final')::boolean, d::text;
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'reason'='recent_contact' AND NOT (d->>'final')::boolean, d::text;
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'reason'='recent_contact' AND d->>'user_id' IS NULL, d::text;
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'reason'='unresolved_handoff' AND NOT (d->>'final')::boolean, d::text;
+  -- Every pending row was deferred minutes ago: the run stops instead of spinning.
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'reason'='only_deferred_left' AND (d->>'final')::boolean, d::text;
+  ASSERT (SELECT jsonb_object_agg(user_id, coalesce(skip_reason,'pending')) FROM public.user_android_launch_recipients
+    WHERE user_id IN ('a1000000-0000-4000-8000-000000000014','a1000000-0000-4000-8000-000000000015','a1000000-0000-4000-8000-000000000016','a1000000-0000-4000-8000-000000000017'))
+    = jsonb_build_object('a1000000-0000-4000-8000-000000000014','has_email_alert','a1000000-0000-4000-8000-000000000015','pending',
+      'a1000000-0000-4000-8000-000000000016','pending','a1000000-0000-4000-8000-000000000017','pending');
+  ASSERT NOT EXISTS (SELECT 1 FROM public.user_android_launch_recipients WHERE user_id IN ('a1000000-0000-4000-8000-000000000015',
+    'a1000000-0000-4000-8000-000000000016','a1000000-0000-4000-8000-000000000017') AND evaluated_at IS NULL);
+
+  -- Ten minutes later a deferred row is checked again; once the contact is old enough it is claimed.
+  DELETE FROM public.email_send_log WHERE resend_message_id='prov-recent-1';
+  UPDATE public.user_android_launch_recipients SET evaluated_at=now()-interval '11 minutes' WHERE user_id='a1000000-0000-4000-8000-000000000015';
+  d := public.claim_android_launch_email(h);
+  ASSERT (d->>'allowed')::boolean AND d->>'user_id'='a1000000-0000-4000-8000-000000000015', d::text;
+  x := (d->>'attempt_id')::uuid;
+  -- Contact between claim and begin defers again; it is never a final skip.
+  INSERT INTO public.email_send_log(user_id,email_type,resend_message_id,sent_at,subject,local_date,meta)
+    VALUES ('a1000000-0000-4000-8000-000000000015','welcome','prov-recent-3',now(),'x',current_date,'{}');
+  ASSERT NOT public.begin_android_launch_email(x, payload);
+  ASSERT (SELECT state='cancelled' FROM public.email_contact_attempts WHERE id=x);
+  ASSERT (SELECT skip_reason IS NULL AND evaluated_at > now()-interval '1 minute' FROM public.user_android_launch_recipients
+    WHERE user_id='a1000000-0000-4000-8000-000000000015');
+  ASSERT public.claim_android_launch_email(h)->>'reason'='only_deferred_left';
+  DELETE FROM public.user_android_launch_recipients WHERE user_id IN ('a1000000-0000-4000-8000-000000000015',
+    'a1000000-0000-4000-8000-000000000016','a1000000-0000-4000-8000-000000000017');
+
+  -- A live reservation is in_flight; one older than 5 minutes is cancelled by the next claim and the user is pending again.
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000018','launch-stale@example.com','web','18 seconds');
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'user_id'='a1000000-0000-4000-8000-000000000018', d::text;
+  x := (d->>'attempt_id')::uuid;
+  ASSERT public.claim_android_launch_email(h)->>'reason'='in_flight';
+  UPDATE public.email_contact_attempts SET claimed_at=now()-interval '6 minutes' WHERE id=x;
+  d := public.claim_android_launch_email(h);
+  ASSERT (d->>'allowed')::boolean AND d->>'user_id'='a1000000-0000-4000-8000-000000000018' AND (d->>'attempt_id')::uuid<>x, d::text;
+  ASSERT (SELECT state='cancelled' AND error_code='reservation_expired' FROM public.email_contact_attempts WHERE id=x);
+  -- An unknown attempt is never released or retried.
+  ASSERT (SELECT count(*) FROM public.email_contact_attempts WHERE user_id='a1000000-0000-4000-8000-000000000011'
+    AND lifecycle_job='android_launch' AND state='unknown')=1;
+
+  -- A run that finds sending disabled after a claim releases the reservation; the row stays pending.
+  x := (d->>'attempt_id')::uuid;
+  PERFORM public.release_android_launch_email(x);
+  ASSERT (SELECT state='cancelled' AND error_code='run_disabled' FROM public.email_contact_attempts WHERE id=x);
+  ASSERT (SELECT skip_reason IS NULL FROM public.user_android_launch_recipients WHERE user_id='a1000000-0000-4000-8000-000000000018');
+  BEGIN
+    PERFORM public.release_android_launch_email(x);
+    RAISE EXCEPTION 'release accepted an attempt that is not reserved';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'No reserved android launch attempt' THEN RAISE; END IF;
+  END;
+  d := public.claim_android_launch_email(h);
+  ASSERT (d->>'allowed')::boolean AND d->>'user_id'='a1000000-0000-4000-8000-000000000018', d::text;
+  PERFORM public.release_android_launch_email((d->>'attempt_id')::uuid);
+  DELETE FROM public.user_android_launch_recipients WHERE user_id='a1000000-0000-4000-8000-000000000018';
+  ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
+  ASSERT NOT has_function_privilege('authenticated','public.release_android_launch_email(uuid)','EXECUTE');
+  ASSERT has_function_privilege('service_role','public.release_android_launch_email(uuid)','EXECUTE');
 
   -- Leave one pending user for the concurrent-claim check in scripts/test-email-lifecycle.sh.
   PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000012','launch-race@example.com','web','12 seconds');

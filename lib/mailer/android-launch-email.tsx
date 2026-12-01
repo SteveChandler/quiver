@@ -2,7 +2,7 @@ import * as React from "react";
 import { createHash } from "node:crypto";
 import { render } from "@react-email/render";
 import { ANDROID_PLAY_STORE_LISTING_URL } from "@/lib/constants/app-store";
-import { POSTAL_ADDRESS } from "@/lib/mailer/lifecycle-email";
+import { LIFECYCLE_LAYOUT, POSTAL_ADDRESS } from "@/lib/mailer/lifecycle-email";
 import { LifecycleEmail } from "@/lib/mailer/templates/LifecycleEmail";
 
 export const ANDROID_LAUNCH_CAMPAIGN = "android-launch-2026-12";
@@ -34,7 +34,7 @@ const VISUAL = { eyebrow: "A note from Steve", sticker: "breakingWave" as const 
 // The approved email_campaigns row pins this; any copy, link, visual or address change needs a new approval.
 export const ANDROID_LAUNCH_CONTENT_HASH = createHash("sha256").update(JSON.stringify({
   campaign: ANDROID_LAUNCH_CAMPAIGN, copy: COPY, visual: VISUAL, ctaHref: ANDROID_PLAY_STORE_LISTING_URL,
-  postalAddress: POSTAL_ADDRESS, layout: "LifecycleEmail-v5-steve-signoff",
+  postalAddress: POSTAL_ADDRESS, layout: LIFECYCLE_LAYOUT,
 })).digest("hex");
 
 export async function renderAndroidLaunchEmail(variant: AndroidLaunchVariant, unsubscribeUrl: string): Promise<{ subject: string; html: string; text: string }> {

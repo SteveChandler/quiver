@@ -40,8 +40,10 @@ const VISUALS: Record<Exclude<LifecycleJob, "trial_feedback">, { sticker: Quiver
   routine: { sticker: "singleFin", eyebrow: "A note from Steve" },
   offer_ready: { sticker: "breakingWave", eyebrow: "A note from Steve" },
 };
+// The shared template version; both the lifecycle and the Android launch hashes include it.
+export const LIFECYCLE_LAYOUT = "LifecycleEmail-v5-steve-signoff";
 // Variant copy participates in approval just like the base messages.
-export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: "LifecycleEmail-v5-steve-signoff", links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}) })).digest("hex");
+export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: LIFECYCLE_LAYOUT, links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}) })).digest("hex");
 
 // v4 activation content, or null when the email keeps the approved v1–v3 path.
 function activationV4Content(decision: LifecycleDecision, call: ActivationCall | undefined): ActivationContent | null {

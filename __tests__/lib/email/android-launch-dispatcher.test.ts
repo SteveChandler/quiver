@@ -1,13 +1,17 @@
 /** @jest-environment node */
-import { runAndroidLaunchEmail } from "@/lib/email/android-launch-dispatcher";
+import { androidLaunchMaxAcceptedPerRun, runAndroidLaunchEmail } from "@/lib/email/android-launch-dispatcher";
 import { ANDROID_LAUNCH_CONTENT_HASH } from "@/lib/mailer/android-launch-email";
 
 const mockRpc = jest.fn();
 const mockProviderSend = jest.fn();
 const mockThrottle = jest.fn();
 const mockCapture = jest.fn();
+const mockDb = jest.fn();
+const mockInsert = jest.fn();
+const mockUpdate = jest.fn();
+const mockUpdateEq = jest.fn();
 jest.mock("@/lib/email/lifecycle", () => ({ ...jest.requireActual("@/lib/email/lifecycle"), lifecycleRpc: (...args: unknown[]) => mockRpc(...args) }));
-jest.mock("@/lib/supabase/server", () => ({ createSupabaseServiceRoleClient: () => { throw new Error("no direct table access expected"); } }));
+jest.mock("@/lib/supabase/server", () => ({ createSupabaseServiceRoleClient: () => mockDb() }));
 jest.mock("resend", () => ({ Resend: class { emails = { send: (...args: unknown[]) => mockProviderSend(...args) }; } }));
 jest.mock("@/lib/utils/email-rate-limiter", () => ({ createResendRateLimiter: () => ({ throttle: () => mockThrottle() }) }));
 jest.mock("@/lib/alerts/email-token", () => ({ generateEmailUnsubscribeToken: () => "token" }));
@@ -24,7 +28,15 @@ beforeEach(() => {
   jest.resetAllMocks();
   process.env = { ...originalEnv, EMAIL_LIFECYCLE_ENABLED: "true", ANDROID_LAUNCH_EMAIL_ENABLED: "true", EMAIL_REPLY_MAILBOX: "steve@example.com", RESEND_API_KEY: "test", APP_URL: "https://www.quiversurf.app" };
   delete process.env.EMAIL_LIFECYCLE_MAX_PER_RUN; delete process.env.PLAYWRIGHT_TEST; delete process.env.NEXT_PUBLIC_E2E_DISABLE_EMAIL_SENDS; delete process.env.E2E_ALLOW_EMAIL_SENDS;
+  delete process.env.ANDROID_LAUNCH_EMAIL_MAX_PER_RUN;
   mockThrottle.mockResolvedValue(undefined);
+  mockInsert.mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "run-1" }, error: null }) }) });
+  mockUpdateEq.mockResolvedValue({ error: null });
+  mockUpdate.mockReturnValue({ eq: (...args: unknown[]) => mockUpdateEq(...args) });
+  mockDb.mockResolvedValue({ from: (table: string) => {
+    if (table !== "cron_runs") throw new Error(`unexpected table ${table}`);
+    return { insert: (...args: unknown[]) => mockInsert(...args), update: (...args: unknown[]) => mockUpdate(...args) };
+  } });
 });
 afterAll(() => { process.env = originalEnv; });
 
@@ -35,7 +47,7 @@ it.each([
 ])("%s: live is disabled with no claim and no provider call", async (_label, env) => {
   for (const [key, value] of Object.entries(env)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   expect(await runAndroidLaunchEmail(false)).toEqual({ status: "disabled", accepted: 0 });
-  expect(mockRpc).not.toHaveBeenCalled(); expect(mockProviderSend).not.toHaveBeenCalled();
+  expect(mockRpc).not.toHaveBeenCalled(); expect(mockProviderSend).not.toHaveBeenCalled(); expect(mockDb).not.toHaveBeenCalled();
 });
 
 it("dry run pages through one read-only function and never claims or sends, even with the flag off", async () => {
@@ -53,6 +65,7 @@ it("dry run pages through one read-only function and never claims or sends, even
     ["android_launch_email_preview", { p_content_hash: ANDROID_LAUNCH_CONTENT_HASH, p_after: "33333333-3333-4333-8333-333333333333", p_limit: 25 }],
   ]);
   expect(mockProviderSend).not.toHaveBeenCalled();
+  expect(mockDb).not.toHaveBeenCalled();
 });
 
 it("an empty list gives an empty dry run", async () => {
@@ -119,8 +132,18 @@ it("provider failure marks the attempt unknown, stops the run, and never retries
   expect(mockCapture).toHaveBeenCalledWith("Android launch email handoff unknown", expect.anything());
 });
 
-it("respects the per-run cap", async () => {
-  process.env.EMAIL_LIFECYCLE_MAX_PER_RUN = "2";
+it.each([
+  [undefined, 5], ["", 5], ["0", 5], ["201", 5], ["5.5", 5], ["12", 12], ["1", 1], ["200", 200],
+])("parses the launch burst guard %s", (value, expected) => {
+  if (value === undefined) delete process.env.ANDROID_LAUNCH_EMAIL_MAX_PER_RUN;
+  else process.env.ANDROID_LAUNCH_EMAIL_MAX_PER_RUN = value;
+  process.env.EMAIL_LIFECYCLE_MAX_PER_RUN = "1";
+  expect(androidLaunchMaxAcceptedPerRun()).toBe(expected);
+});
+
+it("respects its own per-run cap, not the lifecycle cap", async () => {
+  process.env.EMAIL_LIFECYCLE_MAX_PER_RUN = "1";
+  process.env.ANDROID_LAUNCH_EMAIL_MAX_PER_RUN = "2";
   mockRpc.mockImplementation(async (name: string) => name === "claim_android_launch_email" ? grant(calls(name).length) : name === "begin_android_launch_email" ? true : null);
   mockProviderSend.mockImplementation(async () => ({ data: { id: `provider-${mockProviderSend.mock.calls.length}` }, error: null }));
   expect(await runAndroidLaunchEmail(false)).toEqual(expect.objectContaining({ status: "ok", accepted: 2 }));
@@ -167,4 +190,65 @@ it("a dry run that runs out of time says it is not complete", async () => {
   try {
     expect(await runAndroidLaunchEmail(true)).toEqual(expect.objectContaining({ complete: false, reasons: { eligible: 50 } }));
   } finally { now.mockRestore(); }
+});
+
+it("a deferral moves on; only deferred rows left stops the run as ok", async () => {
+  const replies = [
+    { allowed: false, reason: "recent_contact", final: false },
+    { allowed: false, reason: "unresolved_handoff", final: false },
+    { allowed: false, reason: "only_deferred_left", final: true },
+  ];
+  mockRpc.mockImplementation(async () => replies.shift());
+  expect(await runAndroidLaunchEmail(false)).toEqual(expect.objectContaining({
+    status: "ok", accepted: 0, reasons: { recent_contact: 1, unresolved_handoff: 1, only_deferred_left: 1 }, stopped: "only_deferred_left",
+  }));
+  expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("sending switched off after a claim releases the reservation and reports disabled", async () => {
+  mockRpc.mockImplementation(async (name: string) => {
+    if (name !== "claim_android_launch_email") return null;
+    delete process.env.ANDROID_LAUNCH_EMAIL_ENABLED;
+    return grant(2);
+  });
+  expect(await runAndroidLaunchEmail(false)).toEqual(expect.objectContaining({ status: "disabled", accepted: 0, reasons: { disabled: 1 } }));
+  expect(calls("release_android_launch_email")).toEqual([["release_android_launch_email", { p_attempt_id: ATTEMPT }]]);
+  expect(calls("begin_android_launch_email")).toHaveLength(0);
+  expect(calls("claim_android_launch_email")).toHaveLength(1);
+  expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("a live run records a cron_runs row from start to finish", async () => {
+  mockRpc.mockImplementation(async (name: string) => {
+    if (name === "claim_android_launch_email") return calls(name).length === 1 ? grant(2) : { allowed: false, reason: "list_done", final: true };
+    if (name === "begin_android_launch_email") return true;
+    return null;
+  });
+  mockProviderSend.mockResolvedValue({ data: { id: "provider-1" }, error: null });
+  await runAndroidLaunchEmail(false);
+  expect(mockInsert).toHaveBeenCalledWith({ route: "/api/cron/android-launch-email", job: "android-launch-email", status: "started",
+    summary: { campaign: "android-launch-2026-12", content_hash: ANDROID_LAUNCH_CONTENT_HASH } });
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "ok", error_message: null, produced: 1,
+    finished_at: expect.any(String), summary: { reasons: { accepted: 1, list_done: 1 }, stopped: "list_done" } }));
+  expect(mockUpdateEq).toHaveBeenCalledWith("id", "run-1");
+});
+
+it("an unknown handoff records the run as an error", async () => {
+  mockRpc.mockImplementation(async (name: string) => name === "claim_android_launch_email" ? grant(1) : name === "begin_android_launch_email" ? true : null);
+  mockProviderSend.mockResolvedValue({ data: null, error: { name: "application_error", message: "timeout" } });
+  await runAndroidLaunchEmail(false);
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "error", produced: 0,
+    error_message: "Email provider acceptance unknown; handoff requires reconciliation" }));
+});
+
+it("a thrown run error is recorded and still thrown", async () => {
+  mockRpc.mockRejectedValueOnce(new Error("Lifecycle storage failed: claim_android_launch_email: 57014"));
+  await expect(runAndroidLaunchEmail(false)).rejects.toThrow("57014");
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "error", error_message: "Lifecycle storage failed: claim_android_launch_email: 57014" }));
+});
+
+it("a missing run ledger blocks every claim", async () => {
+  mockInsert.mockReturnValue({ select: () => ({ single: async () => ({ data: null, error: new Error("ledger down") }) }) });
+  await expect(runAndroidLaunchEmail(false)).rejects.toThrow("Cannot persist android launch run");
+  expect(mockRpc).not.toHaveBeenCalled(); expect(mockProviderSend).not.toHaveBeenCalled();
 });
