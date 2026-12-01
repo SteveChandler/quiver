@@ -24,7 +24,6 @@ import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import type { BeachForecastMetadata } from "@/hooks/use-beach-detail-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
-import { useConditionIntelligence } from "@/hooks/use-condition-intelligence";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
@@ -52,7 +51,6 @@ import { TideChartSection } from "@/components/beach-detail/tide-chart-section";
 import { useAuth } from "@/context/auth-context";
 import { useOptionalProfileContext } from "@/context/profile-context";
 import { ForecastFeedbackCapture } from "@/components/forecast/forecast-feedback-capture";
-import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 
 const ConditionsOverview = dynamic(
   () =>
@@ -67,8 +65,6 @@ interface ForecastTabProps {
   forecasts: EnhancedForecastEntity[];
   /** Rows to the stored horizon, read only by the ECMWF outlook. Defaults to `forecasts`. */
   outlookForecasts?: EnhancedForecastEntity[];
-  /** True until the forecast fetch settles, so an empty array is not read as "no forecast". */
-  forecastsLoading?: boolean;
   currentForecast: EnhancedForecastEntity | null;
   forecastMetadata?: BeachForecastMetadata | null;
   beachTimezone?: string | null;
@@ -82,7 +78,6 @@ export function ForecastTab({
   beach,
   forecasts,
   outlookForecasts,
-  forecastsLoading = false,
   currentForecast,
   forecastMetadata,
   beachTimezone,
@@ -180,23 +175,6 @@ export function ForecastTab({
     const tz = resolveBeachTimezone(beachTimezone);
     return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === horizonSelectedDate);
   }, [forecasts, horizonSelectedDate, beachTimezone]);
-
-  const todaysForecasts = useMemo(
-    () => {
-      const tz = resolveBeachTimezone(beachTimezone);
-      return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === todayStr);
-    },
-    [forecasts, todayStr, beachTimezone]
-  );
-
-  // Condition Intelligence: scored windows, board pick, relative context
-  // Passing full forecasts so the hook can group by date and compute weekly context
-  const conditionIntel = useConditionIntelligence(
-    forecasts,
-    beach,
-    beachTimezone,
-    profileExperienceLevel
-  );
 
   // Dynamic tide computation (always fresh, relative to now)
   const stationTide = useStationTide();
@@ -618,52 +596,14 @@ export function ForecastTab({
 
           {/* Best Surf Window — authenticated users only. */}
           {user && !selectedWindow && surfCall?.verdict !== "NO" && (
-          <BestSurfWindow
-            beachId={beach.id}
-            beachName={beach.name}
-            beachTimezone={beachTimezone}
-            offshoreDeg={resolveOffshoreDeg(beach)}
-            forecasts={todaysForecasts}
-            surfCall={surfCall}
-            surfCallLoading={surfCallLoading}
-            forecastsLoading={forecastsLoading}
-            surfCallIsTomorrow={surfCallIsTomorrow}
-            windows={conditionIntel.windows.map((w) => ({
-              start: w.start.toISOString(),
-              end: w.end.toISOString(),
-              avgScore: w.avgScore ?? 0,
-              peakScore: w.peakScore,
-              character: w.character
-                ? { label: w.character.label, category: w.character.category }
-                : undefined,
-              reasons: [],
-            }))}
-            boardPick={
-              conditionIntel.boardPick
-                ? {
-                    boardName: conditionIntel.boardPick.boardName,
-                    boardType: conditionIntel.boardPick.boardType,
-                    reason: conditionIntel.boardPick.reason,
-                  }
-                : null
-            }
-            relativeContext={
-              conditionIntel.relativeContext
-                ? {
-                    isBestOfWeek: conditionIntel.relativeContext.isBestOfWeek,
-                    trend: conditionIntel.relativeContext.trend,
-                    incomingSwell:
-                      conditionIntel.relativeContext.incomingSwell
-                        ? {
-                            date: conditionIntel.relativeContext.incomingSwell.date,
-                            description:
-                              conditionIntel.relativeContext.incomingSwell.description,
-                          }
-                        : null,
-                  }
-                : undefined
-            }
-          />
+            <BestSurfWindow
+              beachId={beach.id}
+              beachName={beach.name}
+              beachTimezone={beachTimezone}
+              surfCall={surfCall}
+              surfCallLoading={surfCallLoading}
+              surfCallIsTomorrow={surfCallIsTomorrow}
+            />
           )}
         </TabsContent>
 
