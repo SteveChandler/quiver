@@ -12,8 +12,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 
-import { FORECAST_LINK_EXPIRED_EVENT } from "@/lib/analytics/event-taxonomy";
-import { captureClientPostHogEvent } from "@/lib/posthog-client";
+import { track } from "@/lib/analytics";
 import { useAuth } from "@/context/auth-context";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -92,10 +91,12 @@ export function AuthenticatedForecastDecisionProvider({
     url.searchParams.delete("window");
     url.searchParams.delete("windowEnd");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    captureClientPostHogEvent(FORECAST_LINK_EXPIRED_EVENT, {
-      has_end: expiredWindow.end !== null,
-      hours_past: Math.round(expiredWindow.hoursPast * 10) / 10,
-    });
+    // No attribution: the event counts expired links, not acquisition.
+    track(
+      "forecast_link_expired",
+      { has_end: expiredWindow.end !== null, hours_past: Math.round(expiredWindow.hoursPast * 10) / 10 },
+      { includeAttribution: false },
+    );
   }, [expiredWindow]);
 
   useEffect(() => {
