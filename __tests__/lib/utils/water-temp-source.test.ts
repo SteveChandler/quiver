@@ -1,6 +1,7 @@
 import { COOPS_STATION_DETAILS } from "@/lib/services/noaa-coops/constants/station-coordinates";
 import {
   formatWaterTempStationName,
+  getWaterTempComparisonDisplay,
   getWaterTempDisplay,
   parseWaterTempStation,
   type WaterTempDisplay,
@@ -152,7 +153,7 @@ describe("station data", () => {
       .toMatchObject({
         eyebrow: "Nearby station",
         valueLine: "La Jolla (Scripps Institution Wharf) · 25 mi northwest",
-        metaParts: ["Station 9410230", { dateTime: observedAt, label: "read Mon 11:30 PM" }, "not a reading at La Jolla Shores"],
+        metaParts: [{ dateTime: observedAt, label: "read Mon 11:30 PM" }, "not a reading at La Jolla Shores"],
       });
   });
 
@@ -198,6 +199,38 @@ describe("station data", () => {
 describe("NOAA station names", () => {
   it("preserves the original casing of an id used as the name", () => {
     expect(formatWaterTempStationName(undefined, "ABCD")).toEqual({ full: "Station ABCD", short: "Station ABCD" });
+  });
+
+  it.each([
+    ["edu_ucsd_cdip_201", "CDIP buoy 201"],
+    ["edu_ucsd_cdip_045", "CDIP buoy 045"],
+    ["wmo_46054", "NDBC buoy 46054"],
+    ["wmo_ptgc1", "NDBC station PTGC1"],
+    ["edu_ucsd_cdip_flood_forecast_d00-3", "Station edu_ucsd_cdip_flood_forecast_d00-3"],
+  ])("reads the IOOS dataset slug %s as %s, with or without a stored name", (slug, label) => {
+    expect(formatWaterTempStationName(slug, slug, "ioos")).toEqual({ full: label, short: label });
+    expect(formatWaterTempStationName(null, slug, "ioos")).toEqual({ full: label, short: label });
+  });
+
+  it("shows a real IOOS station without the dataset slug anywhere on the hero", () => {
+    const display = beachDisplay(
+      { ...station, water_temp_station_id: "edu_ucsd_cdip_262", water_temp_station_name: "edu_ucsd_cdip_262", water_temp_station_km: "1.7" },
+      now, timeZone, "ioos",
+    );
+    expect(display).toMatchObject({
+      eyebrow: "Measured",
+      valueLine: "CDIP buoy 262",
+      metaParts: ["1.1 mi from La Jolla Shores", { dateTime: observedAt, label: "read Mon 11:30 PM" }],
+      wetsuitSentence: "73°F at CDIP buoy 262. Warm enough for boardshorts or a bikini.",
+      beachQualifier: "for 73°F at CDIP buoy 262",
+    });
+    expect(JSON.stringify(display)).not.toContain("edu_ucsd");
+  });
+
+  it("tags a buoy card without a second station word", () => {
+    const buoy = { ...station, water_temp_station_id: "wmo_46054", water_temp_station_name: "wmo_46054" };
+    expect(getWaterTempComparisonDisplay([{ source: "ioos", tempF: 70, station: buoy }], now, timeZone).stationTags)
+      .toEqual(["NDBC BUOY 46054"]);
   });
 
   it("keeps acronyms in an IOOS name and still drops the state", () => {

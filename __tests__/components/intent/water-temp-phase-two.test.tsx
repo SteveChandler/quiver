@@ -124,27 +124,30 @@ it("prints the same station attribution in the overview when the grid has a shar
   render(<WaterTempOverviewSection data={cityData} cityName={cityName} now={now} sharedStationId={sharedStationId} />);
 
   expect(screen.getByText("read Tue 4:30 AM").parentElement?.textContent).toBe(
-    "NOAA 9410230 · 1.4 mi from La Jolla Shores · read Tue 4:30 AM · one reading for all San Diego breaks",
+    "NOAA 9410230 · 1.4 mi from La Jolla Shores · read Tue 4:30 AM · one station for all San Diego breaks",
   );
 });
 
-it("keeps the Phase 1 intro when one station gave the cards readings at different times", () => {
-  const display = getWaterTempComparisonDisplay(gridBeaches, now, timeZone);
-  renderGrid(gridBeaches);
+it("names the one station and its newest reading when the cards were read at different times", () => {
+  const display = getWaterTempComparisonDisplay([...gridBeaches].reverse(), now, timeZone);
+  renderGrid([...gridBeaches].reverse());
 
-  expect(display.sharedStationId).toBeUndefined();
-  expect(screen.queryByText(/breaks share one reading/)).toBeNull();
-  expect(screen.getByText(/^Each value comes from the nearest station or sensor on record/)).toBeVisible();
+  expect(display.sharedStationId).toBe("9410230");
+  const reading = screen.getByText("Tue 4:30 AM", { selector: "time" });
+  expect(reading).toHaveAttribute("datetime", observedAt);
+  expect(reading.parentElement?.textContent).toBe(
+    "All 2 breaks use one station: La Jolla (Scripps Institution Wharf), last read Tue 4:30 AM. Water at each break can run a degree or two off.",
+  );
   expect(screen.getAllByText("LA JOLLA STATION")).toHaveLength(2);
 });
 
-it("names the shared reading in the grid intro when every card has one station and one reading time", () => {
+it("names the one station in the grid intro and tags every card", () => {
   renderGrid(sharedGrid);
 
   const reading = screen.getByText("Tue 4:30 AM", { selector: "time" });
   expect(reading).toHaveAttribute("datetime", observedAt);
   expect(reading.parentElement?.textContent).toBe(
-    "All 2 breaks share one reading: La Jolla (Scripps Institution Wharf), Tue 4:30 AM. Water at each break can run a degree or two off.",
+    "All 2 breaks use one station: La Jolla (Scripps Institution Wharf), last read Tue 4:30 AM. Water at each break can run a degree or two off.",
   );
   for (const beach of gridBeaches) {
     const card = screen.getByRole("link", { name: new RegExp(beach.beachName) });
@@ -178,7 +181,7 @@ it.each([
 ])("requires every card to have a usable shared id (%j)", (override) => {
   renderGrid([gridBeaches[0], { ...gridBeaches[1], ...override }]);
 
-  expect(screen.queryByText(/breaks share one reading/)).toBeNull();
+  expect(screen.queryByText(/breaks use one station/)).toBeNull();
   const otherCard = screen.getByRole("link", { name: /Windansea/ });
   expect(within(otherCard).queryByText("LA JOLLA STATION") !== null).toBe(
     override.station?.water_temp_observed_at !== undefined,

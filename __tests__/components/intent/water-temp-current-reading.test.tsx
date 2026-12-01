@@ -244,14 +244,14 @@ it("keeps all five station fields on the reading row for the beach, city and eve
   expect(markup).toContain("1.4 mi from Corolla");
   expect(markup).toContain('<time dateTime="2026-12-01T06:05:00Z">read Tue 1:05 AM</time>');
   expect(markup).toContain('<time dateTime="2026-12-01T06:05:00Z">Tue 1:05 AM</time>');
-  expect(markup).toContain("one reading for all Corolla breaks");
+  expect(markup).toContain("one station for all Corolla breaks");
   expect(markup).not.toContain("Oregon Inlet Marina");
 
   const mixed = { ...data, beachTemps: [
     { ...data.beachTemps[0], station: laterWrite },
     data.beachTemps[1],
   ] };
-  expect(cityPage(mixed)).not.toContain("one reading for all Corolla breaks");
+  expect(cityPage(mixed)).not.toContain("one station for all Corolla breaks");
   expect(cityPage(mixed)).toContain("OREGON INLET MARINA");
 });
 

@@ -71,12 +71,27 @@ export function parseWaterTempStation(
   };
 }
 
+const MACHINE_SLUG = /^[a-z0-9]+(?:[_-][a-z0-9]+)+$/;
+
+/** IOOS stores the dataset id as the station name (`edu_ucsd_cdip_201`, `wmo_46054`). */
+function nameFromIoosSlug(slug: string): string {
+  const cdip = /^edu_ucsd_cdip_(\d+)$/.exec(slug);
+  if (cdip) return `CDIP buoy ${cdip[1]}`;
+  const ndbc = /^wmo_([a-z0-9]+)$/.exec(slug);
+  if (ndbc) return /^\d+$/.test(ndbc[1]) ? `NDBC buoy ${ndbc[1]}` : `NDBC station ${ndbc[1].toUpperCase()}`;
+  return `Station ${slug}`;
+}
+
 export function formatWaterTempStationName(
   raw?: string | null,
   stationId?: string,
   source: "ioos" | "coops" = "coops",
 ): { full: string; short: string } {
   const name = raw?.trim();
+  if (source === "ioos" && (name ? name === stationId || MACHINE_SLUG.test(name) : MACHINE_SLUG.test(stationId ?? ""))) {
+    const label = nameFromIoosSlug(name || stationId!);
+    return { full: label, short: label };
+  }
   if (!name) {
     const label = stationId ? `Station ${stationId}` : "";
     return { full: label, short: label };
@@ -208,14 +223,15 @@ export function getWaterTempDisplay(
   const direction = station.bearing ? ` ${compassPointToWord(station.bearing)}` : "";
   const time = formatReadingTime(station, timeZone);
   const metaParts: WaterTempDisplay["metaParts"] = [];
-  if (station.id && full !== `Station ${station.id}`) {
-    metaParts.push(`${source === "coops" ? "NOAA" : "Station"} ${station.id}`);
+  // An IOOS id is a dataset slug; the readable name already carries its number.
+  if (source === "coops" && station.id && full !== `Station ${station.id}`) {
+    metaParts.push(`NOAA ${station.id}`);
   }
   if (measured && distance) metaParts.push(`${distance} from ${beachName}`);
   metaParts.push({ ...time, label: `${old ? "last read" : "read"} ${time.label}` });
   if (surface === "beach" && !old && !measured) metaParts.push(`not a reading at ${beachName}`);
   if (surface === "city" && station.id && station.id === input.sharedStationId) {
-    metaParts.push(`one reading for all ${cityName} breaks`);
+    metaParts.push(`one station for all ${cityName} breaks`);
   }
 
   const temp = formatWaterTemp(tempF);
@@ -277,19 +293,22 @@ export function getWaterTempComparisonDisplay(
   const stationTags = stations.map((station) => {
     if (!station) return null;
     const { short } = formatWaterTempStationName(station.name, station.id, station.source);
-    return (short.startsWith("Station ") ? short : `${short} station`).toUpperCase();
+    return (/\b(?:station|buoy)\b/i.test(short) ? short : `${short} station`).toUpperCase();
   });
   const first = stations[0];
-  // One reading means one station AND one reading time; builds at different minutes can differ by a degree.
-  const shared = stations.length > 1 && first?.id != null &&
-    stations.every((station) => station?.id === first.id && station?.observedMs === first.observedMs);
+  // The cron builds a city's beaches in different shards, so one station gives them different reading times.
+  const shared = stations.length > 1 && first?.id != null && stations.every((station) => station?.id === first.id);
   if (!shared) {
     return { intro: getPhaseOneGridIntro(readings), stationTags };
   }
+  const newest = stations.reduce<WaterTempStation>(
+    (latest, station) => station && station.observedMs > latest.observedMs ? station : latest,
+    first,
+  );
   return {
     intro: {
-      prefix: `All ${readings.length} breaks share one reading: ${formatWaterTempStationName(first.name, first.id, first.source).full}, `,
-      time: formatReadingTime(first, timeZone),
+      prefix: `All ${readings.length} breaks use one station: ${formatWaterTempStationName(first.name, first.id, first.source).full}, last read `,
+      time: formatReadingTime(newest, timeZone),
       suffix: `. ${GRID_CAVEAT}`,
     },
     sharedStationId: first.id,
