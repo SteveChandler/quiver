@@ -14,11 +14,17 @@ import {
   iosAppStoreUrlWithCampaign,
 } from "@/lib/constants/app-handoff";
 import {
+  ANDROID_PLAY_STORE_LISTING_URL,
   type IosAppStoreCampaign,
   resolveIosAppStoreCampaign,
 } from "@/lib/constants/app-store";
-import { buildAndroidBetaHandoffPath } from "@/lib/install-attribution";
+import { isAndroidPlayHandoffEligible } from "@/lib/flags/android-play-handoff";
+import {
+  buildAndroidBetaHandoffPath,
+  normalizeInstallAttribution,
+} from "@/lib/install-attribution";
 import { parseUserAgent } from "@/lib/utils/user-agent-parser";
+import { AndroidPlayHandoff } from "./android-play-handoff";
 import { DesktopHandoff } from "./desktop-handoff";
 import { isUuid } from "@/lib/utils/validation";
 
@@ -171,6 +177,32 @@ export default async function AppHandoffPage({
     );
     await logOpen({ type: "app_store", url: destinationUrl });
     redirect(destinationUrl);
+  }
+
+  if (
+    platform === "android" &&
+    isAndroidPlayHandoffEligible({
+      country: requestHeaders.get("x-vercel-ip-country"),
+      target: readFirstParam(sp, "target"),
+      surface: readFirstParam(sp, "surface"),
+      campaign: campaignFromParams(sp),
+    })
+  ) {
+    // A page, not a redirect: the store link needs the consent-aware click event.
+    await logOpen({
+      type: "google_play_store_listing",
+      url: ANDROID_PLAY_STORE_LISTING_URL,
+    });
+    return (
+      <AndroidPlayHandoff
+        attribution={normalizeInstallAttribution({
+          source: readSource(sp),
+          surface: readFirstParam(sp, "surface"),
+          placement: readFirstParam(sp, "placement"),
+          campaign: campaignFromParams(sp),
+        })}
+      />
+    );
   }
 
   if (platform === "android") {

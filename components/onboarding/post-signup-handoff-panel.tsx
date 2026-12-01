@@ -215,6 +215,7 @@ export function PostSignupHandoffPanel({
         placement={POST_SIGNUP_HANDOFF_PLACEMENT}
         className={CTA_CLASSES}
         onClickTrack={() => onClose("cta")}
+        publicPlayHandoff
       >
         {ANDROID_WAITLIST_CTA}
       </AndroidWaitlistCta>
