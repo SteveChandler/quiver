@@ -1,5 +1,6 @@
 // Domain types for the enhanced forecast system
 import type { WaveWatchData } from "@/lib/services/noaa-wavewatch/types";
+import type { CompassPoint } from "@/lib/utils/distance-utils";
 // Branded types for better type safety
 
 export type ConfidenceScore = number & { readonly __brand: "ConfidenceScore" };
@@ -234,7 +235,8 @@ export interface EnhancedForecastEntity {
   isCalibrated?: boolean;
 
   // Optional raw forecast payload for transparency/debugging
-  raw_forecast?: {
+  raw_forecast?: WaterTempStationFields & {
+    water_temp_source?: WaterTempSource;
     wave_source_selection?: WaveWatchData["source_selection"];
     /** Offshore input lineage, not CDIP/display provenance or evaluation authority. */
     offshore_swell_field_sources?: WaveWatchData["swell_field_sources"];
@@ -628,9 +630,22 @@ export interface WaveHeightProvenance {
 
 export type WaterTempSource = "ioos" | "coops" | "ndbc" | "latitude";
 
+export interface WaterTempStationFields {
+  water_temp_station_id?: string;
+  water_temp_station_name?: string;
+  water_temp_station_km?: number;
+  water_temp_station_bearing?: CompassPoint;
+  water_temp_observed_at?: string;
+}
+
+export interface WaterTempObservation {
+  tempC: number;
+  station: WaterTempStationFields;
+}
+
 // Enhanced Forecast with Raw Data
 export interface EnhancedForecastWithRawData extends EnhancedForecastEntity {
-  raw_forecast?: {
+  raw_forecast?: WaterTempStationFields & {
     water_temp_source?: WaterTempSource;
     wave_source_selection?: WaveWatchData["source_selection"];
     offshore_swell_field_sources?: WaveWatchData["swell_field_sources"];
