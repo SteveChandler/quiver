@@ -34,10 +34,13 @@ describe("Muir Beach NWS zone", () => {
   });
 
   it("is one transaction that changes no other table and deletes nothing", () => {
-    expect(migration).toMatch(/\nBEGIN;\n/);
-    expect(migration.trim().endsWith("COMMIT;")).toBe(true);
-    expect(migration.match(/\bUPDATE\b/g)).toHaveLength(2); // the statement and the undo line in the header
-    expect(migration).not.toMatch(/\b(DELETE|TRUNCATE|DROP|INSERT)\b/);
-    expect(migration).not.toContain("rip_current_risks");
+    // The header comment holds the undo statement and can get more notes later; only the SQL is checked.
+    const sql = migration.split("\n").filter((line) => !line.startsWith("--")).join("\n");
+
+    expect(sql.trim().startsWith("BEGIN;")).toBe(true);
+    expect(sql.trim().endsWith("COMMIT;")).toBe(true);
+    expect(sql.match(/\bUPDATE\b/g)).toHaveLength(1);
+    expect(sql).not.toMatch(/\b(DELETE|TRUNCATE|DROP|INSERT)\b/i);
+    expect(sql).not.toContain("rip_current_risks");
   });
 });
