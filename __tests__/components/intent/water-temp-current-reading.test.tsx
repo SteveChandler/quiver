@@ -11,6 +11,7 @@ import { WaterTempPageContent } from "@/components/intent/water-temp-page-conten
 import { buildIntentPageContent } from "@/lib/seo/intent-content-templates";
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
+import type { WaterTempStationRow } from "@/lib/utils/water-temp-source";
 import { getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 
 jest.mock("@/lib/supabase/server", () => ({
@@ -45,7 +46,7 @@ jest.mock("recharts", () => ({
 
 const cityName = "Corolla";
 const state = "NC";
-const beach = { id: "corolla-beach", name: cityName, slug: "corolla-corolla-nc", city: cityName, state };
+const beach = { id: "corolla-beach", name: cityName, slug: "corolla-corolla-nc", city: cityName, state, timezone: "America/New_York" };
 const city = {
   cityName,
   state,
@@ -61,7 +62,20 @@ const city = {
 const now = new Date("2026-12-01T07:20:00.000Z");
 const trendPoints = [{ date: "2026-11-30", tempF: 60 }, { date: "2026-12-01", tempF: 63 }];
 
-function row(forecastAt: string, waterTemp: string | null, source: string | null, spot = beach) {
+function row(
+  forecastAt: string,
+  waterTemp: string | null,
+  source: string | null,
+  spot: typeof beach = beach,
+  station?: WaterTempStationRow,
+): WaterTempStationRow & {
+  beach_id: string;
+  forecast_date: string;
+  forecast_at: string;
+  water_temp: string | null;
+  water_temp_source: string | null;
+  beaches: typeof beach;
+} {
   return {
     beach_id: spot.id,
     forecast_date: forecastAt.slice(0, 10),
@@ -69,6 +83,7 @@ function row(forecastAt: string, waterTemp: string | null, source: string | null
     water_temp: waterTemp,
     water_temp_source: source,
     beaches: spot,
+    ...station,
   };
 }
 
@@ -104,7 +119,13 @@ function useForecasts(forecasts = rows, gridForecasts = forecasts) {
       .sort((a, b) => a.forecast_at.localeCompare(b.forecast_at));
     if (query.get("order") === "forecast_at.desc") included.reverse();
     const limit = query.get("limit");
-    return Response.json(limit === null ? included : included.slice(0, Number(limit)));
+    const selected = limit === null ? included : included.slice(0, Number(limit));
+    const select = query.get("select") ?? "";
+    return Response.json(selected.map((forecast) => Object.fromEntries(
+      Object.entries(forecast).filter(([key]) =>
+        !/^water_temp_(station|observed)/.test(key) || select.includes(`${key}:raw_forecast->>${key}`),
+      ),
+    )));
   });
 
   const mockClient = new PostgrestClient("https://unit-test.supabase.co/rest/v1", { fetch });
@@ -123,6 +144,7 @@ function cityPage(data: NonNullable<Awaited<ReturnType<typeof getCityWaterTempEx
     regionLabel="Corolla, North Carolina"
     pageContent={buildIntentPageContent("water-temp", city, { waterTempData: data })}
     waterTempData={data}
+    now={now}
     spots={[]}
     baseUrl="https://www.quiversurf.app"
   />);
@@ -155,7 +177,7 @@ it("renders the same current value on the city page, beach hero, and city metada
 
   const cityMarkup = cityPage(cityData);
   const beachMarkup = renderToStaticMarkup(
-    <WaterTempSummaryHero beachName={beach.name} seasonalTrendsLocation={cityName} waterTempData={beachData} />,
+    <WaterTempSummaryHero beachName={beach.name} seasonalTrendsLocation={cityName} waterTempData={beachData} now={now} timeZone="America/New_York" />,
   );
   const advice = "62°F from a water sensor near Corolla. Standard fullsuit for cool water.";
   expect(beachMarkup).toContain(advice);
@@ -174,6 +196,63 @@ it("matches the displayed headline with the representative beach grid card when 
   const gridCard = data.beachTemps.find(({ beachId }) => beachId === beach.id);
   expect(gridCard).toMatchObject({ tempF: 62, source: "ioos" });
   expect(cityPage(data)).toContain(`Corolla water temperature today is ${gridCard?.tempF}°F.`);
+});
+
+it("keeps all five station fields on the reading row for the beach, city and every grid card", async () => {
+  const selected = {
+    water_temp_station_id: "8651370",
+    water_temp_station_name: "DUCK PIER, NC",
+    water_temp_station_km: "2.2",
+    water_temp_station_bearing: "S",
+    water_temp_observed_at: "2026-12-01T06:05:00Z",
+  };
+  const laterWrite = {
+    water_temp_station_id: "8652587",
+    water_temp_station_name: "OREGON INLET MARINA, NC",
+    water_temp_station_km: "38.6",
+    water_temp_station_bearing: "SW",
+    water_temp_observed_at: "2026-12-01T07:00:00Z",
+  };
+  const other = { ...beach, id: "other-break", name: "Other Break", slug: "other-break" };
+  const history = [
+    row("2026-12-01T00:00:00Z", "64°F", "coops", beach, laterWrite),
+    row("2026-12-01T06:00:00Z", "62°F", "coops", beach, selected),
+  ];
+  useForecasts(history, [
+    ...history,
+    row("2026-12-01T07:00:00Z", "61°F", "coops", beach, laterWrite),
+    row("2026-12-01T06:15:00Z", "63°F", "coops", other, { ...selected, water_temp_observed_at: "2026-12-01T06:15:00Z" }),
+  ]);
+
+  expect(await getWaterTempMetaData(beach.id)).toMatchObject({ tempF: 62, source: "coops", station: selected });
+  const data = await getCityWaterTempExpanded(cityName, state);
+  if (!data) throw new Error("Expected city water data");
+  expect(data).toMatchObject({
+    currentTemp: 62,
+    source: "coops",
+    station: selected,
+    beachName: beach.name,
+    timeZone: "America/New_York",
+    beachTemps: [
+      { beachId: other.id, tempF: 63, source: "coops", station: { ...selected, water_temp_observed_at: "2026-12-01T06:15:00Z" } },
+      { beachId: beach.id, tempF: 62, source: "coops", station: selected },
+    ],
+  });
+
+  const markup = cityPage(data);
+  expect(markup).toContain("62°F at Duck Pier. Standard fullsuit for cool water.");
+  expect(markup).toContain("1.4 mi from Corolla");
+  expect(markup).toContain('<time dateTime="2026-12-01T06:05:00Z">read Tue 1:05 AM</time>');
+  expect(markup).toContain('<time dateTime="2026-12-01T06:15:00Z">Tue 1:15 AM</time>');
+  expect(markup).toContain("one reading for all Corolla breaks");
+  expect(markup).not.toContain("Oregon Inlet Marina");
+
+  const mixed = { ...data, beachTemps: [
+    { ...data.beachTemps[0], station: laterWrite },
+    data.beachTemps[1],
+  ] };
+  expect(cityPage(mixed)).not.toContain("one reading for all Corolla breaks");
+  expect(cityPage(mixed)).toContain("OREGON INLET MARINA");
 });
 
 it("keeps a missing newest source unknown and derives the pick from that row's value", async () => {
@@ -213,7 +292,7 @@ it("matches yesterday's latest beach row when today is empty and falls back to h
 });
 
 it("keeps the chart reference line and weekly arrow on the daily series", () => {
-  const html = renderToStaticMarkup(<WaterTempHeroSection cityName={cityName} data={{
+  const html = renderToStaticMarkup(<WaterTempHeroSection cityName={cityName} now={now} data={{
     beachName: beach.name,
     currentTemp: 62,
     source: "ioos",

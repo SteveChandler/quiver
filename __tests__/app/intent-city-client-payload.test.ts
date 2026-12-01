@@ -234,6 +234,7 @@ describe("/[intent]/[city] client payload", () => {
       () =>
         WaterTempPageContent({
           ...common,
+          now: new Date("2026-12-01T07:20:00Z"),
           pageContent: buildIntentPageContent("water-temp", CITY, { waterTempData: { currentTemp: 64 } }),
           waterTempData: {
             currentTemp: 64,

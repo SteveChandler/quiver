@@ -21,6 +21,8 @@ import { BeachEditorialSection } from "./beach-editorial-section";
 import { UtilitySessionHandoff } from "./utility-session-handoff";
 import { IntentAppHandoffCta } from "./intent-app-handoff-cta";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
+import { getWaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 
 interface WaterTempPageContentProps {
   cityName: string;
@@ -30,6 +32,7 @@ interface WaterTempPageContentProps {
   regionLabel: string;
   pageContent: IntentPageContent;
   waterTempData: CityWaterTempExpanded;
+  now: Date;
   spots: SurfSpot[];
   baseUrl: string;
   bestTimeToSurfUrl?: string;
@@ -45,12 +48,13 @@ export function WaterTempPageContent({
   regionLabel,
   pageContent,
   waterTempData,
+  now,
   spots,
   baseUrl,
   bestTimeToSurfUrl,
   editorialBeaches,
   excludeIntents,
-}: WaterTempPageContentProps) {
+}: WaterTempPageContentProps): React.JSX.Element {
   const definition = SURF_INTENTS["water-temp"];
   const faqItems = generateIntentFAQ(
     "water-temp",
@@ -60,6 +64,9 @@ export function WaterTempPageContent({
     waterTempData.currentTemp
   );
   const roundedCurrentTemp = Math.round(waterTempData.currentTemp);
+  const comparison = getWaterTempComparisonDisplay(
+    waterTempData.beachTemps, now, resolveBeachTimezone(waterTempData.timeZone),
+  );
 
   return (
     <div className="seo-paper-page">
@@ -112,7 +119,12 @@ export function WaterTempPageContent({
 
         <div className="space-y-12">
           {/* Module 1: Water Temp Hero */}
-          <WaterTempHeroSection data={waterTempData} cityName={cityName} />
+          <WaterTempHeroSection
+            data={waterTempData}
+            cityName={cityName}
+            now={now}
+            sharedStationId={comparison.sharedStationId}
+          />
 
           {/* Module 2: Monthly Averages Chart (optional) */}
           <MonthlyAveragesChart data={waterTempData.monthlyAverages} />
@@ -123,6 +135,7 @@ export function WaterTempPageContent({
             citySlug={citySlug}
             stateSlug={stateSlug}
             cityName={cityName}
+            display={comparison}
           />
 
           <UtilitySessionHandoff

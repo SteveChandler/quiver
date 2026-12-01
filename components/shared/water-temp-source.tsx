@@ -1,34 +1,27 @@
-import { getWaterTempSourceLabel, type WaterTempSourceContext } from "@/lib/utils/water-temp-source";
+import { Fragment } from "react";
+import type { WaterTempDisplay } from "@/lib/utils/water-temp-source";
 
-interface WaterTempSourceBlockProps extends WaterTempSourceContext {
-  stationName?: string;
-  stationId?: string;
-  distance?: string;
-  direction?: string;
-  observedAt?: { dateTime: string; label: string };
-}
+const EYEBROW_TONES = {
+  ink: "text-ink",
+  orange: "text-[#AA4918]",
+  red: "text-[#B91C1C]",
+};
 
 export function WaterTempSourceBlock({
-  stationName,
-  stationId,
-  distance,
-  direction,
-  observedAt,
-  ...context
-}: WaterTempSourceBlockProps): React.JSX.Element {
-  const { eyebrow, line } = getWaterTempSourceLabel(context);
-  const location = [distance, direction].filter(Boolean).join(" ");
-  const stationDetails = [stationId, location].filter(Boolean).join(" · ");
-
+  display: { eyebrow, eyebrowTone, valueLine, metaParts },
+}: { display: WaterTempDisplay }): React.JSX.Element {
   return (
     <div className="space-y-1">
-      <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-ink">{eyebrow}</p>
-      <p className="text-sm text-ink">{stationName ? `From ${stationName}` : line}</p>
-      {(stationDetails || observedAt) && (
+      <p className={`font-mono text-[11px] font-bold uppercase tracking-[0.16em] ${EYEBROW_TONES[eyebrowTone]}`}>{eyebrow}</p>
+      <p className={`text-sm text-ink${metaParts.length ? " font-bold" : ""}`}>{valueLine}</p>
+      {metaParts.length > 0 && (
         <p className="font-mono text-xs text-ink">
-          {stationDetails}
-          {stationDetails && observedAt && " · "}
-          {observedAt && <time dateTime={observedAt.dateTime}>{observedAt.label}</time>}
+          {metaParts.map((part, index) => (
+            <Fragment key={typeof part === "string" ? part : part.dateTime}>
+              {index > 0 && " · "}
+              {typeof part === "string" ? part : <time dateTime={part.dateTime}>{part.label}</time>}
+            </Fragment>
+          ))}
         </p>
       )}
     </div>

@@ -17,7 +17,12 @@ import {
 } from "@/lib/seo/sub-page-data-availability";
 import { getWetsuitRecommendation, parseWaterTempF } from "@/lib/utils/wetsuit-utils";
 
-import { parseWaterTempSource } from "@/lib/utils/water-temp-source";
+import {
+  parseWaterTempSource,
+  pickWaterTempStationFields,
+  WATER_TEMP_STATION_SELECT,
+  type WaterTempStationRow,
+} from "@/lib/utils/water-temp-source";
 import type { WaterTempSource } from "@/types/forecast";
 
 export interface WaterTempMetaData {
@@ -26,6 +31,7 @@ export interface WaterTempMetaData {
   /** Wetsuit thickness recommendation (e.g., "3/2mm fullsuit") */
   wetsuitRec: string | null;
   source?: WaterTempSource | null;
+  station?: WaterTempStationRow;
   /**
    * Set only when the read failed and no earlier read on this instance found
    * the beach without a water temperature. The display fields are then null;
@@ -77,11 +83,12 @@ export const getWaterTempMetaData = cache(
       tempF: displayedTemp,
       wetsuitRec: getWetsuitRecommendation(displayedTemp).thickness,
       source: parseWaterTempSource(row?.water_temp_source),
+      station: row ? pickWaterTempStationFields(row) : undefined,
     };
   }
 );
 
-interface WaterTempRow {
+interface WaterTempRow extends WaterTempStationRow {
   water_temp: string | null;
   water_temp_source: string | null;
 }
@@ -107,7 +114,7 @@ async function readNewestWaterTemp(beachId: string): Promise<WaterTempRow | null
   try {
     response = await supabase
       .from("enhanced_forecasts")
-      .select("water_temp, water_temp_source:raw_forecast->>water_temp_source")
+      .select(`water_temp, water_temp_source:raw_forecast->>water_temp_source, ${WATER_TEMP_STATION_SELECT}`)
       .eq("beach_id", beachId)
       .gte("forecast_at", from)
       .lt("forecast_at", to)

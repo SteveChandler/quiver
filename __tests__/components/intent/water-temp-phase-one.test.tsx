@@ -6,7 +6,7 @@ import { WaterTempHeroSection } from "@/components/intent/water-temp-hero-sectio
 import { WaterTempOverviewSection } from "@/components/intent/water-temp-overview-section";
 import { buildIntentPageContent } from "@/lib/seo/intent-content-templates";
 import { generateIntentFAQ } from "@/lib/seo/intent-faq-generator";
-import { formatWaterTempWetsuitAdvice } from "@/lib/utils/water-temp-source";
+import { formatWaterTempWetsuitAdvice, getWaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 import { getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import type { WaterTempSource } from "@/types/forecast";
 
@@ -20,7 +20,9 @@ const baseData: CityWaterTempExpanded = {
   beachTemps: [],
   monthlyAverages: null,
 };
-const beachProps = { beachName, seasonalTrendsLocation: cityName };
+const now = new Date("2026-12-01T07:20:00Z");
+const timeZone = "America/Los_Angeles";
+const beachProps = { beachName, seasonalTrendsLocation: cityName, now, timeZone };
 const sources = [
   ["ioos", "Measured", "From a water sensor near Big Jetty"],
   ["coops", "Nearby station", "From a NOAA station near San Diego"],
@@ -32,8 +34,8 @@ const sources = [
 describe.each(["city hero", "city overview", "beach hero"] as const)("%s source", (surface) => {
   function renderSurface(source: WaterTempSource | undefined) {
     const data = { ...baseData, source };
-    if (surface === "city hero") return render(<WaterTempHeroSection data={data} cityName={cityName} />);
-    if (surface === "city overview") return render(<WaterTempOverviewSection data={data} cityName={cityName} />);
+    if (surface === "city hero") return render(<WaterTempHeroSection data={data} cityName={cityName} now={now} />);
+    if (surface === "city overview") return render(<WaterTempOverviewSection data={data} cityName={cityName} now={now} />);
     const waterTempData = { tempF: 73, wetsuitRec: "Boardshorts", source };
     return render(<WaterTempSummaryHero {...beachProps} waterTempData={waterTempData} />);
   }
@@ -47,8 +49,8 @@ describe.each(["city hero", "city overview", "beach hero"] as const)("%s source"
   });
 
   it("renders a dashed stamp with no wetsuit pick when the value is missing", () => {
-    if (surface === "city hero") render(<WaterTempHeroSection data={null} cityName={cityName} />);
-    if (surface === "city overview") render(<WaterTempOverviewSection data={null} cityName={cityName} />);
+    if (surface === "city hero") render(<WaterTempHeroSection data={null} cityName={cityName} now={now} />);
+    if (surface === "city overview") render(<WaterTempOverviewSection data={null} cityName={cityName} now={now} />);
     if (surface === "beach hero") render(
       <WaterTempSummaryHero {...beachProps} waterTempData={{ tempF: null, wetsuitRec: null }} />,
     );
@@ -124,7 +126,8 @@ describe("city beach grid", () => {
       wetsuitThickness: "Boardshorts",
     }));
 
-    render(<BeachTempComparison cityName={cityName} citySlug="san-diego" stateSlug="ca" beachTemps={beachTemps} />);
+    render(<BeachTempComparison cityName={cityName} citySlug="san-diego" stateSlug="ca" beachTemps={beachTemps}
+      display={getWaterTempComparisonDisplay(beachTemps, now, timeZone)} />);
 
     expect(screen.getByText(intro, { exact: true })).toBeVisible();
   });

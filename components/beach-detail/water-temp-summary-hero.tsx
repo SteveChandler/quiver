@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, Thermometer } from "lucide-react";
 
 import { WaterTempEmptyState, WaterTempSourceBlock } from "@/components/shared/water-temp-source";
-import { formatWaterTempWetsuitAdvice } from "@/lib/utils/water-temp-source";
+import { getWaterTempDisplay } from "@/lib/utils/water-temp-source";
 import { describeWaterFeel, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import type { WaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 
@@ -12,6 +12,8 @@ interface WaterTempSummaryHeroProps {
   seasonalTrendsHref?: string;
   seasonalTrendsLocation: string;
   waterTempData: WaterTempMetaData;
+  now: Date;
+  timeZone: string;
 }
 
 function toCelsius(tempF: number): number {
@@ -23,8 +25,10 @@ export function WaterTempSummaryHero({
   seasonalTrendsHref,
   seasonalTrendsLocation,
   waterTempData,
+  now,
+  timeZone,
 }: WaterTempSummaryHeroProps): React.JSX.Element {
-  const { tempF, wetsuitRec, source } = waterTempData;
+  const { tempF, wetsuitRec, source, station } = waterTempData;
 
   if (tempF === null) {
     return (
@@ -37,7 +41,11 @@ export function WaterTempSummaryHero({
   const tempC = toCelsius(tempF);
   const feel = describeWaterFeel(tempF);
   const profile = feel.charAt(0).toUpperCase() + feel.slice(1);
-  const sourceContext = { source, beachName, cityName: seasonalTrendsLocation };
+  const display = getWaterTempDisplay({
+    source, station, beachName, cityName: seasonalTrendsLocation, tempF,
+    description: getWetsuitRecommendation(tempF).description, surface: "beach",
+  }, now, timeZone);
+  const numberTone = display.dimNumber ? "text-[#6B6252]" : "";
 
   return (
     <div
@@ -51,11 +59,11 @@ export function WaterTempSummaryHero({
           unstyled, invisible text run. */}
       <div
         aria-hidden="true"
-        className="flex size-[120px] shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#11100D] bg-[#F4EBD8]/60 text-center font-heading font-black uppercase leading-[0.95] tracking-[0.06em] text-[#8A5E00]"
+        className={`flex size-[120px] shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#11100D] bg-[#F4EBD8]/60 text-center font-heading font-black uppercase leading-[0.95] tracking-[0.06em] text-[#8A5E00]${display.dimNumber ? " border-dashed" : ""}`}
       >
         <span className="text-[15px]">Water</span>
-        <span className="mt-0.5 text-[28px] leading-none">{tempF}°F</span>
-        <span className="text-[15px]">{tempC}°C</span>
+        <span className={`mt-0.5 text-[28px] leading-none ${numberTone}`}>{display.approximate && "~"}{tempF}°F</span>
+        <span className={`text-[15px] ${numberTone}`}>{display.approximate && "~"}{tempC}°C</span>
       </div>
 
       <div className="min-w-0 flex-1">
@@ -70,7 +78,7 @@ export function WaterTempSummaryHero({
         </div>
 
         <div className="mt-3">
-          <WaterTempSourceBlock {...sourceContext} />
+          <WaterTempSourceBlock display={display} />
         </div>
 
         {wetsuitRec ? (
@@ -82,11 +90,11 @@ export function WaterTempSummaryHero({
               {wetsuitRec}
             </strong>
             <p className="mt-1 font-mono text-xs">
-              for {tempF}°F{source === "latitude" && " on a seasonal estimate"}
+              {display.beachQualifier}
             </p>
-            {source && (
+            {display.wetsuitSentence && (
               <p className="mt-2 text-sm">
-                {formatWaterTempWetsuitAdvice(tempF, sourceContext, getWetsuitRecommendation(tempF).description)}
+                {display.wetsuitSentence}
               </p>
             )}
           </div>
