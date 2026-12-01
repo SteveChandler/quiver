@@ -219,7 +219,7 @@ export default async function TideStationPage(props: PageProps) {
                 <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#11100D]/60">Reference station</dt>
                 <dd>
                   {reference && isTideStationKept(reference.slug) ? (
-                    <Link href={tideStationPath(reference.slug)} className="font-semibold text-[#AA4918] underline">
+                    <Link href={tideStationPath(reference.slug)} prefetch={false} className="font-semibold text-[#AA4918] underline">
                       {reference.name}
                     </Link>
                   ) : reference ? (
@@ -268,7 +268,7 @@ export default async function TideStationPage(props: PageProps) {
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {nearbyStations.map((nearby) => (
                 <li key={nearby.id}>
-                  <Link href={tideStationPath(nearby.slug)} className="flex justify-between gap-3 border-b border-dashed border-[#11100D]/30 py-2 hover:text-[#AA4918]">
+                  <Link href={tideStationPath(nearby.slug)} prefetch={false} className="flex justify-between gap-3 border-b border-dashed border-[#11100D]/30 py-2 hover:text-[#AA4918]">
                     <span className="font-semibold">{nearby.name}</span>
                     <span className="font-mono text-xs text-[#11100D]/60">{Math.round(nearby.distanceKm)} km</span>
                   </Link>

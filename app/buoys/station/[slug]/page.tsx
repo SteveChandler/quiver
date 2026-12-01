@@ -38,6 +38,11 @@ import { getBuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage } from "@/lib/buoy-pages/station-page-data";
 import { liveLimitMs } from "@/lib/buoy-pages/status";
 import {
+  DEGRADED_REVALIDATE_SECONDS,
+  REPORTING_REVALIDATE_SECONDS,
+  stationRevalidateSeconds,
+} from "@/lib/buoy-pages/station-revalidate";
+import {
   absoluteUrl,
   buildStationDatasetJsonLd,
   buildStationDescription,
@@ -49,7 +54,8 @@ import { buildPageMetadata } from "@/lib/seo/meta";
 
 // The public Supabase client fetches no-store; force-static keeps this an ISR page.
 export const dynamic = "force-static";
-export const revalidate = 900;
+// Offline window (OFFLINE_REVALIDATE_SECONDS); Next needs a literal here.
+export const revalidate = 86400;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -57,8 +63,15 @@ interface PageProps {
 
 const loadPage = cache(async (slug: string) => loadStationPage(await getBuoyPageSource(), slug, new Date()));
 
-// Next uses the shortest cache window read during an ISR render.
-const shortenDegradedRevalidation = unstable_cache(async () => null, ["buoy-station-degraded-render"], { revalidate: 60 });
+// Next uses the shortest cache window read during an ISR render, so these no-op reads shorten one render.
+const SHORTEN_RENDER: Record<number, () => Promise<null>> = {
+  [DEGRADED_REVALIDATE_SECONDS]: unstable_cache(async () => null, ["buoy-station-degraded-render"], {
+    revalidate: DEGRADED_REVALIDATE_SECONDS,
+  }),
+  [REPORTING_REVALIDATE_SECONDS]: unstable_cache(async () => null, ["buoy-station-live-render"], {
+    revalidate: REPORTING_REVALIDATE_SECONDS,
+  }),
+};
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -84,8 +97,12 @@ export default async function BuoyStationPage({ params }: PageProps) {
   const { slug } = await params;
   const result = await loadPage(slug);
   if (result.kind === "redirect") permanentRedirect(stationPath(result.slug));
-  if (result.kind === "not-found") notFound();
-  if (result.degraded) await shortenDegradedRevalidation();
+  // A 404 for a slug the catalogue may gain soon is not kept for the offline day.
+  if (result.kind === "not-found") {
+    await SHORTEN_RENDER[REPORTING_REVALIDATE_SECONDS]();
+    notFound();
+  }
+  await SHORTEN_RENDER[stationRevalidateSeconds({ degraded: result.degraded, status: result.data.status })]?.();
 
   const data = result.data;
   const { station, timeZone, status, latestWave, nowObservation } = data;

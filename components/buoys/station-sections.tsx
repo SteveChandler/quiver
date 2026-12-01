@@ -99,7 +99,7 @@ export function NearbyBuoys({ items }: { items: NearbyBuoy[] }) {
       <ul className="divide-y divide-[#11100D]/15 border-y-2 border-[#11100D]">
         {items.map(({ station, distanceKm, latest, status }) => (
           <li key={station.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
-            <Link href={stationPath(station.slug)} className="font-semibold text-[#11100D] underline-offset-2 hover:underline">
+            <Link href={stationPath(station.slug)} prefetch={false} className="font-semibold text-[#11100D] underline-offset-2 hover:underline">
               {station.name}
             </Link>
             <span className="flex items-baseline gap-3 font-mono text-sm text-[#11100D]">
@@ -123,7 +123,7 @@ export function NearbyBuoys({ items }: { items: NearbyBuoy[] }) {
 /**
  * Nearest tide station within ~100 km (lib/tide-stations). Renders nothing when
  * there is none or the tide registry is not live yet. Name, distance and link
- * only: this page revalidates every 15 min and tide times live on the tide page.
+ * only: this page revalidates hourly (daily when offline) and tide times live on the tide page.
  */
 export function TideStationSlot({
   tideStation,
@@ -135,7 +135,7 @@ export function TideStationSlot({
     <p className="mb-12 text-sm" data-testid="buoy-tide-station">
       Nearest tide station:{" "}
       {isTideStationKept(tideStation.slug) ? (
-        <Link href={`/tides/station/${tideStation.slug}`} className="underline underline-offset-2">
+        <Link href={`/tides/station/${tideStation.slug}`} prefetch={false} className="underline underline-offset-2">
           {tideStation.name}
         </Link>
       ) : (
