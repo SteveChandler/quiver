@@ -4,6 +4,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ForecastTab } from "@/components/beach-detail/tabs/forecast-tab";
+import type { ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -31,6 +32,7 @@ interface MockDecision {
   isLoading: boolean;
   isAuthenticated: boolean;
   isProvided: boolean;
+  expiredWindow?: ExpiredForecastWindow;
 }
 const mockNoDecision: MockDecision = {
   report: null,
@@ -49,6 +51,7 @@ jest.mock("@/components/forecast/horizon-strip", () => ({
     <div
       data-testid="horizon-strip"
       data-days={JSON.stringify(props.days?.length)}
+      data-selected-date={props.selectedDate}
       data-gate-from={
         props.publicGateFromIndex === undefined
           ? undefined
@@ -178,6 +181,7 @@ jest.mock("@/components/ui/tabs", () => {
 // Import mocked dependencies
 import { track } from "@/lib/analytics";
 import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
+import { getLocalDateString } from "@/lib/utils/timezone-utils";
 import { aggregateOutlookDays } from "@/lib/utils/ecmwf-outlook-days";
 
 // Mock beach + forecast factories
@@ -275,6 +279,73 @@ describe("ForecastTab", () => {
     mockTrackEvent.mockClear();
     mockUseAuth.mockReturnValue({ user: null });
     mockDecision = mockNoDecision;
+  });
+
+  const expiredWindow = {
+    start: "2026-02-09T20:00:00Z",
+    end: "2026-02-09T22:00:00Z",
+    today: "2026-02-10",
+    timezone: "America/Los_Angeles",
+    hoursPast: 14,
+  };
+
+  it("opens Now and selects today when yesterday's link expires", () => {
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    render(<ForecastTab {...defaultProps} />);
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+    expect(screen.getByTestId("horizon-strip")).toHaveAttribute("data-selected-date", expiredWindow.today);
+    expect(screen.getByRole("heading", { name: "Current Conditions" })).toBeVisible();
+  });
+
+  it.each([
+    ["late evening", "2026-02-11T07:30:00Z", "2026-02-10"],
+    ["after midnight with an expiry decision from the previous day", "2026-02-11T08:01:00Z", "2026-02-11"],
+  ])("matches the plain strip selection and Now panel %s", (_label, clock, expectedDay) => {
+    const realTimezone = jest.requireActual<typeof import("@/lib/utils/timezone-utils")>("@/lib/utils/timezone-utils");
+    jest.mocked(getLocalDateString).mockImplementation(realTimezone.getLocalDateString);
+    jest.useFakeTimers().setSystemTime(new Date(clock));
+
+    const tomorrowRow = {
+      ...mockForecast,
+      forecast_at: "2026-02-11T18:00:00Z",
+      forecast_date: "2026-02-11",
+      forecast_time: "18:00",
+    };
+    const props = { ...defaultProps, forecasts: [tomorrowRow], currentForecast: tomorrowRow };
+    try {
+      mockSearch = new URLSearchParams({ tab: "forecast" });
+      const plain = render(<ForecastTab {...props} />);
+      const plainDay = screen.getByTestId("horizon-strip").dataset.selectedDate;
+      expect(plainDay).toBe(expectedDay);
+      const plainNow = screen.getByTestId("tab-content-today").textContent;
+      expect(screen.getByRole("heading", { name: "Current Conditions" })).toBeVisible();
+      plain.unmount();
+
+      mockSearch = new URLSearchParams({ tab: "forecast", window: expiredWindow.start, windowEnd: expiredWindow.end });
+      mockDecision = { ...mockNoDecision, expiredWindow };
+      render(<ForecastTab {...props} />);
+      expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+      expect(screen.getByTestId("horizon-strip")).toHaveAttribute("data-selected-date", plainDay);
+      expect(screen.getByTestId("tab-content-today").textContent).toBe(plainNow);
+    } finally {
+      jest.useRealTimers();
+      jest.mocked(getLocalDateString).mockReturnValue("2026-02-10");
+    }
+  });
+
+  it("keeps the plain empty Now panel when there are no forecast rows", () => {
+    const props = { ...defaultProps, forecasts: [], currentForecast: null };
+    const plain = render(<ForecastTab {...props} />);
+    const plainNow = screen.getByTestId("tab-content-today").textContent;
+    plain.unmount();
+
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    render(<ForecastTab {...props} />);
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+    expect(screen.queryByTestId("horizon-strip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tab-content-today").textContent).toBe(plainNow);
   });
 
   it("switches to dated conditions when navigation changes the selected window", () => {

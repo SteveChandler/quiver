@@ -883,6 +883,7 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'cam_install_sheet_dismiss',
   'cam_install_sheet_view',
   'forecast_alerts_enabled',
+  'forecast_link_expired',
   'install_bar_dismiss',
   'install_bar_view',
   'install_pwa',
