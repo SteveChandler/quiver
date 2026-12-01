@@ -2,6 +2,7 @@ import {
   getCityTideData,
   getCityIntentDataAvailability,
   getCityWaterTempHistory,
+  getCityWaterTempExpanded,
   getIntentForecastSummary,
   CityTideData,
   CityWaterTempData,
@@ -425,6 +426,20 @@ describe("getCityWaterTempHistory", () => {
     (createSupabaseServiceRoleClient as jest.Mock).mockResolvedValue(
       mockSupabase
     );
+  });
+
+  it("propagates an unrelated error instead of returning the no-reading result", async () => {
+    const error = new TypeError("unexpected beach query bug");
+    mockSupabase.single.mockRejectedValue(error);
+
+    await expect(getCityWaterTempHistory("San Diego", "CA")).rejects.toBe(error);
+  });
+
+  it("propagates an unrelated error from the expanded city reader", async () => {
+    const error = new TypeError("unexpected representative beach error");
+    mockSupabase.single.mockRejectedValue(error);
+
+    await expect(getCityWaterTempExpanded("San Diego", "CA")).rejects.toBe(error);
   });
 
   it("returns null when no beaches found in city", async () => {

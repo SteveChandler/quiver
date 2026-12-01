@@ -11,6 +11,7 @@ import type { SurfIntentSlug } from "@/lib/data/surf-spots";
 import { getClimateZone } from "@/lib/seo/regional-surf-data";
 import { truncateTitleForSEO } from "@/lib/seo/meta";
 import { truncateMetaDescription } from "@/lib/utils/seo-utils";
+import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import { describeWaterFeel } from "@/lib/utils/wetsuit-utils";
 
 export interface IntentPageContent {
@@ -126,11 +127,13 @@ function getIntentTemplates(
     : beginnerCount > 0 ? beginnerCount : totalBeaches;
   const beginnerSpotNamesText = listedBeginnerSpots ? listedBeginnerSpots.slice(0, 3).join(", ") : topSpotNames;
   const DATA_FRESHNESS_SUFFIX = "Updated hourly with live buoy data.";
-  const waterTempFreshnessSuffix = waterTempData?.source === "ndbc"
-    ? DATA_FRESHNESS_SUFFIX
-    : waterTempData?.source === "ioos" || waterTempData?.source === "coops"
-      ? "Updated hourly with observed station data."
-      : "Updated hourly.";
+  const waterTempSource = waterTempData?.source;
+  const waterTempSourceDescription =
+    waterTempSource === "ndbc" ? "From a nearby NOAA buoy."
+      : waterTempSource === "coops" ? "From a nearby NOAA station."
+      : waterTempSource === "ioos" ? "From a nearby water sensor."
+      : waterTempSource === "latitude" ? "Seasonal estimate."
+      : "Source not on record.";
   const spotNoun = (n: number) => n === 1 ? "spot" : "spots";
   const breakNoun = (n: number) => n === 1 ? "break" : "breaks";
   const roundedWaterTemp =
@@ -185,8 +188,8 @@ function getIntentTemplates(
       intro: waterTempIntro,
       metaDescription: truncateMetaDescription(
         roundedWaterTemp != null
-          ? `${cityName} water temperature today is ${roundedWaterTemp}°F, so it's ${describeWaterFeel(roundedWaterTemp)}. Wetsuit guide, per-beach temps & surf report links. ${waterTempFreshnessSuffix}`
-          : `Current ${cityName} water temperature, wetsuit guide, seasonal ocean temps, and surf report links for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. ${waterTempFreshnessSuffix}`
+          ? `${cityName} water temperature today is ${roundedWaterTemp}°F, so it's ${describeWaterFeel(roundedWaterTemp)}. ${waterTempSourceDescription} Wetsuit guide, per-beach temps & surf report links.`
+          : `${cityName} water temperature and wetsuit guide. ${WATER_TEMP_SOURCE_OVERVIEW}`
       ),
     },
     longboard: {

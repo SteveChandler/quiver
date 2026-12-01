@@ -170,12 +170,12 @@ describe("formatWaterTemp", () => {
 describe("describeWaterFeel", () => {
   it.each([
     [75, "warm"],
-    [72, "warm"],
+    [72, "mild"],
     [68, "mild"],
     [64, "cool"],
     [58, "cool"],
-    [57, "cold"],
-  ] as const)("calls %s°F %s, on the wetsuit bands", (tempF, feel) => {
+    [57, "cool"],
+  ] as const)("calls %s°F %s, on the shared water-feel bands", (tempF, feel) => {
     expect(describeWaterFeel(tempF)).toBe(feel);
   });
 });

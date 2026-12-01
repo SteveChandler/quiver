@@ -610,7 +610,7 @@ export default async function IntentPage(props: IntentPageParams) {
   // Database-driven city resolution with automatic state suffix detection (parallel lookup)
   // This handles cases where sitemap has "/beginner/nags-head-nc" but user accesses "/beginner/nags-head"
   // NOTE: We serve content directly instead of redirecting to avoid redirect chains that Google flags
-  const { cityMetadata, resolvedSlug: canonicalCitySlug } = await resolveCityWithStateSuffix(params.city);
+  const { cityMetadata } = await resolveCityWithStateSuffix(params.city);
 
   if (!cityMetadata) {
     return notFound();
@@ -1080,7 +1080,6 @@ export default async function IntentPage(props: IntentPageParams) {
   // Extract intent-specific data from Promise.all result
   const tideData: CityTideData | null = params.intent === "tide" ? intentData as CityTideData | null : null;
   const waterTempData: CityWaterTempData | null = params.intent === "water-temp" ? intentData as CityWaterTempData | null : null;
-  const protectedWaterTemp = params.intent === "water-temp" && isGscPerformanceProtected(`/water-temp/${canonicalCitySlug}`);
 
   if (!beachesResult.success || !beachesResult.data || beachesResult.data.length === 0) {
     // least-crowded with no light/moderate beaches should 404, not show empty state
@@ -1095,8 +1094,8 @@ export default async function IntentPage(props: IntentPageParams) {
               {definition.heading({ cityName: cityMetadata.cityName })}
             </h1>
           </header>
-          {protectedWaterTemp && !waterTempData && (
-            <WaterTempOverviewSection data={null} isGscProtected />
+          {params.intent === "water-temp" && (
+            <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} />
           )}
           <IntentEmptyState
             intentLabel={definition.label}
@@ -1266,7 +1265,7 @@ export default async function IntentPage(props: IntentPageParams) {
         {/* Intent-specific live data sections */}
         {params.intent === "tide" && <TideOverviewSection data={tideData} />}
         {params.intent === "water-temp" && (
-          <WaterTempOverviewSection data={waterTempData} isGscProtected={protectedWaterTemp} />
+          <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} />
         )}
 
         <div className="space-y-12">

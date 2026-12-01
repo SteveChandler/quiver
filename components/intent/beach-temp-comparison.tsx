@@ -36,6 +36,9 @@ export function BeachTempComparison({
   cityName,
 }: BeachTempComparisonProps) {
   if (beachTemps.length === 0) return null;
+  const firstDisplayedTemp = Math.round(beachTemps[0].tempF);
+  const sameDisplayedTemp = beachTemps.length > 1 &&
+    beachTemps.every((beach) => Math.round(beach.tempF) === firstDisplayedTemp);
   const beachUrlCitySlug = cityToSlug(cityName) || citySlug;
 
   return (
@@ -44,8 +47,10 @@ export function BeachTempComparison({
         Beach Water Temperatures
       </h2>
       <p className="text-sm text-gray-600 mb-6">
-        Current water temperatures at each surf spot. Temperatures can vary
-        based on local conditions, currents, and depth.
+        {sameDisplayedTemp
+          ? `All ${beachTemps.length} breaks share one reading.`
+          : "Readings come from the nearest station to each break, not from the break itself."}{" "}
+        Water at each break can run a degree or two off.
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {beachTemps.map((beach) => {

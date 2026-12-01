@@ -26,7 +26,7 @@ import {
 import { getBeachTidePageData, type BeachStationTide } from "@/lib/tides/beach-station-tide";
 import type { ReactElement } from "react";
 import { StationTideProvider } from "@/components/beach-detail/station-tide-context";
-import { throwIfSubPageDataUnknown } from "@/lib/seo/sub-page-data-availability";
+import { hasSubPageDataOrUnknown, throwIfSubPageDataUnknown } from "@/lib/seo/sub-page-data-availability";
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
@@ -191,8 +191,7 @@ export async function renderBeachSubPage({
     pageType === "tides" ? getBeachTidePageData(beach.id, beach.timezone) : Promise.resolve(null),
     pageType === "water-temp" ? getWaterTempMetaData(beach.id) : Promise.resolve(null),
   ]);
-  // A failed read must not become this route's stored page; see SubPageDataUnknownError.
-  throwIfSubPageDataUnknown(tidePage?.rows ?? waterTempMeta, `renderBeachSubPage:${pageType}`);
+  throwIfSubPageDataUnknown(tidePage?.rows, `renderBeachSubPage:${pageType}`);
   // Hero, schema, CTA and the client tide modules: the station table when it loaded.
   const tideMeta = tidePage?.display ?? null;
 
@@ -283,12 +282,6 @@ export async function renderBeachSubPage({
       {!hasTideHero && !hasWaterTempSummary && (
         <BeachSubPageCrawlIntro copy={crawlCopy} />
       )}
-      {pageType === "water-temp" && !hasWaterTempSummary && isGscPerformanceProtected(subPagePath) && (
-        <p className="container mx-auto px-4 py-2 text-sm text-medium">
-          No live water temperature reading right now. Check back for the next update.
-        </p>
-      )}
-
       {withStationTide(
         <BeachDetailClient
           beach={beach}
@@ -308,7 +301,7 @@ export async function renderBeachSubPage({
           heroSummarySlot={
             pageType === "tides" ? (
               <BeachTideNow beachName={beach.name} display={tideMeta} view={tidePage?.view ?? null} />
-            ) : hasWaterTempSummary && waterTempMeta ? (
+            ) : waterTempMeta ? (
               <WaterTempSummaryHero
                 beachName={beach.name}
                 seasonalTrendsHref={
@@ -455,20 +448,14 @@ export async function generateBeachSubPageMetadata({
         title = result.title;
         description = result.description;
       }
-    } catch {
-      // Gracefully degrade to static metadata on fetch failure
-      const result =
-        pageType === "tides"
-          ? buildDynamicTideMetadata({ beach, tideData: null })
-          : buildDynamicWaterTempMetadata({ beach, waterTempData: null });
+    } catch (error) {
+      if (pageType === "water-temp") throw error;
+      // Gracefully degrade to static tide metadata on fetch failure
+      const result = buildDynamicTideMetadata({ beach, tideData: null });
       title = result.title;
       description = result.description;
     }
-    // After the catch above, so this throw fails the render instead of degrading.
-    throwIfSubPageDataUnknown(
-      tideMetaForIndexing ?? tempMetaForIndexing,
-      `generateBeachSubPageMetadata:${pageType}`,
-    );
+    throwIfSubPageDataUnknown(tideMetaForIndexing, `generateBeachSubPageMetadata:${pageType}`);
 
     const meta = buildPageMetadata({
       title,
@@ -486,7 +473,8 @@ export async function generateBeachSubPageMetadata({
             tideMetaForIndexing?.nextHighTime ||
               tideMetaForIndexing?.nextLowTime,
           )
-        : tempMetaForIndexing?.tempF != null || isGscPerformanceProtected(subPagePath);
+        : hasSubPageDataOrUnknown(tempMetaForIndexing, tempMetaForIndexing?.tempF != null) ||
+          isGscPerformanceProtected(subPagePath);
     const forecastCoverage = forecastCoverageFor(snapshots, beach.id);
     const indexable = isBeachSubPageIndexable(
       forecastCoverage,

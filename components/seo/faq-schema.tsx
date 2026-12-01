@@ -5,6 +5,7 @@
  * healthcare sites.
  */
 
+import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import type { RichContent } from "@/lib/seo/rich-content";
 
 export interface FAQItem {
@@ -39,7 +40,7 @@ export function BeachFAQSchema({ beachName }: { beachName: string }) {
     },
     {
       question: `What is the water temperature at ${beachName}?`,
-      answer: `Check the current water temperature at ${beachName}. We provide real-time conditions and wetsuit recommendations based on seasonal trends.`,
+      answer: `Check the current water temperature at ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW}`,
     },
     {
       question: `What size waves at ${beachName} right now?`,
@@ -71,7 +72,7 @@ export function TideFAQSchema({ beachName }: { beachName: string }) {
     },
     {
       question: `What wetsuit do I need for ${beachName}?`,
-      answer: `Wetsuit recommendations for ${beachName} are based on real-time water temperature from the nearest CDIP or NDBC buoy. Check the water temperature page for ${beachName} to get today's reading and a gear recommendation.`,
+      answer: `Wetsuit recommendations use the temperature shown for ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW} Check the water temperature page for ${beachName} to get today's reading and a gear recommendation.`,
     },
   ];
 
@@ -83,11 +84,11 @@ export function WaterTempFAQSchema({ beachName }: { beachName: string }) {
   const faqItems: FAQItem[] = [
     {
       question: `What wetsuit do I need for ${beachName}?`,
-      answer: `The wetsuit recommendation for ${beachName} is based on today's live water temperature from the nearest buoy. Visit the ${beachName} water temperature page for the current reading and a specific wetsuit thickness recommendation (e.g., 3/2mm, 4/3mm, or boardshorts).`,
+      answer: `The wetsuit recommendation uses the temperature shown for ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW} Visit the ${beachName} water temperature page for the current reading and a specific wetsuit thickness recommendation (e.g., 3/2mm, 4/3mm, or boardshorts).`,
     },
     {
       question: `What is the water temperature at ${beachName} right now?`,
-      answer: `Current water temperature at ${beachName} is sourced from CDIP and NDBC buoy networks and updated multiple times per day. The page also shows seasonal trends and monthly averages so you can plan trips in advance.`,
+      answer: `${WATER_TEMP_SOURCE_OVERVIEW} The page also shows seasonal trends and monthly averages so you can plan trips in advance.`,
     },
     {
       question: `Is the water warm enough to surf without a wetsuit at ${beachName}?`,

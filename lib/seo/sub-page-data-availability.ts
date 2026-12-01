@@ -19,7 +19,7 @@ export class SubPageDataUnavailableError extends Error {
 }
 
 /**
- * Thrown by a sub-page render whose data read is unknown. These routes are
+ * Thrown by a tide sub-page render whose data read is unknown. These routes are
  * force-static ISR: a render that throws is not stored. On a regeneration Next
  * keeps serving the last good page (and retries); on a first render the visitor
  * gets an uncached 500 (`no-store`) and the next request renders again. Either
@@ -80,9 +80,8 @@ export function createLastGoodSubPageData(
 
 /**
  * The sub-page data gate for links to a sub-page. A failed read with no last
- * good "no data" answer keeps the gate open; the sub-page itself does not
- * render in that state (see throwIfSubPageDataUnknown). The canonical and
- * forecast gates still apply.
+ * good "no data" answer keeps the gate open. The canonical and forecast gates
+ * still apply.
  */
 export function hasSubPageDataOrUnknown(
   meta: { availability?: typeof SUB_PAGE_DATA_UNKNOWN } | null | undefined,

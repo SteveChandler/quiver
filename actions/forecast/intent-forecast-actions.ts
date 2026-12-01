@@ -6,6 +6,8 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { TidePoint } from "@/components/forecast/tide-chart-recharts";
 import type { TideScheduleEntry, WaterTempSource } from "@/types/forecast";
+import { isProgrammingError } from "@/lib/seo/sub-page-data-availability";
+import { parseWaterTempSource } from "@/lib/utils/water-temp-source";
 import { parseWaterTempF, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { seaLevelOffsetFt } from "@/lib/services/noaa-coops/api-client";
@@ -760,8 +762,9 @@ export async function getCityWaterTempHistory(
       return null;
     }
 
-    return fetchWaterTempData(supabase, beach, startDateStr, todayStr);
+    return await fetchWaterTempData(supabase, beach, startDateStr, todayStr);
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempHistory:", error);
     return null;
   }
@@ -816,9 +819,7 @@ async function fetchWaterTempData(
       tempF,
     });
     latestTemp = tempF;
-    const source: unknown = forecast.water_temp_source;
-    latestSource = source === "ioos" || source === "coops" || source === "ndbc" || source === "latitude"
-      ? source : null;
+    latestSource = parseWaterTempSource(forecast.water_temp_source);
   }
 
   if (points.length === 0 || latestTemp === null) {
@@ -1022,6 +1023,7 @@ export async function getCityWaterTempExpanded(
       monthlyAverages,
     };
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempExpanded:", error);
     return null;
   }

@@ -14,11 +14,14 @@ import {
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { WaterTempEmptyState, WaterTempSourceBlock } from "@/components/shared/water-temp-source";
+import { formatWaterTempWetsuitAdvice } from "@/lib/utils/water-temp-source";
 import { formatWaterTemp } from "@/lib/utils/wetsuit-utils";
 import type { CityWaterTempExpanded } from "@/actions/forecast/intent-forecast-actions";
 
 interface WaterTempHeroSectionProps {
-  data: CityWaterTempExpanded;
+  data: CityWaterTempExpanded | null;
+  cityName: string;
 }
 
 function formatDayLabel(dateStr: string): string {
@@ -26,8 +29,19 @@ function formatDayLabel(dateStr: string): string {
   return date.toLocaleDateString("en-US", { weekday: "short" });
 }
 
-export function WaterTempHeroSection({ data }: WaterTempHeroSectionProps) {
-  const { currentTemp, points, beachName, wetsuitRecommendation } = data;
+export function WaterTempHeroSection({ data, cityName }: WaterTempHeroSectionProps): React.JSX.Element {
+  if (!data) {
+    return (
+      <Card className="rounded-2xl border-ink/15 bg-paper">
+        <CardContent className="p-6">
+          <WaterTempEmptyState cityName={cityName} />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { currentTemp, points, beachName, source, wetsuitRecommendation } = data;
+  const sourceContext = { source, cityName, beachName };
 
   const chartData = points.map((p) => ({
     day: formatDayLabel(p.date),
@@ -56,22 +70,25 @@ export function WaterTempHeroSection({ data }: WaterTempHeroSectionProps) {
           {/* Temperature Display */}
           <div className="flex flex-col sm:flex-row items-start gap-6">
             {/* Large temp display */}
-            <div className="flex items-baseline">
-              <Thermometer className="h-8 w-8 text-[#8A5E00] mr-3 self-center" />
-              <span className="text-5xl md:text-6xl font-bold text-[#8A5E00]">
-                {Math.round(currentTemp)}
-              </span>
-              <span className="text-2xl font-semibold text-[#8A5E00] ml-1">
-                °F
-              </span>
-              {trend !== 0 && (
-                <span
-                  className={`ml-3 flex items-center text-sm ${trend > 0 ? "text-[#B65F1A]" : "text-[#8A5E00]"}`}
-                >
-                  <TrendIcon className="h-4 w-4 mr-1" />
-                  {Math.abs(Math.round(trend * 10) / 10)}° this week
+            <div className="space-y-3">
+              <div className="flex items-baseline">
+                <Thermometer className="h-8 w-8 text-[#8A5E00] mr-3 self-center" />
+                <span className="text-5xl md:text-6xl font-bold text-[#8A5E00]">
+                  {Math.round(currentTemp)}
                 </span>
-              )}
+                <span className="text-2xl font-semibold text-[#8A5E00] ml-1">
+                  °F
+                </span>
+                {trend !== 0 && (
+                  <span
+                    className={`ml-3 flex items-center text-sm ${trend > 0 ? "text-[#B65F1A]" : "text-[#8A5E00]"}`}
+                  >
+                    <TrendIcon className="h-4 w-4 mr-1" />
+                    {Math.abs(Math.round(trend * 10) / 10)}° this week
+                  </span>
+                )}
+              </div>
+              <WaterTempSourceBlock {...sourceContext} />
             </div>
 
             {/* Wetsuit recommendation */}
@@ -83,7 +100,7 @@ export function WaterTempHeroSection({ data }: WaterTempHeroSectionProps) {
                 {wetsuitRecommendation.thickness}
               </Badge>
               <p className="text-sm text-[#655C4C]">
-                {wetsuitRecommendation.description}
+                {formatWaterTempWetsuitAdvice(currentTemp, sourceContext, wetsuitRecommendation.description)}
               </p>
               {wetsuitRecommendation.extras.length > 0 && (
                 <p className="text-xs text-[#6B6252]">
@@ -210,11 +227,6 @@ export function WaterTempHeroSection({ data }: WaterTempHeroSectionProps) {
               </div>
             </div>
           )}
-
-          {/* Attribution */}
-          <p className="text-xs text-[#6B6252]">
-            Data from {beachName} · Updated hourly
-          </p>
         </CardContent>
       </Card>
     </section>
