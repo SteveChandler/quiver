@@ -1,10 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   INSTALL_ATTRIBUTION_CAMPAIGNS,
   INSTALL_ATTRIBUTION_PLACEMENTS,
   INSTALL_ATTRIBUTION_SOURCES,
   INSTALL_ATTRIBUTION_SURFACES,
+  WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS,
+  WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES,
+  WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES,
   buildAndroidBetaHandoffPath,
   normalizeInstallAttribution,
+  normalizeStorableInstallAttribution,
   toCoarseDate,
 } from "@/lib/install-attribution";
 import {
@@ -130,6 +137,88 @@ describe("install attribution contract", () => {
       placement: "primary_android",
       campaign: "app_first_v1",
     });
+  });
+
+  it("keeps the post-signup payoff values on the Android handoff URL", () => {
+    expect(
+      buildAndroidBetaHandoffPath({
+        source: "web_onboarding",
+        surface: "post_signup_handoff",
+        placement: "onboarding_payoff",
+      }),
+    ).toBe(
+      "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+    );
+  });
+
+  it("maps web-only values to the defaults before a token is stored", () => {
+    expect(
+      normalizeStorableInstallAttribution({
+        source: "web_onboarding",
+        surface: "post_signup_handoff",
+        placement: "onboarding_payoff",
+        campaign: "app_first_v1",
+      }),
+    ).toEqual({
+      source: "android_beta_page",
+      surface: "android_beta",
+      placement: "direct",
+      campaign: "app_first_v1",
+    });
+    expect(
+      normalizeStorableInstallAttribution({
+        source: "landing-navbar",
+        surface: "landing-page",
+        placement: "navbar_primary",
+        campaign: "pbsc_2026",
+      }),
+    ).toEqual({
+      source: "landing-navbar",
+      surface: "landing-page",
+      placement: "navbar_primary",
+      campaign: "pbsc_2026",
+    });
+  });
+
+  it("keeps the storable vocabulary equal to the token table CHECK constraints", () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        "supabase/migrations/20260725200000_create_install_attribution_tokens.sql",
+      ),
+      "utf8",
+    );
+    const checkValues = (column: string): string[] => {
+      const match = sql.match(
+        new RegExp(
+          `install_attribution_tokens_${column}_check CHECK \\(\\s*${column} IN \\(([^)]*)\\)`,
+        ),
+      );
+      if (!match) throw new Error(`No CHECK for ${column}`);
+      return Array.from(match[1].matchAll(/'([^']+)'/g), (m) => m[1]);
+    };
+
+    expect([...INSTALL_ATTRIBUTION_SOURCES].sort()).toEqual(
+      checkValues("source").sort(),
+    );
+    expect([...INSTALL_ATTRIBUTION_SURFACES].sort()).toEqual(
+      checkValues("surface").sort(),
+    );
+    expect([...INSTALL_ATTRIBUTION_PLACEMENTS].sort()).toEqual(
+      checkValues("placement").sort(),
+    );
+    expect([...INSTALL_ATTRIBUTION_CAMPAIGNS].sort()).toEqual(
+      checkValues("campaign").sort(),
+    );
+    for (const value of WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES) {
+      expect(checkValues("source")).not.toContain(value);
+    }
+    for (const value of WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES) {
+      expect(checkValues("surface")).not.toContain(value);
+    }
+    for (const value of WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS) {
+      expect(checkValues("placement")).not.toContain(value);
+    }
   });
 
   it("builds a public Play listing URL with only the opaque referrer token", () => {

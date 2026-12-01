@@ -142,4 +142,92 @@ describe("AndroidWaitlistCta", () => {
       destination_url: attributedHandoffPath,
     });
   });
+
+  describe("public Play handoff", () => {
+    const FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+    const original = process.env[FLAG];
+    const appHandoffPath =
+      "/app/handoff?source=features-hero-android-waitlist&surface=features-page&placement=hero_secondary";
+
+    afterEach(() => {
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+
+    function renderPublic(children?: string) {
+      return render(
+        <AndroidWaitlistCta
+          source="features-hero-android-waitlist"
+          surface="features-page"
+          placement="hero_secondary"
+          publicPlayHandoff
+        >
+          {children}
+        </AndroidWaitlistCta>,
+      );
+    }
+
+    it("changes nothing with the flag off", async () => {
+      delete process.env[FLAG];
+      const user = userEvent.setup();
+      renderPublic("Get the Android beta");
+
+      const link = screen.getByRole("link", { name: "Get the Android beta" });
+      expect(link).toBeInTheDocument();
+      expect(link).toHaveAttribute("href", attributedHandoffPath);
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({
+          destination_type: "android_beta_handoff",
+          destination_status: "guided_closed_test",
+          destination_url: attributedHandoffPath,
+        }),
+      );
+      expect(mockTrackAndroidWaitlistCtaClick.mock.calls[0][0]).not.toHaveProperty(
+        "cta_text",
+      );
+    });
+
+    it("routes through the smart /app link without beta wording when on", async () => {
+      process.env[FLAG] = "true";
+      const user = userEvent.setup();
+      renderPublic("Get the Android beta");
+
+      const link = screen.getByRole("link", { name: "Get Quiver for Android" });
+      expect(link).toHaveAttribute("href", appHandoffPath);
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledTimes(1);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({
+          destination_type: "app_handoff",
+          destination_url: appHandoffPath,
+          cta_text: "Get Quiver for Android",
+        }),
+      );
+    });
+
+    it("keeps a caller's own label when on and reports it as cta_text", async () => {
+      process.env[FLAG] = "true";
+      const user = userEvent.setup();
+      renderPublic("Android app");
+      const link = screen.getByRole("link", { name: "Android app" });
+      expect(link).toHaveAttribute("href", appHandoffPath);
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({ cta_text: "Android app" }),
+      );
+    });
+
+    it("keeps invite, partner and tester CTAs on the beta path when on", () => {
+      process.env[FLAG] = "true";
+      renderCta();
+      expect(
+        screen.getByRole("link", { name: /get the android beta/i }),
+      ).toHaveAttribute("href", attributedHandoffPath);
+    });
+  });
 });
+
