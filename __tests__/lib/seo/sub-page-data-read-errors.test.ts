@@ -211,9 +211,15 @@ describe("getWaterTempMetaData", () => {
         wetsuitRec: "Boardshorts",
         source: source === "unverified" ? null : source,
       });
-      expect(db.waterTempQuery.select).toHaveBeenCalledWith(
-        "water_temp, water_temp_source:raw_forecast->>water_temp_source",
-      );
+      expect(db.waterTempQuery.select.mock.calls[0][0].split(",").map((field: string) => field.trim())).toEqual([
+        "water_temp",
+        "water_temp_source:raw_forecast->>water_temp_source",
+        "water_temp_station_id:raw_forecast->>water_temp_station_id",
+        "water_temp_station_name:raw_forecast->>water_temp_station_name",
+        "water_temp_station_km:raw_forecast->>water_temp_station_km",
+        "water_temp_station_bearing:raw_forecast->>water_temp_station_bearing",
+        "water_temp_observed_at:raw_forecast->>water_temp_observed_at",
+      ]);
     },
   );
 

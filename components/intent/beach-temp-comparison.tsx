@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Thermometer } from "lucide-react";
 import { cityToSlug } from "@/lib/utils/beach-url-utils";
+import type { WaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 import type { BeachWaterTemp } from "@/actions/forecast/intent-forecast-actions";
 
 interface BeachTempComparisonProps {
@@ -10,6 +11,7 @@ interface BeachTempComparisonProps {
   stateSlug: string;
   /** Display city name; used to derive canonical (non-collision) slug for beach links */
   cityName: string;
+  display: WaterTempComparisonDisplay;
 }
 
 /** Color-code temperature: cold blue to warm amber with paper-safe contrast. */
@@ -29,28 +31,13 @@ function getTempBgGradient(tempF: number): string {
   return "from-[#F2D9CB]/95 to-[#FBF6E8]/85";
 }
 
-function getGridIntro(beachTemps: BeachWaterTemp[]): string {
-  if (beachTemps.every(({ source }) => source === "latitude")) {
-    return "These are seasonal estimates, not readings. No water sensor is near these breaks.";
-  }
-
-  const first = beachTemps[0];
-  const shownTemp = Math.round(first.tempF);
-  const caveat = "Water at each break can run a degree or two off.";
-  if (beachTemps.length > 1 && first.source && first.source !== "latitude" &&
-      beachTemps.every(({ source, tempF }) => source === first.source && Math.round(tempF) === shownTemp)) {
-    return `All ${beachTemps.length} breaks show the same reading. ${caveat}`;
-  }
-
-  return `Each value comes from the nearest station or sensor on record, or a seasonal estimate where none is in range. ${caveat}`;
-}
-
 export function BeachTempComparison({
   beachTemps,
   citySlug,
   stateSlug,
   cityName,
-}: BeachTempComparisonProps) {
+  display: { intro, stationTags },
+}: BeachTempComparisonProps): React.JSX.Element | null {
   if (beachTemps.length === 0) return null;
   const beachUrlCitySlug = cityToSlug(cityName) || citySlug;
 
@@ -60,10 +47,13 @@ export function BeachTempComparison({
         Beach Water Temperatures
       </h2>
       <p className="text-sm text-gray-600 mb-6">
-        {getGridIntro(beachTemps)}
+        {typeof intro === "string" ? intro : (
+          <>{intro.prefix}<time dateTime={intro.time.dateTime}>{intro.time.label}</time>{intro.suffix}</>
+        )}
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {beachTemps.map((beach) => {
+        {beachTemps.map((beach, index) => {
+          const stationTag = stationTags[index];
           const colorClass = getTempColor(beach.tempF);
           const bgGradient = getTempBgGradient(beach.tempF);
           const href = beach.beachSlug
@@ -111,6 +101,11 @@ export function BeachTempComparison({
                   {beach.wetsuitThickness}
                 </p>
               </div>
+              {stationTag && (
+                <p className="truncate px-3 pb-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink">
+                  {stationTag}
+                </p>
+              )}
             </div>
           );
 

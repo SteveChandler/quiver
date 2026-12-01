@@ -790,8 +790,9 @@ export default async function IntentPage(props: IntentPageParams) {
     // Fall through to generic intent flow if expanded data unavailable
   }
 
+  const waterTempNow = params.intent === "water-temp" ? new Date() : null;
   // Water-temp intent: use dedicated page component with expanded data
-  if (params.intent === "water-temp") {
+  if (waterTempNow) {
     const stateSlugLower = cityMetadata.state.toLowerCase();
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
@@ -875,6 +876,7 @@ export default async function IntentPage(props: IntentPageParams) {
             regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
             pageContent={waterTempPageContent}
             waterTempData={expandedWaterTempData}
+            now={waterTempNow}
             spots={waterTempSpots}
             baseUrl={baseUrl}
             bestTimeToSurfUrl={bestTimeToSurfUrl}
@@ -1094,8 +1096,8 @@ export default async function IntentPage(props: IntentPageParams) {
               {definition.heading({ cityName: cityMetadata.cityName })}
             </h1>
           </header>
-          {params.intent === "water-temp" && (
-            <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} />
+          {waterTempNow && (
+            <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} now={waterTempNow} />
           )}
           <IntentEmptyState
             intentLabel={definition.label}
@@ -1264,8 +1266,8 @@ export default async function IntentPage(props: IntentPageParams) {
 
         {/* Intent-specific live data sections */}
         {params.intent === "tide" && <TideOverviewSection data={tideData} />}
-        {params.intent === "water-temp" && (
-          <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} />
+        {waterTempNow && (
+          <WaterTempOverviewSection data={waterTempData} cityName={cityMetadata.cityName} now={waterTempNow} />
         )}
 
         <div className="space-y-12">

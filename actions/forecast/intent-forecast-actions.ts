@@ -8,7 +8,12 @@ import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { TidePoint } from "@/components/forecast/tide-chart-recharts";
 import type { TideScheduleEntry, WaterTempSource } from "@/types/forecast";
 import { isProgrammingError } from "@/lib/seo/sub-page-data-availability";
-import { parseWaterTempSource } from "@/lib/utils/water-temp-source";
+import {
+  parseWaterTempSource,
+  pickWaterTempStationFields,
+  WATER_TEMP_STATION_SELECT,
+  type WaterTempStationRow,
+} from "@/lib/utils/water-temp-source";
 import { parseWaterTempF, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { seaLevelOffsetFt } from "@/lib/services/noaa-coops/api-client";
@@ -121,6 +126,7 @@ export interface CityWaterTempData {
   currentTemp: number;
   /** Source of the displayed temperature; absent for older forecast rows. */
   source?: WaterTempSource | null;
+  station?: WaterTempStationRow;
   /** Historical temperature points for trend chart */
   points: Array<{
     date: string;
@@ -128,6 +134,7 @@ export interface CityWaterTempData {
   }>;
   /** Name of the beach used for data attribution */
   beachName: string;
+  timeZone?: string | null;
 }
 
 export type CityIntentDataAvailability = "available" | "missing" | "unknown";
@@ -141,6 +148,7 @@ export interface BeachWaterTemp {
   beachSlug: string | null;
   tempF: number;
   source?: WaterTempSource | null;
+  station?: WaterTempStationRow;
   wetsuitThickness: string;
   /** Beach photo for the comparison card; null when the beach has none. */
   photoUrl?: string | null;
@@ -786,7 +794,7 @@ const readCityWaterTemp = cache(async function (
  */
 async function fetchWaterTempData(
   supabase: SupabaseClient,
-  beach: { id: string; name: string },
+  beach: RepresentativeBeach,
   startDate: string,
   endDate: string
 ): Promise<CityWaterTempRead | null> {
@@ -795,7 +803,7 @@ async function fetchWaterTempData(
   const endNextDay = new Date(todayStart + dayMs).toISOString().split("T")[0];
   const { data: forecasts, error: forecastError } = await supabase
     .from("enhanced_forecasts")
-    .select("forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source")
+    .select(`forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source, ${WATER_TEMP_STATION_SELECT}`)
     .eq("beach_id", beach.id)
     .gte("forecast_at", `${startDate}T00:00:00Z`)
     .lt("forecast_at", `${endNextDay}T00:00:00Z`)
@@ -815,7 +823,7 @@ async function fetchWaterTempData(
   // Deduplicate by date (keep first forecast of each day)
   const seenDates = new Set<string>();
   const points: Array<{ date: string; tempF: number }> = [];
-  let lastTrendReading: { tempF: number; source: WaterTempSource | null } | null = null;
+  let lastTrendReading: { tempF: number; row: typeof forecasts[number] } | null = null;
 
   for (const forecast of forecasts) {
     if (seenDates.has(forecast.forecast_date)) continue;
@@ -828,7 +836,7 @@ async function fetchWaterTempData(
       date: forecast.forecast_date,
       tempF,
     });
-    lastTrendReading = { tempF, source: parseWaterTempSource(forecast.water_temp_source) };
+    lastTrendReading = { tempF, row: forecast };
   }
 
   if (!lastTrendReading) return null;
@@ -839,14 +847,16 @@ async function fetchWaterTempData(
   const newestTemp = newestAt >= todayStart - dayMs ? parseWaterTempF(newest.water_temp) : null;
   const current = newestTemp === null
     ? lastTrendReading
-    : { tempF: newestTemp, source: parseWaterTempSource(newest.water_temp_source) };
+    : { tempF: newestTemp, row: newest };
 
   return {
     data: {
       currentTemp: current.tempF,
-      source: current.source,
+      source: parseWaterTempSource(current.row.water_temp_source),
+      station: pickWaterTempStationFields(current.row),
       points,
       beachName: beach.name,
+      timeZone: beach.timezone,
     },
     beachId: beach.id,
     today: endDate,
@@ -979,6 +989,7 @@ export async function getCityWaterTempExpanded(
         beach_id,
         water_temp,
         water_temp_source:raw_forecast->>water_temp_source,
+        ${WATER_TEMP_STATION_SELECT},
         forecast_at,
         beaches!inner (
           name,
@@ -1017,6 +1028,7 @@ export async function getCityWaterTempExpanded(
           beachSlug: beach.slug ?? null,
           tempF,
           source: isRepresentative ? baseData.source : parseWaterTempSource(row.water_temp_source),
+          station: isRepresentative ? baseData.station : pickWaterTempStationFields(row),
           wetsuitThickness: rec.thickness,
         });
       }
