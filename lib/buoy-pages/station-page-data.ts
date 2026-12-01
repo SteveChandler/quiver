@@ -173,6 +173,12 @@ export async function resolveStationSlug(source: BuoyPageSource, slugOrId: strin
   return matches.length === 1 ? matches[0].slug : null;
 }
 
+function pageStatus(station: WaveStationRow, latestWaveAt: string | null | undefined, nowMs: number): StationStatus {
+  return station.has_wave
+    ? classifyStationStatus(station.last_wave_observed_at ?? latestWaveAt, nowMs, liveLimitMs(station))
+    : "offline";
+}
+
 /**
  * Resolve a slug, or an alternate id ("46225", CDIP "100") that matches exactly
  * one station, and load everything the page shows.
@@ -199,8 +205,19 @@ export async function loadStationPage(
 
   const nowMs = now.getTime();
   const timeZone = stationTimeZone(station);
-  const [latest, historyRaw, beachLinks, nearbyRaw, model] = await Promise.all([
-    source.getLatestObservation(station.id),
+  const latestRead = source.getLatestObservation(station.id);
+  // The status needs the latest reading only when the station row has no wave time.
+  const statusRead =
+    station.has_wave && !station.last_wave_observed_at
+      ? latestRead.then((latest) => pageStatus(station, latest.latestWave?.observed_at, nowMs))
+      : Promise.resolve(pageStatus(station, null, nowMs));
+  // Offline pages hide the model block; skipping the fetch also keeps its 3 h cache
+  // window from shortening the page's daily ISR window.
+  const modelRead = statusRead.then((status) =>
+    status === "offline" ? null : source.fetchModelAtBuoy(station.lat, station.lon),
+  );
+  const [latest, historyRaw, beachLinks, nearbyRaw, model, status] = await Promise.all([
+    latestRead,
     source.getObservationHistory(station.id, (HISTORY_DAYS + 1) * 24, {
       lastWaveObservedAt: station.last_wave_observed_at,
     }).catch((error: unknown) => {
@@ -225,7 +242,8 @@ export async function loadStationPage(
       });
       return null;
     }),
-    source.fetchModelAtBuoy(station.lat, station.lon),
+    modelRead,
+    statusRead,
   ]);
 
   // Start the history at a UTC midnight so regenerations within a day keep the same window.
@@ -244,9 +262,6 @@ export async function loadStationPage(
     }),
   ]);
 
-  const status = station.has_wave
-    ? classifyStationStatus(station.last_wave_observed_at ?? latest.latestWave?.observed_at, nowMs, liveLimitMs(station))
-    : "offline";
   const showNow = status !== "offline" ? selectNowObservation(station.has_swell_split, latest.latestWave, history) : null;
 
   return {
