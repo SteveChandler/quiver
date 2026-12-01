@@ -47,6 +47,8 @@ const gridBeaches: BeachWaterTemp[] = [
   },
 ];
 
+const sharedGrid: BeachWaterTemp[] = gridBeaches.map((beach) => ({ ...beach, station }));
+
 function renderGrid(beachTemps: BeachWaterTemp[]): ReturnType<typeof render> {
   return render(<BeachTempComparison
     beachTemps={beachTemps}
@@ -116,7 +118,7 @@ it("marks the estimate on the city hero numeral and beach stamp only", () => {
 });
 
 it("prints the same station attribution in the overview when the grid has a shared id", () => {
-  const { sharedStationId } = getWaterTempComparisonDisplay(gridBeaches, now, timeZone);
+  const { sharedStationId } = getWaterTempComparisonDisplay(sharedGrid, now, timeZone);
   render(<WaterTempOverviewSection data={cityData} cityName={cityName} now={now} sharedStationId={sharedStationId} />);
 
   expect(screen.getByText("read Tue 4:30 AM").parentElement?.textContent).toBe(
@@ -124,8 +126,18 @@ it("prints the same station attribution in the overview when the grid has a shar
   );
 });
 
-it("uses the newest observation in the shared grid intro even when the next card is older", () => {
-  renderGrid([...gridBeaches].reverse());
+it("keeps the Phase 1 intro when one station gave the cards readings at different times", () => {
+  const display = getWaterTempComparisonDisplay(gridBeaches, now, timeZone);
+  renderGrid(gridBeaches);
+
+  expect(display.sharedStationId).toBeUndefined();
+  expect(screen.queryByText(/breaks share one reading/)).toBeNull();
+  expect(screen.getByText(/^Each value comes from the nearest station or sensor on record/)).toBeVisible();
+  expect(screen.getAllByText("LA JOLLA STATION")).toHaveLength(2);
+});
+
+it("names the shared reading in the grid intro when every card has one station and one reading time", () => {
+  renderGrid(sharedGrid);
 
   const reading = screen.getByText("Tue 4:30 AM", { selector: "time" });
   expect(reading).toHaveAttribute("datetime", observedAt);

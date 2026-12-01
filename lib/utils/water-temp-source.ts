@@ -273,17 +273,16 @@ export function getWaterTempComparisonDisplay(
     return (short.startsWith("Station ") ? short : `${short} station`).toUpperCase();
   });
   const first = stations[0];
-  if (stations.length < 2 || !first?.id || !stations.every((station) => station?.id === first.id)) {
+  // One reading means one station AND one reading time; builds at different minutes can differ by a degree.
+  const shared = stations.length > 1 && first?.id != null &&
+    stations.every((station) => station?.id === first.id && station?.observedMs === first.observedMs);
+  if (!shared) {
     return { intro: getPhaseOneGridIntro(readings), stationTags };
   }
-  const newest = stations.reduce<WaterTempStation>(
-    (latest, station) => station && station.observedMs > latest.observedMs ? station : latest,
-    first,
-  );
   return {
     intro: {
-      prefix: `All ${readings.length} breaks share one reading: ${formatWaterTempStationName(newest.name, newest.id).full}, `,
-      time: formatReadingTime(newest, timeZone),
+      prefix: `All ${readings.length} breaks share one reading: ${formatWaterTempStationName(first.name, first.id).full}, `,
+      time: formatReadingTime(first, timeZone),
       suffix: `. ${GRID_CAVEAT}`,
     },
     sharedStationId: first.id,

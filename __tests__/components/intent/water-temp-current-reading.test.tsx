@@ -221,7 +221,7 @@ it("keeps all five station fields on the reading row for the beach, city and eve
   useForecasts(history, [
     ...history,
     row("2026-12-01T07:00:00Z", "61°F", "coops", beach, laterWrite),
-    row("2026-12-01T06:15:00Z", "63°F", "coops", other, { ...selected, water_temp_observed_at: "2026-12-01T06:15:00Z" }),
+    row("2026-12-01T06:15:00Z", "63°F", "coops", other, selected),
   ]);
 
   expect(await getWaterTempMetaData(beach.id)).toMatchObject({ tempF: 62, source: "coops", station: selected });
@@ -234,7 +234,7 @@ it("keeps all five station fields on the reading row for the beach, city and eve
     beachName: beach.name,
     timeZone: "America/New_York",
     beachTemps: [
-      { beachId: other.id, tempF: 63, source: "coops", station: { ...selected, water_temp_observed_at: "2026-12-01T06:15:00Z" } },
+      { beachId: other.id, tempF: 63, source: "coops", station: selected },
       { beachId: beach.id, tempF: 62, source: "coops", station: selected },
     ],
   });
@@ -243,7 +243,7 @@ it("keeps all five station fields on the reading row for the beach, city and eve
   expect(markup).toContain("62°F at Duck Pier. Standard fullsuit for cool water.");
   expect(markup).toContain("1.4 mi from Corolla");
   expect(markup).toContain('<time dateTime="2026-12-01T06:05:00Z">read Tue 1:05 AM</time>');
-  expect(markup).toContain('<time dateTime="2026-12-01T06:15:00Z">Tue 1:15 AM</time>');
+  expect(markup).toContain('<time dateTime="2026-12-01T06:05:00Z">Tue 1:05 AM</time>');
   expect(markup).toContain("one reading for all Corolla breaks");
   expect(markup).not.toContain("Oregon Inlet Marina");
 
