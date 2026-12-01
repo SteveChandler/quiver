@@ -192,7 +192,7 @@ export function getWaterTempDisplay(
   const old = ageMs > 6 * HOUR_MS;
   const hours = Math.floor(ageMs / HOUR_MS);
   const miles = station.km == null ? null : station.km * 0.621371;
-  const distance = miles == null ? null : `${miles.toFixed(miles < 10 ? 1 : 0)} mi`;
+  const distance = miles == null ? null : `${miles.toFixed(miles < 9.95 ? 1 : 0)} mi`;
   const measured = !old && miles != null && miles <= 2;
   const eyebrow = old
     ? `Old reading · ${hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`}`

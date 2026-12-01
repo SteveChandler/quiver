@@ -181,6 +181,15 @@ describe("station data", () => {
     });
   });
 
+  it.each([
+    ["16", "9.9 mi"],
+    ["16.05", "10 mi"],
+    ["38", "24 mi"],
+  ])("shows %s km as %s with no decimal from 10 mi", (km, distance) => {
+    expect(beachDisplay({ ...station, water_temp_station_km: km }).valueLine)
+      .toBe(`La Jolla (Scripps Institution Wharf) · ${distance} northwest`);
+  });
+
   it("lets unrelated formatting errors propagate", () => {
     expect(() => beachDisplay(station, now, "Invalid/TimeZone")).toThrow(RangeError);
   });
