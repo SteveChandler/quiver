@@ -1137,6 +1137,7 @@ export default async function IntentPage(props: IntentPageParams) {
       wind_offshore_tol_deg: b.wind_offshore_tol_deg,
       preferred_tide_ft_min: b.preferred_tide_ft_min,
       preferred_tide_ft_max: b.preferred_tide_ft_max,
+      timezone: b.timezone,
     })),
     params.intent
   );
