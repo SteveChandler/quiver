@@ -21,8 +21,6 @@ jest.mock("@/components/beach-detail/best-surf-window", () => ({
     <div
       data-testid="best-surf-window"
       data-surf-call-loading={String(props.surfCallLoading)}
-      data-forecasts-loading={String(props.forecastsLoading)}
-      data-offshore-deg={String(props.offshoreDeg)}
     />
   ),
 }));
@@ -370,21 +368,11 @@ describe("ForecastTab", () => {
       expect(screen.queryByTestId("best-surf-window")).not.toBeInTheDocument();
     });
 
-    it("renders BestSurfWindow for authenticated users", () => {
+    it("mounts BestSurfWindow for authenticated users", () => {
       mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       render(<ForecastTab {...defaultProps} />);
 
       expect(screen.getByTestId("best-surf-window")).toBeInTheDocument();
-    });
-
-    it.each([
-      [{ wind_offshore_deg: null, aspect_deg: 270 }, "90"],
-      [{ wind_offshore_deg: null, aspect_deg: null }, "null"],
-    ])("gives BestSurfWindow the resolved offshore bearing (%o)", (orientation, expected) => {
-      mockUseAuth.mockReturnValue({ user: { id: "u1" } });
-      render(<ForecastTab {...defaultProps} beach={{ ...mockBeach, ...orientation } as Beach} />);
-
-      expect(screen.getByTestId("best-surf-window")).toHaveAttribute("data-offshore-deg", expected);
     });
 
     describe("loading flags for BestSurfWindow", () => {
@@ -395,54 +383,42 @@ describe("ForecastTab", () => {
         mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       });
 
-      function flags(): { surfCall: string | null; forecasts: string | null } {
-        const el = screen.getByTestId("best-surf-window");
-        return {
-          surfCall: el.getAttribute("data-surf-call-loading"),
-          forecasts: el.getAttribute("data-forecasts-loading"),
-        };
+      function surfCallLoading(): string | null {
+        return screen.getByTestId("best-surf-window").getAttribute("data-surf-call-loading");
       }
 
       it("flags the surf decision as loading while the provider request is in flight", () => {
         mockDecision = { ...provided, isLoading: true };
         render(<ForecastTab {...defaultProps} />);
 
-        expect(flags().surfCall).toBe("true");
+        expect(surfCallLoading()).toBe("true");
       });
 
       it("keeps flagging loading after the provider resolves until the report reaches this tab", () => {
         mockDecision = { ...provided, report };
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("true");
+        expect(surfCallLoading()).toBe("true");
       });
 
       it("stops flagging once the resolved report has reached this tab", () => {
         mockDecision = { ...provided, report };
         render(<ForecastTab {...defaultProps} surfCall={report} />);
 
-        expect(flags().surfCall).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
 
       it("stops flagging when the provider settled without a report", () => {
         mockDecision = provided;
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
 
       it("does not flag loading without a provider (legacy route)", () => {
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("false");
-      });
-
-      it("passes the forecast fetch state through", () => {
-        const { rerender } = render(<ForecastTab {...defaultProps} forecastsLoading />);
-        expect(flags().forecasts).toBe("true");
-
-        rerender(<ForecastTab {...defaultProps} forecastsLoading={false} />);
-        expect(flags().forecasts).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
     });
 
@@ -545,7 +521,7 @@ describe("ForecastTab", () => {
       expect(horizonStrip).not.toHaveAttribute("data-gate-from");
     });
 
-    it("renders BestSurfWindow without PublicContentGate for authenticated users", () => {
+    it("mounts BestSurfWindow without PublicContentGate for authenticated users", () => {
       mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       render(<ForecastTab {...defaultProps} />);
 

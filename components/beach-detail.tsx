@@ -420,7 +420,6 @@ function BeachDetailContent({
     forecastCached,
     sources,
     loading,
-    forecastsLoading,
     errors,
     refetch,
   } = useBeachDetailData({
@@ -1045,7 +1044,6 @@ function BeachDetailContent({
                   beachTimezone={beachTimezone}
                   forecasts={forecasts || []}
                   outlookForecasts={storedForecasts}
-                  forecastsLoading={forecastsLoading}
                   currentForecast={currentForecast}
                   forecastMetadata={forecastMetadata}
                   surfCall={surfCallReport}
