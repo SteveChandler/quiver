@@ -146,6 +146,12 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Push up, turtle roll or duck dive, and which one fits your board.",
+      },
+      {
         label: "Beginner Surf in Huntington Beach",
         href: "/beginner/huntington-beach",
         description:
@@ -554,6 +560,12 @@ export const learnArticles: LearnArticle[] = [
       },
     ],
     relatedLinks: [
+      {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Which move gets you past waist to chest high whitewater on a big board.",
+      },
       {
         label: "What Size Surfboard Should I Get?",
         href: "/learn/what-size-surfboard-should-i-get",
@@ -2057,6 +2069,12 @@ export const learnArticles: LearnArticle[] = [
       },
     ],
     relatedLinks: [
+      {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Hold your board in the whitewater instead of ditching it near others.",
+      },
       {
         label: "Best Conditions for Beginners",
         href: "/learn/best-surf-conditions-for-beginners",
@@ -4455,6 +4473,149 @@ export const learnArticles: LearnArticle[] = [
       description:
         "Quiver shows swell height and period for Mavericks and Half Moon Bay, so you know a big long-period swell is coming before you leave home.",
       ctaLabel: "Check Mavericks swell",
+    },
+  },
+  {
+    slug: "how-to-turtle-roll-a-surfboard",
+    title: "How to Turtle Roll a Surfboard (and When to Duck Dive)",
+    description:
+      "Turtle roll a longboard or foam board through waist to chest high whitewater. Duck dive only boards under about 7 ft. Steps, faults and limits.",
+    readingTimeMin: 4,
+    datePublished: "2026-12-01",
+    dateModified: "2026-12-01",
+    heroImage: "/images/learn/learn-turtle-roll-paddle-out.webp",
+    thumbnailImage: "/images/learn/learn-turtle-roll-paddle-out.webp",
+    keywords: [
+      "turtle roll surfing",
+      "how to turtle roll",
+      "how to turtle roll a longboard",
+      "turtle roll vs duck dive",
+      "how to get past whitewater on a longboard",
+      "how to duck dive a foam board",
+      "can you duck dive a foam board",
+      "how to get past waves surfing",
+      "how to paddle out through whitewater",
+      "turtle roll foam board",
+    ],
+    sections: [
+      {
+        id: "answer",
+        heading: "The Short Answer",
+        content: `<p>Push up over whitewater from knee to waist high. Turtle roll a longboard (about 8 ft and longer) or any foam board when the whitewater is waist to chest high, and save the duck dive for boards under about 7 ft.</p><p>Above chest-high whitewater on a big board, a harder roll won't fix it. Pick a smaller day. Check <a href="/surf-report/la-jolla-today">La Jolla surf today</a> for the size before you load the board.</p>`,
+        keyTakeaway: "Chest-high foam on a longboard? Come back on a 2 to 3 ft day.",
+      },
+      {
+        id: "which-move",
+        heading: "Turtle roll or duck dive: which one for your board?",
+        content: `<p>It comes down to float. A foam board or a 9 ft longboard floats too much to push under, so you roll it. A shortboard under about 7 ft sinks when you lean on it, so you duck dive. Not sure what you ride? Our <a href="/learn/what-size-surfboard-should-i-get">board size guide</a> covers it.</p><p>Knee to waist high foam: paddle straight at it, press your chest up at arm's length, and let the foam run between you and the deck. Waist to chest high: roll.</p>`,
+        keyTakeaway: "Between 7 and 8 ft, roll first; most mid-lengths won't sink far enough.",
+      },
+      {
+        id: "how-to-turtle-roll",
+        heading: "How to turtle roll a surfboard",
+        content: `<p>Paddle hard, straight at the wave. Speed carries you through. About 2 seconds before the foam hits, or one board length out, take a breath and grab the rails near your shoulders.</p><p>Roll over so you hang under the board. Keep the nose pointed straight at the wave and pull it down a little. Bend your arms and hug the board to your chest. Straight arms let the foam rip it away.</p><p>Hold for the 2 to 3 seconds the foam takes to pass. Roll back up and paddle at once, before the next one arrives.</p>`,
+        keyTakeaway: "Two seconds out, roll. Three seconds under. Then paddle.",
+      },
+      {
+        id: "dragged-back",
+        heading: "Why do I get dragged back when I turtle roll?",
+        content: `<p>Four things do it. You rolled too early and sat dead in the water when the foam arrived. You stopped paddling a few strokes out and lost your speed. The board was side-on, so the foam caught the whole rail and spun you. Or you let go.</p><p>On a crowded inside at Cowell's or Doheny, letting go is the one that hurts someone. Never ditch the board with a surfer behind you. A 9 ft board on a 9 ft leash reaches 18 ft.</p>`,
+        keyTakeaway: "Lost a board length? Next time roll later and keep stroking.",
+      },
+      {
+        id: "duck-dive",
+        heading: "When should you duck dive instead?",
+        content: `<p>Once you ride a board under about 7 ft. Push the nose under with both hands, push the tail down with a knee or foot, and let the board carry you up and out the back of the wave.</p><p>Can you duck dive a foam board? Not well. An 8 ft foam board floats too much to sink far, and it pops back up into the foam. Learn the roll on the foam board. The duck dive comes with the shorter board.</p>`,
+        keyTakeaway: "If pushing down only sinks the nose, roll it instead.",
+        image: {
+          src: "/images/learn/learn-turtle-roll-duck-dive-spray.webp",
+          alt: "A surfer pressed up off a short board as a breaking wave explodes into spray just beside them",
+          position: "right",
+        },
+      },
+      {
+        id: "too-big",
+        heading: "How big is too big to turtle roll?",
+        content: `<p>Chest-high whitewater on a longboard or foam board is about the limit. Past that, the foam pulls a 9 ft board harder than your arms can hold, and each wave puts you back where you started.</p><p>That is not a technique problem. Come back on a 2 to 3 ft day, or paddle out through the channel, the darker strip where waves don't break. A channel can also pull you out, so read our <a href="/learn/what-is-a-rip-current">rip current guide</a> first.</p>`,
+        keyTakeaway: "Three waves in a row push you back? Paddle in.",
+        image: {
+          src: "/images/learn/learn-turtle-roll-whitewater-set.webp",
+          alt: "A surfer wades out with a short board into lines of whitewater as a larger wave breaks behind them",
+          position: "left",
+        },
+      },
+      {
+        id: "route",
+        heading: "Read the paddle-out from shore first",
+        content: `<p>Watch three sets from the sand before you paddle out. Count the seconds between sets. A long lull lets you get outside without rolling at all. Pick your route around the main break, not through it.</p><p>A 2 to 3 ft day at La Jolla Shores or Cowell's gives you whitewater small enough to practice the roll. Check <a href="/beginner/san-diego">San Diego beginner conditions</a> or <a href="/beginner/santa-cruz">Santa Cruz</a> for today, and our <a href="/learn/surf-paddling-for-beginners">paddling guide</a> for the stroke. If you're not sure, don't paddle out.</p>`,
+        keyTakeaway: "Go right after the last wave of a set.",
+      },
+    ],
+    faqs: [
+      {
+        question: "Is a turtle roll or a duck dive better for a beginner?",
+        answer:
+          "A turtle roll. Most people learn on a foam board or a longboard about 8 ft and longer, and those boards float too much to duck dive. Save the duck dive for a board under about 7 ft.",
+      },
+      {
+        question: "Can you duck dive a foam board?",
+        answer:
+          "Not well. A foam board floats too much to push deep, so it pops back up into the foam. Turtle roll it, or push up over whitewater smaller than waist high.",
+      },
+      {
+        question: "How big is too big to turtle roll?",
+        answer:
+          "About chest-high whitewater on a longboard or foam board. Past that, the foam rips the board away or pushes you back each time. Come back on a 2 to 3 ft day.",
+      },
+      {
+        question: "Why do I get dragged back when I turtle roll?",
+        answer:
+          "You rolled too early, lost speed, or let the board turn side-on to the wave. Paddle hard right up to it, roll about 2 seconds before the foam hits, keep the nose pointed at the wave and hug the board.",
+      },
+      {
+        question: "Should I let go of my board in whitewater?",
+        answer:
+          "Not with anyone behind you. A loose longboard on a leash can hit a surfer close to 20 ft away. Hold on and roll. If you can't hold it, the waves are too big for that board today.",
+      },
+    ],
+    relatedLinks: [
+      {
+        label: "Surf Paddling for Beginners",
+        href: "/learn/surf-paddling-for-beginners",
+        description: "Board position, stroke, and how to pick the paddle-out route.",
+      },
+      {
+        label: "Best Surf Conditions for Beginners",
+        href: "/learn/best-surf-conditions-for-beginners",
+        description: "The wave size, wind and tide that give you small whitewater.",
+      },
+      {
+        label: "What Size Surfboard Should I Get?",
+        href: "/learn/what-size-surfboard-should-i-get",
+        description: "Board length and float, and why they decide roll or duck dive.",
+      },
+      {
+        label: "La Jolla surf today",
+        href: "/surf-report/la-jolla-today",
+        description: "Today's wave size, wind and tide at La Jolla.",
+      },
+      {
+        label: "Beginner Surf in San Diego",
+        href: "/beginner/san-diego",
+        description: "A yes, maybe or no for learners at San Diego breaks right now.",
+      },
+      {
+        label: "Beginner Surf in Santa Cruz",
+        href: "/beginner/santa-cruz",
+        description: "Today's learner window before you head to Cowell's.",
+      },
+    ],
+    appHandoff: {
+      eyebrow: "Whitewater check",
+      title: "See the wave size before you carry the longboard down.",
+      description:
+        "Quiver shows wave height, swell period and wind for La Jolla Shores, Cowell's and the rest of your coast, so you can pick a 2 to 3 ft morning to practice the roll.",
+      ctaLabel: "Check today's size",
     },
   },
 ];
