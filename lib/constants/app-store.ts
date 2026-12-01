@@ -163,3 +163,7 @@ export const ANDROID_BETA_PLAY_URL: string | null =
 
 export const ANDROID_PLAY_STORE_LISTING_URL =
   "https://play.google.com/store/apps/details?id=app.quiversurf.surf";
+
+/** Labels used only with NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED=true. */
+export const ANDROID_PLAY_STORE_CTA = "Get it on Google Play";
+export const ANDROID_APP_CTA = "Get Quiver for Android";

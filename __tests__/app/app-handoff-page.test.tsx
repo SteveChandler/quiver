@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 
 const mockHeadersGet = jest.fn();
 const mockRedirect = jest.fn((target: string) => {
@@ -41,6 +41,7 @@ jest.mock("@/lib/analytics/app-handoff-tracking", () => ({
 }));
 
 import AppHandoffPage, { metadata } from "@/app/app/page";
+import { buildSmartQrHandoffUrl } from "@/lib/constants/app-handoff";
 import DedicatedAppHandoffPage from "@/app/app/handoff/page";
 
 const IPHONE_UA =
@@ -233,6 +234,25 @@ describe("/app handoff page", () => {
     );
   });
 
+  it("keeps the post-signup payoff attribution on the Android beta redirect", async () => {
+    setRequestHeaders({ "user-agent": ANDROID_UA });
+
+    await expect(
+      AppHandoffPage({
+        searchParams: Promise.resolve({
+          source: "web_onboarding",
+          surface: "post_signup_handoff",
+          placement: "onboarding_payoff",
+          target: "home",
+        }),
+      }),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+    );
+  });
+
   it("replaces an invalid handoff ID at the server boundary", async () => {
     setRequestHeaders({ "user-agent": IPHONE_UA });
 
@@ -352,5 +372,227 @@ describe("/app handoff page", () => {
     expect(
       screen.getByRole("heading", { name: /get quiver on your phone/i }),
     ).toBeInTheDocument();
+  });
+
+  describe("public Google Play handoff flag", () => {
+    const FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+    const original = process.env[FLAG];
+    const TOKEN = "C".repeat(43);
+    const POST_SIGNUP = {
+      source: "web_onboarding",
+      surface: "post_signup_handoff",
+      placement: "onboarding_payoff",
+    } as const;
+
+    beforeEach(() => {
+      (global as any).fetch = jest.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              storeUrl: `https://play.google.com/store/apps/details?id=app.quiversurf.surf&referrer=${TOKEN}`,
+            }),
+            { status: 200 },
+          ),
+        ),
+      );
+    });
+
+    afterEach(() => {
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+
+    function qrParams(): Record<string, string> {
+      const url = new URL(
+        buildSmartQrHandoffUrl({
+          ...POST_SIGNUP,
+          qr_id: "post_signup_desktop",
+          target: "home",
+          handoff_id: HANDOFF_ID,
+        }),
+      );
+      return Object.fromEntries(url.searchParams.entries());
+    }
+
+    async function expectPlayHandoff(
+      expected: Record<string, string>,
+    ): Promise<void> {
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockLogOpen).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            platform: "android",
+            destination_type: "google_play_store_listing",
+          }),
+        }),
+      );
+      const link = screen.getByRole("link", { name: "Get it on Google Play" });
+      await waitFor(() =>
+        expect(link).toHaveAttribute("data-attributed", "true"),
+      );
+      const url = new URL(link.getAttribute("href") ?? "");
+      expect(url.host).toBe("play.google.com");
+      expect(url.searchParams.get("id")).toBe("app.quiversurf.surf");
+      expect(url.searchParams.get("referrer")).toBe(TOKEN);
+      const issue = (global.fetch as jest.Mock).mock.calls.find(
+        ([u]) => u === "/api/install-attribution/issue",
+      );
+      expect(JSON.parse(issue[1].body)).toEqual(expected);
+    }
+
+    it("keeps every Android journey on the beta path when the flag is off", async () => {
+      delete process.env[FLAG];
+      for (const searchParams of [{}, { ...POST_SIGNUP }, qrParams()]) {
+        mockRedirect.mockClear();
+        setRequestHeaders({
+          "user-agent": ANDROID_UA,
+          "x-vercel-ip-country": "US",
+        });
+        await expect(
+          AppHandoffPage({ searchParams: Promise.resolve(searchParams) }),
+        ).rejects.toThrow("NEXT_REDIRECT");
+        const target = mockRedirect.mock.calls.at(-1)?.[0] ?? "";
+        expect(target.startsWith("/android-beta?")).toBe(true);
+        expect(target).not.toContain("play.google.com");
+      }
+      expect(mockRedirect).toHaveBeenLastCalledWith(
+        "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+      );
+    });
+
+    it("sends a direct US Android /app visit to the attributed Play listing", async () => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({
+        "user-agent": ANDROID_UA,
+        "x-vercel-ip-country": "US",
+      });
+
+      render(await AppHandoffPage({ searchParams: Promise.resolve({}) }));
+
+      expect(screen.queryByText(/beta/i)).not.toBeInTheDocument();
+      await expectPlayHandoff({
+        source: "app_handoff_route",
+        surface: "android_beta",
+        placement: "direct",
+        campaign: "app_first_v1",
+      });
+    });
+
+    it("sends the post-signup payoff CTA to the Play listing with its attribution", async () => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({
+        "user-agent": ANDROID_UA,
+        "x-vercel-ip-country": "US",
+      });
+
+      render(
+        await AppHandoffPage({
+          searchParams: Promise.resolve({ ...POST_SIGNUP }),
+        }),
+      );
+
+      expect(screen.queryByText(/beta/i)).not.toBeInTheDocument();
+      await expectPlayHandoff({ ...POST_SIGNUP, campaign: "app_first_v1" });
+    });
+
+    it("sends the desktop QR scanned on a US Android phone to the Play listing", async () => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({
+        "user-agent": ANDROID_UA,
+        "x-vercel-ip-country": "US",
+      });
+
+      render(await AppHandoffPage({ searchParams: Promise.resolve(qrParams()) }));
+
+      await expectPlayHandoff({ ...POST_SIGNUP, campaign: "app_first_v1" });
+      expect(mockLogOpen).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            handoff_channel: "qr",
+            target: "home",
+          }),
+        }),
+      );
+    });
+
+    it.each([
+      ["Mexico", { "x-vercel-ip-country": "MX" }],
+      ["another country", { "x-vercel-ip-country": "GB" }],
+      ["an unknown country", {}],
+    ])("keeps %s on the beta path with the flag on", async (_label, geo) => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({ "user-agent": ANDROID_UA, ...geo });
+
+      await expect(
+        AppHandoffPage({ searchParams: Promise.resolve({ ...POST_SIGNUP }) }),
+      ).rejects.toThrow("NEXT_REDIRECT");
+
+      expect(mockRedirect).toHaveBeenCalledWith(
+        "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+      );
+    });
+
+    it.each([
+      [
+        "the beta page QR",
+        {
+          source: "android_beta_page",
+          surface: "android_beta",
+          placement: "instructions_qr",
+          target: "android_beta",
+        },
+        "/android-beta?source=android_beta_page&surface=android_beta&placement=instructions_qr&campaign=app_first_v1",
+      ],
+      [
+        "an invite QR",
+        {
+          source: "invite_landing",
+          surface: "invite_landing",
+          placement: "desktop_invite_qr",
+          target: "invite",
+          utm_campaign: "invite_access",
+        },
+        "/android-beta?source=invite_landing&surface=invite_landing&placement=desktop_invite_qr&campaign=invite_access",
+      ],
+      [
+        "a partner QR",
+        {
+          source: "partner_landing",
+          surface: "partner_landing",
+          placement: "desktop_partner_qr",
+          target: "partner",
+          utm_campaign: "partner_SURF12",
+        },
+        "/android-beta?source=partner_landing&surface=partner_landing&placement=desktop_partner_qr&campaign=app_first_v1",
+      ],
+    ])("keeps %s on the beta path for US Android with the flag on", async (_label, params, expected) => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({
+        "user-agent": ANDROID_UA,
+        "x-vercel-ip-country": "US",
+      });
+
+      await expect(
+        AppHandoffPage({ searchParams: Promise.resolve(params) }),
+      ).rejects.toThrow("NEXT_REDIRECT");
+
+      expect(mockRedirect).toHaveBeenCalledWith(expected);
+    });
+
+    it("leaves iPhone visitors on the App Store with the flag on", async () => {
+      process.env[FLAG] = "true";
+      setRequestHeaders({
+        "user-agent": IPHONE_UA,
+        "x-vercel-ip-country": "US",
+      });
+
+      await expect(
+        AppHandoffPage({ searchParams: Promise.resolve({ ...POST_SIGNUP }) }),
+      ).rejects.toThrow("NEXT_REDIRECT");
+
+      const target = new URL(mockRedirect.mock.calls.at(-1)?.[0] ?? "");
+      expect(target.host).toBe("apps.apple.com");
+    });
   });
 });

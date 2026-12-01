@@ -15,6 +15,9 @@ import {
   trackAndroidWaitlistCtaView,
 } from "@/lib/analytics/android-waitlist-tracking";
 import { ANDROID_WAITLIST_CTA } from "@/lib/constants/android-waitlist";
+import { buildAppHandoffPath } from "@/lib/constants/app-handoff";
+import { ANDROID_APP_CTA } from "@/lib/constants/app-store";
+import { isAndroidPlayHandoffEnabled } from "@/lib/flags/android-play-handoff";
 import { buildAndroidBetaHandoffPath } from "@/lib/install-attribution";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +28,12 @@ interface AndroidWaitlistCtaProps {
   className?: string;
   children?: ReactNode;
   onClickTrack?: () => void;
+  /**
+   * Public journeys only. With NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED on, the
+   * link goes through /app, which picks Google Play (US) or the beta page on
+   * the server. Invite, partner and tester CTAs leave this off.
+   */
+  publicPlayHandoff?: boolean;
 }
 
 export function AndroidWaitlistCta({
@@ -34,24 +43,38 @@ export function AndroidWaitlistCta({
   className,
   children,
   onClickTrack,
+  publicPlayHandoff = false,
 }: AndroidWaitlistCtaProps): ReactElement {
   const { user, isLoading } = useAuth();
   const linkRef = useRef<HTMLAnchorElement>(null);
   const hasTrackedView = useRef(false);
-  const handoffPath = buildAndroidBetaHandoffPath({
-    source,
-    surface,
-    placement,
-  });
+  const viaAppHandoff = publicPlayHandoff && isAndroidPlayHandoffEnabled();
+  const handoffPath = viaAppHandoff
+    ? buildAppHandoffPath({ source, surface, placement })
+    : buildAndroidBetaHandoffPath({
+        source,
+        surface,
+        placement,
+      });
   const handoffMetadata = useMemo(
     () =>
       ({
-        destination_type: "android_beta_handoff",
-        destination_status: "guided_closed_test",
+        destination_type: viaAppHandoff
+          ? "app_handoff"
+          : "android_beta_handoff",
+        destination_status: viaAppHandoff
+          ? "store_or_beta_by_country"
+          : "guided_closed_test",
         destination_url: handoffPath,
       }) as const,
-    [handoffPath],
+    [handoffPath, viaAppHandoff],
   );
+  // US visitors can land on the public listing, so the default label drops "beta".
+  const label =
+    viaAppHandoff &&
+    (children === undefined || children === ANDROID_WAITLIST_CTA)
+      ? ANDROID_APP_CTA
+      : (children ?? ANDROID_WAITLIST_CTA);
 
   useEffect(() => {
     const link = linkRef.current;
@@ -95,8 +118,26 @@ export function AndroidWaitlistCta({
       placement,
       auth_state: user ? "authenticated" : "anonymous",
       ...handoffMetadata,
+      // Flag off keeps the tracker's default cta_text byte-for-byte.
+      ...(viaAppHandoff && typeof label === "string" ? { cta_text: label } : {}),
       profile_flag_requested: false,
     });
+  }
+
+  if (viaAppHandoff) {
+    // A full navigation: /app logs the open on render, and a prefetch or a
+    // soft RSC fetch would count or classify that open wrongly.
+    return (
+      <a
+        ref={linkRef}
+        href={handoffPath}
+        className={cn(className)}
+        onClick={handleClick}
+        data-testid="android-waitlist-cta"
+      >
+        {label}
+      </a>
+    );
   }
 
   return (
@@ -107,7 +148,7 @@ export function AndroidWaitlistCta({
       onClick={handleClick}
       data-testid="android-waitlist-cta"
     >
-      {children ?? ANDROID_WAITLIST_CTA}
+      {label}
     </Link>
   );
 }
