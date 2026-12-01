@@ -233,6 +233,25 @@ describe("/app handoff page", () => {
     );
   });
 
+  it("keeps the post-signup payoff attribution on the Android beta redirect", async () => {
+    setRequestHeaders({ "user-agent": ANDROID_UA });
+
+    await expect(
+      AppHandoffPage({
+        searchParams: Promise.resolve({
+          source: "web_onboarding",
+          surface: "post_signup_handoff",
+          placement: "onboarding_payoff",
+          target: "home",
+        }),
+      }),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+    );
+  });
+
   it("replaces an invalid handoff ID at the server boundary", async () => {
     setRequestHeaders({ "user-agent": IPHONE_UA });
 

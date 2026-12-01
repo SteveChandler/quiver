@@ -5,7 +5,7 @@ import {
   withErrorHandler,
 } from "@/lib/middleware/api-wrappers";
 import {
-  normalizeInstallAttribution,
+  normalizeStorableInstallAttribution,
   toCoarseDate,
 } from "@/lib/install-attribution";
 import {
@@ -26,7 +26,7 @@ const handler = async (request: NextRequest): Promise<NextResponse> => {
     string,
     unknown
   >;
-  const attribution = normalizeInstallAttribution(input);
+  const attribution = normalizeStorableInstallAttribution(input);
   const handoff = parseInstallHandoffAttribution(
     input.handoffId,
     input.handoffContext,
