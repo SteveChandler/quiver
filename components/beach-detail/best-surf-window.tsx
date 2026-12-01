@@ -41,7 +41,7 @@ export function BestSurfWindow({
   if (!surfCallLoading) return null;
 
   return (
-    <Card className="rounded-3xl border-blue-100/60">
+    <Card data-testid="best-surf-window-skeleton" className="rounded-3xl border-blue-100/60">
       <CardContent className="p-6 space-y-4">
         <Skeleton className="h-8 w-48 mb-4" />
         <Skeleton className="h-24 w-full rounded-2xl" />

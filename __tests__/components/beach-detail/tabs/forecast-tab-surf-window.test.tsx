@@ -100,9 +100,6 @@ jest.mock("@/components/forecast/forecast-feedback-capture", () => ({
 jest.mock("@/hooks/use-track-event", () => ({
   useTrackEvent: () => ({ track: jest.fn() }),
 }));
-jest.mock("@/actions/board-pick-actions", () => ({
-  getBoardPickContext: async () => ({ success: false }),
-}));
 jest.mock("@/lib/data/client", () => ({
   data: { intel: { getDaily: async () => mockDailyIntel } },
 }));
@@ -167,7 +164,7 @@ describe("Forecast tab surf window", () => {
 
     expect(within(panel).getByRole("heading", { name: "Current Conditions" })).toBeVisible();
     expect(fallbackLabels.filter((label) => within(panel).queryAllByText(label).length > 0)).toEqual([]);
-    expect(panel.querySelector(".animate-pulse")).not.toBeInTheDocument();
+    expect(within(panel).queryByTestId("best-surf-window-skeleton")).not.toBeInTheDocument();
   });
 
   it("renders the unified card when the decision has a report", async () => {
@@ -182,7 +179,8 @@ describe("Forecast tab surf window", () => {
     mockDecision.isLoading = true;
     const panel = await renderForecastTab();
 
-    expect(panel.querySelectorAll(".animate-pulse")).toHaveLength(6);
+    const skeleton = within(panel).getByTestId("best-surf-window-skeleton");
+    expect(skeleton.querySelectorAll(".animate-pulse")).toHaveLength(6);
     expect(fallbackLabels.filter((label) => within(panel).queryAllByText(label).length > 0)).toEqual([]);
   });
 });

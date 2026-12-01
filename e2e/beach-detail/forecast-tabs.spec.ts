@@ -267,7 +267,7 @@ test.describe('ForecastTab - Tabbed Interface @requires-data', () => {
         await expect(forecastConditionsHeading(page)).toBeVisible({ timeout: TIMEOUTS.long });
 
         const nowPanel = page.getByRole('tabpanel', { name: /^now$/i });
-        const skeleton = nowPanel.locator('.animate-pulse.h-8.w-48');
+        const skeleton = nowPanel.getByTestId('best-surf-window-skeleton');
         await expect(skeleton).toBeVisible({ timeout: TIMEOUTS.medium });
         settleDecision();
         await expect(skeleton).toHaveCount(0, { timeout: TIMEOUTS.medium });

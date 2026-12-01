@@ -46,25 +46,27 @@ describe("BestSurfWindow", () => {
   };
 
   it("shows the skeleton, not the empty state, while the surf decision loads", () => {
-    const { container } = render(<BestSurfWindow {...defaultProps} surfCallLoading />);
+    render(<BestSurfWindow {...defaultProps} surfCallLoading />);
 
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(6);
+    const skeleton = screen.getByTestId("best-surf-window-skeleton");
+    expect(skeleton.querySelectorAll(".animate-pulse")).toHaveLength(6);
     expect(screen.queryByText(/Surf intel not available yet/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Best Surf Window Today|Most Favorable Window/i)).not.toBeInTheDocument();
   });
 
   it("goes from skeleton straight to the final card with no interim card in between", () => {
-    const { container, rerender } = render(
+    const { rerender } = render(
       <BestSurfWindow {...defaultProps} surfCall={null} surfCallLoading />
     );
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(6);
+    const skeleton = screen.getByTestId("best-surf-window-skeleton");
+    expect(skeleton.querySelectorAll(".animate-pulse")).toHaveLength(6);
     expect(screen.queryByText(/Surf intel not available yet|Best Surf Window Today|Most Favorable Window/i)).not.toBeInTheDocument();
 
     rerender(<BestSurfWindow {...defaultProps} surfCall={surfCall} surfCallLoading={false} />);
 
     expect(screen.getByTestId("primary-wave-height")).toBeInTheDocument();
     expect(screen.queryByText(/Surf intel not available yet|Most Favorable Window/i)).not.toBeInTheDocument();
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
+    expect(screen.queryByTestId("best-surf-window-skeleton")).not.toBeInTheDocument();
   });
 
   it("skips the daily-intel fetch once the surf decision is present", () => {
