@@ -38,15 +38,27 @@ it.each([
   expect(mockRpc).not.toHaveBeenCalled(); expect(mockProviderSend).not.toHaveBeenCalled();
 });
 
-it("dry run reads one read-only function and never claims or sends, even with the flag off", async () => {
+it("dry run pages through one read-only function and never claims or sends, even with the flag off", async () => {
   delete process.env.ANDROID_LAUNCH_EMAIL_ENABLED;
-  mockRpc.mockResolvedValueOnce({ gate: "campaign_unapproved", listed: 3, variants: { web: 2, app: 1 }, skipped: {}, reasons: { eligible: 2, suppressed: 1 } });
+  const page = { gate: "campaign_unapproved", listed: 40, variants: { web: 30, app: 10 }, skipped: { paused: 1 } };
+  mockRpc
+    .mockResolvedValueOnce({ ...page, reasons: { eligible: 20, suppressed: 5 }, page_size: 25, next_after: "33333333-3333-4333-8333-333333333333" })
+    .mockResolvedValueOnce({ ...page, reasons: { eligible: 13, suppressed: 1 }, page_size: 14, next_after: "44444444-4444-4444-8444-444444444444" });
   expect(await runAndroidLaunchEmail(true)).toEqual({
     mode: "dry_run", campaign: "android-launch-2026-12", content_hash: ANDROID_LAUNCH_CONTENT_HASH,
-    gate: "campaign_unapproved", listed: 3, variants: { web: 2, app: 1 }, skipped: {}, reasons: { eligible: 2, suppressed: 1 }, accepted: 0,
+    gate: "campaign_unapproved", listed: 40, variants: { web: 30, app: 10 }, skipped: { paused: 1 }, reasons: { eligible: 33, suppressed: 6 }, complete: true, accepted: 0,
   });
-  expect(mockRpc.mock.calls).toEqual([["android_launch_email_preview", { p_content_hash: ANDROID_LAUNCH_CONTENT_HASH }]]);
+  expect(mockRpc.mock.calls).toEqual([
+    ["android_launch_email_preview", { p_content_hash: ANDROID_LAUNCH_CONTENT_HASH, p_after: null, p_limit: 25 }],
+    ["android_launch_email_preview", { p_content_hash: ANDROID_LAUNCH_CONTENT_HASH, p_after: "33333333-3333-4333-8333-333333333333", p_limit: 25 }],
+  ]);
   expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("an empty list gives an empty dry run", async () => {
+  mockRpc.mockResolvedValueOnce({ gate: "ok", listed: 0, variants: {}, skipped: {}, reasons: {}, page_size: 0, next_after: null });
+  expect(await runAndroidLaunchEmail(true)).toEqual(expect.objectContaining({ gate: "ok", listed: 0, reasons: {}, complete: true }));
+  expect(mockRpc).toHaveBeenCalledTimes(1);
 });
 
 it("live happy path: claim, begin, provider send with unsubscribe headers and idempotency key, finish", async () => {
@@ -127,4 +139,32 @@ it("a malformed reservation throws before any provider call", async () => {
   mockRpc.mockResolvedValueOnce({ allowed: true, attempt_id: ATTEMPT });
   await expect(runAndroidLaunchEmail(false)).rejects.toThrow("Invalid android launch reservation");
   expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("an address the provider cannot take is a recorded skip, and the run goes on", async () => {
+  mockRpc.mockImplementation(async (name: string) => {
+    if (name !== "claim_android_launch_email") return null;
+    return calls(name).length === 1 ? { ...grant(2), email: "not an address" } : { allowed: false, reason: "list_done", final: true };
+  });
+  expect(await runAndroidLaunchEmail(false)).toEqual(expect.objectContaining({ status: "ok", accepted: 0, reasons: { invalid_email: 1, list_done: 1 } }));
+  expect(calls("skip_android_launch_email")).toEqual([["skip_android_launch_email", { p_attempt_id: ATTEMPT, p_reason: "invalid_email" }]]);
+  expect(calls("begin_android_launch_email")).toHaveLength(0);
+  expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("any other malformed claim still throws and is not treated as a bad address", async () => {
+  mockRpc.mockResolvedValueOnce({ ...grant(2), variant: "ios" });
+  await expect(runAndroidLaunchEmail(false)).rejects.toThrow();
+  expect(calls("skip_android_launch_email")).toHaveLength(0);
+  expect(mockProviderSend).not.toHaveBeenCalled();
+});
+
+it("a dry run that runs out of time says it is not complete", async () => {
+  const now = jest.spyOn(Date, "now");
+  let clock = 0;
+  now.mockImplementation(() => (clock += 100_000));
+  mockRpc.mockResolvedValue({ gate: "ok", listed: 1000, variants: { web: 1000 }, skipped: {}, reasons: { eligible: 25 }, page_size: 25, next_after: "33333333-3333-4333-8333-333333333333" });
+  try {
+    expect(await runAndroidLaunchEmail(true)).toEqual(expect.objectContaining({ complete: false, reasons: { eligible: 50 } }));
+  } finally { now.mockRestore(); }
 });

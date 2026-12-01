@@ -24,7 +24,7 @@ BEGIN
   -- Only service_role can reach the lane.
   ASSERT NOT has_function_privilege('anon','public.claim_android_launch_email(text)','EXECUTE');
   ASSERT NOT has_function_privilege('authenticated','public.begin_android_launch_email(uuid,jsonb)','EXECUTE');
-  ASSERT NOT has_function_privilege('authenticated','public.android_launch_email_preview(text)','EXECUTE');
+  ASSERT NOT has_function_privilege('authenticated','public.android_launch_email_preview(text,uuid,integer)','EXECUTE');
   ASSERT has_function_privilege('service_role','public.claim_android_launch_email(text)','EXECUTE');
   ASSERT NOT has_table_privilege('authenticated','public.user_android_launch_recipients','SELECT');
   ASSERT NOT has_table_privilege('anon','public.user_android_launch_recipients','SELECT');
@@ -81,6 +81,13 @@ BEGIN
   ASSERT (d->'reasons'->>'eligible')::int=2 AND (d->'reasons'->>'suppressed')::int=2 AND (d->'reasons'->>'ineligible_profile')::int=3, d::text;
   ASSERT (d->'variants'->>'app')::int=3, d::text;
   ASSERT NOT EXISTS (SELECT 1 FROM public.user_android_launch_recipients WHERE evaluated_at IS NOT NULL);
+  -- Pages: 9 rows as 4 + 4 + 1, with the same totals.
+  d := public.android_launch_email_preview(h, NULL, 4);
+  ASSERT (d->>'page_size')::int=4 AND d->>'next_after'='a1000000-0000-4000-8000-000000000004', d::text;
+  d := public.android_launch_email_preview(h, (d->>'next_after')::uuid, 4);
+  ASSERT (d->>'page_size')::int=4 AND d->>'next_after'='a1000000-0000-4000-8000-000000000009', d::text;
+  d := public.android_launch_email_preview(h, (d->>'next_after')::uuid, 4);
+  ASSERT (d->>'page_size')::int=1 AND d->'reasons'='{"eligible":1}'::jsonb, d::text;
 
   -- Happy path: claim, begin, finish; the send is logged where bounce handling reads it.
   d := public.claim_android_launch_email(h);
@@ -161,6 +168,28 @@ BEGIN
   ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
   ASSERT public.android_launch_email_check('a1000000-0000-4000-8000-000000000011')='already_attempted';
   ASSERT (SELECT count(*) FROM public.email_contact_attempts WHERE lifecycle_job='android_launch' AND state NOT IN ('cancelled','failed'))=2;
+
+  -- An address the app refuses becomes a final skip; the reservation is cancelled.
+  PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000013','launch-bad-address@example.com','web','13 seconds');
+  d := public.claim_android_launch_email(h);
+  ASSERT d->>'user_id'='a1000000-0000-4000-8000-000000000013', d::text;
+  BEGIN
+    PERFORM public.skip_android_launch_email((d->>'attempt_id')::uuid,'paused');
+    RAISE EXCEPTION 'skip accepted an unsupported reason';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Unsupported android launch skip reason' THEN RAISE; END IF;
+  END;
+  PERFORM public.skip_android_launch_email((d->>'attempt_id')::uuid,'invalid_email');
+  ASSERT (SELECT state='cancelled' AND error_code='invalid_email' FROM public.email_contact_attempts WHERE id=(d->>'attempt_id')::uuid);
+  ASSERT (SELECT skip_reason='invalid_email' FROM public.user_android_launch_recipients WHERE user_id='a1000000-0000-4000-8000-000000000013');
+  BEGIN
+    PERFORM public.skip_android_launch_email((d->>'attempt_id')::uuid,'invalid_email');
+    RAISE EXCEPTION 'skip accepted an attempt that is not reserved';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'No reserved android launch attempt' THEN RAISE; END IF;
+  END;
+  ASSERT public.claim_android_launch_email(h)->>'reason'='list_done';
+  ASSERT NOT has_function_privilege('authenticated','public.skip_android_launch_email(uuid,text)','EXECUTE');
 
   -- Leave one pending user for the concurrent-claim check in scripts/test-email-lifecycle.sh.
   PERFORM pg_temp.launch_user('a1000000-0000-4000-8000-000000000012','launch-race@example.com','web','12 seconds');

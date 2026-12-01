@@ -9,13 +9,14 @@ This lane sends one email, one time, to a fixed list of existing accounts. It sh
 - `lib/mailer/android-launch-email.tsx` renders two variants with `LifecycleEmail`: `web` ("Quiver is on Google Play") and `app` ("Quiver for Android is out of testing"). It also computes `ANDROID_LAUNCH_CONTENT_HASH`. A test pins the hash.
 - `public.user_android_launch_recipients` holds `user_id` and `variant`. The migration creates it empty.
 - `GET /api/cron/android-launch-email?mode=dry-run|live` runs the lane. It needs the cron secret. It is not in `vercel.json`; you run it by hand.
-- `mode=dry-run` calls `android_launch_email_preview` only. It writes nothing and calls no provider. It returns the gate result and the counts by reason.
+- `mode=dry-run` calls `android_launch_email_preview` only, one page of 25 pending rows at a time. It writes nothing and calls no provider. It returns the gate result and the counts by reason. It stops after 240 s; then `complete` is `false` and the counts cover only part of the list.
 - `mode=live` repeats these steps up to the per-run cap:
   1. `claim_android_launch_email` takes the lifecycle lock and checks the gate. Then it takes the next pending recipient and checks the rules. A user who fails gets a skip reason on the row. An eligible user gets a `reserved` attempt.
   2. `begin_android_launch_email` checks the gate and the rules again. It checks the payload (recipient, subject, html, text, both unsubscribe headers). Then it moves the attempt to `handoff_started`.
   3. Resend gets the email with idempotency key = attempt id.
   4. `finish_email_lifecycle` records the provider id and writes `email_send_log` (`email_type='android_launch'`). The bounce and suppression handling reads that row.
-  5. If the provider result is not clear, `mark_email_lifecycle_unknown` keeps the attempt `unknown` and turns `lifecycle_enabled` off. The run stops. Nothing retries.
+  5. Between steps 1 and 2: if the stored address is not one the provider can take, `skip_android_launch_email` cancels the reservation and records `invalid_email`. The run goes on.
+  6. If the provider result is not clear, `mark_email_lifecycle_unknown` keeps the attempt `unknown` and turns `lifecycle_enabled` off. The run stops. Nothing retries.
 
 Gate (run level, no row changes): `email_contact_controls.enabled` and `lifecycle_enabled` are on, an `email_campaigns` row for `android-launch-2026-12` is `approved`, inside its dates, and its `content_hash` equals the code hash.
 
@@ -43,6 +44,10 @@ Use one of these:
 - On a day with many launch sends, lifecycle and alert emails can wait for the next day.
 - The lifecycle cron (`reconcile_email_lifecycle`) also reconciles this lane: it cancels reservations older than 5 minutes, and it marks handoffs older than 5 minutes `unknown`.
 - An `unknown` attempt turns `lifecycle_enabled` off. This stops lifecycle and alert email too, until someone resolves it.
+
+## Known gap
+
+The lifecycle run calls `checkGmailRepliesBeforeSend` before it sends. This lane does not. It reads `paused_at` as the last lifecycle run left it. Run the lifecycle cron shortly before a live run if fresh reply pauses matter.
 
 ## Production steps, in order
 
@@ -78,8 +83,8 @@ To try a skipped user again, clear the skip: `UPDATE public.user_android_launch_
 Before any send:
 
 ```sql
-DROP FUNCTION public.begin_android_launch_email(uuid,jsonb), public.claim_android_launch_email(text),
-  public.android_launch_email_preview(text), public.android_launch_email_gate(text), public.android_launch_email_check(uuid,uuid);
+DROP FUNCTION public.skip_android_launch_email(uuid,text), public.begin_android_launch_email(uuid,jsonb), public.claim_android_launch_email(text),
+  public.android_launch_email_preview(text,uuid,integer), public.android_launch_email_gate(text), public.android_launch_email_check(uuid,uuid);
 DROP TABLE public.user_android_launch_recipients;
 DELETE FROM public.email_campaigns WHERE id='android-launch-2026-12'
   AND NOT EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE campaign_id='android-launch-2026-12');

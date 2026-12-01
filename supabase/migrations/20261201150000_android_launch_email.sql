@@ -3,7 +3,7 @@
 --   1. 'android_launch' to email_send_log_email_type_check, so finish_email_lifecycle can log the send.
 --   2. user_android_launch_recipients: user id + variant. It starts EMPTY; an approved prod write loads it later.
 --   3. Service-role functions: android_launch_email_check / _gate / _preview (read only),
---      claim_android_launch_email and begin_android_launch_email.
+--      claim_android_launch_email, begin_android_launch_email and skip_android_launch_email.
 -- The lane reuses finish_email_lifecycle and mark_email_lifecycle_unknown unchanged. No existing function changes.
 -- This file inserts no email_campaigns row: nothing can send until an approved row for
 -- 'android-launch-2026-12' with the code's content hash exists (see docs/implementation/android-launch-email.md).
@@ -11,8 +11,8 @@
 -- so the existing unique index email_lifecycle_once allows one live attempt per user.
 -- Off switch: unset ANDROID_LAUNCH_EMAIL_ENABLED, or
 --   UPDATE public.email_campaigns SET status='paused' WHERE id='android-launch-2026-12';
--- Rollback (before any send): DROP FUNCTION public.begin_android_launch_email(uuid,jsonb),
---   public.claim_android_launch_email(text), public.android_launch_email_preview(text),
+-- Rollback (before any send): DROP FUNCTION public.skip_android_launch_email(uuid,text), public.begin_android_launch_email(uuid,jsonb),
+--   public.claim_android_launch_email(text), public.android_launch_email_preview(text,uuid,integer),
 --   public.android_launch_email_gate(text), public.android_launch_email_check(uuid,uuid);
 --   DROP TABLE public.user_android_launch_recipients;
 --   Keep the wider CHECK once any email_send_log row has email_type='android_launch'.
@@ -92,9 +92,14 @@ BEGIN
   RETURN 'ok';
 END; $$;
 
--- Dry run: counts only, no writes.
-CREATE OR REPLACE FUNCTION public.android_launch_email_preview(p_content_hash text)
+-- Dry run: counts only, no writes. The per-user check reads profiles by lower(trim(email)), which has no index,
+-- so reasons come one page of pending rows at a time (by user_id) to stay inside the statement timeout.
+CREATE OR REPLACE FUNCTION public.android_launch_email_preview(p_content_hash text, p_after uuid DEFAULT NULL, p_limit integer DEFAULT 25)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  WITH page AS (
+    SELECT r.user_id FROM public.user_android_launch_recipients r
+    WHERE r.skip_reason IS NULL AND (p_after IS NULL OR r.user_id > p_after)
+    ORDER BY r.user_id LIMIT least(greatest(coalesce(p_limit,25),1),100))
   SELECT jsonb_build_object(
     'gate', public.android_launch_email_gate(p_content_hash),
     'listed', (SELECT count(*) FROM public.user_android_launch_recipients),
@@ -103,8 +108,9 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
     'skipped', coalesce((SELECT jsonb_object_agg(skip_reason, n) FROM (
       SELECT skip_reason, count(*) AS n FROM public.user_android_launch_recipients WHERE skip_reason IS NOT NULL GROUP BY skip_reason) k), '{}'::jsonb),
     'reasons', coalesce((SELECT jsonb_object_agg(reason, n) FROM (
-      SELECT public.android_launch_email_check(r.user_id) AS reason, count(*) AS n
-      FROM public.user_android_launch_recipients r WHERE r.skip_reason IS NULL GROUP BY 1) e), '{}'::jsonb));
+      SELECT public.android_launch_email_check(page.user_id) AS reason, count(*) AS n FROM page GROUP BY 1) e), '{}'::jsonb),
+    'page_size', (SELECT count(*) FROM page),
+    'next_after', (SELECT max(page.user_id::text) FROM page));
 $$;
 
 -- Takes the next pending recipient under the lifecycle lock. A failed per-user check is a final skip;
@@ -166,12 +172,25 @@ BEGIN
   RETURN true;
 END; $$;
 
+-- The app refuses a stored address the provider cannot take; that is a property of the user, so it is a final skip.
+CREATE OR REPLACE FUNCTION public.skip_android_launch_email(p_attempt_id uuid, p_reason text)
+RETURNS void LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE v_user uuid;
+BEGIN
+  IF p_reason IS DISTINCT FROM 'invalid_email' THEN RAISE EXCEPTION 'Unsupported android launch skip reason'; END IF;
+  PERFORM pg_advisory_xact_lock(739301);
+  UPDATE public.email_contact_attempts SET state='cancelled', error_code=p_reason
+    WHERE id=p_attempt_id AND state='reserved' AND lifecycle_job='android_launch' RETURNING user_id INTO v_user;
+  IF v_user IS NULL THEN RAISE EXCEPTION 'No reserved android launch attempt'; END IF;
+  UPDATE public.user_android_launch_recipients SET skip_reason=p_reason WHERE user_id=v_user;
+END; $$;
+
 REVOKE ALL ON FUNCTION public.android_launch_email_check(uuid,uuid), public.android_launch_email_gate(text),
-  public.android_launch_email_preview(text), public.claim_android_launch_email(text),
-  public.begin_android_launch_email(uuid,jsonb) FROM PUBLIC, anon, authenticated;
+  public.android_launch_email_preview(text,uuid,integer), public.claim_android_launch_email(text),
+  public.begin_android_launch_email(uuid,jsonb), public.skip_android_launch_email(uuid,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.android_launch_email_check(uuid,uuid), public.android_launch_email_gate(text),
-  public.android_launch_email_preview(text), public.claim_android_launch_email(text),
-  public.begin_android_launch_email(uuid,jsonb) TO service_role;
+  public.android_launch_email_preview(text,uuid,integer), public.claim_android_launch_email(text),
+  public.begin_android_launch_email(uuid,jsonb), public.skip_android_launch_email(uuid,text) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 
