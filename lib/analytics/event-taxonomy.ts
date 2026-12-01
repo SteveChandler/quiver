@@ -876,6 +876,8 @@ export const VALID_EVENTS = [
 
 export type EventType = (typeof VALID_EVENTS)[number];
 
+export const FORECAST_LINK_EXPIRED_EVENT = "forecast_link_expired";
+
 export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'android_install_cta_click',
   'android_waitlist_cta_click',
@@ -883,6 +885,7 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'cam_install_sheet_dismiss',
   'cam_install_sheet_view',
   'forecast_alerts_enabled',
+  FORECAST_LINK_EXPIRED_EVENT,
   'install_bar_dismiss',
   'install_bar_view',
   'install_pwa',

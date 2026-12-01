@@ -90,6 +90,8 @@ const nextConfig = {
         missing: [
           { type: "header", key: "rsc" },
           { type: "header", key: "next-router-prefetch" },
+          // A linked window can expire between views of the same URL.
+          { type: "query", key: "window" },
         ],
         headers: [
           { key: "Vercel-CDN-Cache-Control", value: "public, max-age=900" },

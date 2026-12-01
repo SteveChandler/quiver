@@ -258,3 +258,10 @@ describe("event taxonomy", () => {
     }
   });
 });
+
+it("registers expired links as external analytics for both auth states", () => {
+  expect(EXTERNAL_ANALYTICS_ONLY_EVENTS).toContain("forecast_link_expired");
+  expect(VALID_EVENTS).not.toContain("forecast_link_expired");
+  expect(ANONYMOUS_ALLOWED_EVENTS).not.toContain("forecast_link_expired");
+  expect(PRE_AUTH_ONLY_EVENTS).not.toContain("forecast_link_expired");
+});

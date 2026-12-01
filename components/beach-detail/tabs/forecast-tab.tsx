@@ -36,6 +36,7 @@ import { YesterdaysAccuracyCard } from "@/components/beach-detail/yesterdays-acc
 import { TideAlertBadge } from "@/components/beach-detail/tide-alert";
 import { getTideAlert } from "@/lib/surf/tide-direction";
 import { tideAlertHeightContext } from "@/lib/surf/tide-height-now";
+import { ForecastNoData } from "@/components/forecast/conditions-overview/forecast-no-data";
 import { HorizonStrip } from "@/components/forecast/horizon-strip";
 import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
 import { aggregateOutlookDays } from "@/lib/utils/ecmwf-outlook-days";
@@ -63,6 +64,7 @@ const ConditionsOverview = dynamic(
 interface ForecastTabProps {
   beach: Beach;
   forecasts: EnhancedForecastEntity[];
+  forecastsLoading?: boolean;
   /** Rows to the stored horizon, read only by the ECMWF outlook. Defaults to `forecasts`. */
   outlookForecasts?: EnhancedForecastEntity[];
   currentForecast: EnhancedForecastEntity | null;
@@ -77,6 +79,7 @@ interface ForecastTabProps {
 export function ForecastTab({
   beach,
   forecasts,
+  forecastsLoading = false,
   outlookForecasts,
   currentForecast,
   forecastMetadata,
@@ -94,6 +97,7 @@ export function ForecastTab({
   const profileExperienceLevel = profileContext?.profile?.experience_level ?? null;
   const {
     isProvided: hasHeroDecision,
+    expiredWindow,
     isLoading: decisionLoading,
     report: decisionReport,
   } = useAuthenticatedForecastDecision();
@@ -104,17 +108,18 @@ export function ForecastTab({
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
-  const selectedWindow = selectedDate ? null : normalizeForecastWindowParam(searchParams?.get("window"));
+  const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
 
   const [activeSubTab, setActiveSubTab] = useState<
     "today" | "tides" | "conditions"
-  >(defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
+  >(expiredWindow ? "today" : defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
 
   useEffect(() => {
-    if (selectedDate || selectedWindow) setActiveSubTab("conditions");
-  }, [selectedDate, selectedWindow]);
+    if (expiredWindow) setActiveSubTab("today");
+    else if (selectedDate || selectedWindow) setActiveSubTab("conditions");
+  }, [expiredWindow, selectedDate, selectedWindow]);
 
-  const horizonSelectedDate = selectedDate ?? getLocalDateString(
+  const horizonSelectedDate = expiredWindow?.today ?? selectedDate ?? getLocalDateString(
     selectedWindow ? new Date(selectedWindow) : new Date(), resolveBeachTimezone(beachTimezone),
   );
 
@@ -170,11 +175,12 @@ export function ForecastTab({
   );
 
   // Forecasts filtered by horizon strip selection
+  const recoveryTimezone = expiredWindow?.timezone;
   const selectedDateForecasts = useMemo(() => {
     if (!horizonSelectedDate) return forecasts;
-    const tz = resolveBeachTimezone(beachTimezone);
+    const tz = recoveryTimezone ?? resolveBeachTimezone(beachTimezone);
     return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === horizonSelectedDate);
-  }, [forecasts, horizonSelectedDate, beachTimezone]);
+  }, [forecasts, horizonSelectedDate, beachTimezone, recoveryTimezone]);
 
   // Dynamic tide computation (always fresh, relative to now)
   const stationTide = useStationTide();
@@ -450,7 +456,9 @@ export function ForecastTab({
         {/* Today Tab */}
         <TabsContent value="today" className="space-y-6 mt-6">
           {/* Current Forecast Snapshot */}
-          {currentForecast && (
+          {expiredWindow && !forecastsLoading && selectedDateForecasts.length === 0 ? (
+            <ForecastNoData />
+          ) : currentForecast && (
             <section className="relative overflow-hidden rounded-[8px] border-2 border-[#11100D] bg-[#F4EBD8] p-4 shadow-[4px_4px_0_#11100D] md:p-6">
               <div className="flex flex-col gap-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">

@@ -2,10 +2,12 @@
  * @jest-environment jsdom
  */
 
+import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
-import { AuthenticatedForecastDecisionProvider, useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
+import { AuthenticatedForecastDecisionProvider, ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { useAuth } from "@/context/auth-context";
 import type { Beach } from "@/types/database";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
@@ -27,6 +29,19 @@ jest.mock("@/components/beach-detail/rip-current-warning", () => ({
 jest.mock("@/context/auth-context", () => ({
   useAuth: jest.fn(),
 }));
+
+const mockTrack = jest.fn();
+jest.mock("@/hooks/use-track-event", () => ({
+  useTrackEvent: () => ({ track: mockTrack }),
+}));
+
+const expiredLink = {
+  start: "2026-11-29T00:00:00.000Z",
+  end: "2026-11-29T02:00:00.000Z",
+  today: "2026-11-30",
+  timezone: "America/Los_Angeles",
+  hoursPast: 40,
+};
 
 const mockUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
 
@@ -101,6 +116,13 @@ const context: ForecastRecommendationContext = {
   timezone: "America/Los_Angeles",
 };
 
+const currentContext = {
+  ...context,
+  localDate: "2026-11-30",
+  selectedRowTime: "2026-11-30T18:00:00Z",
+  waveHeightRangeLabel: "3-4 ft",
+};
+
 const report = {
   verdict: "YES",
   bestWindowStart: "2026-08-09T18:00:00.000Z",
@@ -126,6 +148,9 @@ function renderAnswer({
   backups = nearbyBeaches,
   publicWindow,
   general = null,
+  expiredWindow,
+  strict = false,
+  forecastsLoading = false,
 }: {
   answerBeach?: Beach;
   answerReport?: SurfCallResult | null;
@@ -134,25 +159,34 @@ function renderAnswer({
   backups?: Beach[];
   publicWindow?: { start: string | null; end: string | null };
   general?: PublicGeneralCall | null;
+  expiredWindow?: ExpiredForecastWindow;
+  strict?: boolean;
+  forecastsLoading?: boolean;
 } = {}) {
-  return render(
-    <AuthenticatedForecastDecisionProvider beachId={beach.id}>
-      <PublicForecastAnswer
-        beach={answerBeach}
-        report={answerReport}
-        context={answerContext}
-        generalCall={general}
-        isTomorrow={tomorrow}
-        publicDecisionWindow={publicWindow ?? {
-          start: answerReport?.bestWindowStart ?? null,
-          end: answerReport?.bestWindowEnd ?? null,
-        }}
-        nearbyBeaches={backups}
-        headingLevel="h1"
-        returnTo="/ca/san-diego/ocean-beach"
-      />
-    </AuthenticatedForecastDecisionProvider>,
+  const forecast = (
+    <PublicForecastAnswer
+      beach={answerBeach}
+      report={answerReport}
+      context={answerContext}
+      generalCall={general}
+      isTomorrow={tomorrow}
+      publicDecisionWindow={publicWindow ?? {
+        start: answerReport?.bestWindowStart ?? null,
+        end: answerReport?.bestWindowEnd ?? null,
+      }}
+      nearbyBeaches={backups}
+      headingLevel="h1"
+      returnTo="/ca/san-diego/ocean-beach"
+    />
   );
+  const answer = (
+    <AuthenticatedForecastDecisionProvider beachId={beach.id} expiredWindow={expiredWindow}>
+      {forecastsLoading ? (
+        <ForecastDataLoadingContext value={forecastsLoading}>{forecast}</ForecastDataLoadingContext>
+      ) : forecast}
+    </AuthenticatedForecastDecisionProvider>
+  );
+  return render(strict ? <StrictMode>{answer}</StrictMode> : answer);
 }
 
 describe("PublicForecastAnswer", () => {
@@ -164,6 +198,99 @@ describe("PublicForecastAnswer", () => {
       isLoading: false,
     } as ReturnType<typeof useAuth>);
     global.fetch = jest.fn();
+  });
+
+  it("recovers the expired mock window, replaces the URL, and tracks once", () => {
+    mockSearch = new URLSearchParams({
+      tab: "forecast", window: expiredLink.start, windowEnd: expiredLink.end, ref: "shared",
+    });
+    window.history.pushState(null, "", `/ca/san-diego/ocean-beach?${mockSearch}#operational-forecast`);
+    const replace = jest.spyOn(window.history, "replaceState");
+    try {
+      const length = window.history.length;
+      renderAnswer({ answerContext: currentContext, tomorrow: false, expiredWindow: expiredLink, strict: true });
+      expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed. Here's today: 3–4 ft.")).toBeVisible();
+      expect(screen.getByRole("heading", { name: /for Monday, November 30, 2026/ })).toBeVisible();
+      expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-11-30");
+      expect(screen.queryByText(/Selected comparison window|Selected day|Forecast unavailable/)).not.toBeInTheDocument();
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledWith(null, "", "/ca/san-diego/ocean-beach?tab=forecast&ref=shared#operational-forecast");
+      expect(window.history.length).toBe(length);
+      expect(mockTrack).toHaveBeenCalledTimes(1);
+      expect(mockTrack).toHaveBeenCalledWith("forecast_link_expired", {
+        metadata: { has_end: true, hours_past: 40 },
+      });
+    } finally {
+      replace.mockRestore();
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("shows only the start in the expired note and reuses the empty forecast sentence", () => {
+    mockSearch = new URLSearchParams({ window: expiredLink.start });
+    renderAnswer({
+      answerReport: null, answerContext: null, tomorrow: false,
+      expiredWindow: { ...expiredLink, end: null, hoursPast: 42 },
+    });
+    expect(screen.getByText("That window, Sat Nov 28 · 4 PM, has passed.")).toBeVisible();
+    expect(screen.getByText("Current forecast details are temporarily unavailable. Check back for the next Quiver surf call and hourly conditions.")).toBeVisible();
+    expect(screen.queryByText(/Here's today/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the note height-free while the beach forecast fetch is open", () => {
+    mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd: expiredLink.end });
+    renderAnswer({
+      answerContext: currentContext, tomorrow: false, expiredWindow: expiredLink, forecastsLoading: true,
+    });
+    expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
+    expect(screen.queryByText(/Here's today|Current forecast details are temporarily unavailable/)).not.toBeInTheDocument();
+  });
+
+  it("waits for today's authenticated forecast before appending the deck height", async () => {
+    mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd: expiredLink.end });
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    let finishFetch!: (response: Response) => void;
+    (global.fetch as jest.Mock).mockReturnValue(new Promise<Response>((resolve) => {
+      finishFetch = resolve;
+    }));
+    renderAnswer({ answerContext: currentContext, tomorrow: false, expiredWindow: expiredLink });
+    expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
+    expect(screen.queryByText(/Here's today/)).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/surf/call?beachId=beach-1", expect.objectContaining({ cache: "no-store" }),
+    );
+    await act(async () => {
+      finishFetch(new Response(JSON.stringify({
+        data: { report, forecastContext: { ...currentContext, waveHeightRangeLabel: "4-5 ft" } },
+      })));
+    });
+    expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed. Here's today: 4–5 ft.")).toBeVisible();
+    expect(screen.getByText("4-5 ft").previousElementSibling).toHaveTextContent("Surf");
+  });
+
+  it("uses the existing empty answer when only tomorrow has a forecast", () => {
+    mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd: expiredLink.end });
+    renderAnswer({
+      answerContext: { ...currentContext, localDate: "2026-12-01", selectedRowTime: "2026-12-01T18:00:00Z" },
+      expiredWindow: expiredLink,
+    });
+    expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
+    expect(screen.queryByText(/Here's today/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Oceanside Harbor Surf Forecast" })).toBeVisible();
+    expect(screen.getByText(/Current forecast details are temporarily unavailable/)).toBeVisible();
+    expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-11-30");
+  });
+
+  it.each([
+    { windowEnd: "not-an-instant" },
+    { windowEnd: "2026-11-28T23:00:00Z" },
+  ])("shows the existing start-only label for an unusable end: %o", ({ windowEnd }) => {
+    mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd });
+    renderAnswer();
+    expect(screen.getByText(/Selected comparison window:/)).toHaveTextContent("Sat, Nov 28 · 4:00 PM · America/Los_Angeles");
+    expect(screen.queryByText(/has passed/)).not.toBeInTheDocument();
+    // The recovery resolver must leave this existing comparison alone.
+    expect(getExpiredForecastWindow({ window: expiredLink.start, windowEnd }, expiredLink.timezone, Date.parse("2026-11-30T18:00:00Z"))).toBeNull();
   });
 
   it("keeps the selected guest window and hazard date visible without presenting the latest call as its verdict", () => {

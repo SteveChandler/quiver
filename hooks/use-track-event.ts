@@ -28,6 +28,7 @@ import { useCallback, useRef } from "react";
 import * as AuthContext from "@/context/auth-context";
 import type { ImplicitEventType, EventMetadata } from "@/types/implicit-preferences";
 import { getVisitorId } from "@/lib/utils/visitor-id";
+import { FORECAST_LINK_EXPIRED_EVENT } from "@/lib/analytics/event-taxonomy";
 import { captureClientPostHogEvent } from "@/lib/posthog-client";
 
 interface TrackEventOptions {
@@ -38,6 +39,12 @@ interface TrackEventOptions {
   /** Time in milliseconds to debounce duplicate events (default: 1000ms) */
   debounceMs?: number;
 }
+
+type TrackEventArgs =
+  | [eventType: ImplicitEventType, options?: TrackEventOptions]
+  | [eventType: typeof FORECAST_LINK_EXPIRED_EVENT, options: {
+      metadata: { has_end: boolean; hours_past: number };
+    }];
 
 function wasEventRecorded(responseBody: unknown): boolean {
   if (!responseBody || typeof responseBody !== "object") return false;
@@ -74,10 +81,14 @@ export function useTrackEvent() {
   const lastFired = useRef<Map<string, number>>(new Map());
 
   const track = useCallback(
-    async (
-      eventType: ImplicitEventType,
-      { beachId, metadata = {}, debounceMs = 1000 }: TrackEventOptions = {}
-    ) => {
+    async (...[eventType, options]: TrackEventArgs): Promise<void> => {
+      if (eventType === FORECAST_LINK_EXPIRED_EVENT) {
+        // This operational event lives in PostHog and needs no user_events row.
+        captureClientPostHogEvent(eventType, options.metadata);
+        return;
+      }
+
+      const { beachId, metadata = {}, debounceMs = 1000 } = options ?? {};
       // Debounce duplicate events
       const key = `${eventType}-${beachId ?? "no-beach"}`;
       const now = Date.now();

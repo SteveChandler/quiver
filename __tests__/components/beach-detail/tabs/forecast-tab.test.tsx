@@ -4,6 +4,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ForecastTab } from "@/components/beach-detail/tabs/forecast-tab";
+import type { ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -31,6 +32,7 @@ interface MockDecision {
   isLoading: boolean;
   isAuthenticated: boolean;
   isProvided: boolean;
+  expiredWindow?: ExpiredForecastWindow;
 }
 const mockNoDecision: MockDecision = {
   report: null,
@@ -49,6 +51,7 @@ jest.mock("@/components/forecast/horizon-strip", () => ({
     <div
       data-testid="horizon-strip"
       data-days={JSON.stringify(props.days?.length)}
+      data-selected-date={props.selectedDate}
       data-gate-from={
         props.publicGateFromIndex === undefined
           ? undefined
@@ -275,6 +278,34 @@ describe("ForecastTab", () => {
     mockTrackEvent.mockClear();
     mockUseAuth.mockReturnValue({ user: null });
     mockDecision = mockNoDecision;
+  });
+
+  const expiredWindow = {
+    start: "2026-02-09T20:00:00Z",
+    end: "2026-02-09T22:00:00Z",
+    today: "2026-02-10",
+    timezone: "America/Los_Angeles",
+    hoursPast: 14,
+  };
+
+  it("opens Now and selects today when yesterday's link expires", () => {
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    render(<ForecastTab {...defaultProps} />);
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+    expect(screen.getByTestId("horizon-strip")).toHaveAttribute("data-selected-date", expiredWindow.today);
+    expect(screen.getByRole("heading", { name: "Current Conditions" })).toBeVisible();
+  });
+
+  it("waits for the forecast fetch to settle before showing the existing no-data card", () => {
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    const props = { ...defaultProps, forecasts: [], currentForecast: null };
+    const { rerender } = render(<ForecastTab {...props} forecastsLoading />);
+    expect(screen.queryByText("no data")).not.toBeInTheDocument();
+    rerender(<ForecastTab {...props} forecastsLoading={false} />);
+    expect(screen.getByText("no data")).toBeVisible();
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
   });
 
   it("switches to dated conditions when navigation changes the selected window", () => {

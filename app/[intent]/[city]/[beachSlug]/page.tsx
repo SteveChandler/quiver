@@ -9,6 +9,7 @@ import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { ZineNearbySpots } from "@/components/beach-detail/zine/zine-nearby-spots";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
@@ -82,6 +83,7 @@ const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 interface PageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     intent: string; // This is actually a state slug for beach URLs (e.g., "or", "wa", "hi")
     city: string;
@@ -248,6 +250,11 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     selectPublicForecastContextFacts(forecastContext);
   // getSpotSurfReportPublic computes without a user: the general call.
   const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+  const expiredWindow = getExpiredForecastWindow(
+    (await props.searchParams) ?? {},
+    publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+    Date.now(),
+  );
   const publicDecisionWindow = {
     start: forecastContext?.displayWindowStart ?? surfCallReport?.bestWindowStart ?? null,
     end: forecastContext?.displayWindowEnd ?? surfCallReport?.bestWindowEnd ?? null,
@@ -322,7 +329,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       )}
 
       {/* Client detail component with auth tracking */}
-      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id}>
+      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
         <BeachDetailClient
           beach={publicBeach}
           slug={beachSlug}
