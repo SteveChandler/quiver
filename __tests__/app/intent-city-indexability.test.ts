@@ -75,7 +75,7 @@ function findOverview(node: ReactNode): OverviewElement | undefined {
 }
 
 const playaParams = { intent: "water-temp", city: "playa-del-rey" };
-const noReadingLine = "No live water temperature reading right now. Check back for the next update.";
+const noReadingLine = "No water reading near Playa Del Rey right now. Check back for the next update.";
 
 describe("city intent indexability", () => {
   beforeEach(() => {
@@ -250,7 +250,7 @@ describe("city intent indexability", () => {
 
       expect(metadata.robots).toMatchObject({ index: false, follow: true });
       if (!overview) throw new Error("Expected water temperature overview");
-      expect(renderToStaticMarkup(overview)).toBe("");
+      expect(renderToStaticMarkup(overview)).toContain(noReadingLine);
     });
 
     it("keeps explicit editorial rejection ahead of protection when the reading is missing", async () => {
@@ -263,7 +263,7 @@ describe("city intent indexability", () => {
       expect(metadata.robots).toMatchObject({ index: false, follow: true });
     });
 
-    it("renders the protected no-reading overview when the beach query is empty", async () => {
+    it("renders the no-reading overview when the beach query is empty", async () => {
       (getCityWaterTempHistory as jest.Mock).mockResolvedValue(null);
       (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue({ success: true, data: [] });
 
@@ -286,7 +286,7 @@ describe("city intent indexability", () => {
       if (!protectedOverview || !baselineOverview) throw new Error("Expected water temperature overview");
       const markup = renderToStaticMarkup(protectedOverview);
       expect(markup).toBe(renderToStaticMarkup(baselineOverview));
-      expect(markup).toContain("Data from Dockweiler");
+      expect(markup).toContain("Source not on record");
       expect(markup).not.toContain(noReadingLine);
     });
   });

@@ -97,12 +97,12 @@ describe("buildIntentPageContent", () => {
     });
 
     it.each([
-      ["ndbc", "Updated hourly with live buoy data."],
-      ["ioos", "Updated hourly with observed station data."],
-      ["coops", "Updated hourly with observed station data."],
-      ["latitude", "Updated hourly."],
-      [null, "Updated hourly."],
-    ] as const)("uses a truthful freshness suffix for %s", (source, suffix) => {
+      ["ndbc", "From a nearby NOAA buoy."],
+      ["ioos", "From a nearby water sensor."],
+      ["coops", "From a nearby NOAA station."],
+      ["latitude", "Seasonal estimate."],
+      [null, "Source not on record."],
+    ] as const)("describes the water temperature source class for %s", (source, sourceDescription) => {
       const metadata: CityMetadata = {
         ...mockMetadata,
         cityName: "Hilo",
@@ -112,8 +112,8 @@ describe("buildIntentPageContent", () => {
         waterTempData: { currentTemp: 75, source },
       });
 
-      expect(content.metaDescription.endsWith(suffix)).toBe(true);
-      expect(content.metaDescription.includes("live buoy data")).toBe(source === "ndbc");
+      expect(content.metaDescription).toContain(sourceDescription);
+      expect(content.metaDescription).not.toMatch(/updated hourly|refreshed hourly|data from|observed station/i);
       expect(content.metaDescription.length).toBeLessThanOrEqual(160);
     });
 
@@ -134,7 +134,7 @@ describe("buildIntentPageContent", () => {
       });
 
       expect(content.metaDescription).toBe(
-        "San Diego water temperature today is 64°F, so it's cool. Wetsuit guide, per-beach temps & surf report links. Updated hourly with observed station data."
+        "San Diego water temperature today is 64°F, so it's cool. From a nearby NOAA station. Wetsuit guide, per-beach temps & surf report links."
       );
     });
 
@@ -145,6 +145,7 @@ describe("buildIntentPageContent", () => {
         beaches: [{ name: "Bay", slug: "bay", skillLevel: "beginner" }],
       });
 
+      expect(content.metaDescription).toContain("nearest NOAA station or water sensor");
       expect(content.metaDescription).not.toContain("buoy");
       expect(content.metaDescription.length).toBeLessThanOrEqual(160);
     });
@@ -215,14 +216,16 @@ describe("buildIntentPageContent", () => {
     ] as const;
 
     intents.forEach((intent) => {
-      it(`includes live data freshness suffix or fills 150+ chars in ${intent} meta description`, () => {
+      it(`includes the intent’s source copy or fills 150+ chars in ${intent} meta description`, () => {
         const content = buildIntentPageContent(intent, mockMetadata);
         const desc = content.metaDescription.toLowerCase();
         // Enriched descriptions may hit the 160-char truncation limit,
         // clipping the "Updated hourly..." suffix — that's expected.
         // 150-char floor ensures descriptions stay well above the original
         // 87-98 char problem range while accommodating truncation.
-        const hasSuffix = desc.includes("updated hourly");
+        const hasSuffix = intent === "water-temp"
+          ? desc.includes("nearest noaa station or water sensor")
+          : desc.includes("updated hourly");
         const isNearMax = content.metaDescription.length >= 150;
         expect(hasSuffix || isNearMax).toBe(true);
       });

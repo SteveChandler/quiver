@@ -17,11 +17,15 @@ import {
 } from "@/lib/seo/sub-page-data-availability";
 import { getWetsuitRecommendation, parseWaterTempF } from "@/lib/utils/wetsuit-utils";
 
+import { parseWaterTempSource } from "@/lib/utils/water-temp-source";
+import type { WaterTempSource } from "@/types/forecast";
+
 export interface WaterTempMetaData {
   /** Current water temperature in Fahrenheit */
   tempF: number | null;
   /** Wetsuit thickness recommendation (e.g., "3/2mm fullsuit") */
   wetsuitRec: string | null;
+  source?: WaterTempSource | null;
   /**
    * Set only when the read failed and no earlier read on this instance found
    * the beach without a water temperature. The display fields are then null;
@@ -53,9 +57,9 @@ export const getWaterTempMetaData = cache(
 
     if (!beachId) return nullResult;
 
-    let waterTemp: string | null;
+    let row: WaterTempRow | null;
     try {
-      waterTemp = await readNewestWaterTemp(beachId);
+      row = await readNewestWaterTemp(beachId);
     } catch (error) {
       if (!(error instanceof SubPageDataUnavailableError)) throw error;
       reportSubPageDataUnavailable(WATER_TEMP_META_SOURCE, error);
@@ -64,23 +68,29 @@ export const getWaterTempMetaData = cache(
         : { ...nullResult, availability: SUB_PAGE_DATA_UNKNOWN };
     }
 
-    const tempF = parseWaterTempF(waterTemp);
+    const tempF = parseWaterTempF(row?.water_temp);
     lastGoodWaterTempData.remember(beachId, tempF !== null);
     if (tempF === null) return nullResult;
 
-    const wetsuitRec = getWetsuitRecommendation(tempF);
+    const displayedTemp = Math.round(tempF);
     return {
-      tempF: Math.round(tempF),
-      wetsuitRec: wetsuitRec.thickness,
+      tempF: displayedTemp,
+      wetsuitRec: getWetsuitRecommendation(displayedTemp).thickness,
+      source: parseWaterTempSource(row?.water_temp_source),
     };
   }
 );
+
+interface WaterTempRow {
+  water_temp: string | null;
+  water_temp_source: string | null;
+}
 
 /**
  * Today's newest water_temp, else yesterday's, else null. Throws
  * SubPageDataUnavailableError when the database cannot answer.
  */
-async function readNewestWaterTemp(beachId: string): Promise<string | null> {
+async function readNewestWaterTemp(beachId: string): Promise<WaterTempRow | null> {
   let supabase: Awaited<ReturnType<typeof createSupabaseServiceRoleClient>>;
   try {
     supabase = await createSupabaseServiceRoleClient();
@@ -97,7 +107,7 @@ async function readNewestWaterTemp(beachId: string): Promise<string | null> {
   try {
     response = await supabase
       .from("enhanced_forecasts")
-      .select("water_temp")
+      .select("water_temp, water_temp_source:raw_forecast->>water_temp_source")
       .eq("beach_id", beachId)
       .gte("forecast_at", from)
       .lt("forecast_at", to)
@@ -112,5 +122,5 @@ async function readNewestWaterTemp(beachId: string): Promise<string | null> {
   if (response.error) {
     throw new SubPageDataUnavailableError(WATER_TEMP_META_SOURCE, response.error.message);
   }
-  return response.data?.water_temp ?? null;
+  return response.data;
 }
