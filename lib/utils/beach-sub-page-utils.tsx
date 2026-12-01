@@ -315,7 +315,7 @@ export async function renderBeachSubPage({
                 seasonalTrendsLocation={beach.city || "the area"}
                 waterTempData={waterTempMeta}
                 now={new Date()}
-                timeZone={resolveBeachTimezone(beach.timezone || beachTimezone)}
+                timeZone={resolveBeachTimezone(beachTimezone ?? beach.timezone)}
               />
             ) : undefined
           }

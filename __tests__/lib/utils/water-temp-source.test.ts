@@ -200,6 +200,13 @@ describe("NOAA station names", () => {
     expect(formatWaterTempStationName(undefined, "ABCD")).toEqual({ full: "Station ABCD", short: "Station ABCD" });
   });
 
+  it("keeps acronyms in an IOOS name and still drops the state", () => {
+    expect(formatWaterTempStationName("SCCOOS Newport Pier, CA", "sccoos-np", "ioos"))
+      .toEqual({ full: "SCCOOS Newport Pier", short: "SCCOOS Newport Pier" });
+    expect(beachDisplay({ ...station, water_temp_station_name: "NDBC 46254 SCRIPPS Nearshore, CA" }, now, timeZone, "ioos").valueLine)
+      .toBe("NDBC 46254 SCRIPPS Nearshore");
+  });
+
   it("uses the corrected NOAA name for Astoria", () => {
     expect(formatWaterTempStationName(COOPS_STATION_DETAILS["9439040"].name ?? "")).toEqual({
       full: "Astoria (Tongue Point)",

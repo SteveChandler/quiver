@@ -107,7 +107,9 @@ it("marks the estimate on the city hero numeral and beach stamp only", () => {
   </>);
 
   expect(within(screen.getByTestId("water-temp-hero")).getByText("~75")).toHaveClass("text-[#6B6252]");
-  expect(screen.getByText("75", { exact: true })).toHaveClass("text-[#6B6252]");
+  const cityNumerals = screen.getAllByText("~75");
+  expect(cityNumerals).toHaveLength(2);
+  for (const numeral of cityNumerals) expect(numeral).toHaveClass("text-[#6B6252]");
   const stamp = screen.getByText("~75°F");
   expect(stamp).toHaveClass("text-[#6B6252]");
   expect(stamp.parentElement).toHaveClass("border-dashed");

@@ -58,7 +58,7 @@ export function WaterTempOverviewSection({
             <div className="space-y-3">
               <div className="flex items-baseline">
                 <span className={`text-5xl font-bold ${display.dimNumber ? "text-[#6B6252]" : "text-kicker-ink"}`}>
-                  {Math.round(currentTemp)}
+                  {display.approximate && "~"}{Math.round(currentTemp)}
                 </span>
                 <span className={`ml-1 text-2xl font-semibold ${display.dimNumber ? "text-[#6B6252]" : "text-kicker-ink"}`}>
                   °F

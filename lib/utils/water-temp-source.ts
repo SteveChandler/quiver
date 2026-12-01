@@ -30,6 +30,7 @@ export function pickWaterTempStationFields({
 }
 
 interface WaterTempStation {
+  source: "ioos" | "coops";
   id: string | undefined;
   name: string | undefined;
   km: number | undefined;
@@ -60,6 +61,7 @@ export function parseWaterTempStation(
     ? NaN : Number(rawKm);
   const bearing = row.water_temp_station_bearing;
   return {
+    source: row.water_temp_source,
     id,
     name,
     km: Number.isFinite(km) && km >= 0 ? km : undefined,
@@ -72,17 +74,22 @@ export function parseWaterTempStation(
 export function formatWaterTempStationName(
   raw?: string | null,
   stationId?: string,
+  source: "ioos" | "coops" = "coops",
 ): { full: string; short: string } {
   const name = raw?.trim();
   if (!name) {
     const label = stationId ? `Station ${stationId}` : "";
     return { full: label, short: label };
   }
-  const full = name.replace(STATE_SUFFIX, "").replace(/\p{L}+/gu, (word) =>
-    word.length > 1 && word === word.toUpperCase()
-      ? word[0] + word.slice(1).toLowerCase()
-      : word,
-  );
+  const withoutState = name.replace(STATE_SUFFIX, "");
+  // Only the NOAA catalog is known to hold no acronyms; an IOOS name can (SCCOOS, NDBC).
+  const full = source === "coops"
+    ? withoutState.replace(/\p{L}+/gu, (word) =>
+        word.length > 1 && word === word.toUpperCase()
+          ? word[0] + word.slice(1).toLowerCase()
+          : word,
+      )
+    : withoutState;
   const short = full.split(/ \(|,/, 1)[0].trim();
   return { full, short };
 }
@@ -197,7 +204,7 @@ export function getWaterTempDisplay(
   const eyebrow = old
     ? `Old reading · ${hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`}`
     : measured ? "Measured" : "Nearby station";
-  const { full, short } = formatWaterTempStationName(station.name, station.id);
+  const { full, short } = formatWaterTempStationName(station.name, station.id, station.source);
   const direction = station.bearing ? ` ${compassPointToWord(station.bearing)}` : "";
   const time = formatReadingTime(station, timeZone);
   const metaParts: WaterTempDisplay["metaParts"] = [];
@@ -269,7 +276,7 @@ export function getWaterTempComparisonDisplay(
   // A bare place name on a card reads as the break's own location.
   const stationTags = stations.map((station) => {
     if (!station) return null;
-    const { short } = formatWaterTempStationName(station.name, station.id);
+    const { short } = formatWaterTempStationName(station.name, station.id, station.source);
     return (short.startsWith("Station ") ? short : `${short} station`).toUpperCase();
   });
   const first = stations[0];
@@ -281,7 +288,7 @@ export function getWaterTempComparisonDisplay(
   }
   return {
     intro: {
-      prefix: `All ${readings.length} breaks share one reading: ${formatWaterTempStationName(first.name, first.id).full}, `,
+      prefix: `All ${readings.length} breaks share one reading: ${formatWaterTempStationName(first.name, first.id, first.source).full}, `,
       time: formatReadingTime(first, timeZone),
       suffix: `. ${GRID_CAVEAT}`,
     },
