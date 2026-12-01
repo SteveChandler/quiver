@@ -127,6 +127,12 @@ const expectedLearnMetadata = [
     description:
       "Mavericks breaks about half a mile off Pillar Point. Watch from Pillar Point Bluff with binoculars, and stay off the jetty and seawall.",
   },
+  {
+    slug: "how-to-turtle-roll-a-surfboard",
+    title: "How to Turtle Roll a Surfboard (and When to Duck Dive)",
+    description:
+      "Turtle roll a longboard or foam board through waist to chest high whitewater. Duck dive only boards under about 7 ft. Steps, faults and limits.",
+  },
 ];
 
 describe("learn article SEO metadata", () => {
