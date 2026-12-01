@@ -16,7 +16,7 @@ export const COOPS_STATION_DETAILS: Record<string, Coordinates & { name?: string
   "8418150": { lat: 43.6581, lon: -70.2442, name: "PORTLAND, ME" },
   "8423898": { lat: 43.0717, lon: -70.7117, name: "Fort Point, NH" },
   "8443970": { lat: 42.3539, lon: -71.0503, name: "BOSTON, MA" },
-  "8447930": { lat: 41.5236, lon: -70.6711, name: "OCEANOGRAPHIC INSTITUTION, MA" },
+  "8447930": { lat: 41.5236, lon: -70.6711, name: "Woods Hole, MA" },
   "8449130": { lat: 41.285, lon: -70.0967, name: "NANTUCKET, MA" },
   "8452660": { lat: 41.5043, lon: -71.3261, name: "NEWPORT, RI" },
   "8510560": { lat: 41.0483, lon: -71.9594, name: "Montauk, Fort Pond Bay, NY" },
