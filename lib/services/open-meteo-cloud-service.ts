@@ -37,8 +37,7 @@ function buildOpenMeteoCloudUrl(lat: string, lon: string, forecastDays: number):
     latitude: lat,
     longitude: lon,
     hourly: 'cloud_cover,cloud_cover_low,is_day',
-    // Over 14 days Open-Meteo counts one request as more than one call.
-    forecast_days: String(Math.min(14, Math.max(1, forecastDays))),
+    forecast_days: String(forecastDays),
     timezone: 'UTC',
   });
   return `${BASE_URL}?${params.toString()}`;
@@ -64,16 +63,30 @@ export function parseOpenMeteoCloudResponse(data: OpenMeteoCloudResponse): Cloud
 /**
  * Next Data Cache window for one beach. It is shared by every instance and
  * every cron shard, so each beach is fetched about 4 times a day, not on each build.
+ * After the window Next returns the stored copy and refreshes it in the
+ * background, so a build can get a copy older than 6 h; CLOUD_MAX_AGE_MS limits that.
  */
 export const CLOUD_REFRESH_S = 6 * 60 * 60;
+/**
+ * Oldest copy that may set the sky words: two missed refreshes. A failed
+ * background refresh keeps the old copy in the Data Cache, so without this
+ * limit an outage would show an ever older forecast instead of the NWS text.
+ */
+export const CLOUD_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 /** In-process copy, so callers on a warm instance wait on one request. */
 const LOCAL_TTL_MS = 30 * 60 * 1000;
 /** After an upstream failure, callers in this run use the NWS text, and a later run tries again. */
 const FAILURE_RETRY_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface FetchedCloudCover {
+  points: CloudCoverPoint[];
+  fetchedAtMs: number;
+}
 
 interface CacheEntry {
   expiresAt: number;
-  points: Promise<CloudCoverPoint[] | null>;
+  result: Promise<FetchedCloudCover | null>;
 }
 
 const pointCache = new Map<string, CacheEntry>();
@@ -82,8 +95,24 @@ export function resetCloudCoverCacheForTests(): void {
   pointCache.clear();
 }
 
-/** null means Open-Meteo gave a non-2xx status or no HTTP response. */
-async function fetchPointCloudCover(lat: string, lon: string, forecastDays: number): Promise<CloudCoverPoint[] | null> {
+export function cloudCoverCacheSizeForTests(): number {
+  return pointCache.size;
+}
+
+/**
+ * When Open-Meteo made this response. The Data Cache keeps the original
+ * headers, so Date is the upstream fetch time even on a cache hit. Without
+ * Date, the first hour (00:00 UTC of the fetch day) is at most 24 h before it.
+ */
+function fetchedAtMs(response: Response, data: OpenMeteoCloudResponse): number | null {
+  const date = Date.parse(response.headers?.get('date') ?? '');
+  if (Number.isFinite(date)) return date;
+  const firstHour = Date.parse(`${data?.hourly?.time?.[0]}Z`);
+  return Number.isFinite(firstHour) ? firstHour + DAY_MS : null;
+}
+
+/** null means Open-Meteo gave a non-2xx status, no HTTP response, or only a copy older than CLOUD_MAX_AGE_MS. */
+async function fetchPointCloudCover(lat: string, lon: string, forecastDays: number): Promise<FetchedCloudCover | null> {
   let response: Response;
   try {
     response = await fetch(buildOpenMeteoCloudUrl(lat, lon, forecastDays), {
@@ -103,13 +132,27 @@ async function fetchPointCloudCover(lat: string, lon: string, forecastDays: numb
     return null;
   }
 
-  return parseOpenMeteoCloudResponse((await response.json()) as OpenMeteoCloudResponse);
+  const data = (await response.json()) as OpenMeteoCloudResponse;
+  const now = Date.now();
+  const fetchedAt = fetchedAtMs(response, data) ?? now;
+  if (now - fetchedAt > CLOUD_MAX_AGE_MS) {
+    log.warn(`Open-Meteo cloud cover for ${lat},${lon} is ${Math.round((now - fetchedAt) / 3_600_000)} h old; using the NWS text`);
+    return null;
+  }
+  return { points: parseOpenMeteoCloudResponse(data), fetchedAtMs: Math.min(fetchedAt, now) };
+}
+
+function sweepExpired(now: number): void {
+  for (const [key, entry] of pointCache) {
+    if (entry.expiresAt <= now) pointCache.delete(key);
+  }
 }
 
 /**
  * Hourly cloud cover for one beach. Returns [] when Open-Meteo answers with a
- * non-2xx status or gives no HTTP response; the builder then uses the NWS text.
- * Any other error is a bug and is thrown so the caller logs it as an error.
+ * non-2xx status, gives no HTTP response, or has only a copy older than
+ * CLOUD_MAX_AGE_MS; the builder then uses the NWS text. Any other error is a
+ * bug and is thrown so the caller logs it as an error.
  */
 export async function fetchHourlyCloudCover(
   lat: number,
@@ -119,18 +162,22 @@ export async function fetchHourlyCloudCover(
   // Fixed decimals give one URL, and so one Data Cache entry, for each beach.
   const latKey = lat.toFixed(4);
   const lonKey = lon.toFixed(4);
-  const key = `${latKey},${lonKey},${forecastDays}`;
+  // Over 14 days Open-Meteo counts one request as more than one call.
+  const days = Math.min(14, Math.max(1, forecastDays));
+  const key = `${latKey},${lonKey},${days}`;
   const now = Date.now();
 
   let entry = pointCache.get(key);
   if (!entry || entry.expiresAt <= now) {
-    const points = fetchPointCloudCover(latKey, lonKey, forecastDays);
-    const created: CacheEntry = { expiresAt: now + LOCAL_TTL_MS, points };
+    sweepExpired(now);
+    const result = fetchPointCloudCover(latKey, lonKey, days);
+    const created: CacheEntry = { expiresAt: now + LOCAL_TTL_MS, result };
     entry = created;
     pointCache.set(key, created);
-    points.then(
-      (result) => {
-        if (result === null) created.expiresAt = Math.min(created.expiresAt, Date.now() + FAILURE_RETRY_MS);
+    result.then(
+      (fetched) => {
+        const keepUntil = fetched ? fetched.fetchedAtMs + CLOUD_MAX_AGE_MS : Date.now() + FAILURE_RETRY_MS;
+        created.expiresAt = Math.min(created.expiresAt, keepUntil);
       },
       () => {
         if (pointCache.get(key) === created) pointCache.delete(key);
@@ -138,7 +185,7 @@ export async function fetchHourlyCloudCover(
     );
   }
 
-  return (await entry.points) ?? [];
+  return (await entry.result)?.points ?? [];
 }
 
 const WET_WORDS = /\b(rain|showers?|drizzle|thunderstorms?|t-storms?|snow|sleet|fog|haze|mist|smoke)\b/i;
