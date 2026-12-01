@@ -99,17 +99,34 @@ describe.each(["coops", "latitude"] as const)("%s wetsuit advice punctuation", (
 });
 
 describe("city beach grid", () => {
-  it.each([
-    [[72.6, 73.4], "All 2 breaks share one reading."],
-    [[72, 73], "Readings come from the nearest station to each break, not from the break itself."],
-  ])("explains the grid when the displayed values are %j", (temps, intro) => {
-    render(<BeachTempComparison cityName={cityName} citySlug="san-diego" stateSlug="ca" beachTemps={temps.map((tempF, index) => ({
+  const caveat = "Water at each break can run a degree or two off.";
+  const generalIntro =
+    `Each value comes from the nearest station or sensor on record, or a seasonal estimate where none is in range. ${caveat}`;
+  const cases: Array<[string, Array<{ tempF: number; source?: WaterTempSource }>, string]> = [
+    ["all estimates", [{ tempF: 42, source: "latitude" }, { tempF: 43, source: "latitude" }],
+      "These are seasonal estimates, not readings. No water sensor is near these breaks."],
+    ["equal shown station values", [{ tempF: 72.6, source: "coops" }, { tempF: 73.4, source: "coops" }],
+      `All 2 breaks show the same reading. ${caveat}`],
+    ["different station values", [{ tempF: 72, source: "coops" }, { tempF: 73, source: "coops" }], generalIntro],
+    ["equal values from different sources", [{ tempF: 73, source: "coops" }, { tempF: 73, source: "ioos" }], generalIntro],
+    ["one estimate among equal station values", [
+      { tempF: 73, source: "coops" }, { tempF: 73, source: "latitude" }, { tempF: 73, source: "coops" },
+    ], generalIntro],
+    ["an older row with no source", [{ tempF: 73, source: "coops" }, { tempF: 73 }], generalIntro],
+    ["one station card", [{ tempF: 73, source: "coops" }], generalIntro],
+  ];
+
+  it.each(cases)("uses the right intro for %s", (_label, temperatures, intro) => {
+    const beachTemps = temperatures.map((temperature, index) => ({
+      ...temperature,
       beachName: `Beach ${index}`,
       beachSlug: null,
-      tempF,
       wetsuitThickness: "Boardshorts",
-    }))} />);
-    expect(screen.getByText(`${intro} Water at each break can run a degree or two off.`)).toBeVisible();
+    }));
+
+    render(<BeachTempComparison cityName={cityName} citySlug="san-diego" stateSlug="ca" beachTemps={beachTemps} />);
+
+    expect(screen.getByText(intro, { exact: true })).toBeVisible();
   });
 });
 

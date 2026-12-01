@@ -139,6 +139,7 @@ export interface BeachWaterTemp {
   beachName: string;
   beachSlug: string | null;
   tempF: number;
+  source?: WaterTempSource | null;
   wetsuitThickness: string;
   /** Beach photo for the comparison card; null when the beach has none. */
   photoUrl?: string | null;
@@ -958,6 +959,7 @@ export async function getCityWaterTempExpanded(
       .select(`
         beach_id,
         water_temp,
+        water_temp_source:raw_forecast->>water_temp_source,
         forecast_at,
         beaches!inner (
           name,
@@ -992,6 +994,7 @@ export async function getCityWaterTempExpanded(
           beachName: beach.name,
           beachSlug: beach.slug ?? null,
           tempF,
+          source: parseWaterTempSource(row.water_temp_source),
           wetsuitThickness: rec.thickness,
         });
       }

@@ -29,6 +29,22 @@ function getTempBgGradient(tempF: number): string {
   return "from-[#F2D9CB]/95 to-[#FBF6E8]/85";
 }
 
+function getGridIntro(beachTemps: BeachWaterTemp[]): string {
+  if (beachTemps.every(({ source }) => source === "latitude")) {
+    return "These are seasonal estimates, not readings. No water sensor is near these breaks.";
+  }
+
+  const first = beachTemps[0];
+  const shownTemp = Math.round(first.tempF);
+  const caveat = "Water at each break can run a degree or two off.";
+  if (beachTemps.length > 1 && first.source && first.source !== "latitude" &&
+      beachTemps.every(({ source, tempF }) => source === first.source && Math.round(tempF) === shownTemp)) {
+    return `All ${beachTemps.length} breaks show the same reading. ${caveat}`;
+  }
+
+  return `Each value comes from the nearest station or sensor on record, or a seasonal estimate where none is in range. ${caveat}`;
+}
+
 export function BeachTempComparison({
   beachTemps,
   citySlug,
@@ -36,9 +52,6 @@ export function BeachTempComparison({
   cityName,
 }: BeachTempComparisonProps) {
   if (beachTemps.length === 0) return null;
-  const firstDisplayedTemp = Math.round(beachTemps[0].tempF);
-  const sameDisplayedTemp = beachTemps.length > 1 &&
-    beachTemps.every((beach) => Math.round(beach.tempF) === firstDisplayedTemp);
   const beachUrlCitySlug = cityToSlug(cityName) || citySlug;
 
   return (
@@ -47,10 +60,7 @@ export function BeachTempComparison({
         Beach Water Temperatures
       </h2>
       <p className="text-sm text-gray-600 mb-6">
-        {sameDisplayedTemp
-          ? `All ${beachTemps.length} breaks share one reading.`
-          : "Readings come from the nearest station to each break, not from the break itself."}{" "}
-        Water at each break can run a degree or two off.
+        {getGridIntro(beachTemps)}
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {beachTemps.map((beach) => {

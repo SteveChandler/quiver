@@ -8,6 +8,7 @@
  */
 
 const mockResolveWaterQualityHolds = jest.fn();
+const mockForecastSelect = jest.fn();
 
 jest.mock("@/lib/recommendations/major-event-hold/water-quality", () => ({
   resolveWaterQualityHolds: (...args: unknown[]) => mockResolveWaterQualityHolds(...args),
@@ -36,14 +37,18 @@ const BEACHES = [
 ];
 
 /** Every chained call returns the query; awaiting it yields `rows`, `.single()` the first row. */
-function query(rows: unknown[]) {
+function query(rows: unknown[], onSelect?: (columns: string) => void) {
   const result = { data: rows, error: null };
   const chain: Record<string, unknown> = {
     single: jest.fn(async () => ({ data: rows[0] ?? null, error: null })),
     maybeSingle: jest.fn(async () => ({ data: rows[0] ?? null, error: null })),
     then: (resolve: (value: typeof result) => unknown) => resolve(result),
   };
-  for (const method of ["select", "or", "eq", "in", "ilike", "gte", "lt", "lte", "not", "order", "limit"]) {
+  chain.select = jest.fn((columns: string) => {
+    onSelect?.(columns);
+    return chain;
+  });
+  for (const method of ["or", "eq", "in", "ilike", "gte", "lt", "lte", "not", "order", "limit"]) {
     chain[method] = jest.fn(() => chain);
   }
   return chain;
@@ -56,13 +61,13 @@ function fakeSupabase() {
     water_temp: "64°F",
     forecast_at: forecastAt,
     forecast_date: forecastAt.slice(0, 10),
-    water_temp_source: "coops",
+    ...(beach.id === BLACKS ? { water_temp_source: "coops" } : {}),
     beaches: beach,
   }));
   return {
     from: jest.fn((table: string) => {
       if (table === "beaches") return query(BEACHES);
-      if (table === "enhanced_forecasts") return query(forecasts);
+      if (table === "enhanced_forecasts") return query(forecasts, mockForecastSelect);
       return query([]);
     }),
   };
@@ -101,6 +106,19 @@ describe("intent city pages while every beach is held", () => {
       const result = await getCityWaterTempExpanded("San Diego", "CA");
       expect(result).toMatchObject({ currentTemp: 64, beachName: "Blacks Beach" });
       expect(result?.beachTemps.map(({ beachId }) => beachId).sort()).toEqual([BLACKS, OCEAN_BEACH]);
+    });
+
+    it("selects each grid card's source from its forecast row and handles older rows", async () => {
+      const result = await getCityWaterTempExpanded("San Diego", "CA");
+      const gridSelect = mockForecastSelect.mock.calls.flat().find((columns: string) =>
+        columns.includes("beaches!inner"),
+      );
+
+      expect(gridSelect).toContain("water_temp_source:raw_forecast->>water_temp_source");
+      expect(result?.beachTemps).toEqual(expect.arrayContaining([
+        expect.objectContaining({ beachId: BLACKS, tempF: 64, source: "coops" }),
+        expect.objectContaining({ beachId: OCEAN_BEACH, tempF: 64, source: null }),
+      ]));
     });
 
     it("still makes no live pick from them", async () => {
