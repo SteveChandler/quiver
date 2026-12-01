@@ -169,13 +169,10 @@ export function PublicForecastAnswer({
     ? authenticatedDecision.isTomorrow
     : publicIsTomorrow;
   const timezone =
-    expiredWindow?.timezone ??
     beach.timezone ??
     context?.timezone ??
     "UTC";
-  const matchesRecoveryDay = !expiredWindow || context?.localDate === expiredWindow.today;
-  const pendingRecoveryForecast = expiredWindow && (forecastsLoading || authenticatedDecision.isLoading);
-  const forecastDate = matchesRecoveryDay ? formatForecastDate(context?.localDate, timezone) : null;
+  const forecastDate = formatForecastDate(context?.localDate, timezone);
   const waveHeight = context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight;
   // Once the authenticated decision resolves, its selection owns the answer
   // deck. Before then, keep the crawlable public window as context only.
@@ -247,15 +244,20 @@ export function PublicForecastAnswer({
     ? formatBeachDateTime(report.updatedAt, timezone, "EEE h:mm a")
     : null;
   const HeadingTag = headingLevel;
-  const hasForecastDetails = matchesRecoveryDay && Boolean(
+  const hasForecastDetails = Boolean(
     decisionReport?.verdict ||
     generalDecisionCall ||
     (context?.selectedRowTime && waveHeight) ||
       (hasDisplayedWindow && (waveHeight || bestWindow || wind || tide)),
   );
-  const todayWaveHeight = expiredWindow && !pendingRecoveryForecast && hasForecastDetails
-    ? waveHeight?.replace(/(\d)-(?=\d)/g, "$1–")
-    : null;
+  const todayWaveHeight = expiredWindow &&
+    !isTomorrow &&
+    context?.localDate === expiredWindow.today &&
+    hasForecastDetails &&
+    !forecastsLoading &&
+    !authenticatedDecision.isLoading
+      ? waveHeight?.replace(/(\d)-(?=\d)/g, "$1–")
+      : null;
   const exploreParams = new URLSearchParams({
     ...Object.fromEntries(searchParams?.entries() ?? []),
     tab: "forecast",
@@ -295,10 +297,11 @@ export function PublicForecastAnswer({
               : formatBeachDateTime(selectedWindow, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
         </p>
-      ) : isTomorrow ? <p className="mt-2 text-sm font-bold">Tomorrow</p> : null}
+      ) : null}
+      {!hasSelection && isTomorrow && <p className="mt-2 text-sm font-bold">Tomorrow</p>}
       <RipCurrentWarning
         beachId={beach.id}
-        localDate={expiredWindow?.today ?? selectedDate ?? (selectedWindow ? formatDateInTimezone(new Date(selectedWindow), timezone) : context?.localDate ?? formatDateInTimezone(new Date(), timezone))}
+        localDate={selectedDate ?? (selectedWindow ? formatDateInTimezone(new Date(selectedWindow), timezone) : context?.localDate ?? formatDateInTimezone(new Date(), timezone))}
         timezone={timezone}
       />
       {(waterQuality?.status === "advisory" || waterQuality?.status === "closure") && (
@@ -311,7 +314,7 @@ export function PublicForecastAnswer({
             : <><ForecastDecisionLoginLink returnTo={`${returnTo}?${searchParams?.toString() ?? ""}`} /> for the surf verdict. Dated conditions are below.</>}
         </p>
       )}
-      {matchesRecoveryDay && isStale && <p role="status" className="mt-3 border-l-4 border-[#B47A0F] bg-[#F7E7BE] p-3 text-base">Source data is stale; conditions may have changed.</p>}
+      {isStale && <p role="status" className="mt-3 border-l-4 border-[#B47A0F] bg-[#F7E7BE] p-3 text-base">Source data is stale; conditions may have changed.</p>}
       <Link href={`${returnTo}?${exploreParams}#operational-forecast`} className="rounded-full mt-4 inline-flex min-h-11 items-center border-2 border-[#11100D] bg-[#F78E42] px-4 text-base font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Explore forecast</Link>
       <details open={!hasSelection || hasResolvedAuthenticatedDecision} className="mt-4">
         <summary className="cursor-pointer text-sm font-semibold focus-visible:outline focus-visible:outline-2">
@@ -429,7 +432,7 @@ export function PublicForecastAnswer({
           <Link href="/forecast-accuracy" className="mt-2 inline-block underline">Forecast accuracy &amp; methodology</Link>
           </details>
         </div>
-      ) : pendingRecoveryForecast ? null : (
+      ) : (
         // Always explain an empty forecast. The route passes publicDecisionWindow
         // as an object literal on every beach page, so gating this on its
         // presence silently rendered nothing at all when no data was available.
@@ -438,7 +441,7 @@ export function PublicForecastAnswer({
         </p>
       )}
 
-      {matchesRecoveryDay && decisionReport?.whySentence && (
+      {decisionReport?.whySentence && (
         <p className="mt-5 max-w-2xl font-mono text-sm leading-6 text-[#11100D]">
           <strong className="font-bold">Why:</strong> {decisionReport.whySentence}
         </p>

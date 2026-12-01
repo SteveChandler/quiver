@@ -1049,7 +1049,6 @@ function BeachDetailContent({
                   beach={beach}
                   beachTimezone={beachTimezone}
                   forecasts={forecasts || []}
-                  forecastsLoading={forecastsLoading}
                   outlookForecasts={storedForecasts}
                   currentForecast={currentForecast}
                   forecastMetadata={forecastMetadata}

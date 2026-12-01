@@ -309,17 +309,74 @@ describe("PublicForecastAnswer", () => {
     expect(screen.getByText("4-5 ft").previousElementSibling).toHaveTextContent("Surf");
   });
 
-  it("uses the existing empty answer when only tomorrow has a forecast", () => {
-    mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd: expiredLink.end });
-    renderAnswer({
-      answerContext: { ...currentContext, localDate: "2026-12-01", selectedRowTime: "2026-12-01T18:00:00Z" },
-      expiredWindow: expiredLink,
-    });
-    expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
-    expect(screen.queryByText(/Here's today/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Oceanside Harbor Surf Forecast" })).toBeVisible();
-    expect(screen.getByText(/Current forecast details are temporarily unavailable/)).toBeVisible();
-    expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-11-30");
+  const tomorrowForecast = {
+    answerContext: {
+      ...currentContext,
+      localDate: "2026-12-01",
+      selectedRowTime: "2026-12-01T18:00:00Z",
+      waveHeightRangeLabel: "4-5 ft",
+    },
+    publicWindow: { start: "2026-12-01T18:00:00Z", end: "2026-12-01T20:30:00Z" },
+    general: selectPublicGeneralCall(report),
+    tomorrow: true,
+  };
+
+  it("shows the full tomorrow fallback on an expired link at 11:30 PM", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-01T07:30:00Z"));
+    try {
+      mockSearch = new URLSearchParams({ tab: "forecast", window: expiredLink.start, windowEnd: expiredLink.end });
+      renderAnswer({ ...tomorrowForecast, expiredWindow: expiredLink });
+      expect(screen.getByRole("heading", { name: "Oceanside Harbor Surf Forecast for Tuesday, December 1, 2026" })).toBeVisible();
+      expect(screen.getByText("Tomorrow")).toBeVisible();
+      expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-12-01");
+      expect(screen.getByText("Latest forecast for Tuesday, December 1, 2026")).toBeVisible();
+      expect(screen.getByText("4-5 ft").previousElementSibling).toHaveTextContent("Surf");
+      expect(screen.getByTestId("public-general-call")).toBeVisible();
+      expect(screen.getByText("10:00 AM–12:30 PM")).toBeVisible();
+      expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
+      expect(screen.queryByText(/Here's today|Current forecast details are temporarily unavailable/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("matches the full plain answer at morning, late evening, and a clock with no forecast", () => {
+    const cases = [
+      {
+        clock: "2026-11-30T16:00:00Z",
+        forecast: { answerContext: currentContext, tomorrow: false },
+        note: "That window, Sat Nov 28 · 4–6 PM, has passed. Here's today: 3–4 ft.",
+      },
+      {
+        clock: "2026-11-30T20:00:00Z",
+        forecast: { answerReport: null, answerContext: null, tomorrow: false },
+        note: "That window, Sat Nov 28 · 4–6 PM, has passed.",
+      },
+      {
+        clock: "2026-12-01T07:30:00Z",
+        forecast: tomorrowForecast,
+        note: "That window, Sat Nov 28 · 4–6 PM, has passed.",
+      },
+    ];
+    jest.useFakeTimers();
+    try {
+      for (const { clock, forecast, note } of cases) {
+        jest.setSystemTime(new Date(clock));
+        mockSearch = new URLSearchParams({ tab: "forecast" });
+        const plain = renderAnswer(forecast);
+        const plainText = screen.getByTestId("public-forecast-answer").textContent;
+        plain.unmount();
+
+        mockSearch = new URLSearchParams({ tab: "forecast", window: expiredLink.start, windowEnd: expiredLink.end });
+        const expired = renderAnswer({ ...forecast, expiredWindow: expiredLink });
+        expect(screen.getByText(note)).toBeVisible();
+        expect(screen.queryByText(/Selected comparison window/)).not.toBeInTheDocument();
+        expect(screen.getByTestId("public-forecast-answer").textContent?.replace(note, "")).toBe(plainText);
+        expired.unmount();
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it.each([
