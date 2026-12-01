@@ -11,6 +11,8 @@ import {
   CartesianGrid,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WaterTempEmptyState, WaterTempSourceBlock } from "@/components/shared/water-temp-source";
+import { formatWaterTempWetsuitAdvice } from "@/lib/utils/water-temp-source";
 import { Badge } from "@/components/ui/badge";
 import {
   getWetsuitRecommendation,
@@ -20,7 +22,7 @@ import type { CityWaterTempData } from "@/actions/forecast/intent-forecast-actio
 
 interface WaterTempOverviewSectionProps {
   data: CityWaterTempData | null;
-  isGscProtected: boolean;
+  cityName: string;
 }
 
 /**
@@ -31,30 +33,25 @@ function formatDayLabel(dateStr: string): string {
   return date.toLocaleDateString("en-US", { weekday: "short" });
 }
 
-/**
- * WaterTempOverviewSection - Displays city-level water temperature overview
- *
- * Shows:
- * - Current water temperature (large display)
- * - Wetsuit recommendation based on temp
- * - 7-day trend line chart (if sufficient data)
- * - Data attribution
- */
 export function WaterTempOverviewSection({
   data,
-  isGscProtected,
-}: WaterTempOverviewSectionProps): React.JSX.Element | null {
+  cityName,
+}: WaterTempOverviewSectionProps): React.JSX.Element {
   if (!data) {
-    if (!isGscProtected) return null;
     return (
-      <section className="space-y-4 mt-8">
-        <p>No live water temperature reading right now. Check back for the next update.</p>
+      <section className="mt-8">
+        <Card className="rounded-2xl border-ink/15 bg-paper">
+          <CardContent className="p-6">
+            <WaterTempEmptyState cityName={cityName} />
+          </CardContent>
+        </Card>
       </section>
     );
   }
 
-  const { currentTemp, points, beachName } = data;
-  const wetsuitRec = getWetsuitRecommendation(currentTemp);
+  const { currentTemp, points, beachName, source } = data;
+  const sourceContext = { source, cityName, beachName };
+  const wetsuitRec = getWetsuitRecommendation(Math.round(currentTemp));
 
   // Prepare chart data with formatted labels
   const chartData = points.map((p) => ({
@@ -75,37 +72,40 @@ export function WaterTempOverviewSection({
 
   return (
     <section className="space-y-4 mt-8">
-      <Card className="overflow-hidden rounded-2xl backdrop-blur-sm bg-gradient-to-br from-white/80 to-cyan-50/60 border-cyan-200/50 shadow-lg">
-        <CardHeader className="pb-3 bg-gradient-to-r from-cyan-50/80 to-teal-50/80 border-b border-cyan-100/50">
-          <CardTitle className="flex items-center gap-2 text-lg font-heading text-gray-800">
-            <Thermometer className="h-5 w-5 text-cyan-600" />
+      <Card className="overflow-hidden rounded-2xl border-ink/15 bg-paper shadow-[0_18px_38px_rgba(17,16,13,0.14)]">
+        <CardHeader className="border-b border-ink/15 pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg font-heading text-ink">
+            <Thermometer className="h-5 w-5 text-kicker-ink" />
             Water Temperature
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
           {/* Temperature Display */}
-          <div className="flex items-start gap-6">
+          <div className="flex flex-col items-start gap-6 sm:flex-row">
             {/* Large temp display */}
-            <div className="flex items-baseline">
-              <span className="text-5xl font-bold text-cyan-700">
-                {Math.round(currentTemp)}
-              </span>
-              <span className="text-2xl font-semibold text-cyan-600 ml-1">
-                °F
-              </span>
+            <div className="space-y-3">
+              <div className="flex items-baseline">
+                <span className="text-5xl font-bold text-kicker-ink">
+                  {Math.round(currentTemp)}
+                </span>
+                <span className="text-2xl font-semibold text-kicker-ink ml-1">
+                  °F
+                </span>
+              </div>
+              <WaterTempSourceBlock {...sourceContext} />
             </div>
 
             {/* Wetsuit recommendation */}
             <div className="flex-1 space-y-2">
               <Badge
                 variant="secondary"
-                className="text-sm bg-cyan-100/80 text-cyan-800"
+                className="border border-ink/20 bg-[#F6E9CE] text-sm font-semibold text-kicker-ink"
               >
                 {wetsuitRec.thickness}
               </Badge>
-              <p className="text-sm text-gray-600">{wetsuitRec.description}</p>
+              <p className="text-sm text-ink">{formatWaterTempWetsuitAdvice(currentTemp, sourceContext, wetsuitRec.description)}</p>
               {wetsuitRec.extras.length > 0 && (
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-ink">
                   Extras: {wetsuitRec.extras.join(", ")}
                 </p>
               )}
@@ -115,7 +115,7 @@ export function WaterTempOverviewSection({
           {/* 7-Day Trend Chart */}
           {showTrendChart && (
             <div className="mt-4">
-              <h4 className="text-sm font-medium text-gray-700 mb-2">
+              <h4 className="text-sm font-medium text-ink mb-2">
                 7-Day Trend
               </h4>
               <div className="h-36 w-full">
@@ -126,18 +126,18 @@ export function WaterTempOverviewSection({
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke="#404C92"
+                      stroke="rgba(17, 16, 13, 0.32)"
                       vertical={false}
                     />
                     <XAxis
                       dataKey="day"
-                      tick={{ fontSize: 11, fill: "#B0BFDA" }}
-                      axisLine={{ stroke: "#404C92" }}
+                      tick={{ fontSize: 11, fill: "#655C4C" }}
+                      axisLine={{ stroke: "rgba(17, 16, 13, 0.32)" }}
                       tickLine={false}
                     />
                     <YAxis
                       domain={[yMin, yMax]}
-                      tick={{ fontSize: 11, fill: "#B0BFDA" }}
+                      tick={{ fontSize: 11, fill: "#655C4C" }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => `${v}°`}
@@ -162,29 +162,26 @@ export function WaterTempOverviewSection({
                         return label;
                       }}
                       contentStyle={{
-                        backgroundColor: "rgba(45, 53, 125, 0.95)",
-                        border: "1px solid #404C92",
+                        backgroundColor: "#11100D",
+                        border: "1px solid rgba(17, 16, 13, 0.32)",
                         borderRadius: "8px",
                         fontSize: "12px",
-                        color: "#F0F0F0",
+                        color: "#F4EBD8",
                       }}
                     />
                     <Line
                       type="monotone"
                       dataKey="temp"
-                      stroke="#0891b2"
+                      stroke="#8A5E00"
                       strokeWidth={2}
-                      dot={{ fill: "#0891b2", r: 3 }}
-                      activeDot={{ r: 5, fill: "#06b6d4" }}
+                      dot={{ fill: "#8A5E00", r: 3 }}
+                      activeDot={{ r: 5, fill: "#B65F1A" }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             </div>
           )}
-
-          {/* Attribution */}
-          <p className="text-xs text-gray-500">Data from {beachName}</p>
         </CardContent>
       </Card>
     </section>

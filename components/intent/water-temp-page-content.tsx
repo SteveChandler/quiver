@@ -8,7 +8,6 @@ import { CityMapView } from "@/components/city/city-map-view";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import type { SurfSpot } from "@/lib/data/surf-spots";
 import type { CityWaterTempExpanded } from "@/actions/forecast/intent-forecast-actions";
-import type { WaterTempSource } from "@/types/forecast";
 import type { IntentPageContent } from "@/lib/seo/intent-content-templates";
 import type { BeachEditorialItem } from "@/types/location";
 import type { IntentKey } from "@/lib/constants/intent-definitions";
@@ -36,13 +35,6 @@ interface WaterTempPageContentProps {
   bestTimeToSurfUrl?: string;
   editorialBeaches?: BeachEditorialItem[];
   excludeIntents?: IntentKey[];
-}
-
-export function getWaterTempSourceDescription(source: WaterTempSource | null | undefined): string {
-  if (source === "ndbc") return "Water temperature refreshed hourly from a NOAA buoy reading.";
-  if (source === "ioos" || source === "coops") return "Water temperature refreshed hourly from an observed station reading.";
-  if (source === "latitude") return "Water temperature refreshed hourly from a latitude-based estimate.";
-  return "Water temperature refreshed hourly.";
 }
 
 export function WaterTempPageContent({
@@ -114,16 +106,13 @@ export function WaterTempPageContent({
               most people, so plan on{" "}
               {formatWetsuitPhrase(waterTempData.wetsuitRecommendation)}.
             </p>
-            <p className="text-base text-gray-700">
-              {getWaterTempSourceDescription(waterTempData.source)}
-            </p>
             <p className="text-base text-gray-700">{pageContent.intro}</p>
           </div>
         </header>
 
         <div className="space-y-12">
           {/* Module 1: Water Temp Hero */}
-          <WaterTempHeroSection data={waterTempData} />
+          <WaterTempHeroSection data={waterTempData} cityName={cityName} />
 
           {/* Module 2: Monthly Averages Chart (optional) */}
           <MonthlyAveragesChart data={waterTempData.monthlyAverages} />

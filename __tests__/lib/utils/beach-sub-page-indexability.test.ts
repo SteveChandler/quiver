@@ -230,6 +230,20 @@ describe("beach sub-page metadata indexability", () => {
       ["Mexico", MEXICO_BEACH, "/mexico/baja-california/ensenada/san-miguel", { region: "baja-california", city: "ensenada" }],
     ] as const;
 
+    it("uses static water-temp metadata when the reader throws", async () => {
+      jest.mocked(isGscPerformanceProtected).mockReturnValue(false);
+      jest.mocked(getWaterTempMetaData).mockRejectedValue(new TypeError("unexpected forecast reader error"));
+
+      const metadata = await generateBeachSubPageMetadata({
+        beachSlug: UNREVIEWED_BEACH.slug,
+        pageType: "water-temp",
+        beachPath: "/ca/la-jolla/windansea",
+      });
+
+      expect(metadata.title).toEqual({ absolute: "Windansea Water Temperature Today | Wetsuit Guide" });
+      expect(metadata.robots).toMatchObject({ index: false, follow: true });
+    });
+
     // The metadata throws so the render fails and ISR keeps the last good page,
     // instead of storing noindex or a thin index page for an hour.
     it.each(cases)("fails %s tides metadata instead of storing noindex", async (_label, row, beachPath, expectedMexicoLocation) => {

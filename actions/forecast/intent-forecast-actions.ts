@@ -1,11 +1,14 @@
 "use server";
 
+import { cache } from "react";
 import { getLocalDateFormatter } from "@/lib/services/discovery/window-selector/time-slot-utils";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { TidePoint } from "@/components/forecast/tide-chart-recharts";
 import type { TideScheduleEntry, WaterTempSource } from "@/types/forecast";
+import { isProgrammingError } from "@/lib/seo/sub-page-data-availability";
+import { parseWaterTempSource } from "@/lib/utils/water-temp-source";
 import { parseWaterTempF, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { seaLevelOffsetFt } from "@/lib/services/noaa-coops/api-client";
@@ -137,6 +140,7 @@ export interface BeachWaterTemp {
   beachName: string;
   beachSlug: string | null;
   tempF: number;
+  source?: WaterTempSource | null;
   wetsuitThickness: string;
   /** Beach photo for the comparison card; null when the beach has none. */
   photoUrl?: string | null;
@@ -733,16 +737,25 @@ async function fetchExpandedTideData(
   };
 }
 
-/**
- * Get water temperature history for a city's intent page
- *
- * Finds a representative beach and retrieves the past 7 days of
- * water temperature readings for trend visualization.
- */
+interface CityWaterTempRead {
+  data: CityWaterTempData;
+  beachId: string;
+  today: string;
+  currentRowIsToday: boolean;
+}
+
 export async function getCityWaterTempHistory(
   cityName: string,
-  state: string
+  state: string,
 ): Promise<CityWaterTempData | null> {
+  return (await readCityWaterTemp(cityName, state))?.data ?? null;
+}
+
+// Share the representative beach and forecast rows across city metadata and page rendering.
+const readCityWaterTemp = cache(async function (
+  cityName: string,
+  state: string,
+): Promise<CityWaterTempRead | null> {
   try {
     const supabase = await createSupabaseServiceRoleClient();
 
@@ -760,12 +773,13 @@ export async function getCityWaterTempHistory(
       return null;
     }
 
-    return fetchWaterTempData(supabase, beach, startDateStr, todayStr);
+    return await fetchWaterTempData(supabase, beach, startDateStr, todayStr);
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempHistory:", error);
     return null;
   }
-}
+});
 
 /**
  * Fetch water temperature data for a specific beach
@@ -775,10 +789,10 @@ async function fetchWaterTempData(
   beach: { id: string; name: string },
   startDate: string,
   endDate: string
-): Promise<CityWaterTempData | null> {
-  // Get one forecast per day with water_temp data
-  // Use early morning forecast (first of day) for consistency
-  const endNextDay = new Date(new Date(endDate + 'T00:00:00Z').getTime() + 86400000).toISOString().split('T')[0];
+): Promise<CityWaterTempRead | null> {
+  const dayMs = 86_400_000;
+  const todayStart = Date.parse(`${endDate}T00:00:00Z`);
+  const endNextDay = new Date(todayStart + dayMs).toISOString().split("T")[0];
   const { data: forecasts, error: forecastError } = await supabase
     .from("enhanced_forecasts")
     .select("forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source")
@@ -801,8 +815,7 @@ async function fetchWaterTempData(
   // Deduplicate by date (keep first forecast of each day)
   const seenDates = new Set<string>();
   const points: Array<{ date: string; tempF: number }> = [];
-  let latestTemp: number | null = null;
-  let latestSource: WaterTempSource | null = null;
+  let lastTrendReading: { tempF: number; source: WaterTempSource | null } | null = null;
 
   for (const forecast of forecasts) {
     if (seenDates.has(forecast.forecast_date)) continue;
@@ -815,21 +828,29 @@ async function fetchWaterTempData(
       date: forecast.forecast_date,
       tempF,
     });
-    latestTemp = tempF;
-    const source: unknown = forecast.water_temp_source;
-    latestSource = source === "ioos" || source === "coops" || source === "ndbc" || source === "latitude"
-      ? source : null;
+    lastTrendReading = { tempF, source: parseWaterTempSource(forecast.water_temp_source) };
   }
 
-  if (points.length === 0 || latestTemp === null) {
-    return null;
-  }
+  if (!lastTrendReading) return null;
+
+  // The beach reader uses the newest non-null row across today and yesterday UTC.
+  const newest = forecasts[forecasts.length - 1];
+  const newestAt = Date.parse(newest.forecast_at);
+  const newestTemp = newestAt >= todayStart - dayMs ? parseWaterTempF(newest.water_temp) : null;
+  const current = newestTemp === null
+    ? lastTrendReading
+    : { tempF: newestTemp, source: parseWaterTempSource(newest.water_temp_source) };
 
   return {
-    currentTemp: latestTemp,
-    source: latestSource,
-    points,
-    beachName: beach.name,
+    data: {
+      currentTemp: current.tempF,
+      source: current.source,
+      points,
+      beachName: beach.name,
+    },
+    beachId: beach.id,
+    today: endDate,
+    currentRowIsToday: newestTemp !== null && newestAt >= todayStart,
   };
 }
 
@@ -938,17 +959,17 @@ export async function getCityWaterTempExpanded(
   state: string
 ): Promise<CityWaterTempExpanded | null> {
   try {
-    const [baseData, supabase] = await Promise.all([
-      getCityWaterTempHistory(cityName, state),
+    const [reading, supabase] = await Promise.all([
+      readCityWaterTemp(cityName, state),
       createSupabaseServiceRoleClient(),
     ]);
-    if (!baseData) return null;
+    if (!reading) return null;
+    const { data: baseData, today } = reading;
 
     // Recommend from the rounded reading the page displays, so the label and suit always agree.
     const wetsuitRec = getWetsuitRecommendation(Math.round(baseData.currentTemp));
 
     // Fetch per-beach temps: get all beaches in city with today's water_temp
-    const today = new Date().toISOString().split("T")[0];
     const tomorrow = new Date(new Date(today + 'T00:00:00Z').getTime() + 86400000).toISOString().split('T')[0];
 
     // Use a subquery pattern: get latest forecast per beach with water_temp
@@ -957,6 +978,7 @@ export async function getCityWaterTempExpanded(
       .select(`
         beach_id,
         water_temp,
+        water_temp_source:raw_forecast->>water_temp_source,
         forecast_at,
         beaches!inner (
           name,
@@ -981,7 +1003,10 @@ export async function getCityWaterTempExpanded(
         if (seenBeaches.has(row.beach_id)) continue;
         seenBeaches.add(row.beach_id);
 
-        const tempF = parseWaterTempF(row.water_temp);
+        // Keep the representative card on the headline's row if a forecast write lands between reads.
+        const isRepresentative = row.beach_id === reading.beachId;
+        if (isRepresentative && !reading.currentRowIsToday) continue;
+        const tempF = isRepresentative ? baseData.currentTemp : parseWaterTempF(row.water_temp);
         if (tempF === null) continue;
 
         const beach = row.beaches as any;
@@ -991,6 +1016,7 @@ export async function getCityWaterTempExpanded(
           beachName: beach.name,
           beachSlug: beach.slug ?? null,
           tempF,
+          source: isRepresentative ? baseData.source : parseWaterTempSource(row.water_temp_source),
           wetsuitThickness: rec.thickness,
         });
       }
@@ -1022,6 +1048,7 @@ export async function getCityWaterTempExpanded(
       monthlyAverages,
     };
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempExpanded:", error);
     return null;
   }

@@ -283,12 +283,6 @@ export async function renderBeachSubPage({
       {!hasTideHero && !hasWaterTempSummary && (
         <BeachSubPageCrawlIntro copy={crawlCopy} />
       )}
-      {pageType === "water-temp" && !hasWaterTempSummary && isGscPerformanceProtected(subPagePath) && (
-        <p className="container mx-auto px-4 py-2 text-sm text-medium">
-          No live water temperature reading right now. Check back for the next update.
-        </p>
-      )}
-
       {withStationTide(
         <BeachDetailClient
           beach={beach}
@@ -308,7 +302,7 @@ export async function renderBeachSubPage({
           heroSummarySlot={
             pageType === "tides" ? (
               <BeachTideNow beachName={beach.name} display={tideMeta} view={tidePage?.view ?? null} />
-            ) : hasWaterTempSummary && waterTempMeta ? (
+            ) : waterTempMeta ? (
               <WaterTempSummaryHero
                 beachName={beach.name}
                 seasonalTrendsHref={
