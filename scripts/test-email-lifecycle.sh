@@ -85,6 +85,22 @@ psql_local -c "UPDATE public.email_contact_controls SET disabled_jobs='{}', welc
   -c "UPDATE public.email_contact_controls SET disabled_jobs='{friction,routine}', welcome_relay_only=true WHERE singleton"
 psql_local -f "$repo_dir/supabase/migrations/20261124185600_welcome_relay_only_off.sql" \
   -c "DO \$\$ BEGIN ASSERT (SELECT NOT welcome_relay_only AND disabled_jobs='{friction,routine}' FROM public.email_contact_controls WHERE singleton), 'welcome_relay_only must be off and the job stops kept'; END \$\$"
+psql_local -f "$repo_dir/supabase/migrations/20261201150000_android_launch_email.sql" \
+  -f "$repo_dir/__tests__/integration/email-android-launch.sql"
+# Two overlapping runs over one pending recipient reserve one email, never two.
+pids=()
+for worker in 1 2; do
+  psql_local -c "SET ROLE service_role; SELECT claim_android_launch_email(repeat('a',64))" > "$test_dir/launch-worker-$worker.log" &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+psql_local -c "DO \$\$ BEGIN ASSERT (SELECT count(*) FROM email_contact_attempts WHERE user_id='a1000000-0000-4000-8000-000000000012' AND lifecycle_job='android_launch' AND state='reserved')=1; END \$\$;"
+python3 - "$test_dir" <<'PYTEST'
+import pathlib,sys
+texts = [p.read_text() for p in pathlib.Path(sys.argv[1]).glob('launch-worker-*.log')]
+assert sum('"allowed": true' in s for s in texts)==1, texts
+assert sum('"reason": "in_flight"' in s for s in texts)==1, texts
+PYTEST
 if [[ "${1:-}" == "--feedback-contract" ]]; then
   LIFECYCLE_TEST_SOCKET="$test_dir" LIFECYCLE_TEST_PSQL="$pg_bin/psql" \
     NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=local-fixture \

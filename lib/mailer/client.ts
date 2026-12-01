@@ -122,6 +122,24 @@ export async function sendReservedLifecycleEmail(attemptId: string, payload: Cre
   if (payload.cc || payload.bcc || typeof payload.to !== "string") throw new Error("Lifecycle requires one recipient");
   const begun = await lifecycleRpc("begin_email_lifecycle", { p_attempt_id: attemptId, p_payload: payload });
   if (begun !== true) return "cancelled";
+  return handOffReservedEmail(attemptId, payload, lifecycleRpc);
+}
+
+export function emailSendsSuppressed(): boolean {
+  return shouldSuppressE2EEmailSends();
+}
+
+// One-time Android launch lane: its own begin check, then the same handoff and finish as lifecycle.
+export async function sendReservedAndroidLaunchEmail(attemptId: string, payload: CreateEmailOptions): Promise<string> {
+  const { lifecycleEnabled, lifecycleRpc } = await import("@/lib/email/lifecycle");
+  if (!lifecycleEnabled() || process.env.ANDROID_LAUNCH_EMAIL_ENABLED !== "true" || shouldSuppressE2EEmailSends()) return "disabled";
+  if (payload.cc || payload.bcc || typeof payload.to !== "string") throw new Error("Android launch email requires one recipient");
+  const begun = await lifecycleRpc("begin_android_launch_email", { p_attempt_id: attemptId, p_payload: payload });
+  if (begun !== true) return "cancelled";
+  return handOffReservedEmail(attemptId, payload, lifecycleRpc);
+}
+
+async function handOffReservedEmail(attemptId: string, payload: CreateEmailOptions, lifecycleRpc: (name: string, args?: Record<string, unknown>) => Promise<unknown>): Promise<string> {
   try {
     const response: CreateEmailResponse = await provider.emails.send(payload, { idempotencyKey: attemptId });
     if (response.error || !response.data?.id) throw new Error("Provider acceptance unknown");
