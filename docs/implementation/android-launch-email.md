@@ -1,0 +1,94 @@
+# Android launch email (one time)
+
+Feature key: `android-launch-email`. Campaign id: `android-launch-2026-12`.
+
+This lane sends one email, one time, to a fixed list of existing accounts. It ships dark. It uses the managed email machinery of the lifecycle lane, but it has its own campaign, content hash, flag, list and claim.
+
+## How it works
+
+- `lib/mailer/android-launch-email.tsx` renders two variants with `LifecycleEmail`: `web` ("Quiver is on Google Play") and `app` ("Quiver for Android is out of testing"). It also computes `ANDROID_LAUNCH_CONTENT_HASH`. A test pins the hash.
+- `public.user_android_launch_recipients` holds `user_id` and `variant`. The migration creates it empty.
+- `GET /api/cron/android-launch-email?mode=dry-run|live` runs the lane. It needs the cron secret. It is not in `vercel.json`; you run it by hand.
+- `mode=dry-run` calls `android_launch_email_preview` only. It writes nothing and calls no provider. It returns the gate result and the counts by reason.
+- `mode=live` repeats these steps up to the per-run cap:
+  1. `claim_android_launch_email` takes the lifecycle lock and checks the gate. Then it takes the next pending recipient and checks the rules. A user who fails gets a skip reason on the row. An eligible user gets a `reserved` attempt.
+  2. `begin_android_launch_email` checks the gate and the rules again. It checks the payload (recipient, subject, html, text, both unsubscribe headers). Then it moves the attempt to `handoff_started`.
+  3. Resend gets the email with idempotency key = attempt id.
+  4. `finish_email_lifecycle` records the provider id and writes `email_send_log` (`email_type='android_launch'`). The bounce and suppression handling reads that row.
+  5. If the provider result is not clear, `mark_email_lifecycle_unknown` keeps the attempt `unknown` and turns `lifecycle_enabled` off. The run stops. Nothing retries.
+
+Gate (run level, no row changes): `email_contact_controls.enabled` and `lifecycle_enabled` are on, an `email_campaigns` row for `android-launch-2026-12` is `approved`, inside its dates, and its `content_hash` equals the code hash.
+
+Rules (per user, also at begin): listed; no earlier attempt for this campaign; real user (`analytics_is_real_user`); not deleted; `notif_email_enabled`; auth email confirmed and equal to the profile email; only one profile with that email; not on `email_suppression_list`; `user_email_prefs.email_frequency <> 'off'`; `email_contact_state` not paused; `lifecycle_permission_verified(state)`; no other unresolved handoff.
+
+One email per user: the attempt uses `lifecycle_job='android_launch'` and `episode='android-launch-2026-12'`. The existing unique index `email_lifecycle_once` allows one live attempt per user. The claim runs under advisory lock 739301, as the other lanes do.
+
+## Flags and limits
+
+- `ANDROID_LAUNCH_EMAIL_ENABLED=true` turns on live mode. Default: off.
+- `EMAIL_LIFECYCLE_ENABLED=true` is also necessary (master switch). The E2E send suppression also stops the lane.
+- `EMAIL_LIFECYCLE_MAX_PER_RUN` sets the accepted emails per run (default 5, max 200). The lifecycle cron uses the same variable.
+- The Resend rate limiter spaces the sends.
+
+## Off switch
+
+Use one of these:
+
+- Unset `ANDROID_LAUNCH_EMAIL_ENABLED`.
+- `UPDATE public.email_campaigns SET status='paused' WHERE id='android-launch-2026-12';`
+
+## Effects on other lanes
+
+- Each attempt counts as a contact. The lifecycle 72-hour spacing, the alert 24-hour cooldown and `daily_cap` (when set) see it.
+- On a day with many launch sends, lifecycle and alert emails can wait for the next day.
+- The lifecycle cron (`reconcile_email_lifecycle`) also reconciles this lane: it cancels reservations older than 5 minutes, and it marks handoffs older than 5 minutes `unknown`.
+- An `unknown` attempt turns `lifecycle_enabled` off. This stops lifecycle and alert email too, until someone resolves it.
+
+## Production steps, in order
+
+Each step is a production action. Each needs Steven's approval.
+
+1. Apply `supabase/migrations/20261201150000_android_launch_email.sql`.
+2. Insert the approved campaign row. The hash must equal `ANDROID_LAUNCH_CONTENT_HASH`:
+
+   ```sql
+   INSERT INTO public.email_campaigns(id, version, content_hash, status, owner, approved_by, approved_at, expires_at)
+   VALUES ('android-launch-2026-12', 1, 'd8bfa4b2f4fab85a7692836bbdce7e9d98fe1bd4c8604d3d1628bb93f00e0df8',
+     'approved', 'Steven', 'steven:approved-android-launch-mock:<YYYYMMDD>', now(), now() + interval '14 days')
+   ON CONFLICT (id) DO NOTHING;
+   ```
+
+3. Load the recipient rows from the private list. Do not commit the list:
+
+   ```sql
+   INSERT INTO public.user_android_launch_recipients(user_id, variant)
+   VALUES (...)  -- user id, 'web' or 'app'
+   ON CONFLICT (user_id) DO NOTHING;
+   ```
+
+4. Set `ANDROID_LAUNCH_EMAIL_ENABLED=true` on the deployment.
+5. Run `GET /api/cron/android-launch-email?mode=dry-run`. Check `gate` = `ok`, `listed` and the reason counts.
+6. Run `GET /api/cron/android-launch-email?mode=live`. Repeat until the result shows `stopped: "list_done"`.
+7. Unset `ANDROID_LAUNCH_EMAIL_ENABLED`, or set the campaign row to `retired`.
+
+To try a skipped user again, clear the skip: `UPDATE public.user_android_launch_recipients SET skip_reason=NULL WHERE user_id=...;`.
+
+## Rollback
+
+Before any send:
+
+```sql
+DROP FUNCTION public.begin_android_launch_email(uuid,jsonb), public.claim_android_launch_email(text),
+  public.android_launch_email_preview(text), public.android_launch_email_gate(text), public.android_launch_email_check(uuid,uuid);
+DROP TABLE public.user_android_launch_recipients;
+DELETE FROM public.email_campaigns WHERE id='android-launch-2026-12'
+  AND NOT EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE campaign_id='android-launch-2026-12');
+```
+
+After a send, keep the table, the attempts and the wider `email_send_log` CHECK. Use the off switch instead.
+
+## Tests
+
+- `__tests__/lib/mailer/android-launch-email.test.tsx`: exact copy, links, footer, hash pins.
+- `__tests__/lib/email/android-launch-dispatcher.test.ts` and `__tests__/app/api/cron/android-launch-email.test.ts`: flags, dry run, live path, failures, cap, auth.
+- `__tests__/integration/email-android-launch.sql` in `scripts/test-email-lifecycle.sh`: the SQL rules, the gate, one email per user and two overlapping claims, on a disposable local PostgreSQL.

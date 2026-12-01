@@ -26,7 +26,7 @@ const OFFER_COPY = {
 };
 const FEEDBACK_COPY = { subject: "Why’d you cancel?", paragraphs: ["No hard feelings at all.", "I’m still building Quiver, and I’d like to know what didn’t work for you. It’s two quick questions."], cta: "Tell me how it went" };
 const FEEDBACK_VISUAL = { sticker: "singleFin" as const, eyebrow: "A note from Steve" };
-const POSTAL_ADDRESS = "Quiver Surf Technologies · 2261 Market Street STE 10852, San Francisco, CA 94114";
+export const POSTAL_ADDRESS = "Quiver Surf Technologies · 2261 Market Street STE 10852, San Francisco, CA 94114";
 const PERSONAL_COPY = {
   activation: "After you surf, tell Quiver how it went. Your ratings teach it what a good day looks like for you.",
   progress: "Keep rating your surfs. Your ratings teach Quiver what a good day looks like for you.",
