@@ -37,6 +37,7 @@ import {
   type ReviewTrackingSource,
 } from "@/lib/constants/review-tracking";
 import { track } from "@/lib/analytics";
+import { ForecastDataLoadingContext } from "@/components/beach-detail/authenticated-forecast-decision";
 import { useTrackEvent } from "@/hooks/use-track-event";
 import { useCtaImpression } from "@/hooks/use-cta-impression";
 import { slugify } from "@/lib/utils/text-utils";
@@ -418,6 +419,7 @@ function BeachDetailContent({
     forecastMetadata,
     forecastSource,
     forecastCached,
+    forecastsLoading,
     sources,
     loading,
     errors,
@@ -989,7 +991,11 @@ function BeachDetailContent({
         heroHeadingSuffix={heroHeadingSuffix}
         heroSummarySlot={heroSummarySlot}
         heroSummaryAboveMedia={heroSummaryAboveMedia}
-        heroForecastSlot={heroForecastSlot}
+        heroForecastSlot={heroForecastSlot && (
+          <ForecastDataLoadingContext value={forecastsLoading}>
+            {heroForecastSlot}
+          </ForecastDataLoadingContext>
+        )}
       >
         <div id="operational-forecast" tabIndex={-1} className="scroll-mt-20" ref={signupCtaRef} />
         {beforeTabsContent ? (

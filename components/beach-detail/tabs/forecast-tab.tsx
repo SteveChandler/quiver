@@ -27,7 +27,6 @@ import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
-import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { useDynamicTide } from "@/hooks/use-dynamic-tide";
 import { useSunTimes } from "@/hooks/use-sun-times";
 import { TideConditionsCard } from "@/components/beach-detail/tide-conditions-card";
@@ -94,6 +93,7 @@ export function ForecastTab({
   const profileExperienceLevel = profileContext?.profile?.experience_level ?? null;
   const {
     isProvided: hasHeroDecision,
+    expiredWindow,
     isLoading: decisionLoading,
     report: decisionReport,
   } = useAuthenticatedForecastDecision();
@@ -104,15 +104,16 @@ export function ForecastTab({
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
-  const selectedWindow = selectedDate ? null : normalizeForecastWindowParam(searchParams?.get("window"));
+  const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
 
   const [activeSubTab, setActiveSubTab] = useState<
     "today" | "tides" | "conditions"
-  >(defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
+  >(expiredWindow ? "today" : defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
 
   useEffect(() => {
-    if (selectedDate || selectedWindow) setActiveSubTab("conditions");
-  }, [selectedDate, selectedWindow]);
+    if (expiredWindow) setActiveSubTab("today");
+    else if (selectedDate || selectedWindow) setActiveSubTab("conditions");
+  }, [expiredWindow, selectedDate, selectedWindow]);
 
   const horizonSelectedDate = selectedDate ?? getLocalDateString(
     selectedWindow ? new Date(selectedWindow) : new Date(), resolveBeachTimezone(beachTimezone),
@@ -168,13 +169,6 @@ export function ForecastTab({
     () => aggregateOutlookDays(outlookForecasts ?? forecasts, beachTimezone || beach.timezone || DEFAULT_TIMEZONE),
     [outlookForecasts, forecasts, beachTimezone, beach.timezone]
   );
-
-  // Forecasts filtered by horizon strip selection
-  const selectedDateForecasts = useMemo(() => {
-    if (!horizonSelectedDate) return forecasts;
-    const tz = resolveBeachTimezone(beachTimezone);
-    return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === horizonSelectedDate);
-  }, [forecasts, horizonSelectedDate, beachTimezone]);
 
   // Dynamic tide computation (always fresh, relative to now)
   const stationTide = useStationTide();

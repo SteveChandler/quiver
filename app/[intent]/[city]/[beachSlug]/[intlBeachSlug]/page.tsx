@@ -5,6 +5,7 @@ import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import type { Metadata } from "next";
 import { buildDynamicBeachMetadata, buildPageMetadata } from "@/lib/seo/meta";
@@ -37,6 +38,7 @@ const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 interface PageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     intent: string; // In this 4-segment context, this represents a country slug (e.g., "mexico")
     city: string; // In this 4-segment context, this represents a region/state slug (e.g., "baja-california")
@@ -193,6 +195,11 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
       selectPublicForecastContextFacts(forecastContext);
     // getSpotSurfReportPublic computes without a user: the general call.
     const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+    const expiredWindow = getExpiredForecastWindow(
+      (await props.searchParams) ?? {},
+      publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+      Date.now(),
+    );
 
     return (
       <>
@@ -226,7 +233,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
           dateModified={forecastContext?.sourceDataUpdatedAt ?? undefined}
         />
 
-        <AuthenticatedForecastDecisionProvider beachId={publicBeach.id}>
+        <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
           <BeachDetailClient
             beach={publicBeach}
             slug={intlBeachSlug}
