@@ -230,18 +230,22 @@ describe("beach sub-page metadata indexability", () => {
       ["Mexico", MEXICO_BEACH, "/mexico/baja-california/ensenada/san-miguel", { region: "baja-california", city: "ensenada" }],
     ] as const;
 
-    it("propagates an unrelated error from beach water-temp metadata", async () => {
-      const error = new TypeError("unexpected forecast reader error");
-      jest.mocked(getWaterTempMetaData).mockRejectedValue(error);
+    it("uses static water-temp metadata when the reader throws", async () => {
+      jest.mocked(isGscPerformanceProtected).mockReturnValue(false);
+      jest.mocked(getWaterTempMetaData).mockRejectedValue(new TypeError("unexpected forecast reader error"));
 
-      await expect(generateBeachSubPageMetadata({
+      const metadata = await generateBeachSubPageMetadata({
         beachSlug: UNREVIEWED_BEACH.slug,
         pageType: "water-temp",
         beachPath: "/ca/la-jolla/windansea",
-      })).rejects.toBe(error);
+      });
+
+      expect(metadata.title).toEqual({ absolute: "Windansea Water Temperature Today | Wetsuit Guide" });
+      expect(metadata.robots).toMatchObject({ index: false, follow: true });
     });
 
-    // A tide metadata failure leaves the last good ISR page in place.
+    // The metadata throws so the render fails and ISR keeps the last good page,
+    // instead of storing noindex or a thin index page for an hour.
     it.each(cases)("fails %s tides metadata instead of storing noindex", async (_label, row, beachPath, expectedMexicoLocation) => {
       (getBeachBySlugOrId as jest.Mock).mockResolvedValue(row);
       (getTideMetaData as jest.Mock).mockResolvedValue(UNKNOWN_TIDES);
@@ -251,13 +255,14 @@ describe("beach sub-page metadata indexability", () => {
       ).rejects.toMatchObject({ name: "SubPageDataUnknownError" });
     });
 
-    it.each(cases)("applies normal forecast and canonical index gates to %s water-temp metadata on read failure", async (location, row, beachPath, expectedMexicoLocation) => {
+    it.each(cases)("fails %s water-temp metadata instead of storing noindex", async (_label, row, beachPath, expectedMexicoLocation) => {
       (getBeachBySlugOrId as jest.Mock).mockResolvedValue(row);
       (getWaterTempMetaData as jest.Mock).mockResolvedValue(UNKNOWN_WATER_TEMP);
       jest.mocked(isGscPerformanceProtected).mockReturnValue(false);
 
-      const metadata = await generateBeachSubPageMetadata({ beachSlug: row.slug, pageType: "water-temp", beachPath, expectedMexicoLocation });
-      expect(metadata.robots).toMatchObject({ index: location === "US", follow: true });
+      await expect(
+        generateBeachSubPageMetadata({ beachSlug: row.slug, pageType: "water-temp", beachPath, expectedMexicoLocation }),
+      ).rejects.toMatchObject({ name: "SubPageDataUnknownError" });
     });
   });
 });

@@ -82,12 +82,13 @@ export function getWetsuitRecommendation(tempF: number): WetsuitRecommendation {
 }
 
 /**
- * Shared water-feel bands for city and beach temperature pages.
+ * Plain answer to "is the water cold?", on the same bands as getWetsuitRecommendation:
+ * boardshorts water is warm, spring-suit water is mild, 3/2 water is cool, thicker is cold.
  */
 export function describeWaterFeel(tempF: number): "warm" | "mild" | "cool" | "cold" {
-  if (tempF >= 75) return "warm";
-  if (tempF >= 65) return "mild";
-  if (tempF >= 55) return "cool";
+  if (tempF >= 72) return "warm";
+  if (tempF >= 66) return "mild";
+  if (tempF >= 58) return "cool";
   return "cold";
 }
 

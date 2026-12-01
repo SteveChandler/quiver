@@ -6,7 +6,8 @@ import { WaterTempHeroSection } from "@/components/intent/water-temp-hero-sectio
 import { WaterTempOverviewSection } from "@/components/intent/water-temp-overview-section";
 import { buildIntentPageContent } from "@/lib/seo/intent-content-templates";
 import { generateIntentFAQ } from "@/lib/seo/intent-faq-generator";
-import { describeWaterFeel, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
+import { formatWaterTempWetsuitAdvice } from "@/lib/utils/water-temp-source";
+import { getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import type { WaterTempSource } from "@/types/forecast";
 
 const cityName = "San Diego";
@@ -73,11 +74,28 @@ describe.each(["city hero", "city overview", "beach hero"] as const)("%s source"
   });
 });
 
-it("uses the same mild label for 73°F on city and beach surfaces", () => {
-  render(<WaterTempSummaryHero {...beachProps} waterTempData={{ tempF: 73, wetsuitRec: "Boardshorts" }} />);
-  const beachFeel = screen.getByText("Mild", { exact: true }).textContent?.toLowerCase();
-  expect(describeWaterFeel(73)).toBe(beachFeel);
-  expect(generateIntentFAQ("water-temp", cityName, [], "ca", 73)[0].answer).toContain("which is mild");
+it.each([
+  [73, "Warm"],
+  [65, "Cool"],
+  [57, "Cold"],
+] as const)("uses the same feel label at %i°F on the city FAQ and beach chip", (tempF, feel) => {
+  const wetsuitRec = getWetsuitRecommendation(tempF).thickness;
+  render(<WaterTempSummaryHero {...beachProps} waterTempData={{ tempF, wetsuitRec }} />);
+
+  expect(screen.getByText(feel, { exact: true })).toBeVisible();
+  expect(generateIntentFAQ("water-temp", cityName, [], "ca", tempF)[0].answer)
+    .toContain(`which is ${feel.toLowerCase()} for most people`);
+});
+
+describe.each(["coops", "latitude"] as const)("%s wetsuit advice punctuation", (source) => {
+  it.each([72, 66, 62, 58, 54, 48, 47])("ends with one period at %i°F", (tempF) => {
+    const { description } = getWetsuitRecommendation(tempF);
+    const advice = formatWaterTempWetsuitAdvice(tempF, { source, cityName, beachName }, description);
+
+    expect(advice).toMatch(/\.$/);
+    expect(advice).not.toContain("..");
+    expect(description).not.toMatch(/\p{P}$/u);
+  });
 });
 
 describe("city beach grid", () => {

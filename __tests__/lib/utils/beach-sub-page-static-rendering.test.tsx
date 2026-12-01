@@ -8,6 +8,7 @@ import { render, screen } from "@testing-library/react";
 import { headers } from "next/headers";
 
 import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
+import { SUB_PAGE_DATA_UNKNOWN } from "@/lib/seo/sub-page-data-availability";
 import { getTideMetaData } from "@/lib/seo/tide-meta-data";
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
@@ -133,6 +134,7 @@ describe("renderBeachSubPage static rendering", () => {
     if (!hero) throw new Error("Expected a water temperature summary");
     render(hero);
     expect(screen.queryByText("No water reading near this break right now.") !== null).toBe(showLine);
+    expect(screen.queryByText("no data") !== null).toBe(showLine);
   });
 
   describe("when the sub-page data read is unknown", () => {
@@ -161,19 +163,41 @@ describe("renderBeachSubPage static rendering", () => {
       ).rejects.toMatchObject({ name: "SubPageDataUnknownError" });
     });
 
-    it.each(cases)("renders the %s water-temp stamp when the read fails", async (_label, row, beachPath, expectedMexicoLocation) => {
+    it.each(cases)("fails the %s water-temp render so ISR keeps the last good page", async (_label, row, beachPath, expectedMexicoLocation) => {
       jest.mocked(getBeachBySlugOrId).mockResolvedValue(row);
       jest.mocked(getWaterTempMetaData).mockResolvedValue({
         tempF: null, wetsuitRec: null, availability: "sub-page-data-unknown",
       });
 
-      const page = await renderBeachSubPage({ beachSlug: row.slug!, pageType: "water-temp", beachPath, expectedMexicoLocation }) as PageTreeElement;
-      const detail = getPageChildren(page).find((child) => child.type === BeachDetailClient);
-      const hero = (detail?.props as { heroSummarySlot?: ReactElement } | undefined)?.heroSummarySlot;
-      if (!hero) throw new Error("Expected a water temperature summary");
-      render(hero);
-      expect(screen.getByText("No water reading near this break right now.")).toBeVisible();
-      expect(screen.queryByText("Recommended wetsuit")).toBeNull();
+      await expect(
+        renderBeachSubPage({ beachSlug: row.slug!, pageType: "water-temp", beachPath, expectedMexicoLocation }),
+      ).rejects.toMatchObject({ name: "SubPageDataUnknownError" });
+    });
+
+    it("rejects an unknown reading on a protected beach before rendering the no-data stamp", async () => {
+      const protectedBeach = {
+        ...beach,
+        slug: "huntington-state-beach",
+        name: "Huntington State Beach",
+        city: "Huntington Beach",
+      };
+      const beachPath = "/ca/huntington-beach/huntington-state-beach";
+      expect(isGscPerformanceProtected(`${beachPath}/water-temp`)).toBe(true);
+      jest.mocked(getBeachBySlugOrId).mockResolvedValue(protectedBeach);
+      jest.mocked(getWaterTempMetaData).mockResolvedValue({
+        tempF: null,
+        wetsuitRec: null,
+        availability: SUB_PAGE_DATA_UNKNOWN,
+      });
+
+      await expect(renderBeachSubPage({
+        beachSlug: protectedBeach.slug,
+        pageType: "water-temp",
+        beachPath,
+      })).rejects.toMatchObject({
+        name: "SubPageDataUnknownError",
+        message: "[renderBeachSubPage:water-temp] sub-page data unknown; not storing this render",
+      });
     });
 
     it.each(cases)("renders the %s page when the read found no data", async (_label, row, beachPath, expectedMexicoLocation) => {
