@@ -1,6 +1,7 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react";
 import { PageTracker } from "@/components/page-tracker";
+import { leaveAuthPage } from "@/lib/auth/leave-auth-page";
 
 // Mock next/navigation
 const mockUsePathname = jest.fn();
@@ -490,6 +491,96 @@ describe("PageTracker", () => {
       const { container } = render(<PageTracker />);
 
       expect(container.firstChild).toBeNull();
+    });
+  });
+  describe("auth return origin", () => {
+    const router = { back: jest.fn(), replace: jest.fn() };
+
+    function visit(rerender: (ui: React.ReactElement) => void, url: string): void {
+      window.history.pushState({}, "", url);
+      mockUsePathname.mockReturnValue(url.split(/[?#]/)[0]);
+      rerender(<PageTracker />);
+    }
+
+    async function goBack(rerender: (ui: React.ReactElement) => void): Promise<void> {
+      await new Promise<void>((resolve) => {
+        window.addEventListener("popstate", () => resolve(), { once: true });
+        window.history.back();
+      });
+      mockUsePathname.mockReturnValue(window.location.pathname); // eslint-disable-line no-restricted-properties
+      rerender(<PageTracker />);
+    }
+
+    function close(): void {
+      router.back.mockClear();
+      router.replace.mockClear();
+      leaveAuthPage(router);
+    }
+
+    beforeEach(() => {
+      Object.defineProperty(window, "navigation", { configurable: true, value: undefined });
+      delete mockSessionStorage.quiver_auth_origin;
+    });
+
+    it("records the page for Close on auth pages and keeps its query and hash out of analytics", async () => {
+      window.history.pushState({}, "", "/surf-cams/san-diego?cam=secret-q#frag-h");
+      mockUsePathname.mockReturnValue("/surf-cams/san-diego");
+      mockUseSearchParams.mockReturnValue(new URLSearchParams("cam=secret-q"));
+
+      render(<PageTracker />);
+
+      await waitFor(() => {
+        expect(mockTrack).toHaveBeenCalled();
+      });
+      expect(JSON.parse(mockSessionStorage.quiver_auth_origin ?? "null")).toEqual({
+        url: "/surf-cams/san-diego?cam=secret-q#frag-h",
+        len: -1,
+      });
+      const sent = JSON.stringify(mockTrack.mock.calls);
+      expect(sent).not.toContain("secret-q");
+      expect(sent).not.toContain("frag-h");
+    });
+
+    it("goes back on every Close after repeated sign-up visits from the same page", async () => {
+      mockUsePathname.mockReturnValue("/surf-cams/san-diego");
+      window.history.pushState({}, "", "/surf-cams/san-diego");
+      const { rerender } = render(<PageTracker />);
+
+      visit(rerender, "/auth/sign-up");
+      close();
+      expect(router.back).toHaveBeenCalledTimes(1);
+      await goBack(rerender);
+
+      visit(rerender, "/auth/sign-up");
+      close();
+      expect(router.back).toHaveBeenCalledTimes(1);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("goes back after Back from another page returns to the origin", async () => {
+      mockUsePathname.mockReturnValue("/surf-cams/san-diego");
+      window.history.pushState({}, "", "/surf-cams/san-diego");
+      const { rerender } = render(<PageTracker />);
+
+      visit(rerender, "/beach/la-jolla-shores");
+      await goBack(rerender);
+      visit(rerender, "/auth/sign-up");
+      close();
+      expect(router.back).toHaveBeenCalledTimes(1);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("replaces instead of going back after Back into an old auth entry", async () => {
+      mockUsePathname.mockReturnValue("/surf-cams/san-diego");
+      window.history.pushState({}, "", "/surf-cams/san-diego");
+      const { rerender } = render(<PageTracker />);
+
+      visit(rerender, "/auth/sign-up");
+      visit(rerender, "/beach/la-jolla-shores");
+      await goBack(rerender);
+      close();
+      expect(router.back).not.toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalledWith("/beach/la-jolla-shores");
     });
   });
 });
