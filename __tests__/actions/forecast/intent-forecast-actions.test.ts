@@ -733,6 +733,23 @@ describe("getIntentForecastSummary usable light", () => {
     expect(queries.sun_times.in).toHaveBeenCalledWith("date", ["2026-11-30", "2026-12-01"]);
   });
 
+  it("reads the top pick's wave height from the row at the window, not the first fetched row", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T17:00:00Z") }); // 9 AM PST
+    mockTables(
+      [
+        { ...row("2026-11-30T00:00:00Z", "1.5"), wave_height: "8-9 ft" }, // 4 PM the day before
+        { ...row("2026-11-30T21:00:00Z", "3.0"), wave_height: "2-3 ft" }, // 1 PM today, the window
+      ],
+      sunRows,
+    );
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.bestWindow).toMatchObject({ start: "12:30 PM", end: "1:30 PM" });
+    expect(result?.bestWindow?.conditions?.swell).toBe("2-3 ft");
+    expect(result?.topPicks[0]?.waveHeight).toBe("2-3 ft");
+  });
+
   it("treats a Pacific evening as the local day even when the UTC date has moved on", async () => {
     jest.useFakeTimers({ now: new Date("2026-12-01T03:00:00Z") }); // 7 PM PST Nov 30
     mockTables(

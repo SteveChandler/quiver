@@ -1254,8 +1254,8 @@ export async function getIntentForecastSummary(
       beachLocalDays(beach.timezone || getTimezoneForState(beach.state ?? ""), now),
     ]));
     const dayList = [...days.values()];
-    // The search never needs rows before now; the UTC-midnight start keeps the
-    // first row, which feeds each top pick's wave height, as it was.
+    // The search never needs rows before now; the UTC-midnight start keeps a
+    // row at or before now for the "Now:" conditions.
     const todayStart = new Date(now);
     todayStart.setUTCHours(0, 0, 0, 0);
     const tomorrowEnd = new Date(Math.max(...dayList.map((day) => day.tomorrowEnd.getTime())));
@@ -1359,10 +1359,12 @@ export async function getIntentForecastSummary(
       .sort((a, b) => b.result.confidence - a.result.confidence);
 
     const rankedItems = sortedResults.map((r) => {
-      // Find the best forecast row for wave/wind display
       const beachForecasts = r.forecasts;
-      const representativeForecast = beachForecasts[0];
       const peakTimeMs = r.result.peakTime?.getTime() ?? NaN;
+      // The window's row, so the pick's height matches the window conditions.
+      const representativeForecast = Number.isFinite(peakTimeMs)
+        ? nearestForecast(beachForecasts, peakTimeMs) ?? beachForecasts[0]
+        : beachForecasts[0];
       const peakTime = Number.isFinite(peakTimeMs)
         ? new Date(peakTimeMs).toISOString()
         : "";
