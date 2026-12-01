@@ -631,3 +631,185 @@ describe("getCityWaterTempHistory", () => {
     mockSelectBeach.mockImplementation(async (beach) => beach);
   });
 });
+
+// quiver#1590: public best-time windows stay in usable light on the
+// beach-local day, and their labels read in the beach zone (Jest pins TZ=UTC).
+describe("getIntentForecastSummary usable light", () => {
+  const PT = "America/Los_Angeles";
+  const beachId = "55555555-5555-4555-8555-555555555555";
+  const { findMagicHour: realFindMagicHour } = jest.requireActual(
+    "@/lib/services/magic-hour/magic-hour-finder",
+  );
+  const sunRows = [
+    // Nov 30 PST: sunrise 7:40 AM, sunset 4:30 PM -> usable light 7:10 AM-4:50 PM.
+    { beach_id: beachId, sunrise_utc: "2026-11-30T15:40:00Z", sunset_utc: "2026-12-01T00:30:00Z" },
+    { beach_id: beachId, sunrise_utc: "2026-12-01T15:41:00Z", sunset_utc: "2026-12-02T00:30:00Z" },
+  ];
+  const row = (forecastAt: string, tide: string, id = beachId) => ({
+    id: `forecast-${forecastAt}`,
+    beach_id: id,
+    forecast_at: forecastAt,
+    forecast_date: forecastAt.slice(0, 10),
+    forecast_time: forecastAt.slice(11, 19),
+    wave_height: "3-4 ft",
+    wave_period: "12",
+    wave_direction: "W",
+    wind_direction_deg: 90,
+    wind_speed: "6 mph",
+    tide_height: tide,
+    tide_status: "Rising",
+    created_at: forecastAt,
+    updated_at: forecastAt,
+  });
+  const beach = {
+    id: beachId,
+    name: "Westport",
+    slug: "westport",
+    city: "Westport",
+    state: "WA",
+    timezone: PT,
+    swell_window_center_deg: 270,
+    swell_window_halfwidth_deg: 45,
+    wind_offshore_deg: 90,
+    wind_offshore_tol_deg: 20,
+    preferred_tide_ft_min: 2,
+    preferred_tide_ft_max: 4,
+  };
+  let queries: Record<string, Record<string, jest.Mock>>;
+
+  function mockTables(forecasts: unknown[], sun: unknown[]): void {
+    queries = {};
+    const build = (data: unknown[]) => {
+      const query: Record<string, jest.Mock> & { then?: unknown } = {};
+      for (const method of ["select", "in", "gte", "lt", "order"]) {
+        query[method] = jest.fn(() => query);
+      }
+      query.then = (resolve: (value: unknown) => unknown) => resolve({ data, error: null });
+      return query;
+    };
+    (createSupabaseServiceRoleClient as jest.Mock).mockResolvedValue({
+      from: jest.fn((table: string) => {
+        queries[table] = build(table === "sun_times" ? sun : forecasts);
+        return queries[table];
+      }),
+    });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (findMagicHour as jest.Mock).mockImplementation(realFindMagicHour);
+    mockEvaluateMajorEventHoldCandidates.mockImplementation(
+      ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+        Promise.resolve(
+          candidates.map(({ candidateId }) => ({
+            candidateId,
+            evaluation: { outcome: "allow", holdIds: [], holdEpoch: "e" },
+            recommendationAvailability: { state: "available", holdEpoch: "e" },
+          })),
+        ),
+    );
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("picks from the rest of the beach-local today, labelled in the beach zone", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T17:00:00Z") }); // 9 AM PST
+    mockTables(
+      [
+        row("2026-11-30T21:00:00Z", "1.5"), // 1 PM today, weak
+        row("2026-12-01T18:00:00Z", "3.0"), // 10 AM tomorrow, perfect
+      ],
+      sunRows,
+    );
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.isTomorrow).toBe(false);
+    expect(result?.bestWindow).toMatchObject({ start: "12:30 PM", end: "1:30 PM" });
+    expect(queries.enhanced_forecasts.gte).toHaveBeenCalledWith("forecast_at", "2026-11-30T00:00:00.000Z");
+    expect(queries.enhanced_forecasts.lt).toHaveBeenCalledWith("forecast_at", "2026-12-02T08:00:00.000Z");
+    expect(queries.sun_times.in).toHaveBeenCalledWith("date", ["2026-11-30", "2026-12-01"]);
+  });
+
+  it("treats a Pacific evening as the local day even when the UTC date has moved on", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-01T03:00:00Z") }); // 7 PM PST Nov 30
+    mockTables(
+      [
+        row("2026-12-01T04:00:00Z", "3.0"), // 8 PM PST Nov 30, dark
+        row("2026-12-01T18:00:00Z", "2.5"), // 10 AM PST Dec 1
+      ],
+      sunRows,
+    );
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.isTomorrow).toBe(true);
+    expect(result?.bestWindow).toMatchObject({ start: "9:30 AM", end: "10:30 AM" });
+  });
+
+  // The hold adapter binds each candidate to peak ±30 min; that interval covers
+  // the clipped window, so a hold on any part of it still applies.
+  it("clips a window at last light and keeps the hold check on the full peak interval", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T17:00:00Z") });
+    mockTables([row("2026-12-01T00:30:00Z", "3.0")], sunRows); // 4:30 PM PST
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.bestWindow).toMatchObject({ start: "4:00 PM", end: "4:50 PM" });
+    expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidates: [
+          {
+            candidateId: `intent:${beachId}:2026-12-01T00:30:00.000Z`,
+            beachId,
+            startsAt: "2026-12-01T00:00:00.000Z",
+            endsAt: "2026-12-01T01:00:00.000Z",
+          },
+        ],
+      }),
+    );
+  });
+
+  it("uses the 06:00-18:00 local fallback without sun data", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T17:00:00Z") });
+    mockTables(
+      [
+        row("2026-12-01T01:45:00Z", "2.8"), // 5:45 PM PST
+        row("2026-12-01T02:30:00Z", "3.0"), // 6:30 PM PST, past 18:00
+      ],
+      [],
+    );
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.bestWindow).toMatchObject({ start: "5:15 PM", end: "6:00 PM" });
+  });
+
+  it("labels a Hawaii beach in Hawaii time from its state when the row has no zone", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T20:00:00Z") }); // 10 AM HST
+    const { timezone: _zone, ...hawaii } = { ...beach, state: "HI" };
+    mockTables([row("2026-12-01T03:00:00Z", "3.0")], []); // 5 PM HST
+
+    const result = await getIntentForecastSummary([hawaii], "best-time");
+
+    expect(result?.bestWindow).toMatchObject({ start: "4:30 PM", end: "5:30 PM" });
+  });
+
+  it("returns no window when today and tomorrow have no lit slot", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T20:00:00Z") });
+    mockTables(
+      [
+        row("2026-12-01T02:30:00Z", "3.0"), // 6:30 PM PST Nov 30
+        row("2026-12-02T02:30:00Z", "3.0"), // 6:30 PM PST Dec 1
+      ],
+      sunRows,
+    );
+
+    const result = await getIntentForecastSummary([beach], "best-time");
+
+    expect(result?.bestWindow).toBeNull();
+    expect(result?.isTomorrow).toBe(false);
+  });
+});
