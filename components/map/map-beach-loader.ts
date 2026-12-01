@@ -9,6 +9,7 @@ import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
 import { MAX_TIMELINE_FIELD_BEACHES } from "@/lib/domains/conditions/map-forecast";
 import { selectTimelineFieldBeachIds } from "@/components/map/timeline-beach-sampler";
 import { forecastCache } from "@/lib/utils/request-cache";
+import { isRecord } from "@/lib/utils/guards";
 
 export type ForecastLoadStatus = "ready" | "empty" | "unavailable";
 export type RecommendationLabel = "Worth it" | "Maybe" | "Skip" | null;
@@ -150,10 +151,6 @@ const REQUIRED_SWELL_PARTITION_KEYS = [
 
 function isFiniteNumberOrNull(value: unknown): value is number | null {
   return value === null || (typeof value === "number" && Number.isFinite(value));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function isSwellPartition(value: unknown): value is SwellPartition {

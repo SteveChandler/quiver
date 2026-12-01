@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isRecord } from "../../utils/guards";
 
 export const SWELL_WATCH_POLICY_SCHEMA = "swell-watch-policy.v1" as const;
 
@@ -88,10 +89,6 @@ function stableStringify(value: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function isPositiveFinite(value: unknown): value is number {

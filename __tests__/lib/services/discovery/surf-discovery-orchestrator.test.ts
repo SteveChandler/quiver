@@ -1056,6 +1056,27 @@ describe('discoverSurfSpots - Favorites Merging', () => {
     expect(penaltyFor('beach-3')).toBeLessThan(0);
   });
 
+  test('keeps the 3959 mi earth radius for recommendation distances', async () => {
+    // Frozen pre-refactor body: discovery distances must stay bit-identical.
+    const legacyMiles = (from: { lat: number; lon: number }, to: { lat: number; lon: number }): number => {
+      const dLat = ((to.lat - from.lat) * Math.PI) / 180;
+      const dLon = ((to.lon - from.lon) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((from.lat * Math.PI) / 180) *
+          Math.cos((to.lat * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      return 3959 * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    };
+
+    const result = await discoverSurfSpots(testUserId, { userLocation: defaultUserLocation, maxResults: 5 });
+    expect(result.recommendations.length).toBeGreaterThan(0);
+    for (const rec of result.recommendations) {
+      expect(rec.distanceMiles).toBe(legacyMiles(defaultUserLocation, { lat: rec.beach.lat || 0, lon: rec.beach.lon || 0 }));
+    }
+  });
+
   test('handles empty favorites gracefully', async () => {
     mockState.favoriteBeaches = [];
 

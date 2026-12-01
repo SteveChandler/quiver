@@ -43,6 +43,7 @@ import {
   type WaveHeightSourceTag,
 } from "../lib/utils/wave-height-transformer";
 import { parseForecastDisplayReplayContext, replayForecastDisplayHeightM } from "../lib/utils/forecast-display-replay";
+import { isRecord } from "../lib/utils/guards";
 
 config({ path: ".env.local" });
 config({ path: ".env.production.local" });
@@ -1906,10 +1907,6 @@ function predictionKey(
 ): string {
   const baseKey = `${beachId}:${new Date(predictedAt).toISOString()}`;
   return horizonBucket ? `${baseKey}:${horizonBucket}` : baseKey;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isUuidLike(value: string): boolean {

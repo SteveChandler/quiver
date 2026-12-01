@@ -1,3 +1,5 @@
+import { isRecord } from "../../lib/utils/guards";
+
 export type EmbedMapSwellLayerId = "combined" | "s1" | "s2" | "wind";
 export type EmbedMapWaterQualityHold = "advisory" | "closure" | "held";
 const EMBED_MAP_MAX_FORECAST_TIME_INDEX = 7;
@@ -82,10 +84,6 @@ const SWELL_LAYER_IDS = new Set<EmbedMapSwellLayerId>([
 ]);
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_ACCESS_TOKEN_LENGTH = 4096;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function finiteNumber(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;

@@ -4,6 +4,7 @@ import obFixture from "@/__tests__/fixtures/session-tracks/ob-2026-10-17.json";
 import cardiffFixture from "@/__tests__/fixtures/session-tracks/cardiff-2026-10-03.json";
 import { summarizeTrack } from "@/lib/sessions/tracks/summarize-track";
 import { angleDiffDeg, bearingDeg, haversineM } from "@/lib/sessions/tracks/track-geometry";
+import { haversineDistance } from "@/lib/utils/geo-utils";
 import type { NormalizedTrack, TrackSample } from "@/lib/sessions/tracks/types";
 import { TrackFileError } from "@/lib/sessions/tracks/types";
 
@@ -23,9 +24,16 @@ function track(samples: TrackSample[]): NormalizedTrack {
 describe("track geometry", () => {
   it("measures distance, north bearing, and the shortest angular difference", () => {
     expect(haversineM({ lat: 0, lon: 0 }, { lat: 0, lon: 0.001 })).toBeCloseTo(111.2, 0);
+    expect(haversineM({ lat: 32.75, lon: -117.25 }, { lat: 32.80, lon: -117.24 }))
+      .toBeCloseTo(haversineDistance(32.75, -117.25, 32.80, -117.24) * 1000, 9);
     expect(bearingDeg({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(0);
     expect(angleDiffDeg(350, 10)).toBe(20);
     expect(angleDiffDeg(10, 190)).toBe(180);
+  });
+
+  it("returns a finite distance for antipodal GPS coordinates", () => {
+    expect(haversineM({ lat: 8, lon: 0 }, { lat: -8, lon: 180 }))
+      .toBeCloseTo(Math.PI * 6_371_000);
   });
 });
 

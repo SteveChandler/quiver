@@ -106,3 +106,23 @@ describe("shared Haversine central angle keeps every distance bit-identical", ()
     expect(haversineDistance(NaN, 0, 0, 0)).toBeNaN();
   });
 });
+
+describe("shared Haversine numerical bounds", () => {
+  // For this pair floating-point rounding puts the unclamped intermediate above 1.
+  const start = { lat: 8, lon: 0 };
+  const opposite = { lat: -8, lon: 180 };
+
+  it("returns half the Earth's circumference in either direction", () => {
+    const expectedKm = Math.PI * EARTH_RADIUS_KM;
+    expect(haversineDistance(start.lat, start.lon, opposite.lat, opposite.lon)).toBeCloseTo(expectedKm, 6);
+    expect(haversineDistance(opposite.lat, opposite.lon, start.lat, start.lon)).toBeCloseTo(expectedKm, 6);
+  });
+
+  it.each([
+    ["km", Math.PI * EARTH_RADIUS_KM],
+    ["miles", Math.PI * EARTH_RADIUS_MI],
+    ["meters", Math.PI * EARTH_RADIUS_KM * 1000],
+  ] as const)("returns a finite antipodal distance in %s", (unit, expected) => {
+    expect(calculateDistance(start, opposite, unit)).toBeCloseTo(expected, 6);
+  });
+});

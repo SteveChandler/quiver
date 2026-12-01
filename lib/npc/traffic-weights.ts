@@ -1,4 +1,5 @@
 import type { BeachTrafficWeight } from "./beach-selection";
+import { isRecord } from "../utils/guards";
 
 interface TrafficBeach {
   id: string;
@@ -321,10 +322,6 @@ function normalizeSegment(value: string | null): string {
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function toNonNegativeNumber(value: unknown): number | null {

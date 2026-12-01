@@ -12,3 +12,13 @@ BEGIN
   END IF;
 END
 $$;
+
+-- quiver_agent_readonly is the read-only role for agent DB reads in production;
+-- the snapshot grants to it.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'quiver_agent_readonly') THEN
+    CREATE ROLE quiver_agent_readonly NOLOGIN;
+  END IF;
+END
+$$;

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isRecord } from "../lib/utils/guards";
 
 type Verdict = "non-regressing" | "regressed";
 type SliceGroupBy = "region" | "beach";
@@ -2003,10 +2004,6 @@ function findDuplicateGroupKeys(slices: ForecastAccuracyReportSlice[]): string[]
     }
   }
   return Array.from(duplicates).sort((a, b) => a.localeCompare(b));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isUuidLike(value: string): boolean {
