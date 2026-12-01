@@ -75,6 +75,7 @@ describe("Android beta page attribution from the post-signup payoff", () => {
         source: "web_onboarding",
         surface: "post_signup_handoff",
         placement: "onboarding_payoff",
+        destination_status: "attributed_outbound",
       }),
     );
   });

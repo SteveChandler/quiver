@@ -118,6 +118,8 @@ export function AndroidWaitlistCta({
       placement,
       auth_state: user ? "authenticated" : "anonymous",
       ...handoffMetadata,
+      // Flag off keeps the tracker's default cta_text byte-for-byte.
+      ...(viaAppHandoff && typeof label === "string" ? { cta_text: label } : {}),
       profile_flag_requested: false,
     });
   }

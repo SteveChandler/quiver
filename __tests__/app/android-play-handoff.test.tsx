@@ -90,6 +90,7 @@ describe("AndroidPlayHandoff", () => {
         platform: "android",
         placement: "onboarding_payoff",
         destination_type: "google_play_store_listing",
+        destination_status: "attributed_outbound",
       }),
     );
     const [, payload] = mockTrack.mock.calls[0];
@@ -123,5 +124,24 @@ describe("AndroidPlayHandoff", () => {
       "https://play.google.com/store/apps/details?id=app.quiversurf.surf",
     );
     expect(link).toHaveAttribute("data-attributed", "false");
+  });
+
+  it("labels a tap on the plain listing as an unattributed outbound click", async () => {
+    mockIssue(false);
+    const user = userEvent.setup();
+    render(<AndroidPlayHandoff attribution={ATTRIBUTION} />);
+    await waitFor(() =>
+      expect(fetchCalls("/api/install-attribution/issue")).toHaveLength(1),
+    );
+    const link = screen.getByRole("link", { name: "Get it on Google Play" });
+    link.addEventListener("click", (event) => event.preventDefault());
+
+    await user.click(link);
+
+    expect(mockTrack).toHaveBeenCalledTimes(1);
+    expect(mockTrack).toHaveBeenCalledWith(
+      "android_install_cta_click",
+      expect.objectContaining({ destination_status: "unattributed_outbound" }),
+    );
   });
 });

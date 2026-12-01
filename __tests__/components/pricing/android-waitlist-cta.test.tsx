@@ -173,6 +173,7 @@ describe("AndroidWaitlistCta", () => {
       renderPublic("Get the Android beta");
 
       const link = screen.getByRole("link", { name: "Get the Android beta" });
+      expect(link).toBeInTheDocument();
       expect(link).toHaveAttribute("href", attributedHandoffPath);
       link.addEventListener("click", (event) => event.preventDefault());
       await user.click(link);
@@ -182,6 +183,9 @@ describe("AndroidWaitlistCta", () => {
           destination_status: "guided_closed_test",
           destination_url: attributedHandoffPath,
         }),
+      );
+      expect(mockTrackAndroidWaitlistCtaClick.mock.calls[0][0]).not.toHaveProperty(
+        "cta_text",
       );
     });
 
@@ -199,16 +203,21 @@ describe("AndroidWaitlistCta", () => {
         expect.objectContaining({
           destination_type: "app_handoff",
           destination_url: appHandoffPath,
+          cta_text: "Get Quiver for Android",
         }),
       );
     });
 
-    it("keeps a caller's own label when on", () => {
+    it("keeps a caller's own label when on and reports it as cta_text", async () => {
       process.env[FLAG] = "true";
+      const user = userEvent.setup();
       renderPublic("Android app");
-      expect(screen.getByRole("link", { name: "Android app" })).toHaveAttribute(
-        "href",
-        appHandoffPath,
+      const link = screen.getByRole("link", { name: "Android app" });
+      expect(link).toHaveAttribute("href", appHandoffPath);
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({ cta_text: "Android app" }),
       );
     });
 

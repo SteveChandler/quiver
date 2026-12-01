@@ -67,7 +67,11 @@ export function AndroidPlayHandoff({
           {/* The plain listing is the fallback while the token loads or if issuance fails, so the tap never dead-ends. */}
           <a
             href={storeUrl ?? ANDROID_PLAY_STORE_LISTING_URL}
-            onClick={() => trackAndroidInstallCtaClick(attribution)}
+            onClick={() =>
+              trackAndroidInstallCtaClick(attribution, {
+                attributed: storeUrl !== null,
+              })
+            }
             className="inline-flex min-h-12 items-center rounded-full border-2 border-[#11100D] bg-[#F78E42] px-6 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.35)] transition-transform hover:-translate-y-0.5 focus-ring"
             data-testid="android-play-handoff-cta"
             data-attributed={storeUrl ? "true" : "false"}

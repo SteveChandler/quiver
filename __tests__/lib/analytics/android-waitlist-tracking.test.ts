@@ -138,4 +138,21 @@ describe("android-waitlist-tracking", () => {
       },
     });
   });
+
+  it("labels a click on the plain listing as unattributed when asked", () => {
+    trackAndroidInstallCtaClick(
+      {
+        source: "app_handoff_route",
+        surface: "android_beta",
+        placement: "direct",
+        campaign: "app_first_v1",
+      },
+      { attributed: false },
+    );
+
+    expect(mockTrack).toHaveBeenCalledWith(
+      ANDROID_INSTALL_CTA_CLICK_EVENT,
+      expect.objectContaining({ destination_status: "unattributed_outbound" }),
+    );
+  });
 });
