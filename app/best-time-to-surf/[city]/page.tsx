@@ -542,6 +542,7 @@ export default async function BestTimeToSurfPage(props: PageParams) {
       wind_offshore_tol_deg: beach.wind_offshore_tol_deg,
       preferred_tide_ft_min: beach.preferred_tide_ft_min,
       preferred_tide_ft_max: beach.preferred_tide_ft_max,
+      timezone: beach.timezone,
     })),
     "best-time"
   );
