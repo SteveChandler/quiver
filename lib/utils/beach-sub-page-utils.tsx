@@ -30,6 +30,7 @@ import { throwIfSubPageDataUnknown } from "@/lib/seo/sub-page-data-availability"
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
+import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
 import { getBeachBySlugOrId } from "@/lib/utils/beach-lookup-utils";
 import { isBeachSubPageInstallCtaEnabled } from "@/lib/flags/beach-subpage-install-cta";
 import {
@@ -313,6 +314,8 @@ export async function renderBeachSubPage({
                 }
                 seasonalTrendsLocation={beach.city || "the area"}
                 waterTempData={waterTempMeta}
+                now={new Date()}
+                timeZone={resolveBeachTimezone(beachTimezone ?? beach.timezone)}
               />
             ) : undefined
           }

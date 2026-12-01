@@ -66,7 +66,7 @@ export const COOPS_STATION_DETAILS: Record<string, Coordinates & { name?: string
   "9432780": { lat: 43.345, lon: -124.322, name: "CHARLESTON, OR" },
   "9435380": { lat: 44.6254, lon: -124.0449, name: "Southbeach, OR" },
   "9437540": { lat: 45.5545, lon: -123.9189, name: "Garibaldi, OR" },
-  "9439040": { lat: 46.2073, lon: -123.7683, name: "ASTORIA (Tongue Point), Oreg., OR" },
+  "9439040": { lat: 46.2073, lon: -123.7683, name: "ASTORIA (Tongue Point), OR" },
   "9440910": { lat: 46.7075, lon: -123.9669, name: "Toke Point, WA" },
   "9441102": { lat: 46.9043, lon: -124.1051, name: "Westport, Point Chehalis, WA" },
   "9442396": { lat: 47.9128, lon: -124.6357, name: "La Push, Quillayute River, WA" },
