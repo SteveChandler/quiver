@@ -38,18 +38,6 @@ describe("useTrackEvent", () => {
   });
 
   describe("basic tracking", () => {
-    it.each([null, { id: "user-123" }])("sends expiry to PostHog without an event API write (user %o)", async (user) => {
-      (useOptionalAuth as jest.Mock).mockReturnValue({ user });
-      const { result } = renderHook(() => useTrackEvent());
-      await result.current.track("forecast_link_expired", {
-        metadata: { has_end: false, hours_past: 25.5 },
-      });
-      expect(global.fetch).not.toHaveBeenCalled();
-      expect(mockCaptureClientPostHogEvent).toHaveBeenCalledWith("forecast_link_expired", {
-        has_end: false, hours_past: 25.5,
-      });
-    });
-
     it("accepts builder-validated BFR metadata through the shared transport", async () => {
       (useOptionalAuth as jest.Mock).mockReturnValue({ user: null });
       (global.fetch as jest.Mock).mockResolvedValueOnce({

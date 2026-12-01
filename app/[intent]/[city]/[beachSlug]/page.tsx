@@ -250,6 +250,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     selectPublicForecastContextFacts(forecastContext);
   // getSpotSurfReportPublic computes without a user: the general call.
   const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+  // The CDN can serve this expiry snapshot for up to 15 minutes.
   const expiredWindow = getExpiredForecastWindow(
     (await props.searchParams) ?? {},
     publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,

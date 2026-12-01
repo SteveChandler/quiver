@@ -12,8 +12,8 @@ import {
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 
-import { useTrackEvent } from "@/hooks/use-track-event";
 import { FORECAST_LINK_EXPIRED_EVENT } from "@/lib/analytics/event-taxonomy";
+import { captureClientPostHogEvent } from "@/lib/posthog-client";
 import { useAuth } from "@/context/auth-context";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -67,7 +67,6 @@ export function AuthenticatedForecastDecisionProvider({
   const { user, isLoading: authLoading } = useAuth();
   const userId = user?.id;
   const searchParams = useSearchParams();
-  const { track } = useTrackEvent();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
   const linkedStart = normalizeForecastWindowParam(searchParams?.get("window"));
   const linkedEnd = normalizeForecastWindowParam(searchParams?.get("windowEnd"));
@@ -93,10 +92,11 @@ export function AuthenticatedForecastDecisionProvider({
     url.searchParams.delete("window");
     url.searchParams.delete("windowEnd");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    void track(FORECAST_LINK_EXPIRED_EVENT, {
-      metadata: { has_end: expiredWindow.end !== null, hours_past: expiredWindow.hoursPast },
+    captureClientPostHogEvent(FORECAST_LINK_EXPIRED_EVENT, {
+      has_end: expiredWindow.end !== null,
+      hours_past: Math.round(expiredWindow.hoursPast * 10) / 10,
     });
-  }, [expiredWindow, track]);
+  }, [expiredWindow]);
 
   useEffect(() => {
     if (!userId) {

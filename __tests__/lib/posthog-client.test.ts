@@ -30,33 +30,6 @@ describe("posthog-client", () => {
     }
   });
 
-  it("strips URL properties from the expired-link event before PostHog sends it", () => {
-    setClientPostHogTrackingAllowed(true);
-    const config = jest.mocked(posthog.init).mock.calls[0][1];
-    expect(typeof config?.before_send).toBe("function");
-    if (typeof config?.before_send !== "function") throw new Error("Missing PostHog event filter");
-    const event = {
-      uuid: "expiry-test",
-      event: "forecast_link_expired",
-      properties: {
-        distinct_id: "visitor", token: "phc_test",
-        has_end: true, hours_past: 40,
-        $current_url: "https://example.com/?window=raw",
-        $session_entry_url: "https://example.com/?window=raw",
-        current_url: "https://example.com/?window=raw",
-        landing_page: "https://example.com/?window=raw",
-        search: "?window=raw",
-      },
-      $set_once: { $initial_current_url: "https://example.com/?window=raw" },
-    };
-    expect(config.before_send(event)).toEqual({
-      uuid: "expiry-test", event: "forecast_link_expired",
-      properties: { distinct_id: "visitor", token: "phc_test", has_end: true, hours_past: 40 },
-    });
-    const other = { ...event, event: "beach_view" };
-    expect(config.before_send(other)).toBe(other);
-  });
-
   it("fails closed before analytics consent is known", () => {
     expect(initPostHog()).toBe(false);
 

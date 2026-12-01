@@ -9,6 +9,7 @@ import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-
 import { AuthenticatedForecastDecisionProvider, ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { getExpiredForecastWindow, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { useAuth } from "@/context/auth-context";
+import { captureClientPostHogEvent } from "@/lib/posthog-client";
 import type { Beach } from "@/types/database";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -30,10 +31,11 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: jest.fn(),
 }));
 
-const mockTrack = jest.fn();
-jest.mock("@/hooks/use-track-event", () => ({
-  useTrackEvent: () => ({ track: mockTrack }),
+jest.mock("@/lib/posthog-client", () => ({
+  captureClientPostHogEvent: jest.fn(),
 }));
+
+const mockCapture = jest.mocked(captureClientPostHogEvent);
 
 const expiredLink = {
   start: "2026-11-29T00:00:00.000Z",
@@ -200,26 +202,65 @@ describe("PublicForecastAnswer", () => {
     global.fetch = jest.fn();
   });
 
-  it("recovers the expired mock window, replaces the URL, and tracks once", () => {
+  it.each([
+    {
+      viewer: "guest",
+      user: null,
+      end: expiredLink.end,
+      hoursPast: 40.16,
+      expectedHoursPast: 40.2,
+      note: "That window, Sat Nov 28 · 4–6 PM, has passed. Here's today: 3–4 ft.",
+    },
+    {
+      viewer: "signed-in surfer",
+      user: { id: "user-1" },
+      end: null,
+      hoursPast: 42.13,
+      expectedHoursPast: 42.1,
+      note: "That window, Sat Nov 28 · 4 PM, has passed.",
+    },
+  ])("recovers the expired window and captures once after URL replacement for a $viewer", ({
+    user, end, hoursPast, expectedHoursPast, note,
+  }) => {
+    if (user) {
+      mockUseAuth.mockReturnValue({ user, isLoading: false } as ReturnType<typeof useAuth>);
+      (global.fetch as jest.Mock).mockReturnValue(new Promise<Response>(() => {}));
+    }
     mockSearch = new URLSearchParams({
-      tab: "forecast", window: expiredLink.start, windowEnd: expiredLink.end, ref: "shared",
+      tab: "forecast", window: expiredLink.start, ref: "shared",
+      ...(end ? { windowEnd: end } : {}),
     });
+    const cleanPath = "/ca/san-diego/ocean-beach?tab=forecast&ref=shared#operational-forecast";
+    const cleanUrl = new URL(cleanPath, document.URL).href;
     window.history.pushState(null, "", `/ca/san-diego/ocean-beach?${mockSearch}#operational-forecast`);
     const replace = jest.spyOn(window.history, "replaceState");
+    let capturedUrl: string | undefined;
+    mockCapture.mockImplementationOnce(() => {
+      capturedUrl = document.URL;
+      return true;
+    });
     try {
       const length = window.history.length;
-      renderAnswer({ answerContext: currentContext, tomorrow: false, expiredWindow: expiredLink, strict: true });
-      expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed. Here's today: 3–4 ft.")).toBeVisible();
+      renderAnswer({
+        answerContext: currentContext,
+        tomorrow: false,
+        expiredWindow: { ...expiredLink, end, hoursPast },
+        strict: true,
+      });
+      expect(screen.getByText(note)).toBeVisible();
       expect(screen.getByRole("heading", { name: /for Monday, November 30, 2026/ })).toBeVisible();
       expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-11-30");
       expect(screen.queryByText(/Selected comparison window|Selected day|Forecast unavailable/)).not.toBeInTheDocument();
       expect(replace).toHaveBeenCalledTimes(1);
-      expect(replace).toHaveBeenCalledWith(null, "", "/ca/san-diego/ocean-beach?tab=forecast&ref=shared#operational-forecast");
+      expect(replace).toHaveBeenCalledWith(null, "", cleanPath);
       expect(window.history.length).toBe(length);
-      expect(mockTrack).toHaveBeenCalledTimes(1);
-      expect(mockTrack).toHaveBeenCalledWith("forecast_link_expired", {
-        metadata: { has_end: true, hours_past: 40 },
+      expect(mockCapture).toHaveBeenCalledTimes(1);
+      expect(mockCapture).toHaveBeenCalledWith("forecast_link_expired", {
+        has_end: end !== null,
+        hours_past: expectedHoursPast,
       });
+      expect(capturedUrl).toBe(cleanUrl);
+      expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).not.toContain("/api/events");
     } finally {
       replace.mockRestore();
       window.history.replaceState(null, "", "/");

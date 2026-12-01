@@ -41,10 +41,6 @@ describe("beach detail CDN cache contract", () => {
     expect(nextConfig).toContain('{ type: "header", key: "next-router-prefetch" }');
   });
 
-  it("keeps linked windows out of the shared cache so each view gets a fresh expiry snapshot", () => {
-    expect(nextConfig).toMatch(/missing:\s*\[[^\]]*{ type: "query", key: "window" }/);
-  });
-
   it("does not read the request user agent in the shared beach detail page", () => {
     const page = readFileSync("app/[intent]/[city]/[beachSlug]/page.tsx", "utf8");
     expect(page).not.toContain('from "next/headers"');

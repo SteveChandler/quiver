@@ -1,5 +1,4 @@
-import posthog, { type CaptureResult } from "posthog-js";
-import { FORECAST_LINK_EXPIRED_EVENT } from "@/lib/analytics/event-taxonomy";
+import posthog from "posthog-js";
 import { getAttributionForAnalytics } from "@/lib/attribution";
 
 type PostHogProperties = Record<string, unknown>;
@@ -138,19 +137,6 @@ function hasPersistedPostHogTrackingDenial(): boolean {
   }
 }
 
-function omitForecastLinkLocation(event: CaptureResult | null): CaptureResult | null {
-  if (event?.event !== FORECAST_LINK_EXPIRED_EVENT) return event;
-
-  // PostHog also adds URL properties from session and person attribution.
-  const { distinct_id, token, $process_person_profile, has_end, hours_past } = event.properties;
-  return {
-    uuid: event.uuid,
-    event: event.event,
-    timestamp: event.timestamp,
-    properties: { distinct_id, token, $process_person_profile, has_end, hours_past },
-  };
-}
-
 export function initPostHog(): boolean {
   if (typeof window === "undefined") return false;
   if (!isPostHogEnabled()) return false;
@@ -169,7 +155,6 @@ export function initPostHog(): boolean {
       // Quiver traffic event; never sum the two in one insight.
       capture_pageview: "history_change",
       capture_pageleave: true,
-      before_send: omitForecastLinkLocation,
       autocapture: false,
       persistence: "localStorage+cookie",
       loaded: () => {
