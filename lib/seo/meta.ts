@@ -144,10 +144,16 @@ export function shortenBeachNameForSerpTitle(name: string): string {
 }
 
 function fitDynamicBeachTitle(
-  baseTitle: string,
+  beachName: string,
+  reportSuffix: string,
   city: string | null | undefined,
   state?: string | null | undefined,
 ): string {
+  const fullTitle = `${beachName}${reportSuffix}`;
+  const baseTitle = fullTitle.length > MAX_DYNAMIC_BEACH_TITLE_LENGTH
+    ? `${beachName.replace(/ State Beach$/, "")}${reportSuffix}`
+    : fullTitle;
+
   const suffixes = new Set<string>();
   if (city) suffixes.add(city);
   if (state) {
@@ -228,7 +234,8 @@ export function buildDynamicBeachMetadata({
   if (forecast?.wave_height) {
     const dayLabel = forecast.dayLabel;
     const title = fitDynamicBeachTitle(
-      `${shortBeachName}: ${forecast.wave_height} Surf Report & Forecast`,
+      shortBeachName,
+      `: ${forecast.wave_height} Surf Report & Forecast`,
       beach.city,
       beach.state,
     );
@@ -248,7 +255,8 @@ export function buildDynamicBeachMetadata({
   }
 
   const title = fitDynamicBeachTitle(
-    `${shortBeachName} Surf Report & Forecast`,
+    shortBeachName,
+    " Surf Report & Forecast",
     beach.city,
     beach.state,
   );
