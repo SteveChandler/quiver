@@ -47,5 +47,24 @@ describe("/surf-cams/[region] metadata", () => {
     expect(String(metadata.title)).toContain(`${region!.name} Surf Cams`);
     expect(String(metadata.title)).not.toMatch(/\b0\b/);
     expect(String(metadata.description)).not.toMatch(/\b0\b/);
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
+  });
+
+  it("keeps a directory region indexable when it has a live cam", async () => {
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([cam("inline")]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: region!.slug }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("keeps a directory region indexable when the camera list is empty", async () => {
+    jest.mocked(getBeachesWithCameras).mockResolvedValueOnce([]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: region!.slug }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("keeps curated cam metadata indexable without directory cams", async () => {
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: "san-diego" }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
   });
 });
