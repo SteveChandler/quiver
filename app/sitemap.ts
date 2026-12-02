@@ -6,6 +6,7 @@ import {
   getAllForecastRegionSlugs,
 } from "@/lib/data/forecast-regions";
 import { getAllCamRegionSlugs } from "@/lib/data/cam-regions";
+import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { getCitiesWithBestMonthsData } from "@/actions/city/best-time-actions";
 import { getAllBeachLocations } from "@/actions/beach/beach-location-list-actions";
 import { getBeaches } from "@/actions/beach/beach-query-actions";
@@ -78,6 +79,7 @@ import {
 import { getBeachesForRegion } from "@/lib/utils/regional-forecast-utils";
 import { buildBuoySitemapEntries } from "@/lib/buoy-pages/sitemap-routes";
 import { listStations } from "@/lib/services/wave-stations";
+import { isLiveCamBeach } from "@/lib/media/cam-directory";
 
 const baseUrl = (
   process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
@@ -535,7 +537,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     Promise.resolve(
       getForecastRoutes(allBeaches, forecastIndexabilityByBeachId),
     ),
-    Promise.resolve(getCamRoutes()),
+    getCamRoutes(),
     Promise.resolve(getSeoFunnelRoutes()),
     getBestTimeToSurfRoutes(cityEditorialRoutes),
     Promise.resolve(getLearnRoutes()),
@@ -1084,7 +1086,7 @@ function getForecastRoutes(
 /**
  * Cam directory pages - hub and regional cam listings.
  */
-function getCamRoutes(): MetadataRoute.Sitemap {
+async function getCamRoutes(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = [];
 
   // Cam hub page
@@ -1101,8 +1103,11 @@ function getCamRoutes(): MetadataRoute.Sitemap {
       (page) => page.slug,
     ),
   );
+  // A failed directory read also returns an empty list.
+  const cameras = await getBeachesWithCameras();
+  const liveCamRegions = new Set(cameras.filter(isLiveCamBeach).map((camera) => camera.regionSlug));
   const camRegionSlugs = getAllCamRegionSlugs().filter(
-    (slug) => !curatedCamSlugs.has(slug),
+    (slug) => !curatedCamSlugs.has(slug) && (cameras.length === 0 || liveCamRegions.has(slug)),
   );
   for (const slug of camRegionSlugs) {
     routes.push({
