@@ -129,7 +129,8 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
   // First try the base slug directly (e.g., "santa-cruz" or "newport-ca")
   const baseResult = await findCityBySlug(baseSlug);
   if (baseResult.success && baseResult.data) {
-    return { cityMetadata: baseResult.data, resolvedSlug: baseSlug };
+    const resolvedSlug = buildCitySlug(baseResult.data.cityName, baseResult.data.state, COLLISION_CITY_MAP);
+    return { cityMetadata: baseResult.data, resolvedSlug: resolvedSlug || baseSlug };
   }
 
   // If already has state suffix, don't try adding more
@@ -610,7 +611,7 @@ export default async function IntentPage(props: IntentPageParams) {
   // Database-driven city resolution with automatic state suffix detection (parallel lookup)
   // This handles cases where sitemap has "/beginner/nags-head-nc" but user accesses "/beginner/nags-head"
   // NOTE: We serve content directly instead of redirecting to avoid redirect chains that Google flags
-  const { cityMetadata } = await resolveCityWithStateSuffix(params.city);
+  const { cityMetadata, resolvedSlug } = await resolveCityWithStateSuffix(params.city);
 
   if (!cityMetadata) {
     return notFound();
@@ -643,14 +644,14 @@ export default async function IntentPage(props: IntentPageParams) {
         getBeginnerBeachesForPage(params.city, stateSlugLower),
         getBeginnerCityEditorial(params.city, stateSlugLower),
         getCityEditorialContent(cityToSlug(cityMetadata.cityName), stateSlugLower, "usa", "beginner"),
-        getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+        getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
         getCityExcludeIntents(cityMetadata.cityName, cityMetadata.state),
       ]);
 
     const { badge: conditionsBadge, rightNow: rightNowConditions } = conditionsData;
 
     const safeBaseUrl = baseUrl.replace(/\/$/, "");
-    const pageUrl = `${safeBaseUrl}/beginner/${params.city}`;
+    const pageUrl = `${safeBaseUrl}/beginner/${resolvedSlug}`;
 
     // Build Place schema with city geo coordinates for crawlers
     const beginnerPlaceSchema = buildLocationPlaceStructuredData({
@@ -685,7 +686,7 @@ export default async function IntentPage(props: IntentPageParams) {
         />
         <BeginnerPageContent
           cityName={cityMetadata.cityName}
-          citySlug={params.city}
+          citySlug={resolvedSlug}
           stateSlug={stateSlugLower}
           stateName={cityMetadata.stateName}
           regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
@@ -713,7 +714,7 @@ export default async function IntentPage(props: IntentPageParams) {
       getBeachesByIntentAndCity("tide", cityMetadata.cityName, stateSlugLower, {
         revalidateSeconds: BEACH_METADATA_WINDOW_SECONDS,
       }),
-      getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+      getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
       getCityExcludeIntents(cityMetadata.cityName, cityMetadata.state),
     ]);
 
@@ -731,7 +732,7 @@ export default async function IntentPage(props: IntentPageParams) {
       const tideSpots: SurfSpot[] = transformBeachesToSurfSpots(tideBeachesWithMetrics);
 
       const safeBaseUrl = baseUrl.replace(/\/$/, "");
-      const tidePageUrl = `${safeBaseUrl}/tide/${params.city}`;
+      const tidePageUrl = `${safeBaseUrl}/tide/${resolvedSlug}`;
 
       // Build Place schema with city geo coordinates for crawlers
       const tidePlaceSchema = buildLocationPlaceStructuredData({
@@ -773,7 +774,7 @@ export default async function IntentPage(props: IntentPageParams) {
           />
           <TidePageContent
             cityName={cityMetadata.cityName}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
             stateSlug={stateSlugLower}
             stateName={cityMetadata.stateName}
             regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
@@ -801,7 +802,7 @@ export default async function IntentPage(props: IntentPageParams) {
       getBeachesByIntentAndCity("water-temp", cityMetadata.cityName, stateSlugLower, {
         revalidateSeconds: BEACH_METADATA_WINDOW_SECONDS,
       }),
-      getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+      getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
       getCityBeachEditorialData(cityMetadata.cityName, cityMetadata.state),
       getCityExcludeIntents(cityMetadata.cityName, cityMetadata.state),
     ]);
@@ -823,7 +824,7 @@ export default async function IntentPage(props: IntentPageParams) {
       const waterTempSpots: SurfSpot[] = transformBeachesToSurfSpots(waterTempBeachesWithMetrics);
 
       const safeBaseUrl = baseUrl.replace(/\/$/, "");
-      const waterTempPageUrl = `${safeBaseUrl}/water-temp/${params.city}`;
+      const waterTempPageUrl = `${safeBaseUrl}/water-temp/${resolvedSlug}`;
 
       const waterTempPlaceSchema = buildLocationPlaceStructuredData({
         city: cityMetadata.cityName,
@@ -870,7 +871,7 @@ export default async function IntentPage(props: IntentPageParams) {
           />
           <WaterTempPageContent
             cityName={cityMetadata.cityName}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
             stateSlug={stateSlugLower}
             stateName={cityMetadata.stateName}
             regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
@@ -900,7 +901,7 @@ export default async function IntentPage(props: IntentPageParams) {
       getBeachesByIntentAndCity("dawn-patrol", cityMetadata.cityName, stateSlugLower, {
         revalidateSeconds: BEACH_METADATA_WINDOW_SECONDS,
       }),
-      getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+      getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
       getCityBeachEditorialData(cityMetadata.cityName, cityMetadata.state),
       getCityExcludeIntents(cityMetadata.cityName, cityMetadata.state),
     ]);
@@ -918,7 +919,7 @@ export default async function IntentPage(props: IntentPageParams) {
       const dpSpots: SurfSpot[] = transformBeachesToSurfSpots(dpBeachesWithMetrics);
 
       const safeBaseUrl = baseUrl.replace(/\/$/, "");
-      const dpPageUrl = `${safeBaseUrl}/dawn-patrol/${params.city}`;
+      const dpPageUrl = `${safeBaseUrl}/dawn-patrol/${resolvedSlug}`;
 
       const dpPlaceSchema = buildLocationPlaceStructuredData({
         city: cityMetadata.cityName,
@@ -956,7 +957,7 @@ export default async function IntentPage(props: IntentPageParams) {
           />
           <DawnPatrolPageContent
             cityName={cityMetadata.cityName}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
             stateSlug={stateSlugLower}
             stateName={cityMetadata.stateName}
             regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
@@ -985,7 +986,7 @@ export default async function IntentPage(props: IntentPageParams) {
       getBeachesByIntentAndCity("sunset", cityMetadata.cityName, stateSlugLower, {
         revalidateSeconds: BEACH_METADATA_WINDOW_SECONDS,
       }),
-      getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+      getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
       getCityBeachEditorialData(cityMetadata.cityName, cityMetadata.state),
       getCityExcludeIntents(cityMetadata.cityName, cityMetadata.state),
     ]);
@@ -1003,7 +1004,7 @@ export default async function IntentPage(props: IntentPageParams) {
       const sunsetSpots: SurfSpot[] = transformBeachesToSurfSpots(sunsetBeachesWithMetrics);
 
       const safeBaseUrl = baseUrl.replace(/\/$/, "");
-      const sunsetPageUrl = `${safeBaseUrl}/sunset/${params.city}`;
+      const sunsetPageUrl = `${safeBaseUrl}/sunset/${resolvedSlug}`;
 
       const sunsetPlaceSchema = buildLocationPlaceStructuredData({
         city: cityMetadata.cityName,
@@ -1041,7 +1042,7 @@ export default async function IntentPage(props: IntentPageParams) {
           />
           <SunsetPageContent
             cityName={cityMetadata.cityName}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
             stateSlug={stateSlugLower}
             stateName={cityMetadata.stateName}
             regionLabel={`${cityMetadata.cityName}, ${cityMetadata.stateName}`}
@@ -1075,7 +1076,7 @@ export default async function IntentPage(props: IntentPageParams) {
       : params.intent === "water-temp"
         ? getCityWaterTempHistory(cityMetadata.cityName, cityMetadata.state)
         : Promise.resolve(null),
-    getBestTimeToSurfUrl(params.city, cityMetadata.cityName, cityMetadata.state),
+    getBestTimeToSurfUrl(resolvedSlug, cityMetadata.cityName, cityMetadata.state),
     getCityBeachEditorialData(cityMetadata.cityName, cityMetadata.state),
   ]);
 
@@ -1173,7 +1174,7 @@ export default async function IntentPage(props: IntentPageParams) {
 
   const safeBaseUrl = baseUrl.replace(/\/$/, "");
   const stateSlugLower = cityMetadata.state.toLowerCase();
-  const pageUrl = `${safeBaseUrl}/${params.intent}/${params.city}`;
+  const pageUrl = `${safeBaseUrl}/${params.intent}/${resolvedSlug}`;
 
   return (
     <div className="seo-paper-page">
@@ -1283,12 +1284,12 @@ export default async function IntentPage(props: IntentPageParams) {
               },
               {
                 label: `Find the best surf window`,
-                href: bestTimeToSurfUrl ?? `/best-time-to-surf/${params.city}`,
+                href: bestTimeToSurfUrl ?? `/best-time-to-surf/${resolvedSlug}`,
                 description: "Compare today's call with the seasonal pattern.",
               },
               {
                 label: `Watch the tide window`,
-                href: `/tide/${params.city}`,
+                href: `/tide/${resolvedSlug}`,
                 description: "Use tide timing before you commit to a spot.",
               },
             ]}
@@ -1299,7 +1300,7 @@ export default async function IntentPage(props: IntentPageParams) {
             <CityMapView
               spots={spots.map(toCityMapSpot)}
               cityName={cityMetadata.cityName}
-              citySlug={params.city}
+              citySlug={resolvedSlug}
               stateSlug={cityMetadata.state.toLowerCase()}
               countrySlug="usa"
               forecastTopPicks={forecastSummary?.topPicks}
@@ -1313,7 +1314,7 @@ export default async function IntentPage(props: IntentPageParams) {
             intentSlug={params.intent as SurfIntentSlug}
             cityName={cityMetadata.cityName}
             stateSlug={cityMetadata.state.toLowerCase()}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
             focusPoints={definition.focusPoints}
             scene={planScene}
           />
@@ -1321,7 +1322,7 @@ export default async function IntentPage(props: IntentPageParams) {
           <IntentAppHandoffCta
             intent={params.intent as IntentKey}
             cityName={cityMetadata.cityName}
-            citySlug={params.city}
+            citySlug={resolvedSlug}
           />
 
           {/* Beach Editorial Section — intent-specific local tips */}
@@ -1331,7 +1332,7 @@ export default async function IntentPage(props: IntentPageParams) {
               intentSlug={params.intent as SurfIntentSlug}
               cityName={cityMetadata.cityName}
               stateSlug={cityMetadata.state.toLowerCase()}
-              citySlug={params.city}
+              citySlug={resolvedSlug}
             />
           )}
 
@@ -1347,7 +1348,7 @@ export default async function IntentPage(props: IntentPageParams) {
             />
             <ContinueExploring
               currentIntent={params.intent as IntentKey}
-              citySlug={params.city}
+              citySlug={resolvedSlug}
               cityName={cityMetadata.cityName}
               stateSlug={cityMetadata.state.toLowerCase()}
               stateName={cityMetadata.stateName}

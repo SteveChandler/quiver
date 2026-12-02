@@ -56,12 +56,16 @@ import {
 import { getBeachesByIntentAndCity } from "@/actions/beach/beach-query-actions";
 import {
   getCityIntentDataAvailability,
+  getCityWaterTempExpanded,
   getCityWaterTempHistory,
 } from "@/actions/forecast/intent-forecast-actions";
 import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
 import { getBeginnerBeachesWithEditorial } from "@/actions/beginner/beginner-actions";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
 import { WaterTempOverviewSection } from "@/components/intent/water-temp-overview-section";
+import { WaterTempPageContent } from "@/components/intent/water-temp-page-content";
+import { WaterTempDatasetSchema } from "@/components/seo/water-temp-dataset-schema";
+import { WebPageSchema } from "@/components/seo/web-page-schema";
 
 type OverviewElement = ReactElement<ComponentProps<typeof WaterTempOverviewSection>>;
 
@@ -105,6 +109,7 @@ describe("city intent indexability", () => {
       data: [{ id: "dockweiler", name: "Dockweiler", slug: "dockweiler", city: "Playa Del Rey", state: "CA", country: "USA", lat: 33.94, lon: -118.44 }],
     });
     (getCityIntentDataAvailability as jest.Mock).mockResolvedValue("available");
+    (getCityWaterTempExpanded as jest.Mock).mockResolvedValue(null);
     (getCityWaterTempHistory as jest.Mock).mockResolvedValue({ currentTemp: 76, points: [{ date: "2026-10-11", tempF: 76 }], beachName: "Dockweiler" });
     (getCityEditorialContent as jest.Mock).mockResolvedValue(null);
   });
@@ -124,6 +129,46 @@ describe("city intent indexability", () => {
     });
 
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it.each([
+    ["koloa", "Koloa", "HI", "koloa-hi"],
+    ["newport", "Newport", "OR", "newport-or"],
+    ["santa-cruz", "Santa Cruz", "CA", "santa-cruz"],
+    ["koloa-hi", "Koloa", "HI", "koloa-hi"],
+  ])("canonicals /water-temp/%s to the resolved city slug", async (citySlug, cityName, state, canonicalSlug) => {
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName, state, stateName: state, totalBeaches: 3, beginnerCount: 1, intermediateCount: 2, advancedCount: 0, beaches: [], centerLat: 21.9, centerLon: -159.5 },
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "water-temp", city: citySlug }),
+    });
+
+    expect(new URL(String(metadata.alternates?.canonical)).pathname).toBe(`/water-temp/${canonicalSlug}`);
+  });
+
+  it("uses the resolved Koloa slug in water-temp schema and page links", async () => {
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName: "Koloa", state: "HI", stateName: "Hawaii", totalBeaches: 3, beginnerCount: 1, intermediateCount: 2, advancedCount: 0, beaches: [], centerLat: 21.9, centerLon: -159.5 },
+    });
+    (getCityWaterTempExpanded as jest.Mock).mockResolvedValue({
+      currentTemp: 76,
+      wetsuitRecommendation: { thickness: "2mm" },
+    });
+
+    const page = await IntentPage({ params: Promise.resolve({ intent: "water-temp", city: "koloa" }) });
+    const children = (page as ReactElement<{ children: ReactNode }>).props.children;
+    const elements = (Array.isArray(children) ? children : [children]).filter(isValidElement);
+    const webPageSchema = elements.find((element) => element.type === WebPageSchema) as ReactElement<ComponentProps<typeof WebPageSchema>> | undefined;
+    const datasetSchema = elements.find((element) => element.type === WaterTempDatasetSchema) as ReactElement<ComponentProps<typeof WaterTempDatasetSchema>> | undefined;
+    const pageContent = elements.find((element) => element.type === WaterTempPageContent) as ReactElement<ComponentProps<typeof WaterTempPageContent>> | undefined;
+
+    expect(webPageSchema?.props.url).toMatch(/\/water-temp\/koloa-hi$/);
+    expect(datasetSchema?.props.url).toMatch(/\/water-temp\/koloa-hi$/);
+    expect(pageContent?.props.citySlug).toBe("koloa-hi");
   });
 
   it("keeps the GSC-protected Huntington Beach city route indexable and self-canonical", async () => {
