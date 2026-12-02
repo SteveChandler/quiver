@@ -367,6 +367,33 @@ describe("renderBeachSubPage static rendering", () => {
     expect((heroSummarySlot?.props as { seasonalTrendsHref?: string }).seasonalTrendsHref).toBeUndefined();
   });
 
+  it("adds the state suffix to the seasonal-trends link for a city name shared by two states", async () => {
+    // /water-temp/ocean-city has no page; only /water-temp/ocean-city-md and -nj exist.
+    jest.mocked(getBeachBySlugOrId).mockResolvedValue({
+      ...beach,
+      slug: "8th-street-ocean-city-md",
+      name: "8th Street",
+      city: "Ocean City",
+      state: "MD",
+    });
+    (getWaterTempMetaData as jest.MockedFunction<typeof getWaterTempMetaData>)
+      .mockResolvedValue({ tempF: 54, wetsuitRec: "4/3mm fullsuit" });
+
+    const page = await renderBeachSubPage({
+      beachSlug: "8th-street-ocean-city-md",
+      pageType: "water-temp",
+      beachPath: "/md/ocean-city/8th-street-ocean-city-md",
+    }) as PageTreeElement;
+    const beachDetail = getPageChildren(page).find(
+      (child) => child.type === BeachDetailClient,
+    );
+    const heroSummarySlot = (beachDetail?.props as { heroSummarySlot?: ReactElement } | undefined)
+      ?.heroSummarySlot;
+
+    expect((heroSummarySlot?.props as { seasonalTrendsHref?: string }).seasonalTrendsHref)
+      .toBe("/water-temp/ocean-city-md#seasonal-trends");
+  });
+
   it("keeps the crawl-copy H1 and tide companion link when temperature is unavailable", async () => {
     const page = await renderBeachSubPage({
       beachSlug: "blacks",
