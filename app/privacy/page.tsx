@@ -219,6 +219,16 @@ export default function PrivacyPage() {
                     <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
                       {item.details}
                     </p>
+                    {item.subtitle === "Exercising Your Rights" && (
+                      <p className="mt-2 text-sm leading-relaxed sm:text-base">
+                        <Link
+                          href="/data-deletion"
+                          className="text-[#11100D] underline underline-offset-2 hover:text-[#B56A2B]"
+                        >
+                          Delete your data
+                        </Link>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
