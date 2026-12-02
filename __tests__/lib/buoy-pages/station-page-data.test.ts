@@ -226,6 +226,28 @@ describe("loadStationPage", () => {
     await expect(loadStationPage(broken, "torrey-pines-outer-ca-46225", NOW)).rejects.toThrow(/statement timeout/);
   });
 
+  it("fetches the model for a fresh or stale station and skips it for an offline one", async () => {
+    const base = source();
+    const station = await base.getStationBySlug("torrey-pines-outer-ca-46225");
+    if (!station) throw new Error("fixture missing");
+    const load = async (row: typeof station) => {
+      const fetchModelAtBuoy = jest.fn(base.fetchModelAtBuoy);
+      const result = await loadStationPage(
+        { ...base, getStationBySlug: async () => row, fetchModelAtBuoy },
+        "torrey-pines-outer-ca-46225",
+        NOW,
+      );
+      if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+      return { status: result.data.status, model: result.data.model, calls: fetchModelAtBuoy.mock.calls.length };
+    };
+    const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+
+    expect(await load(station)).toMatchObject({ status: "fresh", calls: 1 });
+    expect(await load({ ...station, last_wave_observed_at: daysAgo(5) })).toMatchObject({ status: "stale", calls: 1 });
+    expect(await load({ ...station, last_wave_observed_at: daysAgo(45) })).toEqual({ status: "offline", model: null, calls: 0 });
+    expect(await load({ ...station, has_wave: false })).toEqual({ status: "offline", model: null, calls: 0 });
+  });
+
   it("hides the model block when the model has no data at the buoy", async () => {
     const result = await loadStationPage(source({ fetchModelAtBuoy: async () => null }), "torrey-pines-outer-ca-46225", NOW);
     if (result.kind !== "found") throw new Error("expected found");

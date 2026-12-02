@@ -44,6 +44,7 @@ export async function NearbyBuoysSlot({ lat, lon }: NearbyBuoysSlotProps) {
           <li key={buoy.id}>
             <Link
               href={stationPath(buoy.slug)}
+              prefetch={false}
               className="flex justify-between gap-3 border-b border-dashed border-[#11100D]/30 py-2 hover:text-[#AA4918]"
             >
               <span className="font-semibold">{buoy.name}</span>

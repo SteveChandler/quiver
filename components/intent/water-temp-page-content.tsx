@@ -8,7 +8,6 @@ import { CityMapView } from "@/components/city/city-map-view";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import type { SurfSpot } from "@/lib/data/surf-spots";
 import type { CityWaterTempExpanded } from "@/actions/forecast/intent-forecast-actions";
-import type { WaterTempSource } from "@/types/forecast";
 import type { IntentPageContent } from "@/lib/seo/intent-content-templates";
 import type { BeachEditorialItem } from "@/types/location";
 import type { IntentKey } from "@/lib/constants/intent-definitions";
@@ -22,6 +21,8 @@ import { BeachEditorialSection } from "./beach-editorial-section";
 import { UtilitySessionHandoff } from "./utility-session-handoff";
 import { IntentAppHandoffCta } from "./intent-app-handoff-cta";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
+import { getWaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 
 interface WaterTempPageContentProps {
   cityName: string;
@@ -31,18 +32,12 @@ interface WaterTempPageContentProps {
   regionLabel: string;
   pageContent: IntentPageContent;
   waterTempData: CityWaterTempExpanded;
+  now: Date;
   spots: SurfSpot[];
   baseUrl: string;
   bestTimeToSurfUrl?: string;
   editorialBeaches?: BeachEditorialItem[];
   excludeIntents?: IntentKey[];
-}
-
-export function getWaterTempSourceDescription(source: WaterTempSource | null | undefined): string {
-  if (source === "ndbc") return "Water temperature refreshed hourly from a NOAA buoy reading.";
-  if (source === "ioos" || source === "coops") return "Water temperature refreshed hourly from an observed station reading.";
-  if (source === "latitude") return "Water temperature refreshed hourly from a latitude-based estimate.";
-  return "Water temperature refreshed hourly.";
 }
 
 export function WaterTempPageContent({
@@ -53,12 +48,13 @@ export function WaterTempPageContent({
   regionLabel,
   pageContent,
   waterTempData,
+  now,
   spots,
   baseUrl,
   bestTimeToSurfUrl,
   editorialBeaches,
   excludeIntents,
-}: WaterTempPageContentProps) {
+}: WaterTempPageContentProps): React.JSX.Element {
   const definition = SURF_INTENTS["water-temp"];
   const faqItems = generateIntentFAQ(
     "water-temp",
@@ -68,6 +64,9 @@ export function WaterTempPageContent({
     waterTempData.currentTemp
   );
   const roundedCurrentTemp = Math.round(waterTempData.currentTemp);
+  const comparison = getWaterTempComparisonDisplay(
+    waterTempData.beachTemps, now, resolveBeachTimezone(waterTempData.timeZone),
+  );
 
   return (
     <div className="seo-paper-page">
@@ -114,16 +113,18 @@ export function WaterTempPageContent({
               most people, so plan on{" "}
               {formatWetsuitPhrase(waterTempData.wetsuitRecommendation)}.
             </p>
-            <p className="text-base text-gray-700">
-              {getWaterTempSourceDescription(waterTempData.source)}
-            </p>
             <p className="text-base text-gray-700">{pageContent.intro}</p>
           </div>
         </header>
 
         <div className="space-y-12">
           {/* Module 1: Water Temp Hero */}
-          <WaterTempHeroSection data={waterTempData} />
+          <WaterTempHeroSection
+            data={waterTempData}
+            cityName={cityName}
+            now={now}
+            sharedStationId={comparison.sharedStationId}
+          />
 
           {/* Module 2: Monthly Averages Chart (optional) */}
           <MonthlyAveragesChart data={waterTempData.monthlyAverages} />
@@ -134,6 +135,7 @@ export function WaterTempPageContent({
             citySlug={citySlug}
             stateSlug={stateSlug}
             cityName={cityName}
+            display={comparison}
           />
 
           <UtilitySessionHandoff

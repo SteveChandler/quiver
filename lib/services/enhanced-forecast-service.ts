@@ -2,6 +2,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { fetchWaterTemperature } from "@/lib/services/noaa-coops/api-client";
 import { getStationDistanceKm } from "@/lib/services/noaa-coops/station-resolver";
+import { COOPS_STATION_DETAILS } from "@/lib/services/noaa-coops/constants/station-coordinates";
+import type { Coordinates } from "@/lib/types/coordinates";
+import { bearingFromTo, calculateDistance } from "@/lib/utils/distance-utils";
 import { getNearestTideStation } from "@/lib/services/noaa-tide-service";
 import { hasNoaaTideCoverage } from "@/lib/services/tides/tide-provider";
 import { getReviewedNwsPoint } from "@/lib/services/noaa-wavewatch/grid-utils";
@@ -63,6 +66,8 @@ import {
   type EnhancedForecastEntity,
   type CDIPBuoyData,
   type EnhancedForecastWithRawData,
+  type WaterTempObservation,
+  type WaterTempStationFields,
 } from "@/types/forecast";
 import { toFaceHeightFeet } from "@/lib/utils/wave-formatters";
 import { fetchNowcastAnchors } from "@/lib/services/observations/nowcast-anchor";
@@ -87,6 +92,24 @@ import {
   TrustedForecastLayerError,
 } from "@/lib/errors/forecast-errors";
 const log = createContextLogger('EnhancedForecastService');
+
+function getWaterTempStationLocation(
+  beach: Pick<Beach, "lat" | "lon">,
+  station: Coordinates | undefined,
+  distanceKm?: number,
+): Pick<WaterTempStationFields, "water_temp_station_km" | "water_temp_station_bearing"> {
+  if (beach.lat == null || beach.lon == null || !station) return {};
+
+  const from = { lat: beach.lat, lon: beach.lon };
+  const km = distanceKm ?? calculateDistance(from, station, "km");
+  if (!Number.isFinite(km)) return {};
+
+  return {
+    water_temp_station_km: Number(km.toFixed(1)),
+    water_temp_station_bearing: bearingFromTo(from, station),
+  };
+}
+
 interface CDIPForecastDiagnostic {
   stationId: string | null;
   skipReason: CDIPSkipReason;
@@ -218,8 +241,8 @@ export class EnhancedForecastService {
           cloudCoverData: cloudCoverData.status === "fulfilled" ? cloudCoverData.value : null,
           buoyData: null,
           cdipData: cdipData.status === "fulfilled" ? cdipData.value.data : null,
-          ioosWaterTempC: ioosWaterTempResult.status === "fulfilled" ? ioosWaterTempResult.value : null,
-          coopsWaterTempC: coopsWaterTempResult.status === "fulfilled" ? coopsWaterTempResult.value : null,
+          ioosWaterTemperature: ioosWaterTempResult.status === "fulfilled" ? ioosWaterTempResult.value : null,
+          coopsWaterTemperature: coopsWaterTempResult.status === "fulfilled" ? coopsWaterTempResult.value : null,
           nowcastAnchor,
           southOcSanoShadowZoneSnapshot,
           buildAnchorAt,
@@ -502,14 +525,14 @@ export class EnhancedForecastService {
    * Uses ioos_stations.nearest_beach_id to find assigned stations,
    * then gets the most recent water_temp_c observation.
    */
-  private async fetchIOOSWaterTemp(beach: Beach): Promise<number | null> {
+  private async fetchIOOSWaterTemp(beach: Beach): Promise<WaterTempObservation | null> {
     return withRetry(async () => {
       const supabase = await createSupabaseServiceRoleClient();
 
       // Find IOOS stations assigned to this beach
       const { data: stations, error: stationError } = await supabase
         .from("ioos_stations")
-        .select("station_id")
+        .select("station_id, name, latitude, longitude")
         .eq("nearest_beach_id", beach.id)
         .eq("active", true)
         .limit(5);
@@ -525,7 +548,7 @@ export class EnhancedForecastService {
       // Get latest water temp observation from any of these stations
       const { data: obs, error: obsError } = await supabase
         .from("ioos_observations")
-        .select("water_temp_c, observed_at")
+        .select("station_id, water_temp_c, observed_at")
         .in("station_id", stationIds)
         .not("water_temp_c", "is", null)
         .gte("observed_at", cutoff)
@@ -538,14 +561,29 @@ export class EnhancedForecastService {
       }
 
       // Only use if observation is recent
-      const obsAge = Date.now() - new Date(obs.observed_at).getTime();
+      const observedAtMs = new Date(obs.observed_at).getTime();
+      const obsAge = Date.now() - observedAtMs;
       if (obsAge > stalenessMs) {
         log.debug(`IOOS water temp for ${beach.name} is stale (${Math.round(obsAge / 3600000)}h old), skipping`);
         return null;
       }
 
-      const temp = Number(obs.water_temp_c);
-      return isFinite(temp) ? temp : null;
+      const tempC = Number(obs.water_temp_c);
+      if (!isFinite(tempC)) return null;
+
+      const station = stations.find((candidate) => candidate.station_id === obs.station_id);
+      const coordinates = station && { lat: station.latitude, lon: station.longitude };
+      return {
+        tempC,
+        station: {
+          ...(obs.station_id && { water_temp_station_id: obs.station_id }),
+          ...(station?.name && { water_temp_station_name: station.name }),
+          ...getWaterTempStationLocation(beach, coordinates),
+          ...(Number.isFinite(observedAtMs) && {
+            water_temp_observed_at: new Date(observedAtMs).toISOString(),
+          }),
+        },
+      };
     });
   }
 
@@ -565,7 +603,7 @@ export class EnhancedForecastService {
    * Uses the CO-OPS station resolver to find the mapped station,
    * then fetches the latest water_temperature reading.
    */
-  private async fetchCOOPSWaterTemp(beach: Beach): Promise<number | null> {
+  private async fetchCOOPSWaterTemp(beach: Beach): Promise<WaterTempObservation | null> {
     const { lat, lon } = beach;
     if (lat == null || lon == null) return null;
     if (!hasNoaaTideCoverage(beach)) return null;
@@ -593,7 +631,8 @@ export class EnhancedForecastService {
       }
 
       // Staleness check
-      const obsAge = Date.now() - new Date(result.observedAt).getTime();
+      const observedAtMs = new Date(result.observedAt).getTime();
+      const obsAge = Date.now() - observedAtMs;
       const stalenessMs =
         EnhancedForecastService.COOPS_STALENESS_HOURS * 60 * 60 * 1000;
       if (obsAge > stalenessMs) {
@@ -603,7 +642,18 @@ export class EnhancedForecastService {
         return null;
       }
 
-      return result.tempC;
+      const station = COOPS_STATION_DETAILS[stationId];
+      return {
+        tempC: result.tempC,
+        station: {
+          water_temp_station_id: stationId,
+          ...(station?.name && { water_temp_station_name: station.name }),
+          ...getWaterTempStationLocation(beach, station, stationKm),
+          ...(Number.isFinite(observedAtMs) && {
+            water_temp_observed_at: new Date(observedAtMs).toISOString(),
+          }),
+        },
+      };
     });
   }
 
@@ -618,8 +668,8 @@ export class EnhancedForecastService {
     cloudCoverData,
     buoyData,
     cdipData,
-    ioosWaterTempC,
-    coopsWaterTempC,
+    ioosWaterTemperature,
+    coopsWaterTemperature,
     nowcastAnchor,
     southOcSanoShadowZoneSnapshot,
     buildAnchorAt,
@@ -631,8 +681,8 @@ export class EnhancedForecastService {
     cloudCoverData: CloudCoverPoint[] | null;
     buoyData: any;
     cdipData: CDIPBuoyData | null;
-    ioosWaterTempC: number | null;
-    coopsWaterTempC: number | null;
+    ioosWaterTemperature: WaterTempObservation | null;
+    coopsWaterTemperature: WaterTempObservation | null;
     nowcastAnchor: NowcastAnchor | null;
     southOcSanoShadowZoneSnapshot: SouthOcSanoShadowZoneSnapshot | null;
     buildAnchorAt: Date | null;
@@ -659,9 +709,13 @@ export class EnhancedForecastService {
       cloudCoverData,
       buoyData,
       cdipData,
-      ioosWaterTempC,
-      coopsWaterTempC,
-        nowcastAnchor,
+      ioosWaterTempC: ioosWaterTemperature?.tempC ?? null,
+      coopsWaterTempC: coopsWaterTemperature?.tempC ?? null,
+      waterTempStations: {
+        ioos: ioosWaterTemperature?.station,
+        coops: coopsWaterTemperature?.station,
+      },
+      nowcastAnchor,
       southOcSanoShadowZoneSnapshot,
       buildAnchorAt: buildAnchorAt ?? undefined,
     });

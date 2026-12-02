@@ -45,6 +45,8 @@ describe("ZineHero heading level", () => {
             beachName={beach.name}
             seasonalTrendsHref="/water-temp/san-diego#seasonal-trends"
             seasonalTrendsLocation="San Diego"
+            now={new Date("2026-12-01T07:20:00Z")}
+            timeZone="America/Los_Angeles"
             waterTempData={{ tempF: 67, wetsuitRec: "3/2mm fullsuit" }}
           />
         }

@@ -26,7 +26,7 @@ jest.mock("@/lib/services/forecast/storage-service", () => ({
 }));
 
 type CoopsWaterTempService = {
-  fetchCOOPSWaterTemp: (beach: unknown) => Promise<number | null>;
+  fetchCOOPSWaterTemp: (beach: unknown) => Promise<{ tempC: number; station: { water_temp_station_id?: string } } | null>;
 };
 
 function fetchWaterTemp(beach: { id: string; name: string; lat: number | null; lon: number | null }) {
@@ -65,7 +65,8 @@ describe("EnhancedForecastService CO-OPS water temperature", () => {
 
     const temp = await fetchWaterTemp({ id: "windansea", name: "Windansea", lat: 32.8299, lon: -117.2823 });
 
-    expect(temp).toBe(20);
+    expect(temp?.tempC).toBe(20);
+    expect(temp?.station.water_temp_station_id).toEqual(expect.any(String));
     expect(mockFetchWaterTemperature).toHaveBeenCalledWith("9410230");
   });
 
@@ -76,7 +77,8 @@ describe("EnhancedForecastService CO-OPS water temperature", () => {
 
     const temp = await fetchWaterTemp({ id: "bob-hall", name: "Bob Hall Pier", lat: 27.5821, lon: -97.2197 });
 
-    expect(temp).toBe(20);
+    expect(temp?.tempC).toBe(20);
+    expect(temp?.station.water_temp_station_id).toEqual(expect.any(String));
     expect(mockFetchWaterTemperature).toHaveBeenCalledWith("8779770");
   });
 

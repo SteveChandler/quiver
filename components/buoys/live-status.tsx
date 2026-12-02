@@ -12,7 +12,7 @@ const CHIP_CLASSES: Record<StationStatus, string> = {
   offline: "border-[#11100D]/40 bg-[#11100D]/5 text-[#11100D]/70",
 };
 
-/** Re-evaluates status after mount: the ISR page may be up to 15 minutes old. */
+/** Re-evaluates status after mount: the ISR page may be hours old (see station-revalidate). */
 function useClientStatus(lastWaveAt: string | null, serverStatus: StationStatus, freshForMs?: number) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {

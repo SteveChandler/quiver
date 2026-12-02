@@ -30,6 +30,7 @@ import { throwIfSubPageDataUnknown } from "@/lib/seo/sub-page-data-availability"
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
+import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
 import { getBeachBySlugOrId } from "@/lib/utils/beach-lookup-utils";
 import { isBeachSubPageInstallCtaEnabled } from "@/lib/flags/beach-subpage-install-cta";
 import {
@@ -283,12 +284,6 @@ export async function renderBeachSubPage({
       {!hasTideHero && !hasWaterTempSummary && (
         <BeachSubPageCrawlIntro copy={crawlCopy} />
       )}
-      {pageType === "water-temp" && !hasWaterTempSummary && isGscPerformanceProtected(subPagePath) && (
-        <p className="container mx-auto px-4 py-2 text-sm text-medium">
-          No live water temperature reading right now. Check back for the next update.
-        </p>
-      )}
-
       {withStationTide(
         <BeachDetailClient
           beach={beach}
@@ -308,7 +303,7 @@ export async function renderBeachSubPage({
           heroSummarySlot={
             pageType === "tides" ? (
               <BeachTideNow beachName={beach.name} display={tideMeta} view={tidePage?.view ?? null} />
-            ) : hasWaterTempSummary && waterTempMeta ? (
+            ) : waterTempMeta ? (
               <WaterTempSummaryHero
                 beachName={beach.name}
                 seasonalTrendsHref={
@@ -319,6 +314,8 @@ export async function renderBeachSubPage({
                 }
                 seasonalTrendsLocation={beach.city || "the area"}
                 waterTempData={waterTempMeta}
+                now={new Date()}
+                timeZone={resolveBeachTimezone(beachTimezone ?? beach.timezone)}
               />
             ) : undefined
           }

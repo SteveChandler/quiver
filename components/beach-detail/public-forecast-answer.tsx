@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, use, type ReactElement } from "react";
+import { Suspense, use, useContext, type ReactElement } from "react";
 import { useSearchParams } from "next/navigation";
-import { normalizeForecastDateParam, normalizeForecastWindowParam } from "@/lib/utils/forecast-window-param";
+import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import type { Beach } from "@/types/database";
-import { formatBeachDateTime, formatDateInTimezone, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
+import { formatBeachDateTime, formatDateInTimezone, formatTimeInTimezone, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { WaterQualityBadge, type WaterQuality } from "@/components/beach-detail/water-quality-badge";
 import { RipCurrentWarning } from "@/components/beach-detail/rip-current-warning";
 import { isDataStale } from "@/lib/utils/forecast-client-utils";
-import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
+import { ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { ForecastDecisionLoginLink } from "@/components/beach-detail/forecast-decision-login-link";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
@@ -62,6 +62,16 @@ function formatForecastDate(
     year: "numeric",
     timeZone: timezone,
   }).format(date);
+}
+
+function formatExpiredWindow({ start, end, timezone }: ExpiredForecastWindow): string {
+  const day = formatBeachDateTime(start, timezone, "EEE, MMM d").replace(",", "");
+  const startTime = formatTimeInTimezone(start, timezone).replace(/:00(?= [AP]M$)/, "");
+  if (!end) return `${day} · ${startTime}`;
+
+  const endTime = formatTimeInTimezone(end, timezone).replace(/:00(?= [AP]M$)/, "");
+  const samePeriod = startTime.slice(-2) === endTime.slice(-2);
+  return `${day} · ${samePeriod ? startTime.slice(0, -3) : startTime}–${endTime}`;
 }
 
 function joinParts(parts: Array<string | null | undefined>): string | null {
@@ -141,11 +151,13 @@ export function PublicForecastAnswer({
 }: PublicForecastAnswerProps) {
   const searchParams = useSearchParams();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
-  const selectedWindow = selectedDate ? null : normalizeForecastWindowParam(searchParams?.get("window"));
+  const authenticatedDecision = useAuthenticatedForecastDecision();
+  const { expiredWindow } = authenticatedDecision;
+  const forecastsLoading = useContext(ForecastDataLoadingContext);
+  const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
   const selectedEnd = normalizeForecastWindowParam(searchParams?.get("windowEnd"));
 
   const hasSelection = Boolean(selectedWindow || selectedDate);
-  const authenticatedDecision = useAuthenticatedForecastDecision();
   const decisionReport = !selectedDate && authenticatedDecision.isAuthenticated && !authenticatedDecision.isLoading
     ? authenticatedDecision.report
     : null;
@@ -238,6 +250,22 @@ export function PublicForecastAnswer({
     (context?.selectedRowTime && waveHeight) ||
       (hasDisplayedWindow && (waveHeight || bestWindow || wind || tide)),
   );
+  const todayWaveHeight = expiredWindow &&
+    !isTomorrow &&
+    context?.localDate === expiredWindow.today &&
+    hasForecastDetails &&
+    !forecastsLoading &&
+    !authenticatedDecision.isLoading
+      ? waveHeight?.replace(/(\d)-(?=\d)/g, "$1–")
+      : null;
+  const exploreParams = new URLSearchParams({
+    ...Object.fromEntries(searchParams?.entries() ?? []),
+    tab: "forecast",
+  });
+  if (expiredWindow) {
+    exploreParams.delete("window");
+    exploreParams.delete("windowEnd");
+  }
   const provenance = [
     validAt ? `Valid ${validAt} ${timezone}` : null,
     sourceUpdatedAt ? `Source updated ${sourceUpdatedAt}` : null,
@@ -256,7 +284,12 @@ export function PublicForecastAnswer({
       <HeadingTag id="public-forecast-answer-heading" className="font-mono text-sm font-bold uppercase text-[#8A5E00]">
         {beach.name} Surf Forecast{hasSelection ? "" : titleDate}
       </HeadingTag>
-      {hasSelection ? (
+      {expiredWindow ? (
+        <p className="mt-3 text-base font-semibold" role="status">
+          That window, {formatExpiredWindow(expiredWindow)}, has passed.
+          {todayWaveHeight ? ` Here's today: ${todayWaveHeight}.` : null}
+        </p>
+      ) : hasSelection ? (
         <p className="mt-3 text-base font-semibold" role="status">
           {selectedWindow ? <>Selected comparison window: {formatBeachDateTime(selectedWindow, timezone, "EEE, MMM d")}{" · "}
             {selectedEnd && Date.parse(selectedEnd) > Date.parse(selectedWindow)
@@ -264,7 +297,8 @@ export function PublicForecastAnswer({
               : formatBeachDateTime(selectedWindow, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
         </p>
-      ) : isTomorrow ? <p className="mt-2 text-sm font-bold">Tomorrow</p> : null}
+      ) : null}
+      {!hasSelection && isTomorrow && <p className="mt-2 text-sm font-bold">Tomorrow</p>}
       <RipCurrentWarning
         beachId={beach.id}
         localDate={selectedDate ?? (selectedWindow ? formatDateInTimezone(new Date(selectedWindow), timezone) : context?.localDate ?? formatDateInTimezone(new Date(), timezone))}
@@ -281,7 +315,7 @@ export function PublicForecastAnswer({
         </p>
       )}
       {isStale && <p role="status" className="mt-3 border-l-4 border-[#B47A0F] bg-[#F7E7BE] p-3 text-base">Source data is stale; conditions may have changed.</p>}
-      <Link href={`${returnTo}?${new URLSearchParams({ ...Object.fromEntries(searchParams?.entries() ?? []), tab: "forecast" })}#operational-forecast`} className="rounded-full mt-4 inline-flex min-h-11 items-center border-2 border-[#11100D] bg-[#F78E42] px-4 text-base font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Explore forecast</Link>
+      <Link href={`${returnTo}?${exploreParams}#operational-forecast`} className="rounded-full mt-4 inline-flex min-h-11 items-center border-2 border-[#11100D] bg-[#F78E42] px-4 text-base font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Explore forecast</Link>
       <details open={!hasSelection || hasResolvedAuthenticatedDecision} className="mt-4">
         <summary className="cursor-pointer text-sm font-semibold focus-visible:outline focus-visible:outline-2">
           {hasResolvedAuthenticatedDecision && selectedWindow ? "Selected call" : "Latest forecast"}{titleDate}

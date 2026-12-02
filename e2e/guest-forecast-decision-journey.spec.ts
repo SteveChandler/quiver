@@ -2,12 +2,24 @@ import { test, expect } from "@playwright/test";
 import { TIMEOUTS } from "./fixtures/test-data";
 import { assertNoErrors, setupErrorDetection, type ErrorCapture } from "./utils/error-detection";
 
+const WINDANSEA_PATH = "/ca/la-jolla/windansea";
+
+function windanseaWindow(dayOffset: number): Date {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Los_Angeles" }).format(new Date());
+  const start = new Date(`${today}T20:00:00.000Z`);
+  start.setUTCDate(start.getUTCDate() + dayOffset);
+  return start;
+}
+
 test.describe("Forecast decision journey", () => {
   let errors: ErrorCapture;
   test.beforeEach(async ({ page }) => {
     errors = setupErrorDetection(page);
-    // Local visual inspection must not persist anonymous analytics to the shared backend.
+    // Keep browser test activity out of shared analytics.
     await page.route("**/api/events**", route => route.fulfill({ status: 200, json: { success: true } }));
+    await page.route("**/ingest/**", route => route.request().method() === "POST"
+      ? route.fulfill({ status: 200, json: { status: 1 } })
+      : route.continue());
   });
   test.afterEach(async ({ page }) => {
     await assertNoErrors(page, errors, { context: "Forecast decision journey" });
@@ -95,6 +107,58 @@ test.describe("Forecast decision journey", () => {
       await expect(share).toContainText("Share forecast");
       await hero.screenshot({ path: testInfo.outputPath(`hero-${width}.png`) });
     }
+  });
+
+  test("expired window opens Windansea today and replaces the linked URL", async ({ page }) => {
+    const start = windanseaWindow(-1);
+    const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+    const query = new URLSearchParams({
+      tab: "forecast", window: start.toISOString(), windowEnd: end.toISOString(), ref: "shared",
+    });
+    const response = await page.goto(`${WINDANSEA_PATH}?${query}`, { waitUntil: "domcontentloaded" });
+    expect(response?.status()).toBe(200);
+    const answer = page.getByTestId("public-forecast-answer");
+    await expect(answer.getByText(/That window, .*–.*, has passed\. Here's today: .* ft\./)).toBeVisible({
+      timeout: TIMEOUTS.long,
+    });
+    await expect(page.getByRole("tab", { name: "Now", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("listbox", { name: /Forecast days/ }).getByRole("button", { name: /^Today,/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(/Forecast unavailable for|Selected comparison window:|Selected day:/)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${WINDANSEA_PATH}\\?tab=forecast&ref=shared$`));
+  });
+
+  test("start-only app share preserves the start until the canonical forecast handles it", async ({ page }) => {
+    async function continueOnWeb(dayOffset: number): Promise<string> {
+      const start = windanseaWindow(dayOffset).toISOString();
+      const query = new URLSearchParams({ window: start });
+      const response = await page.goto(`/app/spot/windansea?${query}`, { waitUntil: "domcontentloaded" });
+      expect(response?.status()).toBe(200);
+      const continuation = page.getByRole("link", { name: "Continue on web", exact: true });
+      await expect(continuation).toHaveAttribute("href", `/beach/windansea?${query}`);
+      const canonicalRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return request.isNavigationRequest() && url.pathname === WINDANSEA_PATH && url.searchParams.get("window") === start;
+      });
+      await continuation.click();
+      const request = await canonicalRequest;
+      expect((await request.response())?.status()).toBe(200);
+      expect(new URL(request.redirectedFrom()!.url()).searchParams.get("window")).toBe(start);
+      return start;
+    }
+
+    const answer = page.getByTestId("public-forecast-answer");
+    await continueOnWeb(-1);
+    await expect(answer.getByText(/That window, [^–]+, has passed\. Here's today:/)).toBeVisible({
+      timeout: TIMEOUTS.long,
+    });
+    await expect(page.getByRole("tab", { name: "Now", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(new RegExp(`${WINDANSEA_PATH}$`));
+
+    const future = await continueOnWeb(1);
+    await expect(answer.getByText(/Selected comparison window:/)).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Conditions", exact: true })).toHaveAttribute("aria-selected", "true");
+    expect(new URL(page.url()).searchParams.get("window")).toBe(future);
   });
 
   test("missing selected day stays unavailable instead of substituting a best day", async ({ page }) => {

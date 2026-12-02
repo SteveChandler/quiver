@@ -2,6 +2,7 @@ import {
   getCityTideData,
   getCityIntentDataAvailability,
   getCityWaterTempHistory,
+  getCityWaterTempExpanded,
   getIntentForecastSummary,
   CityTideData,
   CityWaterTempData,
@@ -427,6 +428,20 @@ describe("getCityWaterTempHistory", () => {
     );
   });
 
+  it("propagates an unrelated error instead of returning the no-reading result", async () => {
+    const error = new TypeError("unexpected beach query bug");
+    mockSupabase.single.mockRejectedValue(error);
+
+    await expect(getCityWaterTempHistory("San Diego", "CA")).rejects.toBe(error);
+  });
+
+  it("propagates an unrelated error from the expanded city reader", async () => {
+    const error = new TypeError("unexpected representative beach error");
+    mockSupabase.single.mockRejectedValue(error);
+
+    await expect(getCityWaterTempExpanded("San Diego", "CA")).rejects.toBe(error);
+  });
+
   it("returns null when no beaches found in city", async () => {
     mockSupabase.single.mockResolvedValue({
       data: null,
@@ -546,7 +561,17 @@ describe("getCityWaterTempHistory", () => {
 
     const result = await getCityWaterTempHistory("Huntington Beach", "CA");
 
-    expect(selectForecastFields).toHaveBeenCalledWith("forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source");
+    expect(selectForecastFields.mock.calls[0][0].split(",").map((field: string) => field.trim())).toEqual([
+      "forecast_date",
+      "forecast_at",
+      "water_temp",
+      "water_temp_source:raw_forecast->>water_temp_source",
+      "water_temp_station_id:raw_forecast->>water_temp_station_id",
+      "water_temp_station_name:raw_forecast->>water_temp_station_name",
+      "water_temp_station_km:raw_forecast->>water_temp_station_km",
+      "water_temp_station_bearing:raw_forecast->>water_temp_station_bearing",
+      "water_temp_observed_at:raw_forecast->>water_temp_observed_at",
+    ]);
     expect(result?.currentTemp).toBe(65);
     expect(result?.beachName).toBe("Huntington Beach");
     expect(result?.source).toBe(source === "unverified" ? null : source);

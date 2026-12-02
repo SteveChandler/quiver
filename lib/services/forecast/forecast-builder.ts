@@ -92,6 +92,7 @@ import {
   type EnhancedForecastEntity,
   type EnhancedForecastWithRawData,
   type WaterTempSource,
+  type WaterTempStationFields,
   type CDIPBuoyData,
 } from "@/types/forecast";
 import type { NowcastAnchor } from "@/lib/services/observations/nowcast-anchor.types";
@@ -259,6 +260,8 @@ export type BeachHeightOffsetRow = {
   computed_at: string | null;
 };
 
+type ObservedWaterTempStations = Partial<Record<"ioos" | "coops", WaterTempStationFields>>;
+
 /**
  * Input data for building forecasts
  */
@@ -273,6 +276,7 @@ export interface ForecastInputs {
   cdipData: CDIPBuoyData | null;
   ioosWaterTempC: number | null;
   coopsWaterTempC: number | null;
+  waterTempStations?: ObservedWaterTempStations;
   /**
    * Optional single-row buoy observation anchor for THIS beach, produced by
    * fetchNowcastAnchors() once per cron invocation. When the beach opts in
@@ -483,6 +487,7 @@ export class ForecastBuilder {
       cdipData,
       ioosWaterTempC,
       coopsWaterTempC,
+      waterTempStations,
       nowcastAnchor,
       southOcSanoShadowZoneSnapshot,
       heightOffset,
@@ -619,6 +624,7 @@ export class ForecastBuilder {
         now,
         ioosWaterTempC,
         coopsWaterTempC,
+        waterTempStations,
         nowcastAnchor: effectiveAnchor,
         southOcSanoGuardrail,
         heightOffset: resolvedOffset ?? null,
@@ -979,6 +985,7 @@ export class ForecastBuilder {
     now: Date;
     ioosWaterTempC: number | null;
     coopsWaterTempC: number | null;
+    waterTempStations?: ObservedWaterTempStations;
     nowcastAnchor: NowcastAnchor | null;
     southOcSanoGuardrail: SouthOcSanoGuardrailResult;
     heightOffset: BeachHeightOffsetRow | null;
@@ -1010,6 +1017,7 @@ export class ForecastBuilder {
       now,
       ioosWaterTempC,
       coopsWaterTempC,
+      waterTempStations,
       nowcastAnchor,
       southOcSanoGuardrail,
       heightOffset,
@@ -1453,6 +1461,9 @@ export class ForecastBuilder {
       // Raw forecast metadata
       raw_forecast: {
         water_temp_source: waterTemperature.source,
+        ...((waterTemperature.source === "ioos" || waterTemperature.source === "coops")
+          ? waterTempStations?.[waterTemperature.source]
+          : undefined),
         ...this.buildRawForecast({
           dataSources,
           useCDIPData,
