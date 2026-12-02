@@ -13,6 +13,7 @@ import { truncateTitleForSEO } from "@/lib/seo/meta";
 import { truncateMetaDescription } from "@/lib/utils/seo-utils";
 import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import { describeWaterFeel } from "@/lib/utils/wetsuit-utils";
+import { getCitySeoName } from "@/lib/seo/city-slug-utils";
 
 export interface IntentPageContent {
   title: string;
@@ -73,7 +74,18 @@ export function buildIntentPageContent(
   };
 
   const templates = getIntentTemplates(args);
-  return templates[intent];
+  const content = templates[intent];
+  const seoCityName = getCitySeoName(metadata.cityName, metadata.state);
+  if (seoCityName === metadata.cityName) return content;
+
+  return {
+    ...content,
+    title: truncateTitleForSEO(content.title.replace(metadata.cityName, seoCityName)),
+    metaDescription: truncateMetaDescription(
+      content.metaDescription.replace(metadata.cityName, seoCityName)
+        .replace(`${seoCityName}, ${metadata.stateName}`, seoCityName)
+    ),
+  };
 }
 
 /**
