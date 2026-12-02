@@ -405,6 +405,25 @@ describe("SEO Meta Builder", () => {
     });
 
     describe("title truncation", () => {
+      it("drops State Beach from the Torrey Pines title when the forecast makes it too long", () => {
+        const result = buildDynamicBeachMetadata({
+          beach: { name: "Torrey Pines State Beach", city: "San Diego", state: "CA" },
+          forecast: { wave_height: "8-9 ft", dayLabel: "today" },
+        });
+
+        expect(result.title).toBe("Torrey Pines: 8-9 ft Surf Report & Forecast | CA");
+        expect(result.description).toContain("8-9 ft wave height at Torrey Pines State Beach.");
+      });
+
+      it("keeps State Beach when the forecast title is exactly 51 characters", () => {
+        const result = buildDynamicBeachMetadata({
+          beach: { name: "Doheny State Beach", city: "Dana Point", state: "CA" },
+          forecast: { wave_height: "10-12 ft" },
+        });
+
+        expect(result.title).toBe("Doheny State Beach: 10-12 ft Surf Report & Forecast");
+      });
+
       it("should truncate very long beach names to fit SEO limits", () => {
         const longNameBeach = {
           name: "Super Long Beach Name That Goes On And On Forever",
