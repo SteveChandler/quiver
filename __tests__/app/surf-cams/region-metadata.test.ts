@@ -56,6 +56,12 @@ describe("/surf-cams/[region] metadata", () => {
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
   });
 
+  it("keeps a directory region indexable when the camera list is empty", async () => {
+    jest.mocked(getBeachesWithCameras).mockResolvedValueOnce([]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: region!.slug }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
   it("keeps curated cam metadata indexable without directory cams", async () => {
     (getBeachesWithCameras as jest.Mock).mockResolvedValue([]);
     const metadata = await generateMetadata({ params: Promise.resolve({ region: "san-diego" }) });

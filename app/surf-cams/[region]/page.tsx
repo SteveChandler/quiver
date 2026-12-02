@@ -60,7 +60,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         "beach camera",
       ],
     });
-    return camCount > 0
+    return cameras.length === 0 || camCount > 0
       ? metadata
       : applyIndexabilityToMetadata(metadata, {
           indexable: false,

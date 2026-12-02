@@ -30,6 +30,7 @@ import sitemap, {
 import { getAllBeachLocations } from "@/actions/beach/beach-location-list-actions";
 import { getBeaches } from "@/actions/beach/beach-query-actions";
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
+import { getAllCamRegionSlugs } from "@/lib/data/cam-regions";
 import { getAllCitiesWithBeachSkills } from "@/actions/beach/beach-location-actions";
 import { getCitiesWithBestMonthsData } from "@/actions/city/best-time-actions";
 import { getReviewedCityEditorialContent } from "@/actions/city/city-editorial-actions";
@@ -492,6 +493,14 @@ describe("Sitemap Generation", () => {
       expect(result.find((r) => r.url === `${baseUrl}/surf-cams/florida`)).not.toBeUndefined();
       expect(result.find((r) => r.url === `${baseUrl}/cams/hawaii`)).toBeUndefined();
       expect(result.find((r) => r.url === `${baseUrl}/surf-cams/hawaii`)).not.toBeUndefined();
+    });
+
+    it("keeps every cam region in the sitemap when the camera list is empty", async () => {
+      jest.mocked(getBeachesWithCameras).mockResolvedValueOnce([]);
+      const urls = (await sitemap()).map((route) => route.url);
+      expect(urls).toEqual(expect.arrayContaining(
+        getAllCamRegionSlugs().map((slug) => `${baseUrl}/surf-cams/${slug}`),
+      ));
     });
 
     it("omits directory regions without live cams while keeping live and curated cam pages", async () => {

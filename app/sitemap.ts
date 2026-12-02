@@ -1103,13 +1103,11 @@ async function getCamRoutes(): Promise<MetadataRoute.Sitemap> {
       (page) => page.slug,
     ),
   );
-  const liveCamRegions = new Set(
-    (await getBeachesWithCameras())
-      .filter(isLiveCamBeach)
-      .map((camera) => camera.regionSlug),
-  );
+  // A failed directory read also returns an empty list.
+  const cameras = await getBeachesWithCameras();
+  const liveCamRegions = new Set(cameras.filter(isLiveCamBeach).map((camera) => camera.regionSlug));
   const camRegionSlugs = getAllCamRegionSlugs().filter(
-    (slug) => !curatedCamSlugs.has(slug) && liveCamRegions.has(slug),
+    (slug) => !curatedCamSlugs.has(slug) && (cameras.length === 0 || liveCamRegions.has(slug)),
   );
   for (const slug of camRegionSlugs) {
     routes.push({
