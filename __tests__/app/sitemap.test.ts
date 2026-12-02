@@ -29,6 +29,7 @@ import sitemap, {
 } from "@/app/sitemap";
 import { getAllBeachLocations } from "@/actions/beach/beach-location-list-actions";
 import { getBeaches } from "@/actions/beach/beach-query-actions";
+import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { getAllCitiesWithBeachSkills } from "@/actions/beach/beach-location-actions";
 import { getCitiesWithBestMonthsData } from "@/actions/city/best-time-actions";
 import { getReviewedCityEditorialContent } from "@/actions/city/city-editorial-actions";
@@ -87,6 +88,10 @@ jest.mock("@/actions/beach/beach-location-list-actions", () => ({
 
 jest.mock("@/actions/beach/beach-query-actions", () => ({
   getBeaches: jest.fn(),
+}));
+
+jest.mock("@/actions/beach/cam-actions", () => ({
+  getBeachesWithCameras: jest.fn(),
 }));
 
 jest.mock("@/actions/beach/beach-location-actions", () => ({
@@ -222,6 +227,12 @@ describe("Sitemap Generation", () => {
       success: true,
       data: [],
     });
+
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([
+      { regionSlug: "southern-california", playback: { kind: "inline" } },
+      { regionSlug: "florida", playback: { kind: "provider-link" } },
+      { regionSlug: "hawaii", playback: { kind: "inline" } },
+    ]);
 
     // Mock database-driven city resolution with skill-level flags
     (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
@@ -481,6 +492,19 @@ describe("Sitemap Generation", () => {
       expect(result.find((r) => r.url === `${baseUrl}/surf-cams/florida`)).not.toBeUndefined();
       expect(result.find((r) => r.url === `${baseUrl}/cams/hawaii`)).toBeUndefined();
       expect(result.find((r) => r.url === `${baseUrl}/surf-cams/hawaii`)).not.toBeUndefined();
+    });
+
+    it("omits directory regions without live cams while keeping live and curated cam pages", async () => {
+      (getBeachesWithCameras as jest.Mock).mockResolvedValue([
+        { regionSlug: "central-california", playback: { kind: "none" } },
+        { regionSlug: "florida", playback: { kind: "inline" } },
+      ]);
+
+      const urls = (await sitemap()).map((route) => route.url);
+
+      expect(urls).not.toContain(`${baseUrl}/surf-cams/central-california`);
+      expect(urls).toContain(`${baseUrl}/surf-cams/florida`);
+      expect(urls).toContain(`${baseUrl}/surf-cams/san-diego`);
     });
   });
 

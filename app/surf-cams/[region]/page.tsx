@@ -7,6 +7,7 @@ import { getCamRegionBySlug } from "@/lib/data/cam-regions";
 import { isLiveCamBeach } from "@/lib/media/cam-directory";
 import { SeoLocationPage } from "@/components/seo/funnel/SeoLocationPage";
 import { buildPageMetadata } from "@/lib/seo/meta";
+import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import {
   filterSeoCamBeaches,
   getSeoFunnelPageByTypeAndSlug,
@@ -39,7 +40,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     ).length;
 
     // A region whose cams are all offline keeps its page; a count of 0 never reaches the title.
-    return buildPageMetadata({
+    const metadata = buildPageMetadata({
       title:
         camCount > 0
           ? `Live Surf Cams in ${camRegion.name} — ${camCount} Cameras`
@@ -59,6 +60,12 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         "beach camera",
       ],
     });
+    return camCount > 0
+      ? metadata
+      : applyIndexabilityToMetadata(metadata, {
+          indexable: false,
+          reason: "insufficient-data",
+        });
   }
 
   return buildPageMetadata({
