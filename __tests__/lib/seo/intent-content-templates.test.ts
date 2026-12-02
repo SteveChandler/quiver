@@ -20,6 +20,39 @@ const mockMetadata: CityMetadata = {
 };
 
 describe("buildIntentPageContent", () => {
+  it.each(["MD", "NJ"])("qualifies Ocean City, %s in every intent title and description without changing page copy", (state) => {
+    const metadata: CityMetadata = {
+      ...mockMetadata,
+      cityName: "Ocean City",
+      state,
+      stateName: state === "MD" ? "Maryland" : "New Jersey",
+    };
+
+    for (const intent of ["beginner", "least-crowded", "tide", "water-temp", "longboard", "dawn-patrol", "sunset"] as const) {
+      const content = buildIntentPageContent(intent, metadata, {
+        waterTempData: { currentTemp: 54, source: "coops" },
+      });
+
+      expect(content.title).toContain(`Ocean City, ${state}`);
+      expect(content.metaDescription).toContain(`Ocean City, ${state}`);
+      expect(content.title.length).toBeLessThanOrEqual(60);
+      expect(content.metaDescription.length).toBeLessThanOrEqual(160);
+      expect(content.heading).not.toContain(`Ocean City, ${state}`);
+      expect(content.intro).not.toContain(`Ocean City, ${state}`);
+    }
+  });
+
+  it("keeps non-collision city metadata unchanged", () => {
+    const content = buildIntentPageContent("water-temp", mockMetadata, {
+      waterTempData: { currentTemp: 62, source: "coops" },
+    });
+
+    expect(content.title).toBe("Santa Cruz Water Temperature Today: 62°F");
+    expect(content.metaDescription).toContain("Santa Cruz water temperature today is 62°F");
+    expect(content.title).not.toContain("Santa Cruz, CA");
+    expect(content.metaDescription).not.toContain("Santa Cruz, CA");
+  });
+
   it("generates beginner page content", () => {
     const content = buildIntentPageContent("beginner", mockMetadata);
 
