@@ -3335,6 +3335,61 @@ describe("InteractiveMap", () => {
       );
     });
 
+    it("lands an explicit command at the coast zoom when it stops the fly-in mid-air", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(
+        <InteractiveMap
+          beaches={[]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+          globeProjection
+          globeIntro
+        />,
+      );
+      await waitFor(() => expect(getMapInstance().easeTo).toHaveBeenCalled());
+      act(() => {
+        window.dispatchEvent(new Event("pointerdown"));
+      });
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledTimes(1));
+
+      mockMapZoom = 1.9;
+      rerender(
+        <InteractiveMap
+          beaches={[]}
+          initialZoom={12}
+          cameraCommand={{ id: 2, source: "search", center: { lat: 34.03, lon: -118.68 } }}
+          globeProjection
+          globeIntro={false}
+        />,
+      );
+      // The stop fires the fly-in's moveend before it reached the coast.
+      act(() => mockMapHandlers["once:moveend"]?.forEach((handler) => handler()));
+
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({
+        center: [-118.68, 34.03],
+        zoom: 12,
+        duration: 800,
+      }));
+
+      // A second search lands while the first is still mid-air: still the coast zoom.
+      mockMapZoom = 2.6;
+      rerender(
+        <InteractiveMap
+          beaches={[]}
+          initialZoom={12}
+          cameraCommand={{ id: 3, source: "search", center: { lat: 34.04, lon: -118.7 } }}
+          globeProjection
+          globeIntro={false}
+        />,
+      );
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({
+        center: [-118.7, 34.04],
+        zoom: 12,
+        duration: 800,
+      }));
+    });
+
     it("flies in on its own about 4 s after beaches resolve", async () => {
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       render(
@@ -3358,7 +3413,8 @@ describe("InteractiveMap", () => {
       );
     }, 10000);
 
-    it("ends the opening for an explicit command and applies it as today", async () => {
+    it("ends the opening for an explicit command and lands it at the coast zoom", async () => {
+      mockMapZoom = 1.6;
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       const { rerender } = render(
         <InteractiveMap
@@ -3383,7 +3439,7 @@ describe("InteractiveMap", () => {
 
       await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith({
         center: [-157.85, 21.28],
-        zoom: 13,
+        zoom: 12,
         duration: 800,
       }));
       expect(getMapInstance().flyTo).toHaveBeenCalledTimes(1);

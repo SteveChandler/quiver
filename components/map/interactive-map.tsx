@@ -169,6 +169,21 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const EMPTY_FLOW_FIELD: FlowField = { cols: 0, rows: 0, cells: [] };
 
+type GestureHandler = { enable(): void; disable(): void };
+
+function globeIntroGestureHandlers(map: mapboxgl.Map): GestureHandler[] {
+  return [
+    map.dragPan,
+    map.scrollZoom,
+    map.boxZoom,
+    map.dragRotate,
+    map.keyboard,
+    map.doubleClickZoom,
+    map.touchZoomRotate,
+    map.touchPitch,
+  ].filter((handler): handler is NonNullable<typeof handler> => Boolean(handler));
+}
+
 function clearMapDebugCenter(): void {
   if (
     typeof window !== "undefined" &&
@@ -650,6 +665,8 @@ export function InteractiveMap({
     setGlobeIntroPhaseState(phase);
   }, []);
   const [globeIntroTarget, setGlobeIntroTarget] = useState<MapCameraCommand | null>(null);
+  // True until the first command lands after a planet open: the current zoom is space.
+  const globeLandingPendingRef = useRef(globeIntro);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
   const markerSignatureRef = useRef<Record<string, string>>({});
   const placementMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -2617,6 +2634,10 @@ export function InteractiveMap({
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
     });
+    // Lock gestures before load too: a drag then would end the opening in space.
+    if (opensAtPlanet) {
+      for (const handler of globeIntroGestureHandlers(map)) handler.disable();
+    }
     map.addControl(
       new mapboxgl.AttributionControl({ compact: true }),
       "top-right"
@@ -3145,12 +3166,20 @@ export function InteractiveMap({
           ...(globeFlyIn ? { duration: GLOBE_INTRO_FLY_DURATION_MS } : {}),
         });
       } else if (command.center) {
+        const landingPending = globeFlyIn || globeLandingPendingRef.current;
+        // From the planet, the current zoom is space; land at the coast zoom.
+        const zoom = command.zoom ?? (landingPending ? initialZoom : map.getZoom());
         map.flyTo({
           center: [command.center.lon, command.center.lat],
-          // From the planet, the current zoom is space; land at the coast zoom.
-          zoom: command.zoom ?? (globeFlyIn ? initialZoom : map.getZoom()),
+          zoom,
           duration: globeFlyIn ? GLOBE_INTRO_FLY_DURATION_MS : 800,
         });
+        if (landingPending) {
+          // A later command can stop this fly mid-air; only a landing ends the space zoom.
+          map.once("moveend", () => {
+            if (Math.abs(map.getZoom() - zoom) < 0.5) globeLandingPendingRef.current = false;
+          });
+        }
       }
       appliedCameraCommandIdRef.current = command.id;
     },
@@ -3211,16 +3240,8 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map || !globeIntroLocksCamera) return;
-    const handlers: Array<{ isEnabled(): boolean; enable(): void; disable(): void }> = [
-      map.dragPan,
-      map.scrollZoom,
-      map.boxZoom,
-      map.dragRotate,
-      map.keyboard,
-      map.doubleClickZoom,
-      map.touchZoomRotate,
-      map.touchPitch,
-    ].filter((handler) => handler?.isEnabled());
+    // This map never turns these off elsewhere, so the opening owns their state.
+    const handlers = globeIntroGestureHandlers(map);
     for (const handler of handlers) handler.disable();
     return () => {
       if (mapRef.current !== map) return;
@@ -3236,7 +3257,8 @@ export function InteractiveMap({
       setGlobeIntroPhase("flying");
       applyCameraCommand(map, target, true);
       map.once("moveend", () => {
-        if (globeIntroPhaseRef.current === "flying") setGlobeIntroPhase("done");
+        if (globeIntroPhaseRef.current !== "flying") return;
+        setGlobeIntroPhase("done");
       });
     },
     [applyCameraCommand, setGlobeIntroPhase],

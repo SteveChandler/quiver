@@ -115,9 +115,16 @@ async function resolveLastViewedCenter(): Promise<{
   }
 }
 
+// Set once the globe opening has played, so a return visit opens at the coast.
+const GLOBE_INTRO_SEEN_KEY = "quiver:mapGlobeIntroSeen";
+
 function hasStoredLastView(): boolean {
   try {
-    return typeof window !== "undefined" && !!window.localStorage.getItem(LAST_BEACH_KEY);
+    if (typeof window === "undefined") return false;
+    return (
+      !!window.localStorage.getItem(LAST_BEACH_KEY) ||
+      !!window.localStorage.getItem(GLOBE_INTRO_SEEN_KEY)
+    );
   } catch {
     return false;
   }
@@ -146,6 +153,14 @@ export function MapView() {
       reducedMotion: prefersReducedMotion(),
     }),
   );
+  useEffect(() => {
+    if (globeMode !== "intro") return;
+    try {
+      window.localStorage.setItem(GLOBE_INTRO_SEEN_KEY, "1");
+    } catch {
+      // Storage off: the opening plays again next visit, which is harmless.
+    }
+  }, [globeMode]);
   const [showFieldGuide, setShowFieldGuide] = useState(false);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
