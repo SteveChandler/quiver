@@ -155,6 +155,18 @@ describe("SMHI latest observations", () => {
     },
   );
 
+  it("fails when a secondary parameter returns HTTP 503 and then HTTP 404", async () => {
+    const fetchMock = mockParameter("10", new Response(null, { status: 503 }), new Response(null, { status: 404 }));
+
+    await expect(runLatest()).resolves.toEqual([{
+      source: "smhi",
+      ok: false,
+      error: expect.stringContaining("HTTP 503"),
+    }]);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["malformed JSON", new Response("{"), /JSON/],
     ["an unexpected unit", Response.json({ parameter: { key: "10", unit: "ms" } }), /unit is "ms", expected "s"/],

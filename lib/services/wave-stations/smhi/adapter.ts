@@ -16,14 +16,17 @@ async function fetchJson(url: string, retry?: { allowMissing: boolean }): Promis
   const request = (): Promise<Response> =>
     fetch(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   let res = await request();
+  const firstStatus = res.status;
   if (retry && (res.status === 404 || res.status >= 500)) {
     await sleep(LATEST_RETRY_DELAY_MS);
     res = await request();
   }
   if (res.ok) return res.json();
 
-  const message = `SMHI ${url.slice(BASE.length)} failed: HTTP ${res.status}`;
-  if (retry?.allowMissing && res.status === 404) {
+  // Report a server error from the first attempt even when the retry returns 404.
+  const status = firstStatus >= 500 ? firstStatus : res.status;
+  const message = `SMHI ${url.slice(BASE.length)} failed: HTTP ${status}`;
+  if (retry?.allowMissing && status === 404) {
     console.warn(`[WaveStations] ${message} after retry; skipping optional parameter`);
     return undefined;
   }
