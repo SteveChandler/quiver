@@ -1,0 +1,360 @@
+{
+  "_source": "Top-15 country rows copied from Brand-Vault/seo-audit/<date>/VERCEL-EXPORT.json (country visits are Vercel pageview totals).",
+  "weeks": {
+    "2026-11-04": {
+      "dateRange": {
+        "from": "2026-10-28T09:09:04",
+        "to": "2026-11-04T09:09:04"
+      },
+      "rawPageViews": 3028,
+      "adjustedPageViews": 2858,
+      "botPageViews": 170,
+      "countries": [
+        {
+          "country": "US",
+          "visits": 2670
+        },
+        {
+          "country": "SG",
+          "visits": 171
+        },
+        {
+          "country": "MX",
+          "visits": 20
+        },
+        {
+          "country": "BR",
+          "visits": 16
+        },
+        {
+          "country": "IL",
+          "visits": 14
+        },
+        {
+          "country": "CO",
+          "visits": 12
+        },
+        {
+          "country": "GB",
+          "visits": 12
+        },
+        {
+          "country": "NL",
+          "visits": 11
+        },
+        {
+          "country": "PR",
+          "visits": 10
+        },
+        {
+          "country": "AU",
+          "visits": 9
+        },
+        {
+          "country": "BD",
+          "visits": 8
+        },
+        {
+          "country": "CA",
+          "visits": 8
+        },
+        {
+          "country": "CN",
+          "visits": 6
+        },
+        {
+          "country": "EC",
+          "visits": 6
+        },
+        {
+          "country": "DE",
+          "visits": 6
+        }
+      ]
+    },
+    "2026-11-11": {
+      "dateRange": {
+        "from": "2026-11-04T09:09:08",
+        "to": "2026-11-11T09:09:08"
+      },
+      "rawPageViews": 3470,
+      "adjustedPageViews": 3197,
+      "botPageViews": 273,
+      "countries": [
+        {
+          "country": "US",
+          "visits": 3330
+        },
+        {
+          "country": "SG",
+          "visits": 41
+        },
+        {
+          "country": "PR",
+          "visits": 20
+        },
+        {
+          "country": "CA",
+          "visits": 18
+        },
+        {
+          "country": "MX",
+          "visits": 14
+        },
+        {
+          "country": "FR",
+          "visits": 5
+        },
+        {
+          "country": "NL",
+          "visits": 5
+        },
+        {
+          "country": "AU",
+          "visits": 4
+        },
+        {
+          "country": "CO",
+          "visits": 4
+        },
+        {
+          "country": "BR",
+          "visits": 3
+        },
+        {
+          "country": "CN",
+          "visits": 2
+        },
+        {
+          "country": "ES",
+          "visits": 2
+        },
+        {
+          "country": "FI",
+          "visits": 2
+        },
+        {
+          "country": "JP",
+          "visits": 2
+        },
+        {
+          "country": "PW",
+          "visits": 2
+        }
+      ]
+    },
+    "2026-11-18": {
+      "dateRange": {
+        "from": "2026-11-11T09:09:09",
+        "to": "2026-11-18T09:09:09"
+      },
+      "rawPageViews": 10815,
+      "adjustedPageViews": 10376,
+      "botPageViews": 439,
+      "countries": [
+        {
+          "country": "US",
+          "visits": 5869
+        },
+        {
+          "country": "SG",
+          "visits": 4704
+        },
+        {
+          "country": "CA",
+          "visits": 36
+        },
+        {
+          "country": "NP",
+          "visits": 25
+        },
+        {
+          "country": "MX",
+          "visits": 22
+        },
+        {
+          "country": "AU",
+          "visits": 17
+        },
+        {
+          "country": "IL",
+          "visits": 17
+        },
+        {
+          "country": "PR",
+          "visits": 12
+        },
+        {
+          "country": "ES",
+          "visits": 11
+        },
+        {
+          "country": "IE",
+          "visits": 11
+        },
+        {
+          "country": "GB",
+          "visits": 9
+        },
+        {
+          "country": "BR",
+          "visits": 8
+        },
+        {
+          "country": "DE",
+          "visits": 6
+        },
+        {
+          "country": "CN",
+          "visits": 5
+        },
+        {
+          "country": "FR",
+          "visits": 5
+        }
+      ]
+    },
+    "2026-11-25": {
+      "dateRange": {
+        "from": "2026-11-18T09:09:23",
+        "to": "2026-11-25T09:09:23"
+      },
+      "rawPageViews": 3250,
+      "adjustedPageViews": 2959,
+      "botPageViews": 291,
+      "countries": [
+        {
+          "country": "US",
+          "visits": 2716
+        },
+        {
+          "country": "SG",
+          "visits": 214
+        },
+        {
+          "country": "AT",
+          "visits": 64
+        },
+        {
+          "country": "AU",
+          "visits": 27
+        },
+        {
+          "country": "CN",
+          "visits": 22
+        },
+        {
+          "country": "PR",
+          "visits": 19
+        },
+        {
+          "country": "BR",
+          "visits": 17
+        },
+        {
+          "country": "CA",
+          "visits": 17
+        },
+        {
+          "country": "MX",
+          "visits": 16
+        },
+        {
+          "country": "DE",
+          "visits": 16
+        },
+        {
+          "country": "GB",
+          "visits": 12
+        },
+        {
+          "country": "PT",
+          "visits": 10
+        },
+        {
+          "country": "AR",
+          "visits": 8
+        },
+        {
+          "country": "NO",
+          "visits": 7
+        },
+        {
+          "country": "IN",
+          "visits": 6
+        }
+      ]
+    },
+    "2026-12-02": {
+      "dateRange": {
+        "from": "2026-11-25T09:08:52",
+        "to": "2026-12-02T09:08:52"
+      },
+      "rawPageViews": 6757,
+      "adjustedPageViews": 6405,
+      "botPageViews": 352,
+      "countries": [
+        {
+          "country": "US",
+          "visits": 4366
+        },
+        {
+          "country": "PK",
+          "visits": 196
+        },
+        {
+          "country": "AR",
+          "visits": 169
+        },
+        {
+          "country": "BD",
+          "visits": 166
+        },
+        {
+          "country": "BR",
+          "visits": 152
+        },
+        {
+          "country": "IN",
+          "visits": 114
+        },
+        {
+          "country": "ZA",
+          "visits": 105
+        },
+        {
+          "country": "SG",
+          "visits": 100
+        },
+        {
+          "country": "MX",
+          "visits": 81
+        },
+        {
+          "country": "NG",
+          "visits": 62
+        },
+        {
+          "country": "CO",
+          "visits": 61
+        },
+        {
+          "country": "TR",
+          "visits": 58
+        },
+        {
+          "country": "CL",
+          "visits": 57
+        },
+        {
+          "country": "VN",
+          "visits": 54
+        },
+        {
+          "country": "KE",
+          "visits": 47
+        }
+      ]
+    }
+  }
+}
