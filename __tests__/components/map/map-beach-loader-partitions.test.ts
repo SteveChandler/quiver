@@ -695,4 +695,58 @@ describe("loadBeachesAndWaveHeights — swell partitions", () => {
   expect(result.locations[1]).toMatchObject({ id: "b", waterQualityEvidence: { source: "sample", sampleDate: "2026-08-11" } });
   expect(result.waveHeightMap.has("b")).toBe(false);
   global.fetch = originalFetch;
+
+});
+
+describe("loadBeachesAndWaveHeights — batches", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("reports each forecast batch as it lands, before the slowest batch (map_globe_intro)", async () => {
+    let releaseFirst!: () => void;
+    const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    global.fetch = jest.fn(async (url: string) => {
+      const ids = (new URL(url, "https://example.test").searchParams.get("beachIds") ?? "").split(",");
+      if (ids.includes("beach-0")) await firstHeld;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ data: {
+          recommendationLabels: Object.fromEntries(ids.map((id) => [id, "Maybe"])),
+          hourlySwellTimeline: {
+            timestamps: ["2026-07-10T20:00:00.000Z"],
+            partitionsByBeach: Object.fromEntries(ids.map((id) => [id, [partition()]])),
+            hasMore: false,
+            nextStart: null,
+          },
+        } }),
+      } as Response;
+    }) as unknown as typeof fetch;
+    const beaches = Array.from({ length: 25 }, (_, index) => beach(`beach-${index}`, 32.7 + index * 0.02, -117.2));
+    const partials: Array<{ timelineIds: string[]; status: string }> = [];
+    const loading = loadBeachesAndWaveHeights(
+      32.7, -117.2, beaches,
+      { fetchNearbyBeaches: async () => ({ data: [] }) },
+      {
+        timeline: "hourly",
+        timelineOnly: true,
+        onBatchLoaded: (partial) => partials.push({
+          timelineIds: Object.keys(partial.hourlySwellTimeline?.partitionsByBeach ?? {}),
+          status: partial.forecastStatus,
+        }),
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(partials).toHaveLength(1);
+    expect(partials[0].timelineIds).toHaveLength(5);
+    expect(partials[0].timelineIds).not.toContain("beach-0");
+    expect(partials[0].status).toBe("ready");
+    releaseFirst();
+    const result = await loading;
+    expect(partials).toHaveLength(2);
+    expect(partials[1].timelineIds).toHaveLength(25);
+    expect(Object.keys(result.hourlySwellTimeline!.partitionsByBeach)).toHaveLength(25);
+  });
 });
