@@ -5,8 +5,8 @@
 
 export type MapGlobeMode = "off" | "projection" | "intro";
 
-/** Turning: idle spin. Holding: input stopped the spin, fly waits for a target. */
-export type GlobeIntroPhase = "turning" | "holding" | "flying" | "done";
+/** Turning: idle spin. Flying: the automatic fly-in. Done: the user owns the camera. */
+export type GlobeIntroPhase = "turning" | "flying" | "done";
 
 export const GLOBE_INTRO_CENTER: [number, number] = [-135, 28]; // [lon, lat], east Pacific
 export const GLOBE_INTRO_ZOOM = 1.6;
@@ -17,6 +17,8 @@ export const GLOBE_INTRO_FLY_DURATION_MS = 3500;
 export const GLOBE_INTRO_AUTO_FLY_DELAY_MS = 4000;
 // If no coast target arrives, give the camera back instead of holding the user in space.
 export const GLOBE_INTRO_MAX_WAIT_MS = 15000;
+// Below this zoom the swell field has no data to draw.
+export const GLOBE_SPACE_ZOOM = 6;
 
 // Campaign and click-id params are not deep links.
 const NON_DEEP_LINK_PARAM = /^(utm_[a-z_]+|gclid|fbclid|msclkid|ttclid)$/i;
@@ -42,22 +44,30 @@ export function resolveMapGlobeMode(input: {
   return "intro";
 }
 
-/** Milliseconds until the fly-in starts, or null while it must keep waiting. */
+/** Milliseconds until the automatic fly-in starts, or null while none may start. */
 export function globeIntroFlyDelayMs(input: {
   phase: GlobeIntroPhase;
   hasTarget: boolean;
   beachesReady: boolean;
 }): number | null {
-  if (!input.hasTarget) return null;
-  if (input.phase === "holding") return 0;
   if (input.phase !== "turning") return null;
-  if (!input.beachesReady) return null;
+  if (!input.hasTarget || !input.beachesReady) return null;
   return GLOBE_INTRO_AUTO_FLY_DELAY_MS;
 }
 
-/** The phase after the first pointer, touch, wheel or key input. */
-export function globeIntroPhaseAfterInput(phase: GlobeIntroPhase): GlobeIntroPhase {
-  return phase === "turning" ? "holding" : phase;
+// Keys Mapbox's keyboard handler moves the camera with.
+const MAP_KEYBOARD_MOVE_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_",
+]);
+
+/** A keydown that moves the map camera, so the user has taken the globe. */
+export function isMapKeyboardMove(key: string): boolean {
+  return MAP_KEYBOARD_MOVE_KEYS.has(key);
+}
+
+/** The swell field and its status note have nothing to show from space. */
+export function isGlobeSpaceZoom(zoom: number): boolean {
+  return zoom < GLOBE_SPACE_ZOOM;
 }
 
 /** [lon, lat] for the next turn segment; westward so the planet turns like the Earth. */

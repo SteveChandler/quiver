@@ -131,7 +131,8 @@ import {
   GLOBE_INTRO_TURN_SEGMENT_MS,
   GLOBE_INTRO_ZOOM,
   globeIntroFlyDelayMs,
-  globeIntroPhaseAfterInput,
+  isGlobeSpaceZoom,
+  isMapKeyboardMove,
   nextGlobeTurnCenter,
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
@@ -169,20 +170,6 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const EMPTY_FLOW_FIELD: FlowField = { cols: 0, rows: 0, cells: [] };
 
-type GestureHandler = { enable(): void; disable(): void };
-
-function globeIntroGestureHandlers(map: mapboxgl.Map): GestureHandler[] {
-  return [
-    map.dragPan,
-    map.scrollZoom,
-    map.boxZoom,
-    map.dragRotate,
-    map.keyboard,
-    map.doubleClickZoom,
-    map.touchZoomRotate,
-    map.touchPitch,
-  ].filter((handler): handler is NonNullable<typeof handler> => Boolean(handler));
-}
 
 function clearMapDebugCenter(): void {
   if (
@@ -673,6 +660,10 @@ export function InteractiveMap({
   const [globeIntroTarget, setGlobeIntroTarget] = useState<MapCameraCommand | null>(null);
   // True until the first command lands after a planet open: the current zoom is space.
   const globeLandingPendingRef = useRef(globeIntro);
+  // True while the fly-in stops the idle turn, so that stop's moveend is not a view.
+  const globeTurnStoppingRef = useRef(false);
+  // Set when the user takes the globe; later opening commands no longer move the camera.
+  const globeUserTookCameraRef = useRef(false);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
   const markerSignatureRef = useRef<Record<string, string>>({});
   const placementMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -820,6 +811,8 @@ export function InteractiveMap({
   const hourlyTimelineBeachIdsRef = useRef<string[]>([]);
   const lastRegionViewportKeyRef = useRef<string | null>(null);
   const appliedCameraCommandIdRef = useRef<number | null>(null);
+  const latestCameraCommandIdRef = useRef<number | null>(cameraCommand?.id ?? null);
+  latestCameraCommandIdRef.current = cameraCommand?.id ?? null;
   const clusterCleanupRef = useRef<Map<string, () => void>>(new Map());
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onWaveHeightsChangeRef = useRef(onWaveHeightsChange);
@@ -2643,10 +2636,6 @@ export function InteractiveMap({
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
     });
-    // Lock gestures before load too: a drag then would end the opening in space.
-    if (opensAtPlanet) {
-      for (const handler of globeIntroGestureHandlers(map)) handler.disable();
-    }
     map.addControl(
       new mapboxgl.AttributionControl({ compact: true }),
       "top-right"
@@ -2844,7 +2833,7 @@ export function InteractiveMap({
       }
       // The idle globe turn is not a view anyone chose: no tracking, bounds or loads.
       const introPhase = globeIntroPhaseRef.current;
-      if (introPhase === "turning" || introPhase === "holding") return;
+      if (introPhase === "turning" || globeTurnStoppingRef.current) return;
       const pendingLeashCommand = pendingLeashCommandRef.current;
       const { lng: longitude, lat: latitude } = map.getCenter();
       if (
@@ -3224,46 +3213,46 @@ export function InteractiveMap({
     };
   }, [isMapReady, globeIntroPhase]);
 
-  // The first pointer, touch, wheel or key input anywhere stops the turn for good.
-  useEffect(() => {
-    if (globeIntroPhase !== "turning") return;
-    const stopTurn = (): void => {
-      if (globeIntroPhaseRef.current !== "turning") return;
-      setGlobeIntroPhase(globeIntroPhaseAfterInput("turning"));
-      mapRef.current?.stop();
-    };
-    const inputEvents = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
-    for (const type of inputEvents) {
-      window.addEventListener(type, stopTurn, { capture: true, passive: true });
-    }
-    return () => {
-      for (const type of inputEvents) {
-        window.removeEventListener(type, stopTurn, { capture: true });
-      }
-    };
-  }, [globeIntroPhase, setGlobeIntroPhase]);
-
-  // Gesture handlers stay off through the opening: a drag or wheel would stop the
-  // fly-in it started and leave the user in space with no beaches.
-  const globeIntroLocksCamera = globeIntroPhase !== "done";
+  // The first pointer, touch, wheel or keyboard move on the map hands the globe to
+  // the user: the turn stops, no fly-in follows, and a gesture during the fly wins.
+  // Input elsewhere (search box, toolbar) does not end the opening by itself.
+  const globeIntroRunning = globeIntroPhase !== "done";
   useEffect(() => {
     const map = mapRef.current;
-    if (!isMapReady || !map || !globeIntroLocksCamera) return;
-    // This map never turns these off elsewhere, so the opening owns their state.
-    const handlers = globeIntroGestureHandlers(map);
-    for (const handler of handlers) handler.disable();
-    return () => {
-      if (mapRef.current !== map) return;
-      for (const handler of handlers) handler.enable();
+    if (!isMapReady || !map || !globeIntroRunning) return;
+    const container = map.getContainer();
+    const handOver = (): void => {
+      if (globeIntroPhaseRef.current === "done") return;
+      globeUserTookCameraRef.current = true;
+      // Drop the held opening target: the user's drag also hands the camera owner
+      // to "user", and that must not replay the held command as a fly.
+      appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
+      setGlobeIntroPhase("done");
+      setGlobeIntroTarget(null);
+      map.stop();
     };
-  }, [isMapReady, globeIntroLocksCamera]);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isMapKeyboardMove(event.key)) handOver();
+    };
+    const pointerEvents = ["pointerdown", "touchstart", "wheel"] as const;
+    for (const type of pointerEvents) {
+      container.addEventListener(type, handOver, { capture: true, passive: true });
+    }
+    container.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => {
+      for (const type of pointerEvents) {
+        container.removeEventListener(type, handOver, { capture: true });
+      }
+      container.removeEventListener("keydown", onKeyDown, { capture: true });
+    };
+  }, [isMapReady, globeIntroRunning, setGlobeIntroPhase]);
 
   const startGlobeFlyIn = useCallback(
     (map: mapboxgl.Map, target: MapCameraCommand): void => {
-      // Stop the turn while still "holding" so its moveend is ignored, then fly.
-      setGlobeIntroPhase("holding");
-      map.stop();
       setGlobeIntroPhase("flying");
+      globeTurnStoppingRef.current = true;
+      map.stop();
+      globeTurnStoppingRef.current = false;
       applyCameraCommand(map, target, true);
       map.once("moveend", () => {
         if (globeIntroPhaseRef.current !== "flying") return;
@@ -3291,10 +3280,9 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map) return;
-    if (globeIntroPhase !== "turning" && globeIntroPhase !== "holding") return;
+    if (globeIntroPhase !== "turning") return;
     const timer = window.setTimeout(() => {
-      const phase = globeIntroPhaseRef.current;
-      if (phase !== "turning" && phase !== "holding") return;
+      if (globeIntroPhaseRef.current !== "turning") return;
       if (globeIntroTarget) {
         startGlobeFlyIn(map, globeIntroTarget);
         return;
@@ -3312,14 +3300,20 @@ export function InteractiveMap({
     if (!isMapReady || !map || !cameraCommand) return;
     if (appliedCameraCommandIdRef.current === cameraCommand.id) return;
 
+    // An opening command (GPS, home beach) that resolves after the user took the
+    // globe is not a fly anyone asked for; search and "Use Near Me" end the opening.
+    if (globeIntro && globeUserTookCameraRef.current) {
+      appliedCameraCommandIdRef.current = cameraCommand.id;
+      return;
+    }
     const introPhase = globeIntroPhaseRef.current;
-    if (introPhase === "turning" || introPhase === "holding") {
+    if (introPhase === "turning") {
       // Hold the location until the fly-in; the latest one wins.
       setGlobeIntroTarget(cameraCommand);
       return;
     }
     applyCameraCommand(map, cameraCommand, introPhase === "flying");
-  }, [cameraCommand, isMapReady, applyCameraCommand]);
+  }, [cameraCommand, isMapReady, applyCameraCommand, globeIntro]);
 
   // Re-populate locations when beaches prop changes (filters applied)
   useEffect(() => {
@@ -3806,7 +3800,9 @@ export function InteractiveMap({
         )}
       {showMapChrome &&
         showSwellField &&
-        swellFieldLoadStatus === "empty" && (
+        swellFieldLoadStatus === "empty" &&
+        // From space there is never field data; the note would only read as broken.
+        !(globeProjection && isGlobeSpaceZoom(currentZoom)) && (
         <div
           data-testid="swell-field-empty-note"
           className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 px-3 py-1.5 text-[11px] text-white/80"

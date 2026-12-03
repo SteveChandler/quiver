@@ -1,7 +1,8 @@
 import {
   GLOBE_INTRO_AUTO_FLY_DELAY_MS,
   globeIntroFlyDelayMs,
-  globeIntroPhaseAfterInput,
+  isGlobeSpaceZoom,
+  isMapKeyboardMove,
   isPlainMapOpen,
   nextGlobeTurnCenter,
   resolveMapGlobeMode,
@@ -72,41 +73,45 @@ describe("isPlainMapOpen", () => {
 });
 
 describe("globeIntroFlyDelayMs", () => {
-  it("waits while there is no coast target", () => {
+  it("waits while there is no coast target or no beaches", () => {
     expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: false, beachesReady: true })).toBeNull();
-    expect(globeIntroFlyDelayMs({ phase: "holding", hasTarget: false, beachesReady: true })).toBeNull();
+    expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: true, beachesReady: false })).toBeNull();
   });
 
   it("starts on its own about 4 s after beaches resolve", () => {
-    expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: true, beachesReady: false })).toBeNull();
     expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: true, beachesReady: true })).toBe(
       GLOBE_INTRO_AUTO_FLY_DELAY_MS,
     );
   });
 
-  it("starts at once after the first input", () => {
-    expect(globeIntroFlyDelayMs({ phase: "holding", hasTarget: true, beachesReady: false })).toBe(0);
-  });
-
-  it("never schedules a second fly", () => {
-    expect(globeIntroFlyDelayMs({ phase: "flying", hasTarget: true, beachesReady: true })).toBeNull();
+  it("never flies once the user owns the globe, and never twice", () => {
     expect(globeIntroFlyDelayMs({ phase: "done", hasTarget: true, beachesReady: true })).toBeNull();
+    expect(globeIntroFlyDelayMs({ phase: "flying", hasTarget: true, beachesReady: true })).toBeNull();
   });
 });
 
 describe("globe turn", () => {
-  it("stops for good on the first input", () => {
-    expect(globeIntroPhaseAfterInput("turning")).toBe("holding");
-    expect(globeIntroPhaseAfterInput("holding")).toBe("holding");
-    expect(globeIntroPhaseAfterInput("flying")).toBe("flying");
-    expect(globeIntroPhaseAfterInput("done")).toBe("done");
-  });
-
   it("turns slowly west at 2 to 3 degrees a second", () => {
     const [lon, lat] = nextGlobeTurnCenter({ lon: -135, lat: 28 }, 1000);
     expect(lat).toBe(28);
     expect(-135 - lon).toBeGreaterThanOrEqual(2);
     expect(-135 - lon).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("map input that hands over the globe", () => {
+  it("counts only keys that move the map camera", () => {
+    for (const key of ["ArrowUp", "ArrowLeft", "+", "-"]) expect(isMapKeyboardMove(key)).toBe(true);
+    for (const key of ["a", "Enter", "Tab", " "]) expect(isMapKeyboardMove(key)).toBe(false);
+  });
+});
+
+describe("isGlobeSpaceZoom", () => {
+  it("is space below zoom 6 only", () => {
+    expect(isGlobeSpaceZoom(1.6)).toBe(true);
+    expect(isGlobeSpaceZoom(5.9)).toBe(true);
+    expect(isGlobeSpaceZoom(6)).toBe(false);
+    expect(isGlobeSpaceZoom(12)).toBe(false);
   });
 });
 
