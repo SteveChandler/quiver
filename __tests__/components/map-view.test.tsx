@@ -394,6 +394,88 @@ describe("MapView", () => {
     expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(21.29, -157.86, { background: true });
   });
 
+  describe("zoom gestures on the globe (map_globe_intro)", () => {
+    const FLAG = "NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED";
+    const original = process.env[FLAG];
+    afterEach(() => {
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+
+    function endZoomAt(center: { lat: number; lon: number }): void {
+      const report = lastMapContentProps.onUserCameraInteraction as (interaction: {
+        action: "zoom";
+        center: { lat: number; lon: number };
+        phase: "start" | "end";
+      }) => void;
+      act(() => report({ action: "zoom", center, phase: "start" }));
+      act(() => report({ action: "zoom", center, phase: "end" }));
+    }
+
+    const huntingtonList = [
+      { id: "hb", lat: 33.66, lon: -118.0 } as Beach,
+      { id: "np", lat: 33.6, lon: -117.9 } as Beach,
+    ];
+
+    it("reloads the beach list when a zoom ends far from it", () => {
+      process.env[FLAG] = "true";
+      mockFilteredBeaches = huntingtonList;
+      render(<MapView />);
+      mockLoadNearbyBeaches.mockClear();
+      endZoomAt({ lat: 32.7, lon: -117.5 });
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7, -117.5, { background: true });
+    });
+
+    it("keeps the beach list when a zoom ends near it", () => {
+      process.env[FLAG] = "true";
+      mockFilteredBeaches = huntingtonList;
+      render(<MapView />);
+      mockLoadNearbyBeaches.mockClear();
+      endZoomAt({ lat: 33.64, lon: -117.96 });
+      expect(mockLoadNearbyBeaches).not.toHaveBeenCalled();
+    });
+
+    function endPanAt(center: { lat: number; lon: number }, zoom: number): void {
+      const report = lastMapContentProps.onUserCameraInteraction as (interaction: {
+        action: "pan";
+        center: { lat: number; lon: number };
+        phase: "start" | "end";
+        zoom?: number;
+      }) => void;
+      act(() => report({ action: "pan", center, phase: "start" }));
+      act(() => report({ action: "pan", center, phase: "end", zoom }));
+    }
+
+    it("keeps the beach list when a spin of the planet ends in space", () => {
+      process.env[FLAG] = "true";
+      mockFilteredBeaches = huntingtonList;
+      render(<MapView />);
+      mockLoadNearbyBeaches.mockClear();
+      endPanAt({ lat: 33.66, lon: -32 }, 1.6);
+      expect(mockLoadNearbyBeaches).not.toHaveBeenCalled();
+      endPanAt({ lat: 33.7, lon: -118.1 }, 8);
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(33.7, -118.1, { background: true });
+    });
+
+    it("still reloads after a far-out pan with the flag off", () => {
+      delete process.env[FLAG];
+      mockFilteredBeaches = huntingtonList;
+      render(<MapView />);
+      mockLoadNearbyBeaches.mockClear();
+      endPanAt({ lat: 33.66, lon: -32 }, 1.6);
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(33.66, -32, { background: true });
+    });
+
+    it("keeps today's zoom behaviour with the flag off", () => {
+      delete process.env[FLAG];
+      mockFilteredBeaches = huntingtonList;
+      render(<MapView />);
+      mockLoadNearbyBeaches.mockClear();
+      endZoomAt({ lat: 32.7, lon: -117.5 });
+      expect(mockLoadNearbyBeaches).not.toHaveBeenCalled();
+    });
+  });
+
   describe("clearing the toolbar search", () => {
     const terramar = {
       id: "terramar",

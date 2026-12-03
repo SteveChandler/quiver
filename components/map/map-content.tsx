@@ -65,6 +65,8 @@ interface MapContentProps {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    /** Camera zoom at the end of the gesture (end phase only). */
+    zoom?: number;
   }) => void;
   autoNavigateOnMarkerClick?: boolean;
   showSwellField?: boolean;
@@ -314,7 +316,11 @@ export function MapContent({
             globeProjection={globeMode !== "off"}
             verdictDotMarkers={globeMode !== "off"}
             // Any explicit command or user camera move ends the opening.
-            globeIntro={globeMode === "intro" && cameraOwner === "initial"}
+            globeIntro={
+              (globeMode === "intro" || globeMode === "intro-still") &&
+              cameraOwner === "initial"
+            }
+            globeIntroTurn={globeMode === "intro"}
             className="absolute inset-0 z-0 w-full h-full"
           />
         </DataErrorBoundary>

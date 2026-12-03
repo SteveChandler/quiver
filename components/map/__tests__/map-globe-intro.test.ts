@@ -1,11 +1,12 @@
 import {
-  GLOBE_INTRO_AUTO_FLY_DELAY_MS,
-  globeIntroFlyDelayMs,
+  initialGlobeIntroPhase,
   isGlobeSpaceZoom,
   isMapKeyboardMove,
   isPlainMapOpen,
   nextGlobeTurnCenter,
   resolveMapGlobeMode,
+  shouldDiveToBeach,
+  shouldReloadBeachListAfterZoom,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -15,7 +16,6 @@ const FLAG = "NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED";
 const plainOpen = {
   flagEnabled: true,
   isPlainOpen: true,
-  hasStoredLastView: false,
   reducedMotion: false,
 };
 
@@ -45,17 +45,57 @@ describe("resolveMapGlobeMode", () => {
     ).toBe("off");
   });
 
-  it("runs the intro only on a plain first open with motion allowed", () => {
+  it("opens at the turning planet on every plain open", () => {
     expect(resolveMapGlobeMode(plainOpen)).toBe("intro");
   });
 
-  it("keeps the globe projection but no intro for reduced motion", () => {
-    expect(resolveMapGlobeMode({ ...plainOpen, reducedMotion: true })).toBe("projection");
+  it("opens at a still planet for reduced motion", () => {
+    expect(resolveMapGlobeMode({ ...plainOpen, reducedMotion: true })).toBe("intro-still");
   });
 
-  it("skips the intro for deep links and return visits", () => {
+  it("opens deep links where they point, on the globe projection", () => {
     expect(resolveMapGlobeMode({ ...plainOpen, isPlainOpen: false })).toBe("projection");
-    expect(resolveMapGlobeMode({ ...plainOpen, hasStoredLastView: true })).toBe("projection");
+    expect(resolveMapGlobeMode({ ...plainOpen, isPlainOpen: false, reducedMotion: true })).toBe(
+      "projection",
+    );
+  });
+});
+
+describe("initialGlobeIntroPhase", () => {
+  it("turns at the planet, rests for reduced motion, and is done at the coast", () => {
+    expect(initialGlobeIntroPhase({ planet: true, turn: true })).toBe("turning");
+    expect(initialGlobeIntroPhase({ planet: true, turn: false })).toBe("still");
+    expect(initialGlobeIntroPhase({ planet: false, turn: true })).toBe("done");
+  });
+});
+
+describe("shouldDiveToBeach", () => {
+  it("dives from above the coast zoom and not at or near it", () => {
+    expect(shouldDiveToBeach(1.6, 12)).toBe(true);
+    expect(shouldDiveToBeach(9, 12)).toBe(true);
+    expect(shouldDiveToBeach(11.8, 12)).toBe(false);
+    expect(shouldDiveToBeach(14, 12)).toBe(false);
+  });
+});
+
+describe("shouldReloadBeachListAfterZoom", () => {
+  const huntingtonList = [
+    { lat: 33.66, lon: -118.0 },
+    { lat: 33.6, lon: -117.9 },
+    { lat: 33.72, lon: -118.08 },
+  ];
+
+  it("reloads when the zoom ends more than 10 miles from the list centre", () => {
+    expect(shouldReloadBeachListAfterZoom({ lat: 32.7, lon: -117.5 }, huntingtonList)).toBe(true);
+  });
+
+  it("keeps the list when the zoom ends near its centre", () => {
+    expect(shouldReloadBeachListAfterZoom({ lat: 33.65, lon: -117.98 }, huntingtonList)).toBe(false);
+  });
+
+  it("reloads when the list is empty or has no coordinates", () => {
+    expect(shouldReloadBeachListAfterZoom({ lat: 33.65, lon: -117.98 }, [])).toBe(true);
+    expect(shouldReloadBeachListAfterZoom({ lat: 33.65, lon: -117.98 }, [{ lat: null, lon: null }])).toBe(true);
   });
 });
 
@@ -69,24 +109,6 @@ describe("isPlainMapOpen", () => {
     expect(isPlainMapOpen(new URLSearchParams("search=Capitola"))).toBe(false);
     expect(isPlainMapOpen(new URLSearchParams("type=reef"))).toBe(false);
     expect(isPlainMapOpen(new URLSearchParams("share=1&utm_source=x"))).toBe(false);
-  });
-});
-
-describe("globeIntroFlyDelayMs", () => {
-  it("waits while there is no coast target or no beaches", () => {
-    expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: false, beachesReady: true })).toBeNull();
-    expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: true, beachesReady: false })).toBeNull();
-  });
-
-  it("starts on its own about 4 s after beaches resolve", () => {
-    expect(globeIntroFlyDelayMs({ phase: "turning", hasTarget: true, beachesReady: true })).toBe(
-      GLOBE_INTRO_AUTO_FLY_DELAY_MS,
-    );
-  });
-
-  it("never flies once the user owns the globe, and never twice", () => {
-    expect(globeIntroFlyDelayMs({ phase: "done", hasTarget: true, beachesReady: true })).toBeNull();
-    expect(globeIntroFlyDelayMs({ phase: "flying", hasTarget: true, beachesReady: true })).toBeNull();
   });
 });
 

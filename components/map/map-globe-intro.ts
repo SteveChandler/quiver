@@ -1,12 +1,19 @@
 /**
  * Pure decisions for the /map globe opening (feature map_globe_intro).
- * The map opens at a planet view, turns slowly, then flies to the user's coast.
+ * The map opens at a planet view and stays there until the user acts: a drag
+ * spins the globe, a click on a beach dot dives to it.
  */
 
-export type MapGlobeMode = "off" | "projection" | "intro";
+import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 
-/** Turning: idle spin. Flying: the automatic fly-in. Done: the user owns the camera. */
-export type GlobeIntroPhase = "turning" | "flying" | "done";
+/** intro: planet with the idle turn. intro-still: planet, no turn (reduced motion). */
+export type MapGlobeMode = "off" | "projection" | "intro" | "intro-still";
+
+/**
+ * Turning: idle spin. Still: the planet waits (turn stopped to face the coast,
+ * or reduced motion). Done: the user or an explicit command owns the camera.
+ */
+export type GlobeIntroPhase = "turning" | "still" | "done";
 
 export const GLOBE_INTRO_CENTER: [number, number] = [-135, 28]; // [lon, lat], east Pacific
 export const GLOBE_INTRO_ZOOM = 1.6;
@@ -14,9 +21,12 @@ export const GLOBE_INTRO_TURN_DEGREES_PER_SECOND = 2.5;
 // Long linear segments: each segment end fires one moveend, so keep them few.
 export const GLOBE_INTRO_TURN_SEGMENT_MS = 8000;
 export const GLOBE_INTRO_FLY_DURATION_MS = 3500;
-export const GLOBE_INTRO_AUTO_FLY_DELAY_MS = 4000;
-// If no coast target arrives, give the camera back instead of holding the user in space.
-export const GLOBE_INTRO_MAX_WAIT_MS = 15000;
+// A slow ease that turns the user's coast to face the camera, at the planet zoom.
+export const GLOBE_FACE_COAST_DURATION_MS = 2500;
+// The "Globe view" control shows from this zoom up.
+export const GLOBE_VIEW_CONTROL_MIN_ZOOM = 4;
+// A zoom that ends this far from the beach list's centre reloads the list.
+export const GLOBE_LIST_RELOAD_MILES = 10;
 // Below this zoom the swell field has no data to draw.
 export const GLOBE_SPACE_ZOOM = 6;
 
@@ -33,26 +43,46 @@ export function isPlainMapOpen(params: { keys(): IterableIterator<string> }): bo
 export function resolveMapGlobeMode(input: {
   flagEnabled: boolean;
   isPlainOpen: boolean;
-  hasStoredLastView: boolean;
   reducedMotion: boolean;
 }): MapGlobeMode {
   if (!input.flagEnabled) return "off";
-  if (input.reducedMotion) return "projection";
+  // Deep links and share links open where they point, on the globe projection.
   if (!input.isPlainOpen) return "projection";
-  // A return visit opens at the last view, as today.
-  if (input.hasStoredLastView) return "projection";
-  return "intro";
+  // Every plain open starts at the planet; reduced motion keeps it still.
+  return input.reducedMotion ? "intro-still" : "intro";
 }
 
-/** Milliseconds until the automatic fly-in starts, or null while none may start. */
-export function globeIntroFlyDelayMs(input: {
-  phase: GlobeIntroPhase;
-  hasTarget: boolean;
-  beachesReady: boolean;
-}): number | null {
-  if (input.phase !== "turning") return null;
-  if (!input.hasTarget || !input.beachesReady) return null;
-  return GLOBE_INTRO_AUTO_FLY_DELAY_MS;
+/** The first phase of a planet open. */
+export function initialGlobeIntroPhase(mode: { planet: boolean; turn: boolean }): GlobeIntroPhase {
+  if (!mode.planet) return "done";
+  return mode.turn ? "turning" : "still";
+}
+
+/**
+ * A beach-dot click below the coast zoom dives to the beach first; at or above
+ * it the click opens the preview at once, as before.
+ */
+export function shouldDiveToBeach(zoom: number, coastZoom: number): boolean {
+  return zoom < coastZoom - 0.5;
+}
+
+/** A zoom gesture that ends far from the loaded beach list must reload it. */
+export function shouldReloadBeachListAfterZoom(
+  center: { lat: number; lon: number },
+  beaches: ReadonlyArray<{ lat?: number | null; lon?: number | null }>,
+): boolean {
+  let latSum = 0;
+  let lonSum = 0;
+  let count = 0;
+  for (const beach of beaches) {
+    if (!Number.isFinite(beach.lat) || !Number.isFinite(beach.lon)) continue;
+    latSum += beach.lat as number;
+    lonSum += beach.lon as number;
+    count += 1;
+  }
+  if (count === 0) return true;
+  const miles = calculateDistanceInMiles(center, { lat: latSum / count, lon: lonSum / count });
+  return !Number.isFinite(miles) || miles > GLOBE_LIST_RELOAD_MILES;
 }
 
 // Keys Mapbox's keyboard handler moves the camera with.

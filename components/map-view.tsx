@@ -17,8 +17,10 @@ import {
 } from "@/components/map/map-camera-command";
 import { type SwellLayerId } from "@/components/map/swell-map-theme";
 import {
+  isGlobeSpaceZoom,
   isPlainMapOpen,
   resolveMapGlobeMode,
+  shouldReloadBeachListAfterZoom,
   type MapGlobeMode,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
@@ -115,21 +117,6 @@ async function resolveLastViewedCenter(): Promise<{
   }
 }
 
-// Set once the globe opening has played, so a return visit opens at the coast.
-const GLOBE_INTRO_SEEN_KEY = "quiver:mapGlobeIntroSeen";
-
-function hasStoredLastView(): boolean {
-  try {
-    if (typeof window === "undefined") return false;
-    return (
-      !!window.localStorage.getItem(LAST_BEACH_KEY) ||
-      !!window.localStorage.getItem(GLOBE_INTRO_SEEN_KEY)
-    );
-  } catch {
-    return false;
-  }
-}
-
 // Read the media query directly: useReducedMotion starts false until its effect runs.
 function prefersReducedMotion(): boolean {
   return (
@@ -149,18 +136,9 @@ export function MapView() {
     resolveMapGlobeMode({
       flagEnabled: isMapGlobeIntroEnabled(),
       isPlainOpen: isPlainMapOpen(searchParams),
-      hasStoredLastView: hasStoredLastView(),
       reducedMotion: prefersReducedMotion(),
     }),
   );
-  useEffect(() => {
-    if (globeMode !== "intro") return;
-    try {
-      window.localStorage.setItem(GLOBE_INTRO_SEEN_KEY, "1");
-    } catch {
-      // Storage off: the opening plays again next visit, which is harmless.
-    }
-  }, [globeMode]);
   const [showFieldGuide, setShowFieldGuide] = useState(false);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
@@ -241,6 +219,9 @@ export function MapView() {
     toggleBreakType,
     clearAllFilters,
   } = useBeachSearch();
+  // Read at gesture end without re-creating the interaction handler per list.
+  const filteredBeachesRef = useRef(filteredBeaches);
+  filteredBeachesRef.current = filteredBeaches;
   const { customSpots } = useCustomSpots();
   const viewCenter = exploredCenter ?? cameraCommand?.center ?? null;
   const viewTimezone = useMemo(
@@ -585,18 +566,32 @@ export function MapView() {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    zoom?: number;
   }) => {
     if (interaction.phase === "end") {
       exploredCenterRef.current = interaction.center;
       setExploredCenter(interaction.center);
-      if (interaction.action === "pan" && !searchQuery.trim()) {
+      if (searchQuery.trim()) return;
+      // A spin of the planet keeps the list: from space the centre is often open
+      // ocean, and an empty list would take every dot off the globe.
+      if (globeMode !== "off" && interaction.zoom !== undefined && isGlobeSpaceZoom(interaction.zoom)) {
+        return;
+      }
+      // On the globe a zoom can travel far (from the planet down to a coast), so a
+      // zoom that ends away from the loaded list reloads it, as a pan does.
+      const reload =
+        interaction.action === "pan" ||
+        (globeMode !== "off" &&
+          interaction.action === "zoom" &&
+          shouldReloadBeachListAfterZoom(interaction.center, filteredBeachesRef.current));
+      if (reload) {
         void loadNearbyBeaches(interaction.center.lat, interaction.center.lon, { background: true });
       }
       return;
     }
     cameraOwnerRef.current = "user";
     setCameraOwner("user");
-  }, [loadNearbyBeaches, searchQuery]);
+  }, [globeMode, loadNearbyBeaches, searchQuery]);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||

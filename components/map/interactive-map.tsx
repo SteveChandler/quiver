@@ -12,7 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ChevronDown, ChevronUp, LoaderCircle } from "lucide-react";
+import { ChevronDown, ChevronUp, Globe2, LoaderCircle } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import type { PaintSpecification } from "mapbox-gl";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
@@ -126,14 +126,16 @@ import type { MapCameraCommand } from "@/components/map/map-camera-command";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
 import {
   GLOBE_INTRO_CENTER,
+  GLOBE_FACE_COAST_DURATION_MS,
   GLOBE_INTRO_FLY_DURATION_MS,
-  GLOBE_INTRO_MAX_WAIT_MS,
   GLOBE_INTRO_TURN_SEGMENT_MS,
   GLOBE_INTRO_ZOOM,
-  globeIntroFlyDelayMs,
+  GLOBE_VIEW_CONTROL_MIN_ZOOM,
+  initialGlobeIntroPhase,
   isGlobeSpaceZoom,
   isMapKeyboardMove,
   nextGlobeTurnCenter,
+  shouldDiveToBeach,
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
@@ -169,6 +171,12 @@ const PARTICLE_VELOCITY_SMOOTHING: Record<FlowComponentId, number> = {
 const HOUR_MS = 60 * 60 * 1000;
 
 const EMPTY_FLOW_FIELD: FlowField = { cols: 0, rows: 0, cells: [] };
+
+// Command bounds go straight to Mapbox fitBounds, so they are [[lon, lat], [lon, lat]].
+function boundsCenter(bounds: MapCameraCommand["bounds"]): { lat: number; lon: number } | null {
+  if (!bounds) return null;
+  return { lon: (bounds[0][0] + bounds[1][0]) / 2, lat: (bounds[0][1] + bounds[1][1]) / 2 };
+}
 
 
 function clearMapDebugCenter(): void {
@@ -402,6 +410,8 @@ interface InteractiveMapProps {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    /** Camera zoom at the end of the gesture (end phase only). */
+    zoom?: number;
   }) => void;
   onLocationMove?: (latlng: mapboxgl.LngLat, beach: Beach) => void;
   onBoundsChange?: (
@@ -458,10 +468,13 @@ interface InteractiveMapProps {
   /** Globe projection with the Deep Twilight atmosphere. Read once at mount. */
   globeProjection?: boolean;
   /**
-   * Open at the planet view, turn, then fly to the first location command.
-   * Read at mount to start; turning false later ends the opening at once.
+   * Open at the planet view and stay there until the user acts. Opening location
+   * commands only turn the globe to face that coast. Read at mount to start;
+   * turning false later (an explicit command) ends the opening at once.
    */
   globeIntro?: boolean;
+  /** With globeIntro: the planet turns slowly until the first input. Read at mount. */
+  globeIntroTurn?: boolean;
   /**
    * map_globe_intro markers: verdict dots only. No wave-height pills, no beach
    * marker before its forecast resolves, and "No read" as a plain solid dot.
@@ -639,6 +652,7 @@ export function InteractiveMap({
   onMapLoadFailure,
   globeProjection = false,
   globeIntro = false,
+  globeIntroTurn = true,
   verdictDotMarkers = false,
 }: InteractiveMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -648,8 +662,8 @@ export function InteractiveMap({
   // The map is built once, so the globe choice is fixed at mount.
   const globeProjectionRef = useRef(globeProjection);
   const globeIntroAtMountRef = useRef(globeIntro);
-  const [globeIntroPhase, setGlobeIntroPhaseState] = useState<GlobeIntroPhase>(
-    globeIntro ? "turning" : "done",
+  const [globeIntroPhase, setGlobeIntroPhaseState] = useState<GlobeIntroPhase>(() =>
+    initialGlobeIntroPhase({ planet: globeIntro, turn: globeIntroTurn }),
   );
   // Map event handlers read the ref; effects re-run from the state.
   const globeIntroPhaseRef = useRef<GlobeIntroPhase>(globeIntroPhase);
@@ -657,11 +671,9 @@ export function InteractiveMap({
     globeIntroPhaseRef.current = phase;
     setGlobeIntroPhaseState(phase);
   }, []);
-  const [globeIntroTarget, setGlobeIntroTarget] = useState<MapCameraCommand | null>(null);
-  // True until the first command lands after a planet open: the current zoom is space.
+  // True while the camera is in space: the next explicit command dives to the coast
+  // zoom. Cleared only by a landing, so a dive stopped mid-air still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
-  // True while the fly-in stops the idle turn, so that stop's moveend is not a view.
-  const globeTurnStoppingRef = useRef(false);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
@@ -1346,6 +1358,9 @@ export function InteractiveMap({
   }, [isMapReady, showCalloutForBeach]);
 
   const handleConditionsTap = useCallback((lngLat: mapboxgl.LngLat): void => {
+    // From space a tap on the planet is no request for one beach's conditions.
+    const map = mapRef.current;
+    if (globeProjectionRef.current && map && isGlobeSpaceZoom(map.getZoom())) return;
     const ctx = conditionsCtxRef.current;
     const nearest = nearestBeachInBounds(lngLat.lng, lngLat.lat, ctx.beaches, ctx.bounds);
     if (!nearest) return;
@@ -1359,6 +1374,18 @@ export function InteractiveMap({
 
   const handleConditionsTapRef = useRef(handleConditionsTap);
   useEffect(() => { handleConditionsTapRef.current = handleConditionsTap; }, [handleConditionsTap]);
+
+  // The Globe view control follows the camera at once, not the debounced
+  // clustering zoom, so it never shows from space or hides at the coast.
+  const [globeViewZoom, setGlobeViewZoom] = useState(0);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeProjection) return;
+    const sync = (): void => setGlobeViewZoom(map.getZoom());
+    sync();
+    map.on("moveend", sync);
+    return () => { map.off("moveend", sync); };
+  }, [isMapReady, globeProjection]);
 
   const scheduleBeachPreviewClose = useCallback((): void => {
     clearBeachPreviewCloseTimer();
@@ -1602,27 +1629,54 @@ export function InteractiveMap({
             },
             debounceMs: 500,
           });
-          // When the conditions callout is enabled (embed), tapping a pin opens
-          // the merged arrows + info view for that beach instead of navigating —
-          // same toggle behavior as a water tap. The callout's "Full forecast"
-          // link is the path to the full page.
-          if (showConditionsOnTap) {
-            if (decideCalloutAction(activeCalloutRef.current?.beachId ?? null, beach.id) === "toggle-off") {
-              removeActiveCallout();
+          const openBeach = (): void => {
+            // When the conditions callout is enabled (embed), tapping a pin opens
+            // the merged arrows + info view for that beach instead of navigating —
+            // same toggle behavior as a water tap. The callout's "Full forecast"
+            // link is the path to the full page.
+            if (showConditionsOnTap) {
+              if (decideCalloutAction(activeCalloutRef.current?.beachId ?? null, beach.id) === "toggle-off") {
+                removeActiveCallout();
+                return;
+              }
+              showCalloutForBeach(beach);
+              onLocationClick?.(
+                beach,
+                mapSpotConditions(beach.id, conditionsCtxRef.current),
+              );
               return;
             }
-            showCalloutForBeach(beach);
+            removeActiveCallout();
             onLocationClick?.(
               beach,
               mapSpotConditions(beach.id, conditionsCtxRef.current),
             );
+          };
+          // On the globe, a dot clicked from above the coast dives to the beach
+          // first, then opens the same preview a coast-zoom click opens.
+          const map = mapRef.current;
+          if (
+            verdictDotMarkers &&
+            map &&
+            Number.isFinite(beach.lat) &&
+            Number.isFinite(beach.lon) &&
+            shouldDiveToBeach(map.getZoom(), initialZoom)
+          ) {
+            removeActiveCallout();
+            map.flyTo({
+              center: [beach.lon as number, beach.lat as number],
+              zoom: initialZoom,
+              duration: GLOBE_INTRO_FLY_DURATION_MS,
+            });
+            map.once("moveend", () => {
+              // A gesture that stops the dive mid-air keeps the user where they are.
+              if (shouldDiveToBeach(map.getZoom(), initialZoom)) return;
+              globeLandingPendingRef.current = false;
+              openBeach();
+            });
             return;
           }
-          removeActiveCallout();
-          onLocationClick?.(
-            beach,
-            mapSpotConditions(beach.id, conditionsCtxRef.current),
-          );
+          openBeach();
         },
         router,
         autoNavigate: showConditionsOnTap ? false : autoNavigateOnMarkerClick,
@@ -1663,6 +1717,7 @@ export function InteractiveMap({
       clearBeachPreviewCloseTimer,
       scheduleBeachPreviewClose,
       verdictDotMarkers,
+      initialZoom,
     ]
   );
 
@@ -2833,7 +2888,7 @@ export function InteractiveMap({
       }
       // The idle globe turn is not a view anyone chose: no tracking, bounds or loads.
       const introPhase = globeIntroPhaseRef.current;
-      if (introPhase === "turning" || globeTurnStoppingRef.current) return;
+      if (introPhase !== "done") return;
       const pendingLeashCommand = pendingLeashCommandRef.current;
       const { lng: longitude, lat: latitude } = map.getCenter();
       if (
@@ -2874,6 +2929,7 @@ export function InteractiveMap({
           action: activeUserGesture,
           center: { lat: center.lat, lon: center.lng },
           phase: "end",
+          zoom: map.getZoom(),
         });
       }
     };
@@ -3149,7 +3205,7 @@ export function InteractiveMap({
   ]);
 
   const applyCameraCommand = useCallback(
-    (map: mapboxgl.Map, command: MapCameraCommand, globeFlyIn: boolean): void => {
+    (map: mapboxgl.Map, command: MapCameraCommand): void => {
       // A command represents a new location intent. Invalidate any prior viewport
       // load before releasing its coastal leash so stale data cannot constrain the
       // camera back to the previous region when that request resolves.
@@ -3157,20 +3213,20 @@ export function InteractiveMap({
       pendingLeashCommandRef.current = command;
       setLeashSuspendedCommandId(command.id);
       releaseSwellFieldLeash(map);
+      const landingPending = globeLandingPendingRef.current;
       if (command.bounds) {
         map.fitBounds(command.bounds, {
           padding: 48,
           maxZoom: command.zoom ?? 13,
-          ...(globeFlyIn ? { duration: GLOBE_INTRO_FLY_DURATION_MS } : {}),
+          ...(landingPending ? { duration: GLOBE_INTRO_FLY_DURATION_MS } : {}),
         });
       } else if (command.center) {
-        const landingPending = globeFlyIn || globeLandingPendingRef.current;
-        // From the planet, the current zoom is space; land at the coast zoom.
+        // From the planet, the current zoom is space: dive to the coast zoom.
         const zoom = command.zoom ?? (landingPending ? initialZoom : map.getZoom());
         map.flyTo({
           center: [command.center.lon, command.center.lat],
           zoom,
-          duration: globeFlyIn ? GLOBE_INTRO_FLY_DURATION_MS : 800,
+          duration: landingPending ? GLOBE_INTRO_FLY_DURATION_MS : 800,
         });
         if (landingPending) {
           // A later command can stop this fly mid-air; only a landing ends the space zoom.
@@ -3214,7 +3270,7 @@ export function InteractiveMap({
   }, [isMapReady, globeIntroPhase]);
 
   // The first pointer, touch, wheel or keyboard move on the map hands the globe to
-  // the user: the turn stops, no fly-in follows, and a gesture during the fly wins.
+  // the user: the turn stops for good and later opening commands do not move it.
   // Input elsewhere (search box, toolbar) does not end the opening by itself.
   const globeIntroRunning = globeIntroPhase !== "done";
   useEffect(() => {
@@ -3228,7 +3284,6 @@ export function InteractiveMap({
       // to "user", and that must not replay the held command as a fly.
       appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
       setGlobeIntroPhase("done");
-      setGlobeIntroTarget(null);
       map.stop();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -3247,52 +3302,6 @@ export function InteractiveMap({
     };
   }, [isMapReady, globeIntroRunning, setGlobeIntroPhase]);
 
-  const startGlobeFlyIn = useCallback(
-    (map: mapboxgl.Map, target: MapCameraCommand): void => {
-      setGlobeIntroPhase("flying");
-      globeTurnStoppingRef.current = true;
-      map.stop();
-      globeTurnStoppingRef.current = false;
-      applyCameraCommand(map, target, true);
-      map.once("moveend", () => {
-        if (globeIntroPhaseRef.current !== "flying") return;
-        setGlobeIntroPhase("done");
-      });
-    },
-    [applyCameraCommand, setGlobeIntroPhase],
-  );
-
-  const globeBeachesReady = (beaches?.length ?? 0) > 0;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map || !globeIntroTarget) return;
-    const delay = globeIntroFlyDelayMs({
-      phase: globeIntroPhase,
-      hasTarget: true,
-      beachesReady: globeBeachesReady,
-    });
-    if (delay === null) return;
-    const timer = window.setTimeout(() => startGlobeFlyIn(map, globeIntroTarget), delay);
-    return () => window.clearTimeout(timer);
-  }, [isMapReady, globeIntroPhase, globeIntroTarget, globeBeachesReady, startGlobeFlyIn]);
-
-  // Never hold the user in space: fly to any target, or hand the camera back.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map) return;
-    if (globeIntroPhase !== "turning") return;
-    const timer = window.setTimeout(() => {
-      if (globeIntroPhaseRef.current !== "turning") return;
-      if (globeIntroTarget) {
-        startGlobeFlyIn(map, globeIntroTarget);
-        return;
-      }
-      setGlobeIntroPhase("done");
-      map.stop();
-    }, GLOBE_INTRO_MAX_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [isMapReady, globeIntroPhase, globeIntroTarget, startGlobeFlyIn, setGlobeIntroPhase]);
-
   // Camera commands are monotonic. A command is applied once, after the map is
   // ready, and user gestures never create a replacement command.
   useEffect(() => {
@@ -3306,14 +3315,21 @@ export function InteractiveMap({
       appliedCameraCommandIdRef.current = cameraCommand.id;
       return;
     }
-    const introPhase = globeIntroPhaseRef.current;
-    if (introPhase === "turning") {
-      // Hold the location until the fly-in; the latest one wins.
-      setGlobeIntroTarget(cameraCommand);
+    if (globeIntro && globeIntroPhaseRef.current !== "done") {
+      // An opening location never moves the zoom: turn that coast to face the
+      // camera, then the planet rests (a turn would carry the coast away again).
+      appliedCameraCommandIdRef.current = cameraCommand.id;
+      const center = cameraCommand.center ?? boundsCenter(cameraCommand.bounds);
+      if (!center) return;
+      setGlobeIntroPhase("still");
+      map.easeTo({
+        center: [center.lon, center.lat],
+        duration: reducedMotion ? 0 : GLOBE_FACE_COAST_DURATION_MS,
+      });
       return;
     }
-    applyCameraCommand(map, cameraCommand, introPhase === "flying");
-  }, [cameraCommand, isMapReady, applyCameraCommand, globeIntro]);
+    applyCameraCommand(map, cameraCommand);
+  }, [cameraCommand, isMapReady, applyCameraCommand, globeIntro, reducedMotion, setGlobeIntroPhase]);
 
   // Re-populate locations when beaches prop changes (filters applied)
   useEffect(() => {
@@ -3529,6 +3545,27 @@ export function InteractiveMap({
             event.preventDefault();
             event.stopPropagation();
 
+            // On the globe a spot dot shares the coast with the beach dots: a click
+            // from above the coast dives there too, and the user picks from up close.
+            const map = mapRef.current;
+            if (
+              verdictDotMarkers &&
+              map &&
+              Number.isFinite(spot.lat) &&
+              Number.isFinite(spot.lon) &&
+              shouldDiveToBeach(map.getZoom(), initialZoom)
+            ) {
+              map.flyTo({
+                center: [spot.lon, spot.lat],
+                zoom: initialZoom,
+                duration: GLOBE_INTRO_FLY_DURATION_MS,
+              });
+              map.once("moveend", () => {
+                if (!shouldDiveToBeach(map.getZoom(), initialZoom)) globeLandingPendingRef.current = false;
+              });
+              return;
+            }
+
             if (onCustomSpotClick) {
               onCustomSpotClick(spot);
               return;
@@ -3585,6 +3622,7 @@ export function InteractiveMap({
     customSpots,
     customSpotDisplays,
     onCustomSpotClick,
+    initialZoom,
     isMapReady,
     conditionScoreMap,
     recommendationLabelMap,
@@ -3759,6 +3797,34 @@ export function InteractiveMap({
       {showMapChrome && displayMode !== "wave-height" && swellLayerSelector}
       {showMapChrome && displayMode !== "wave-height" && swellTimeline}
       {expandableSwellTimeline}
+      {showMapChrome && globeProjection && globeViewZoom >= GLOBE_VIEW_CONTROL_MIN_ZOOM && (
+        // Same paper sticker as the map legend; sits under Mapbox's info control.
+        <button
+          type="button"
+          aria-label="Globe view"
+          title="Globe view"
+          data-testid="map-globe-view-control"
+          onClick={() => {
+            const map = mapRef.current;
+            if (!map) return;
+            // From space again, the next explicit command dives to the coast zoom.
+            globeLandingPendingRef.current = true;
+            // A beach preview pinned to the coast means nothing from space.
+            removeActiveCallout();
+            map.flyTo({ zoom: GLOBE_INTRO_ZOOM, duration: GLOBE_INTRO_FLY_DURATION_MS });
+          }}
+          className="pointer-events-auto absolute right-3 top-12 z-10 inline-flex h-11 w-11 items-center justify-center transition-colors hover:bg-[#F5EEDC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
+          style={{
+            background: SWELL_MAP_LEGEND_SURFACE.paper,
+            border: `2px solid ${SWELL_MAP_LEGEND_SURFACE.border}`,
+            borderRadius: SWELL_MAP_STICKER_RADIUS,
+            boxShadow: SWELL_MAP_STICKER_SHADOW,
+            color: SWELL_MAP_LEGEND_SURFACE.ink,
+          }}
+        >
+          <Globe2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
       {showMapChrome && showLeashHint && (
         // One-time, auto-dismissing hint that the field locked the camera to the
         // coast (zoom-out is gone). Top-center, fades out under motion.
