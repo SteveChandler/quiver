@@ -1045,10 +1045,20 @@ describe("shared ranking (flag on)", () => {
       const result = await run(now);
       expect(result).toMatchObject({ evaluated: 10, sent: 10, unreached: 5, errors: 0, durationMs: 280_000 });
       expect(mocked.rankDay).toHaveBeenCalledTimes(15);
-      // The abandoned workers finish in the background, but the returned counts stay as they were at the deadline.
+      // The abandoned workers finish in the background but send nothing, and the returned counts stay as they were.
       expect(counter.active).toBe(0);
-      expect(events.size).toBe(15);
+      expect(events.size).toBe(10);
+      expect(mocked.enqueue).toHaveBeenCalledTimes(10);
       expect(result.sent).toBe(10);
+    });
+  });
+
+  it("does not count untaken users with Daily Call off as unreached", async () => {
+    await withFakeClock(async () => {
+      const { profiles, run } = slowRun(28, 50_000);
+      // The three profiles past the take deadline have pushes off; they would be skipped, not ranked.
+      for (const late of profiles.slice(25)) late.notifPushEnabled = false;
+      expect(await run(now)).toMatchObject({ sent: 25, unreached: 0 });
     });
   });
 

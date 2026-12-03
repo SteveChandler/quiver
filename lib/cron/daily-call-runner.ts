@@ -1144,6 +1144,8 @@ export async function runDailyCallCron(args: {
   }
 
   const profiles = await deps.loadProfiles(supabase);
+  // Set when the run returns; an abandoned worker must not send a late call if the instance resumes later.
+  let stopped = false;
   async function processProfile(loadedProfile: DailyCallProfile): Promise<void> {
     try {
       const { anchor, source } = resolveLocationAnchor(
@@ -1300,6 +1302,7 @@ export async function runDailyCallCron(args: {
         recentFilmCount: 0,
         vars,
       });
+      if (stopped) return;
       const enqueueResult = await deps.enqueue({
         type: "daily_call",
         recipientUserId: profile.id,
@@ -1357,6 +1360,7 @@ export async function runDailyCallCron(args: {
       }),
     ]);
   } finally {
+    stopped = true;
     clearTimeout(drainTimer);
   }
   // Profiles still active at the drain deadline count as unreached. They may finish in the background;
@@ -1366,7 +1370,9 @@ export async function runDailyCallCron(args: {
     ...summary,
     skippedCounts: { ...summary.skippedCounts },
     ...(summary.rankingVerdictMismatches ? { rankingVerdictMismatches: [...summary.rankingVerdictMismatches] } : {}),
-    unreached: profiles.length - nextIndex + active,
+    // Count only users who would have been ranked; disabled and non-allowlisted profiles miss nothing.
+    unreached: profiles.slice(nextIndex).filter((profile) =>
+      profile.notifPushEnabled === true && profile.notifForecastAlerts === true && deps.isUserAllowed(profile.id)).length + active,
     durationMs: Date.now() - startedAt,
   };
   if (result.unreached > 0) {
