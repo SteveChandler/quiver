@@ -1,0 +1,77 @@
+import { NextRequest, NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
+import { withRateLimit } from "@/lib/middleware/api-wrappers";
+import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { getPublicMapBeaches, withMapBeachWaterQuality } from "@/lib/services/nearby-beach-service";
+import {
+  computeMapRegionVerdicts,
+  currentForecastHour,
+  membersOfMapRegionSet,
+  type MapRegionVerdictsResult,
+} from "@/lib/services/map-region-verdicts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const CACHE_CONTROL = "public, s-maxage=900, stale-while-revalidate=1800";
+// A pass with a failed region is served, but only briefly, and never stored.
+const DEGRADED_CACHE_CONTROL = "public, s-maxage=60";
+const CACHE_SECONDS = 900;
+
+class DegradedRegionVerdicts extends Error {
+  constructor(readonly result: MapRegionVerdictsResult) {
+    super(`region verdicts degraded: ${result.failedRegionIds.join(",")}`);
+  }
+}
+
+const cachedPublicMapBeaches = unstable_cache(getPublicMapBeaches, ["map-region-public-beaches"], {
+  revalidate: CACHE_SECONDS,
+});
+
+function cachedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult> {
+  return unstable_cache(
+    async (): Promise<MapRegionVerdictsResult> => {
+      const result = await computeMapRegionVerdicts({
+        beaches: await cachedPublicMapBeaches(),
+        hour: new Date(hourIso),
+      });
+      if (result.failedRegionIds.length > 0) throw new DegradedRegionVerdicts(result);
+      return result;
+    },
+    ["map-region-verdicts", hourIso],
+    { revalidate: CACHE_SECONDS },
+  )();
+}
+
+/**
+ * GET /api/map/region-verdicts
+ * Public, read-only. One entry per map region set: centre, dive zoom and the
+ * best verdict now among its beaches (the label each beach dot shows).
+ *
+ * GET /api/map/region-verdicts?set=<id>
+ * The set's beaches with the nearby list's fields, nearest the centre first.
+ */
+async function regionVerdictsHandler(request: NextRequest): Promise<NextResponse> {
+  const setId = request.nextUrl.searchParams.get("set");
+  if (setId !== null) {
+    const members = membersOfMapRegionSet(await cachedPublicMapBeaches(), setId);
+    if (!members) return NextResponse.json({ error: "unknown_set" }, { status: 404 });
+    const beaches = await withMapBeachWaterQuality(members, () => 0);
+    return NextResponse.json({ data: { set: setId, beaches } }, { headers: { "Cache-Control": CACHE_CONTROL } });
+  }
+
+  const hourIso = currentForecastHour(new Date()).toISOString();
+  try {
+    const result = await cachedRegionVerdicts(hourIso);
+    return NextResponse.json({ data: result }, { headers: { "Cache-Control": CACHE_CONTROL } });
+  } catch (error) {
+    if (!(error instanceof DegradedRegionVerdicts)) throw error;
+    console.warn("[api/map/region-verdicts] degraded pass", { failed: error.result.failedRegionIds });
+    return NextResponse.json({ data: error.result }, { headers: { "Cache-Control": DEGRADED_CACHE_CONTROL } });
+  }
+}
+
+export const GET = withErrorNoStore(
+  withRateLimit(regionVerdictsHandler, "public-default"),
+  "/api/map/region-verdicts",
+);

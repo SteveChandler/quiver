@@ -1,0 +1,4602 @@
+[
+{
+"id": "005b0ba6-a2d9-4069-adbb-6571baffa698",
+"name": "Malibu Second Point",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0365,
+"lon": -118.6815
+},
+{
+"id": "007b2e8e-6b03-5180-85d8-55851d32a7b5",
+"name": "Lake Worth Pier Southside",
+"state": "FL",
+"city": "Lake Worth Beach",
+"lat": 26.6121,
+"lon": -80.03421
+},
+{
+"id": "008db74c-cddf-50c7-802d-80f039ad0868",
+"name": "TOBAY Beach",
+"state": "NY",
+"city": "Massapequa",
+"lat": 40.6078,
+"lon": -73.4333
+},
+{
+"id": "01330afc-00d3-461b-88f3-b173774766f4",
+"name": "Blacks Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.887,
+"lon": -117.252
+},
+{
+"id": "014c4eae-f383-5c8f-9b0a-b57a8524ea4b",
+"name": "Cabo San Quintin",
+"state": "Baja California",
+"city": "Venustiano Carranza (Santa María)",
+"lat": 30.391437,
+"lon": -115.89875
+},
+{
+"id": "025cfc18-8357-49d6-994e-e0abf0a16f6d",
+"name": "Huntington Beach Pier Southside",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.6542,
+"lon": -118.0022
+},
+{
+"id": "02dfc45e-f7f8-4fdc-8008-6ce14e2839f5",
+"name": "San Clemente State Beach",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.40259,
+"lon": -117.60494
+},
+{
+"id": "033b5518-ee98-4014-9d81-114b936778af",
+"name": "Mavericks",
+"state": "CA",
+"city": "Half Moon Bay",
+"lat": 37.4945,
+"lon": -122.5022
+},
+{
+"id": "03dc4aef-c5e3-48a6-9563-39e0fe08c9b5",
+"name": "Long Beach",
+"state": "NY",
+"city": "Long Beach",
+"lat": 40.5834,
+"lon": -73.6664
+},
+{
+"id": "03e143a9-d7c1-4988-bbcd-5cb7732d4b99",
+"name": "8th Avenue Jetty",
+"state": "NJ",
+"city": "Belmar",
+"lat": 40.1815,
+"lon": -74.0195
+},
+{
+"id": "047e61b4-b4a8-4042-a290-f2189b5a70ca",
+"name": "204s",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.439185,
+"lon": -117.643804
+},
+{
+"id": "04940f92-f611-448d-acd3-a6456ca8b6de",
+"name": "Bob Hall Pier",
+"state": "TX",
+"city": "Corpus Christi",
+"lat": 27.582111,
+"lon": -97.21974
+},
+{
+"id": "04ab6e6a-477f-49ab-b435-6b201134bcbf",
+"name": "Ocean Shores",
+"state": "WA",
+"city": "Ocean Shores",
+"lat": 46.974,
+"lon": -124.154
+},
+{
+"id": "058c415c-39da-41bb-aee9-c4942d79e95d",
+"name": "La Push — First Beach",
+"state": "WA",
+"city": "La Push",
+"lat": 47.909,
+"lon": -124.638
+},
+{
+"id": "071db1df-b5ee-4af6-a022-ea8a09667cbe",
+"name": "Huntington Beach Pier",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.655118,
+"lon": -118.004126
+},
+{
+"id": "0725f23e-04e1-5925-ba0a-34faf4280cfe",
+"name": "Boca Del Salado",
+"state": "Baja California Sur",
+"city": "Cabo Pulmo",
+"lat": 23.254449,
+"lon": -109.437589
+},
+{
+"id": "074022e2-2406-5f27-abbf-6ec2ac1256d8",
+"name": "La Salina",
+"state": "Baja California",
+"city": "La Salina",
+"lat": 32.055903,
+"lon": -116.882592
+},
+{
+"id": "08c3baad-9404-43d3-ab42-d4230dfdfbf4",
+"name": "36th-42nd Street",
+"state": "NJ",
+"city": "Sea Isle City",
+"lat": 39.141,
+"lon": -74.698
+},
+{
+"id": "090f4927-d319-53fb-990c-9c6bca55289b",
+"name": "Sharp Park Beach",
+"state": "CA",
+"city": "Pacifica",
+"lat": 37.6324357,
+"lon": -122.494697
+},
+{
+"id": "0922be9c-e437-5f0a-90a8-82588f429564",
+"name": "Napili Bay Beach",
+"state": "HI",
+"city": "Lahaina",
+"lat": 20.99554,
+"lon": -156.66635
+},
+{
+"id": "09affcd2-1eca-4f7d-852e-413972ea4154",
+"name": "San Elijo State Beach",
+"state": "CA",
+"city": "Cardiff-by-the-Sea",
+"lat": 33.0238,
+"lon": -117.286228
+},
+{
+"id": "0a76eb21-c49a-562a-ad1a-19240b44b543",
+"name": "Dillon Beach",
+"state": "CA",
+"city": "Dillon Beach",
+"lat": 38.249,
+"lon": -122.968227
+},
+{
+"id": "0a780a99-a5aa-59ec-932b-f45294da486c",
+"name": "Playa Elefante (Isla Cedros)",
+"state": "Baja California",
+"city": "Isla Cedros",
+"lat": 28.157395,
+"lon": -115.297377
+},
+{
+"id": "0ad5bd52-d60d-5a76-b2ab-cec88f03c1fc",
+"name": "K-181",
+"state": "Baja California",
+"city": "Punta Colonet",
+"lat": 31.297,
+"lon": -116.415845
+},
+{
+"id": "0bc849fa-7e06-5600-8176-d2fda5ecfbf0",
+"name": "Ocean City Beach (Maryland)",
+"state": "MD",
+"city": "Ocean City",
+"lat": 38.370114,
+"lon": -75.067683
+},
+{
+"id": "0d7e4de2-1b66-507a-9d93-c1a244beccbc",
+"name": "Ensenada Beaches",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.783255,
+"lon": -116.619584
+},
+{
+"id": "0e11cbd0-e0a6-5fb9-b273-1e1c2aaed84d",
+"name": "A St",
+"state": "FL",
+"city": "St. Augustine",
+"lat": 29.84476,
+"lon": -81.26136
+},
+{
+"id": "0e2b136a-9b2c-5b1c-a063-991ee8c568bd",
+"name": "Bogue Inlet Pier",
+"state": "NC",
+"city": "Emerald Isle",
+"lat": 34.65844,
+"lon": -77.03417
+},
+{
+"id": "0e550715-3367-4829-8671-8f38bd5be34f",
+"name": "Sandy Hook",
+"state": "NJ",
+"city": "Sandy Hook",
+"lat": 40.456742,
+"lon": -73.988025
+},
+{
+"id": "0e557ec4-355a-4176-8352-6ea50e379c13",
+"name": "Crystal Cove",
+"state": "CA",
+"city": "Newport Coast",
+"lat": 33.560534,
+"lon": -117.8235
+},
+{
+"id": "0e7677dd-8173-5973-b96f-8a8c0f033a9d",
+"name": "8th Street, Ocean City",
+"state": "MD",
+"city": "Ocean City",
+"lat": 38.338,
+"lon": -75.07955
+},
+{
+"id": "0e7a0a9f-3a0b-44a2-b81c-43a6f7b2a203",
+"name": "Avila Beach",
+"state": "CA",
+"city": "Avila Beach",
+"lat": 35.17853,
+"lon": -120.733644
+},
+{
+"id": "0f0a1339-f7d0-4b1a-ae95-61939998b4ef",
+"name": "Mesa Lane",
+"state": "CA",
+"city": "Santa Barbara",
+"lat": 34.397171,
+"lon": -119.732621
+},
+{
+"id": "0f0dcd5a-be9d-4c0d-a7ba-d6f932f9b769",
+"name": "Agate Street",
+"state": "CA",
+"city": "Laguna Beach",
+"lat": 33.526549,
+"lon": -117.771456
+},
+{
+"id": "0f42752c-36dd-5429-bf18-f947e7d086cd",
+"name": "Punta Palmilla",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.008,
+"lon": -109.712
+},
+{
+"id": "0fbe8bf2-76a8-5b59-8558-8b9fd66c9f92",
+"name": "Nine Palms",
+"state": "Baja California Sur",
+"city": "El Cardón",
+"lat": 23.174,
+"lon": -109.476
+},
+{
+"id": "101bd2f7-e1dc-4940-b4e3-3a820d5940dd",
+"name": "Topanga",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0395,
+"lon": -118.597
+},
+{
+"id": "1073228d-4ca4-4d67-a5bd-2ff372f1a749",
+"name": "Poverty Beach",
+"state": "NJ",
+"city": "Cape May",
+"lat": 38.937,
+"lon": -74.896
+},
+{
+"id": "10bfc53e-5c06-585c-902f-47dd809f66ab",
+"name": "Indialantic Boardwalk",
+"state": "FL",
+"city": "Indialantic",
+"lat": 28.09184,
+"lon": -80.56497
+},
+{
+"id": "10db47bb-e976-53b5-85b1-fa2d04129800",
+"name": "Roberts Left",
+"state": "Baja California",
+"city": "Camalú",
+"lat": 30.86,
+"lon": -116.14
+},
+{
+"id": "10f5842d-a2f5-5c44-b1e3-b5ca92ea9c58",
+"name": "Playa Las Palmas (Palm Beach)",
+"state": "Baja California Sur",
+"city": "El Pescadero",
+"lat": 23.38987,
+"lon": -110.21273
+},
+{
+"id": "110a87b2-cb2c-4bb7-8e83-b895fb2f4940",
+"name": "Hermosa Beach South",
+"state": "CA",
+"city": "Hermosa Beach",
+"lat": 33.856029,
+"lon": -118.401696
+},
+{
+"id": "11467f21-5a69-430d-9eb9-05a46cd39990",
+"name": "Venice Beach",
+"state": "CA",
+"city": "Venice",
+"lat": 33.992186,
+"lon": -118.481634
+},
+{
+"id": "11662c67-a1bb-43a0-b0f7-0e4071b1c3f2",
+"name": "Newport Point",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.599997,
+"lon": -117.9
+},
+{
+"id": "1182a4ff-0a3c-49f2-9d67-58ba9351b2ac",
+"name": "College Cove",
+"state": "CA",
+"city": "Trinidad",
+"lat": 41.067,
+"lon": -124.1517
+},
+{
+"id": "11fc4aab-e5d2-4439-a726-fd4bd31b6acd",
+"name": "Laniakea",
+"state": "HI",
+"city": "Haleiwa",
+"lat": 21.618,
+"lon": -158.086
+},
+{
+"id": "1207215c-f61d-4fe1-bbaa-a3db7d4e7d53",
+"name": "52nd Street",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.615,
+"lon": -117.934
+},
+{
+"id": "12431285-b73c-48e4-99b3-731594f6f98c",
+"name": "Waimea Bay",
+"state": "HI",
+"city": "Pupukea",
+"lat": 21.640297,
+"lon": -158.063778
+},
+{
+"id": "124c7751-a232-4c92-be53-3a750a315256",
+"name": "Oceano / Grover Beach",
+"state": "CA",
+"city": "Grover Beach",
+"lat": 35.105,
+"lon": -120.631529
+},
+{
+"id": "1253ef08-13e9-51a7-82f9-1d09bd233882",
+"name": "Ormond Beach",
+"state": "FL",
+"city": "Ormond Beach",
+"lat": 29.2924,
+"lon": -81.0386
+},
+{
+"id": "1279cf64-8ef0-4bb9-b786-6dd77fc2c201",
+"name": "Asbury Park",
+"state": "NJ",
+"city": "Asbury Park",
+"lat": 40.217297,
+"lon": -74.00103
+},
+{
+"id": "12e0096c-9826-443f-9131-53aaa646f789",
+"name": "Corona del Mar",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.59316,
+"lon": -117.8734
+},
+{
+"id": "1358dcf1-59a1-5040-a4c9-a856026a72dc",
+"name": "Kualoa Regional Park Beach",
+"state": "HI",
+"city": "Kāneʻohe",
+"lat": 21.514211,
+"lon": -157.836136
+},
+{
+"id": "1373714a-b7be-502d-904d-8d450f2acbf7",
+"name": "Rancho San Carlos",
+"state": "Baja California Sur",
+"city": "Cabo San Lucas",
+"lat": 22.93,
+"lon": -109.82
+},
+{
+"id": "1376c3e3-d7b2-408d-b1d4-e6e004cbe063",
+"name": "Dockweiler State Beach",
+"state": "CA",
+"city": "Playa Del Rey",
+"lat": 33.951935,
+"lon": -118.448689
+},
+{
+"id": "13a91b0d-3e80-4140-b11e-2c1b12e00687",
+"name": "Redondo Breakwall",
+"state": "CA",
+"city": "Redondo Beach",
+"lat": 33.849275,
+"lon": -118.401666
+},
+{
+"id": "13ba376d-efd5-4e4e-af12-85bfeb2c17bc",
+"name": "Galveston – 61st Street Pier",
+"state": "TX",
+"city": "Galveston",
+"lat": 29.26477,
+"lon": -94.82505
+},
+{
+"id": "13ef0aa1-c857-4d82-a40d-a83612110943",
+"name": "PB Point",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.806628464928,
+"lon": -117.26888
+},
+{
+"id": "13febd14-22c1-41a8-a78d-09c436194c9f",
+"name": "Port Aransas – Horace Caldwell Pier",
+"state": "TX",
+"city": "Port Aransas",
+"lat": 27.826,
+"lon": -97.051
+},
+{
+"id": "144b902f-4766-4bfa-a0ed-db41ade6a704",
+"name": "Smith Point County Park",
+"state": "NY",
+"city": "Shirley",
+"lat": 40.7384,
+"lon": -72.8444
+},
+{
+"id": "14907560-8c92-4d2e-997b-9661e97b0751",
+"name": "Padre Island National Seashore – South Beach",
+"state": "TX",
+"city": "Corpus Christi",
+"lat": 27.34829,
+"lon": -97.32651
+},
+{
+"id": "150891ea-c5b7-53c2-bc7e-213126708e8e",
+"name": "La Bocana (Todos Santos Area)",
+"state": "Baja California Sur",
+"city": "Todos Santos",
+"lat": 23.57,
+"lon": -110.34
+},
+{
+"id": "15b1b54e-89c1-5b14-8943-67d1515ae7c0",
+"name": "Punta Conejo",
+"state": "Baja California Sur",
+"city": "La Paz",
+"lat": 24.0718,
+"lon": -111.0069
+},
+{
+"id": "15c7337e-5258-4339-9dc3-c435c666926b",
+"name": "Ocean Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.75,
+"lon": -117.25283
+},
+{
+"id": "15ca0535-e16b-5959-b19b-633355f70bdd",
+"name": "La Mision",
+"state": "Baja California",
+"city": "La Misión",
+"lat": 32.100922,
+"lon": -116.883309
+},
+{
+"id": "169c8722-4d0c-50a7-883d-52100164140f",
+"name": "Punta San Carlos",
+"state": "Baja California",
+"city": "Municipio de San Quintín",
+"lat": 29.615743,
+"lon": -115.499897
+},
+{
+"id": "16c755bb-19f8-5077-86d2-d81f5bb7806b",
+"name": "Pompano Pier Northside",
+"state": "FL",
+"city": "Pompano Beach",
+"lat": 26.23598,
+"lon": -80.08637
+},
+{
+"id": "17628f35-9ed1-4257-aad6-070c4bd73bb8",
+"name": "Tourmaline Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.805149,
+"lon": -117.262364
+},
+{
+"id": "177aea59-debc-5dc8-a89b-0443fc3c0e16",
+"name": "California Trailer Park",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.86,
+"lon": -116.67
+},
+{
+"id": "1913d8a0-38f9-468f-bb4c-18789e92731d",
+"name": "Waddell Creek",
+"state": "CA",
+"city": "Davenport",
+"lat": 37.0925,
+"lon": -122.2767
+},
+{
+"id": "19313c94-11c9-431e-9f0b-9cc9e89628aa",
+"name": "South Litchfield",
+"state": "SC",
+"city": "Litchfield Beach",
+"lat": 33.463113,
+"lon": -79.10209
+},
+{
+"id": "193a3f9a-66d0-4362-bf55-d25bb831dae4",
+"name": "Lower Trestles",
+"state": "CA",
+"city": "San Onofre",
+"lat": 33.3844,
+"lon": -117.5934
+},
+{
+"id": "1a7ac53d-f3ac-4f78-a89a-8befb2fa69b7",
+"name": "Rockaway Beach – 98th St",
+"state": "NY",
+"city": "Queens",
+"lat": 40.581532,
+"lon": -73.818325
+},
+{
+"id": "1a854513-1c65-458e-abb6-384ba4090b0b",
+"name": "Riviera",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.40579414,
+"lon": -117.60840654
+},
+{
+"id": "1ac4f5f1-94a1-4347-b4ca-6c9d62aee5d3",
+"name": "Hapuna Beach (Kohala)",
+"state": "HI",
+"city": "Waimea",
+"lat": 19.9923,
+"lon": -155.825987
+},
+{
+"id": "1bd1a1f5-5c8a-4607-8d7b-0b8f0d2c9b02",
+"name": "Cayucos Pier (south side)",
+"state": "CA",
+"city": "Cayucos",
+"lat": 35.447751,
+"lon": -120.907126
+},
+{
+"id": "1bd4ef4d-eb8e-4833-8679-8a13095a97d6",
+"name": "Deerfield Beach Pier",
+"state": "FL",
+"city": "Deerfield Beach",
+"lat": 26.31647,
+"lon": -80.07618
+},
+{
+"id": "1ec3682e-d993-4c60-a650-f630e1ea3b06",
+"name": "Jalama Beach",
+"state": "CA",
+"city": "Jalama",
+"lat": 34.5119,
+"lon": -120.5
+},
+{
+"id": "1f4ca351-4452-5467-992d-3fa6992775c3",
+"name": "Zippers (Costa Azul)",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.029,
+"lon": -109.714
+},
+{
+"id": "1f8660f2-891d-4f79-8f16-cad8ebd59c79",
+"name": "Brooks Street",
+"state": "CA",
+"city": "Laguna Beach",
+"lat": 33.531058,
+"lon": -117.774974
+},
+{
+"id": "1faf4d38-b30f-5e1f-91ef-d1e0ed8fd42c",
+"name": "Avon Pier",
+"state": "NC",
+"city": "Avon",
+"lat": 35.34721,
+"lon": -75.50084
+},
+{
+"id": "1fbbe6cc-783f-4b74-9664-a1996ca2649a",
+"name": "Otter Rock",
+"state": "OR",
+"city": "Otter Rock",
+"lat": 44.775933,
+"lon": -124.073533
+},
+{
+"id": "1fe4bf73-c425-48a5-899d-a7e8ee2d67e3",
+"name": "Terramar Point",
+"state": "CA",
+"city": "Carlsbad",
+"lat": 33.128639,
+"lon": -117.334537
+},
+{
+"id": "208cd792-7e94-419f-802c-09c9634ec6a9",
+"name": "Fort Point (San Francisco)",
+"state": "CA",
+"city": "San Francisco",
+"lat": 37.81,
+"lon": -122.478
+},
+{
+"id": "21b6e258-cc57-5ae2-a28d-8c1ec006c3e6",
+"name": "Campo Lopez (K-55)",
+"state": "Baja California",
+"city": "Primo Tapia",
+"lat": 32.154758,
+"lon": -116.897425
+},
+{
+"id": "21eae8b9-387c-438c-b144-55796bab5caa",
+"name": "Emma Wood",
+"state": "CA",
+"city": "Ventura",
+"lat": 34.28528,
+"lon": -119.32556
+},
+{
+"id": "22536002-c7d2-48ab-a676-9b489fd79874",
+"name": "Beacons",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.076648,
+"lon": -117.309953
+},
+{
+"id": "22696f11-3897-4fa6-b266-2f52dae4d5ac",
+"name": "Robert Moses State Park",
+"state": "NY",
+"city": "Babylon",
+"lat": 40.6231559,
+"lon": -73.2598405
+},
+{
+"id": "228164a9-1283-52fc-83c7-513efd3527c0",
+"name": "Sunglow Pier",
+"state": "FL",
+"city": "Daytona Beach Shores",
+"lat": 29.14648,
+"lon": -80.96347
+},
+{
+"id": "22d65140-1c40-4bbe-8790-5068fa6e5f22",
+"name": "Waikoloa Village Lagoon",
+"state": "HI",
+"city": "Waikoloa",
+"lat": 19.925617,
+"lon": -155.887
+},
+{
+"id": "22e1b419-915a-50b7-9de9-29344eefed16",
+"name": "Atlantic Beach",
+"state": "FL",
+"city": "Atlantic Beach",
+"lat": 30.32469,
+"lon": -81.39229
+},
+{
+"id": "22f7d737-2554-5acb-999a-20ddc111d5ef",
+"name": "Camalu",
+"state": "Baja California",
+"city": "Camalú",
+"lat": 30.82,
+"lon": -116.1
+},
+{
+"id": "231d8635-6ae1-40e5-9112-88c26b0918ac",
+"name": "Poipu Beach (Kauai)",
+"state": "HI",
+"city": "Koloa",
+"lat": 21.874,
+"lon": -159.455
+},
+{
+"id": "23554d2f-cf2b-487c-8e38-45d19ec785b5",
+"name": "Carolina Beach",
+"state": "NC",
+"city": "Carolina Beach",
+"lat": 34.034786,
+"lon": -77.889933
+},
+{
+"id": "2380adaa-a07c-44f4-9444-656ef51fa998",
+"name": "Pipes",
+"state": "CA",
+"city": "Cardiff-by-the-Sea",
+"lat": 33.0257,
+"lon": -117.288029
+},
+{
+"id": "2394a731-17a2-58a6-ab5b-2b445b525f76",
+"name": "San Antonio Del Mar North (Tijuana)",
+"state": "Baja California",
+"city": "Tijuana",
+"lat": 32.461572,
+"lon": -117.11646
+},
+{
+"id": "23aff192-60ef-4c11-96df-2140e1d59369",
+"name": "Houda Point / Camel Rock",
+"state": "CA",
+"city": "Trinidad",
+"lat": 41.0483,
+"lon": -124.131
+},
+{
+"id": "240dcdda-c950-5308-b143-d3b88c7431ce",
+"name": "Long Sands Beach",
+"state": "ME",
+"city": "York",
+"lat": 43.16313,
+"lon": -70.61689
+},
+{
+"id": "2484c88a-f834-52da-89dc-c18efc234076",
+"name": "Cielito Lindo",
+"state": "Baja California",
+"city": "Ejido Nueva Odisea (El Pabellón)",
+"lat": 30.293,
+"lon": -115.833
+},
+{
+"id": "24a94019-3bb2-5791-9a83-e4ea758706e2",
+"name": "Punta Blanca (Seven Sisters)",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 29.101755,
+"lon": -114.702589
+},
+{
+"id": "24dd2e18-f3a6-466e-b082-cd974df852c4",
+"name": "Tracks",
+"state": "HI",
+"city": "Kapolei",
+"lat": 21.354,
+"lon": -158.131
+},
+{
+"id": "250c4c39-de91-5235-8edc-54b8ae4032bf",
+"name": "Las Barrancas",
+"state": "Baja California Sur",
+"city": "Las Barrancas",
+"lat": 25.98,
+"lon": -112.188626
+},
+{
+"id": "256f508b-004f-5591-9a18-fc897eac7b29",
+"name": "La Laguna",
+"state": "Baja California Sur",
+"city": "Mulegé",
+"lat": 26.28,
+"lon": -112.58
+},
+{
+"id": "260868de-b952-470b-a764-b95b3e7f6655",
+"name": "Westport Beach",
+"state": "WA",
+"city": "Westport",
+"lat": 46.889,
+"lon": -124.109
+},
+{
+"id": "2609a9ff-d247-4e0b-888f-a793ff7177a5",
+"name": "Steamer Lane",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.9506,
+"lon": -122.025
+},
+{
+"id": "2795319c-e680-45d0-a8af-f4c55631986e",
+"name": "Wilderness",
+"state": "PR",
+"city": "Aguadilla",
+"lat": 18.4837946,
+"lon": -67.1667472
+},
+{
+"id": "281b7eef-bcc3-4ecd-998f-1faa190ed956",
+"name": "La Push – Second Beach",
+"state": "WA",
+"city": "La Push",
+"lat": 47.896963,
+"lon": -124.628836
+},
+{
+"id": "2907f58e-cb03-546d-a9f2-fc204e176e3e",
+"name": "Abalone Street",
+"state": "NC",
+"city": "Nags Head",
+"lat": 35.98734,
+"lon": -75.63862
+},
+{
+"id": "294712f3-3c06-44bd-9bc6-17275675fe9a",
+"name": "Renes",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.32,
+"lon": -117.05
+},
+{
+"id": "29fefd13-7472-4ce8-9c3c-be3dabcbb233",
+"name": "Santa Monica Beach",
+"state": "CA",
+"city": "Santa Monica",
+"lat": 34.0085,
+"lon": -118.4985
+},
+{
+"id": "2a2195ef-27d1-4b35-a006-b7177b34dad2",
+"name": "Thalia Street",
+"state": "CA",
+"city": "Laguna Beach",
+"lat": 33.533001,
+"lon": -117.777011
+},
+{
+"id": "2ac8b200-fdf2-4822-bcb1-3ec336b83d05",
+"name": "Waikiki – Canoes",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.27625,
+"lon": -157.82925
+},
+{
+"id": "2b401051-cdbf-41a9-ac30-e636c33a42ef",
+"name": "Florence South Jetty",
+"state": "OR",
+"city": "Florence",
+"lat": 43.979922,
+"lon": -124.101206
+},
+{
+"id": "2c1d7948-72c1-4787-93e8-f33ac9567db0",
+"name": "Cottons",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.386601,
+"lon": -117.596266
+},
+{
+"id": "2c2dea98-280b-488c-9d46-ffed8226447b",
+"name": "Short Sands (Oswald West)",
+"state": "OR",
+"city": "Arch Cape",
+"lat": 45.811725,
+"lon": -123.963151
+},
+{
+"id": "2c622571-c1fa-4c46-afd1-c0769c184570",
+"name": "Lahaina Harbor (Breakwall)",
+"state": "HI",
+"city": "Lahaina",
+"lat": 20.867574,
+"lon": -156.676111
+},
+{
+"id": "2c8a869b-6a53-40db-ba23-a6316d6f4965",
+"name": "Clam Beach",
+"state": "CA",
+"city": "McKinleyville",
+"lat": 40.9985,
+"lon": -124.119
+},
+{
+"id": "2f3e2136-b094-49d7-b90f-948160cbb854",
+"name": "Trails",
+"state": "CA",
+"city": "San Onofre",
+"lat": 33.376385,
+"lon": -117.5696
+},
+{
+"id": "2fefdd4e-95df-54bd-bde0-eee1b463bed0",
+"name": "NE 14th Court",
+"state": "FL",
+"city": "Fort Lauderdale",
+"lat": 26.14575,
+"lon": -80.10127
+},
+{
+"id": "307d7cb3-f235-4b32-9b42-8a375ac9f54f",
+"name": "Satellite Beach",
+"state": "FL",
+"city": "Satellite Beach",
+"lat": 28.1707,
+"lon": -80.5913
+},
+{
+"id": "30e68b00-c27d-4d22-ba57-2d92156964c6",
+"name": "Horseshoe",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.8269,
+"lon": -117.2826
+},
+{
+"id": "313e745b-4521-57d4-9d33-808acaca4761",
+"name": "Kaunaoa Beach",
+"state": "HI",
+"city": "Waimea",
+"lat": 20.004677,
+"lon": -155.824726
+},
+{
+"id": "323e6269-4e83-571b-8d2e-111851d53949",
+"name": "Keawaʻula Beach (Keawaula / Yokohama Bay)",
+"state": "HI",
+"city": "Waianae",
+"lat": 21.552819,
+"lon": -158.246375
+},
+{
+"id": "326941d7-6c39-4e82-b045-941b156f7897",
+"name": "Hermosa Beach Pier",
+"state": "CA",
+"city": "Hermosa Beach",
+"lat": 33.862029,
+"lon": -118.403696
+},
+{
+"id": "32902ed8-5a5e-57e5-9385-cc3eef938dcf",
+"name": "Monuments",
+"state": "Baja California Sur",
+"city": "El Tezal",
+"lat": 22.896,
+"lon": -109.869
+},
+{
+"id": "32c84ce9-ba42-464c-afad-58e4c8664d1e",
+"name": "Off the Wall",
+"state": "HI",
+"city": "Pupukea",
+"lat": 21.66635,
+"lon": -158.05045
+},
+{
+"id": "336e967d-86a6-40db-9404-e398b057fefe",
+"name": "7th Street Beach",
+"state": "NJ",
+"city": "Ocean City",
+"lat": 39.2756,
+"lon": -74.5712
+},
+{
+"id": "33905812-2c50-5c48-af2b-d71623a93bfc",
+"name": "Hāʻena Beach Park (Haena / Maniniholo)",
+"state": "HI",
+"city": "Hanalei",
+"lat": 22.220583,
+"lon": -159.566833
+},
+{
+"id": "3433ea8e-6528-4c18-8b16-c830bf642568",
+"name": "Pensacola Pier",
+"state": "FL",
+"city": "Pensacola Beach",
+"lat": 30.33008,
+"lon": -87.14253
+},
+{
+"id": "34af0af5-b61c-4b86-9d9d-bf328f538a12",
+"name": "Sunset Cliffs – Luscombs",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.725519,
+"lon": -117.258339
+},
+{
+"id": "34e148b8-08cc-50cb-908f-012464b7fa74",
+"name": "Virginia Beach Oceanfront",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.853333,
+"lon": -75.97474
+},
+{
+"id": "34e6e6d4-b640-4412-934f-4343b7dd8dfc",
+"name": "Kekaha / Pakala (Infinities)",
+"state": "HI",
+"city": "Waimea",
+"lat": 21.93385,
+"lon": -159.651
+},
+{
+"id": "35704664-9ad5-5f82-b02c-cdf21dd9271c",
+"name": "Wilbur by the Sea",
+"state": "FL",
+"city": "Port Orange",
+"lat": 29.13365,
+"lon": -80.95531
+},
+{
+"id": "36a2d39e-64f1-4c7e-9618-ac8cc695af62",
+"name": "38th Avenue (Santa Cruz)",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.958586,
+"lon": -121.967499
+},
+{
+"id": "37ffa92a-d811-4791-afbb-b90a86dcdf49",
+"name": "Hermosa Pier",
+"state": "CA",
+"city": "Hermosa Beach",
+"lat": 33.860197,
+"lon": -118.401177
+},
+{
+"id": "387c8c1c-d6e3-494e-96d9-e5b025aa995b",
+"name": "Humbug Mountain (Port Orford)",
+"state": "OR",
+"city": "Port Orford",
+"lat": 42.745057,
+"lon": -124.497342
+},
+{
+"id": "388bb737-5889-46d0-a182-d26567bf23f6",
+"name": "Jobos",
+"state": "PR",
+"city": "Isabela",
+"lat": 18.515,
+"lon": -67.07388
+},
+{
+"id": "38f7ce57-d3e8-5e3c-8db2-5e7a708816ad",
+"name": "Punta Canoas",
+"state": "Baja California",
+"city": "Municipio de San Quintín",
+"lat": 29.428897,
+"lon": -115.172735
+},
+{
+"id": "3a0a42c0-85e0-47ef-938b-fc9c29fd030f",
+"name": "3rd Avenue Jetty",
+"state": "NJ",
+"city": "Belmar",
+"lat": 40.1842,
+"lon": -74.0178
+},
+{
+"id": "3a6bb36f-6a46-56cb-b6e9-69d6d4061d59",
+"name": "Punta Hughes",
+"state": "Baja California Sur",
+"city": "Municipio de Comondú",
+"lat": 24.76,
+"lon": -112.27
+},
+{
+"id": "3b2d3a98-7c91-4d8a-81a4-6e0d5d2b9a04",
+"name": "Andrew Molera State Beach (river mouth)",
+"state": "CA",
+"city": "Big Sur",
+"lat": 36.28118,
+"lon": -121.859805
+},
+{
+"id": "3b948da8-26a0-43f6-8ad3-e99e9cc5174b",
+"name": "Navarre Beach Pier",
+"state": "FL",
+"city": "Navarre",
+"lat": 30.3767,
+"lon": -86.863178
+},
+{
+"id": "3bb5868b-a383-528e-b33b-db33f2c8a895",
+"name": "Old Orchard Beach",
+"state": "ME",
+"city": "Old Orchard Beach",
+"lat": 43.51448,
+"lon": -70.37215
+},
+{
+"id": "3bee4922-90ff-442c-b173-05c5ffa0e127",
+"name": "Puaʻena Point",
+"state": "HI",
+"city": "Haleiwa",
+"lat": 21.60279,
+"lon": -158.107497
+},
+{
+"id": "3c8f272b-473a-4303-83b7-3081579a042b",
+"name": "Bandon",
+"state": "OR",
+"city": "Bandon",
+"lat": 43.11846,
+"lon": -124.412482
+},
+{
+"id": "3f1eeb72-41c1-4f58-9621-fd13df129c1a",
+"name": "Will Rogers State Beach",
+"state": "CA",
+"city": "Santa Monica",
+"lat": 34.032394,
+"lon": -118.529787
+},
+{
+"id": "3f39f6e4-410d-58ab-bfe7-50d285182384",
+"name": "El Socorro",
+"state": "Baja California",
+"city": "Municipio de San Quintín",
+"lat": 30.27,
+"lon": -115.8
+},
+{
+"id": "402ec6ad-4e80-47d2-882f-5053eb9aa433",
+"name": "Trinidad State Beach",
+"state": "CA",
+"city": "Trinidad",
+"lat": 41.05816,
+"lon": -124.149626
+},
+{
+"id": "4055099a-2e07-4a84-b17a-47a401ff749c",
+"name": "Seaside Cove",
+"state": "OR",
+"city": "Seaside",
+"lat": 45.993159,
+"lon": -123.925345
+},
+{
+"id": "411b3825-c047-4628-997d-08712117ad56",
+"name": "Solimar Reef",
+"state": "CA",
+"city": "Ventura",
+"lat": 34.3087671,
+"lon": -119.3648082
+},
+{
+"id": "41637008-fad6-53f2-92ac-3377df9aec36",
+"name": "Santa Cruz Main Beach",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.962058,
+"lon": -122.02219
+},
+{
+"id": "4194e543-a87e-46ee-b317-56c5820c5567",
+"name": "El Capitan",
+"state": "CA",
+"city": "Santa Barbara",
+"lat": 34.457326,
+"lon": -120.023839
+},
+{
+"id": "41b6841f-2f53-5f0c-bb8e-6ab25ed50246",
+"name": "Cabo Colonet",
+"state": "Baja California",
+"city": "Punta Colonet",
+"lat": 30.955695,
+"lon": -116.261071
+},
+{
+"id": "430bf8bc-4244-5e72-bb4f-0b2ea08d3c7d",
+"name": "Frailes South",
+"state": "Baja California Sur",
+"city": "Cabo Frailes",
+"lat": 23.35,
+"lon": -109.43
+},
+{
+"id": "438e6333-2043-5d02-8d6c-68eb99541f76",
+"name": "Cabo Pulmo",
+"state": "Baja California Sur",
+"city": "Cabo Pulmo",
+"lat": 23.446766,
+"lon": -109.425092
+},
+{
+"id": "43cfaf0d-0376-45cb-a8bd-78087ba4ee15",
+"name": "Haleʻiwa Aliʻi Beach",
+"state": "HI",
+"city": "Haleiwa",
+"lat": 21.59,
+"lon": -158.113889
+},
+{
+"id": "44c9add8-cbd4-4e2f-8554-58a32b9b3c08",
+"name": "Hobuck Beach (Neah Bay)",
+"state": "WA",
+"city": "Neah Bay",
+"lat": 48.333714,
+"lon": -124.662977
+},
+{
+"id": "4626d7a9-4a0c-5f19-9f07-13fc4593b981",
+"name": "Oceanana Pier",
+"state": "NC",
+"city": "Atlantic Beach",
+"lat": 34.6952,
+"lon": -76.72783
+},
+{
+"id": "466b9671-93c6-402c-9de6-627367d9de6c",
+"name": "Surfside Beach",
+"state": "TX",
+"city": "Surfside Beach",
+"lat": 28.9521,
+"lon": -95.2844
+},
+{
+"id": "4799c0ab-c83e-5a06-9d80-a5e9585ca235",
+"name": "Punta Maria",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.918557,
+"lon": -114.531258
+},
+{
+"id": "4836065b-e9a9-4568-912d-41ca148ddce0",
+"name": "Ogunquit Beach",
+"state": "ME",
+"city": "Ogunquit",
+"lat": 43.24889,
+"lon": -70.59917
+},
+{
+"id": "486929f4-c8f8-4ae8-9b10-5ba1b7be7bcf",
+"name": "Backyards",
+"state": "HI",
+"city": "Kahuku",
+"lat": 21.68,
+"lon": -158.04
+},
+{
+"id": "486dc095-4b21-4edb-838c-97f68b40d1df",
+"name": "C Street / Ventura Point",
+"state": "CA",
+"city": "Ventura",
+"lat": 34.2744463,
+"lon": -119.2976122
+},
+{
+"id": "49739de1-95fb-4e26-b890-56fafd8d2622",
+"name": "Rockaway Beach (Pacifica)",
+"state": "CA",
+"city": "Pacifica",
+"lat": 37.593671,
+"lon": -122.519849
+},
+{
+"id": "49dcab29-7502-4835-b5f8-86716e7123f4",
+"name": "Assateague Beach (Virginia)",
+"state": "VA",
+"city": "Chincoteague",
+"lat": 37.888649,
+"lon": -75.343426
+},
+{
+"id": "49edc438-1e29-47e4-a66f-d8d68cd4e7fe",
+"name": "Kure Beach",
+"state": "NC",
+"city": "Kure Beach",
+"lat": 33.9968,
+"lon": -77.9072
+},
+{
+"id": "4a0aac5b-86e5-433d-8a54-64c8e15197f9",
+"name": "Surfer's Beach",
+"state": "PR",
+"city": "Aguadilla",
+"lat": 18.5050767,
+"lon": -67.1414638
+},
+{
+"id": "4b0cf129-c706-4e24-8210-2219defc5ea7",
+"name": "Scripps",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.867,
+"lon": -117.2573
+},
+{
+"id": "4b88f10a-c794-4144-b17a-133af9fee9f9",
+"name": "Wrightsville Beach",
+"state": "NC",
+"city": "Wrightsville Beach",
+"lat": 34.21331,
+"lon": -77.78669
+},
+{
+"id": "4b9682e4-87f9-4058-81aa-ea0630e7be47",
+"name": "Inches",
+"state": "PR",
+"city": "Patillas",
+"lat": 17.9726,
+"lon": -65.96151
+},
+{
+"id": "4baff8f0-1443-51d9-825e-65f00b3a9349",
+"name": "Punta San Antonio",
+"state": "Baja California",
+"city": "El Rosario",
+"lat": 29.746271,
+"lon": -115.687635
+},
+{
+"id": "4bdbff9e-2c1f-4918-84a6-aed42fb6e42c",
+"name": "Torrey Pines State Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.9255,
+"lon": -117.259776
+},
+{
+"id": "4c29c993-e769-414b-8539-7867c7e04772",
+"name": "S‑Turns",
+"state": "NC",
+"city": "Rodanthe",
+"lat": 35.607833,
+"lon": -75.466115
+},
+{
+"id": "4d0d90ab-8b06-5f06-8adc-9561cf1afa1f",
+"name": "Playa San Pedro",
+"state": "Baja California Sur",
+"city": "Todos Santos",
+"lat": 23.484397,
+"lon": -110.26996
+},
+{
+"id": "4d6c17f9-5fd9-40d6-b9c3-cd0e25ce5bcb",
+"name": "Brinley Avenue",
+"state": "NJ",
+"city": "Bradley Beach",
+"lat": 40.201394,
+"lon": -74.005937
+},
+{
+"id": "4dd216b1-edc3-46b6-aabb-66beb467bcaf",
+"name": "Honolua Bay",
+"state": "HI",
+"city": "Kapalua",
+"lat": 21.0147,
+"lon": -156.6395
+},
+{
+"id": "4ec455fa-dab5-4cfa-884f-1f1d29154c74",
+"name": "Westport – The Groins",
+"state": "WA",
+"city": "Westport",
+"lat": 46.913057,
+"lon": -124.114952
+},
+{
+"id": "502bd50f-21c8-4cdc-ae96-1d53fcbc34de",
+"name": "Huntington State Beach",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.637535,
+"lon": -117.973414
+},
+{
+"id": "503196fa-71ee-5054-b178-1b20e6516eb8",
+"name": "Rancho Santini",
+"state": "Baja California",
+"city": "Puerto Nuevo",
+"lat": 32.23,
+"lon": -116.92
+},
+{
+"id": "5079a9ab-8d43-433e-99ea-20d3667dd0a8",
+"name": "Seabrook (Pacific Beach area)",
+"state": "WA",
+"city": "Pacific Beach",
+"lat": 47.199,
+"lon": -124.204
+},
+{
+"id": "50a7544f-4b5a-585e-abff-214f47151eb5",
+"name": "Punta Arenas",
+"state": "Baja California Sur",
+"city": "Cabo Pulmo",
+"lat": 23.548021,
+"lon": -109.47145
+},
+{
+"id": "50b0ec6c-9254-5450-9b23-90cb85997cb1",
+"name": "Knob Hill (Redondo Beach)",
+"state": "CA",
+"city": "Redondo Beach",
+"lat": 33.829,
+"lon": -118.3922
+},
+{
+"id": "51180cd3-b83b-4cf8-99b2-8705c68b87ef",
+"name": "Westport – Half Moon Bay (The Cove)",
+"state": "WA",
+"city": "Westport",
+"lat": 46.90551667,
+"lon": -124.1233667
+},
+{
+"id": "51f201a3-4975-5842-8025-492d1a0a559c",
+"name": "Mahaiʻula Bay (Mahaiula)",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.782004,
+"lon": -156.037381
+},
+{
+"id": "52879e4f-fc7f-4c02-a5e3-ea40b992ea80",
+"name": "El Porto (Manhattan)",
+"state": "CA",
+"city": "Manhattan Beach",
+"lat": 33.904,
+"lon": -118.422701
+},
+{
+"id": "52a9f0a9-7252-55c7-837d-8843e60bd43f",
+"name": "Wailea Beach",
+"state": "HI",
+"city": "Wailea",
+"lat": 20.6829994,
+"lon": -156.44365
+},
+{
+"id": "5314f82b-b1b0-5777-83f3-06a76548996e",
+"name": "Dunes",
+"state": "Baja California",
+"city": "La Misión",
+"lat": 32.1375365510086,
+"lon": -116.89159154892
+},
+{
+"id": "53cc78d5-a759-4153-8a2e-b13cf1bb6b4e",
+"name": "Newport 56th St",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.612827,
+"lon": -117.929756
+},
+{
+"id": "53d35610-a925-5142-ab3d-8323fb02da66",
+"name": "The Washout North",
+"state": "SC",
+"city": "Folly Beach",
+"lat": 32.66829,
+"lon": -79.90735
+},
+{
+"id": "53e8654a-a2bb-46a9-8153-83661af98fb1",
+"name": "Spanish House",
+"state": "FL",
+"city": "Melbourne Beach",
+"lat": 27.8763,
+"lon": -80.4559
+},
+{
+"id": "54252ee3-b3ad-5132-a154-77a7b6a917ca",
+"name": "El Paso",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 32.02,
+"lon": -116.89
+},
+{
+"id": "5454e3c0-7abd-5c02-8d61-1259c79603a4",
+"name": "Spring Ave",
+"state": "FL",
+"city": "Anna Maria",
+"lat": 27.52445,
+"lon": -82.73821
+},
+{
+"id": "550d4ad3-bf26-5677-b98f-31ef73694cc4",
+"name": "El Cardon",
+"state": "Baja California",
+"city": "Municipio de San Quintín",
+"lat": 28.90954,
+"lon": -114.457741
+},
+{
+"id": "55b7fb34-28b8-5fe5-8636-4c6a7fc1095d",
+"name": "Billy Mitchell",
+"state": "NC",
+"city": "Frisco",
+"lat": 35.22652,
+"lon": -75.6255
+},
+{
+"id": "55c54357-fdc9-402e-9c31-1bb17978bb03",
+"name": "Pine Grove",
+"state": "PR",
+"city": "Carolina",
+"lat": 18.4414,
+"lon": -66.0174
+},
+{
+"id": "55c7c5dd-1979-410a-bf39-ce3c52e29166",
+"name": "Packery Channel Jetties",
+"state": "TX",
+"city": "Corpus Christi",
+"lat": 27.614736,
+"lon": -97.200117
+},
+{
+"id": "55cc5dfa-6963-4e17-abfd-d2022a2dcd36",
+"name": "South Beach",
+"state": "FL",
+"city": "Miami Beach",
+"lat": 25.7827,
+"lon": -80.1288
+},
+{
+"id": "56ca77fc-bea1-5c9f-9c1f-946d4c44498c",
+"name": "Pelican Beach Park",
+"state": "FL",
+"city": "Satellite Beach",
+"lat": 28.16761,
+"lon": -80.58634
+},
+{
+"id": "58a2b3e5-6a3a-541c-8d4d-afacfd26dab1",
+"name": "Turtle Bay West",
+"state": "HI",
+"city": "Kahuku",
+"lat": 21.705403,
+"lon": -158.00333
+},
+{
+"id": "58ef4606-ac0d-564a-83af-4c799690f5e3",
+"name": "16th St South",
+"state": "FL",
+"city": "Cocoa Beach",
+"lat": 28.28985,
+"lon": -80.6063
+},
+{
+"id": "592aab73-d0ca-5810-8de0-283339c775eb",
+"name": "Quatro Casas",
+"state": "Baja California",
+"city": "Eréndira",
+"lat": 30.861065,
+"lon": -116.170512
+},
+{
+"id": "59994477-c1a8-5291-9a50-d43707e6be76",
+"name": "Lake Worth Pier Northside",
+"state": "FL",
+"city": "Lake Worth Beach",
+"lat": 26.6127,
+"lon": -80.03389
+},
+{
+"id": "59ab3455-db52-583f-9819-024a57730073",
+"name": "Punta Ositos",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.876851,
+"lon": -114.437641
+},
+{
+"id": "5a34b2ac-01b9-4b83-8c05-c47b1b55d923",
+"name": "Seaside Reef",
+"state": "CA",
+"city": "Solana Beach",
+"lat": 32.99876,
+"lon": -117.278036
+},
+{
+"id": "5a5dc7b8-4d30-44af-9715-3dbb4dbc9859",
+"name": "Stinson Beach",
+"state": "CA",
+"city": "Stinson Beach",
+"lat": 37.897301,
+"lon": -122.642743
+},
+{
+"id": "5a9125ab-695b-5951-baca-58721b7e312d",
+"name": "Millers Landing",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.486785,
+"lon": -114.067984
+},
+{
+"id": "5aecd9cd-a3bd-572c-b245-988bbc4746b1",
+"name": "Bahia Tortugas (Turtle Bay)",
+"state": "Baja California Sur",
+"city": "Bahía Tortugas",
+"lat": 27.67,
+"lon": -114.9
+},
+{
+"id": "5b90f22c-68ac-50ed-bed2-3c0bbc549dec",
+"name": "North Chesterman Beach",
+"state": "BC",
+"city": "Tofino",
+"lat": 49.1215,
+"lon": -125.899
+},
+{
+"id": "5c0969f9-8496-4291-830e-8caea021d7cc",
+"name": "Bolinas",
+"state": "CA",
+"city": "Bolinas",
+"lat": 37.9109,
+"lon": -122.6891
+},
+{
+"id": "5c1c31ec-ad33-56f9-a865-a9cfdc8fe6c7",
+"name": "Primo Tapia",
+"state": "Baja California",
+"city": "Primo Tapia",
+"lat": 32.190616,
+"lon": -116.912904
+},
+{
+"id": "5c7c2a2e-3c7f-4a8c-8e8a-5cf2e9a0b101",
+"name": "Morro Rock / Sandspit (inside bend)",
+"state": "CA",
+"city": "Morro Bay",
+"lat": 35.373628,
+"lon": -120.864803
+},
+{
+"id": "5c879b55-26e6-4755-92f3-0291f4634f24",
+"name": "María's",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.35645,
+"lon": -67.2691
+},
+{
+"id": "5cde00c1-a9a0-5a1e-ba31-62915c235c9a",
+"name": "Fort Ebey",
+"state": "WA",
+"city": "Coupeville",
+"lat": 48.2235,
+"lon": -122.769
+},
+{
+"id": "5d9d578c-9f27-43eb-948a-ce23fa5e2aba",
+"name": "1st Street Jetty (Virginia Beach)",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.831125,
+"lon": -75.968401
+},
+{
+"id": "5e72b79d-a12d-4cd3-8da4-b7b92069efbf",
+"name": "Del Mar",
+"state": "CA",
+"city": "Del Mar",
+"lat": 32.959464,
+"lon": -117.2684
+},
+{
+"id": "5e8d07ff-786c-4b7e-ab19-53d2b3774e23",
+"name": "Shipwrecks",
+"state": "CA",
+"city": "Coronado",
+"lat": 32.674156,
+"lon": -117.172814
+},
+{
+"id": "5f857910-8ba3-555a-992d-7180018ea486",
+"name": "Kalaloch Beach",
+"state": "WA",
+"city": "Kalaloch",
+"lat": 47.606238,
+"lon": -124.375444
+},
+{
+"id": "5f91e4ed-c1c6-51d0-9faf-4b8f23a87a8d",
+"name": "Bennett Street",
+"state": "NC",
+"city": "Kitty Hawk",
+"lat": 36.09201,
+"lon": -75.70527
+},
+{
+"id": "6048ee62-b7f0-5ba0-bcb6-6f7ead7a6d6b",
+"name": "Cerritos Point",
+"state": "Baja California Sur",
+"city": "El Pescadero",
+"lat": 23.3287786985746,
+"lon": -110.17715
+},
+{
+"id": "60b6bb17-dc08-4f18-8241-33729bcbc742",
+"name": "Ocean Shores / North Beaches",
+"state": "WA",
+"city": "Ocean Shores",
+"lat": 46.973,
+"lon": -124.157
+},
+{
+"id": "615ff20a-922f-4487-88d8-fa7d830ebacf",
+"name": "Bastendorff Beach",
+"state": "OR",
+"city": "Coos Bay",
+"lat": 43.346619,
+"lon": -124.347969
+},
+{
+"id": "61e90d3c-9e49-51f0-bbf5-4e554862b528",
+"name": "La Bocana (Abreojos / Mulegé Municipality)",
+"state": "Baja California Sur",
+"city": "Estero de la Bocana",
+"lat": 26.802246,
+"lon": -113.735723
+},
+{
+"id": "6270f847-045d-5be4-b8ab-e98d7fdfdd5e",
+"name": "Lawai Beach",
+"state": "HI",
+"city": "Koloa",
+"lat": 21.8812,
+"lon": -159.4763
+},
+{
+"id": "63092ce4-b394-5274-a70e-5bac21548139",
+"name": "Mirador Viewpoint",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.988965,
+"lon": -116.852252
+},
+{
+"id": "632e0e1c-a256-4d1f-8c6a-c1cbbc6ff2b6",
+"name": "Ditch Plains",
+"state": "NY",
+"city": "Montauk",
+"lat": 41.0394783,
+"lon": -71.9170081
+},
+{
+"id": "63af8c07-1aed-44bd-b03b-9b20abdff56c",
+"name": "Avalanche",
+"state": "CA",
+"city": "Ocean Beach",
+"lat": 32.754057,
+"lon": -117.252865
+},
+{
+"id": "63b839db-90fa-564a-8b3b-6ed53a00aa57",
+"name": "Calafia",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.2668,
+"lon": -117.018
+},
+{
+"id": "64cb1fb1-e5aa-4306-a6eb-87b9afd14e99",
+"name": "Point Judith",
+"state": "RI",
+"city": "Narragansett",
+"lat": 41.3615,
+"lon": -71.4814
+},
+{
+"id": "64ed2560-ffcc-5f04-95f9-d722ab214a23",
+"name": "Punta Baja",
+"state": "Baja California",
+"city": "El Rosario",
+"lat": 29.941,
+"lon": -115.817
+},
+{
+"id": "6508954e-4e40-52b9-a6c0-bccf3b8a6c99",
+"name": "Punta Gasparino",
+"state": "Baja California Sur",
+"city": "La Paz",
+"lat": 23.24,
+"lon": -110.15345
+},
+{
+"id": "65809772-20bc-4009-b9b2-89c8ef3c4127",
+"name": "Pacific Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.797429,
+"lon": -117.258157
+},
+{
+"id": "65d177de-e75a-4ad8-aa0d-48a67c0851b0",
+"name": "Ocean Beach Pier",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.747284,
+"lon": -117.253659
+},
+{
+"id": "65d3a4de-1f4b-4a1d-8ce0-b5b67288ee08",
+"name": "Solana Beach",
+"state": "CA",
+"city": "Solana Beach",
+"lat": 32.9914,
+"lon": -117.274313
+},
+{
+"id": "662cc0f6-4488-48dc-a820-47768a2e285b",
+"name": "Narragansett Town Beach",
+"state": "RI",
+"city": "Narragansett",
+"lat": 41.4373244,
+"lon": -71.451167
+},
+{
+"id": "6693188e-80a0-4877-a618-d733ab4809b2",
+"name": "Nantasket Beach",
+"state": "MA",
+"city": "Hull",
+"lat": 42.29167,
+"lon": -70.87444
+},
+{
+"id": "66c07a7b-77ce-50f2-8838-856a84b78716",
+"name": "Salsipuedes",
+"state": "Baja California",
+"city": "Municipio de Ensenada",
+"lat": 31.9763652271726,
+"lon": -116.791388895755
+},
+{
+"id": "66c9fae0-ede7-50a2-8630-0d81ad9db8af",
+"name": "Acapulquito (Costa Azul)",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.0235819268498,
+"lon": -109.7147
+},
+{
+"id": "66d06e54-10bd-458c-a57b-1966a957b825",
+"name": "Blackies",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.609589,
+"lon": -117.930837
+},
+{
+"id": "66ef3c08-a8a2-4cf1-9361-273489bac45b",
+"name": "Goldenwest",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.671602,
+"lon": -118.02283
+},
+{
+"id": "67996143-6e0e-4391-a810-9dec48e19963",
+"name": "Kahalu'u",
+"state": "HI",
+"city": "Kahaluu-Keauhou",
+"lat": 19.580278,
+"lon": -155.967417
+},
+{
+"id": "67d08afe-542e-4efb-9b78-c51e6ecfbf53",
+"name": "Virginia Beach Pier",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.843614,
+"lon": -75.97128
+},
+{
+"id": "67def85b-7500-5ccb-bd86-7141652da53e",
+"name": "Kamaole Beach Park II",
+"state": "HI",
+"city": "Kihei",
+"lat": 20.7164722,
+"lon": -156.4473
+},
+{
+"id": "6932c9a6-bc1f-46b7-9493-51c587bf7eb0",
+"name": "72nd Place",
+"state": "CA",
+"city": "Long Beach",
+"lat": 33.757401,
+"lon": -118.146717
+},
+{
+"id": "69f9f8d5-731c-5d2a-9f69-05eb22d00b49",
+"name": "Rauls",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.249939,
+"lon": -116.948142
+},
+{
+"id": "6a0674ac-3e6d-49f3-9fd4-a4f1857c408a",
+"name": "Pipeline",
+"state": "HI",
+"city": "Haleiwa",
+"lat": 21.6644,
+"lon": -158.0517
+},
+{
+"id": "6a4ff521-4c62-56e6-985e-acaf07773968",
+"name": "Delray Beach",
+"state": "FL",
+"city": "Delray Beach",
+"lat": 26.46052,
+"lon": -80.05703
+},
+{
+"id": "6a59945d-d046-5265-87a9-3a51c847d568",
+"name": "Kitty Hawk Pier",
+"state": "NC",
+"city": "Kitty Hawk",
+"lat": 36.10194,
+"lon": -75.70962
+},
+{
+"id": "6aed80e5-2c6c-51e4-8257-854d130bb49d",
+"name": "Southern Duck",
+"state": "NC",
+"city": "Duck",
+"lat": 36.15842,
+"lon": -75.74011
+},
+{
+"id": "6c111c72-1773-490b-ae9e-fe6d81827989",
+"name": "La Pared",
+"state": "PR",
+"city": "Luquillo",
+"lat": 18.3769,
+"lon": -65.714361
+},
+{
+"id": "6c2b7e38-dd41-5593-8123-dba5f9e759c2",
+"name": "Punta Abreojos",
+"state": "Baja California Sur",
+"city": "Punta Abreojos",
+"lat": 26.7489,
+"lon": -113.527
+},
+{
+"id": "6c4b160d-8aba-4078-aca7-9bde1bf81738",
+"name": "Bay Street",
+"state": "CA",
+"city": "Santa Monica",
+"lat": 34.011715,
+"lon": -118.500836
+},
+{
+"id": "6cbb1b4f-d25e-40a3-a78a-b138ebdf9e96",
+"name": "El Morro Point (K37.5)",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.26815,
+"lon": -117.00897
+},
+{
+"id": "6d3a734b-b051-490d-87e4-df83c3f49c42",
+"name": "Short Sands",
+"state": "OR",
+"city": "Manzanita",
+"lat": 45.759917,
+"lon": -123.966633
+},
+{
+"id": "6e083f22-4c11-46c5-9110-ac7500f6cba5",
+"name": "Alfonsos",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.275882,
+"lon": -117.030615
+},
+{
+"id": "6ee5c419-ebaa-416f-8026-85b144767eba",
+"name": "Camp Pendleton",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.8173587578658,
+"lon": -75.96624
+},
+{
+"id": "6f42d47d-215b-47cb-ac14-b83bf8c2a797",
+"name": "Windansea",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.8299,
+"lon": -117.2823
+},
+{
+"id": "6f683baf-fd73-4a77-95b2-46f04050b136",
+"name": "Seaside Cove (Oregon)",
+"state": "OR",
+"city": "Seaside",
+"lat": 45.977967,
+"lon": -123.94115
+},
+{
+"id": "6fe598b7-a119-596b-acb7-a2371d3c2d61",
+"name": "Alisitos",
+"state": "Baja California",
+"city": "La Salina",
+"lat": 32.07,
+"lon": -116.881307
+},
+{
+"id": "71bdbe5a-67f6-429c-b1e4-80ec390ec4a3",
+"name": "County Line",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.053295,
+"lon": -118.9639
+},
+{
+"id": "71fa4843-1235-4f11-9184-fe1c87e8fbc5",
+"name": "Hanalei (Wainiha) — Colony Resort",
+"state": "HI",
+"city": "Hanalei",
+"lat": 22.222855,
+"lon": -159.563124
+},
+{
+"id": "72726bcb-bed0-4b76-8336-f90d7fb57159",
+"name": "Huntington Beach Pier Northside",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.6552,
+"lon": -118.0022
+},
+{
+"id": "73174046-db66-5b82-86fe-64707b3cb7da",
+"name": "Backwash",
+"state": "Baja California Sur",
+"city": "Cabo San Lucas",
+"lat": 22.894605,
+"lon": -109.895
+},
+{
+"id": "73bb4a48-3d53-42ba-bbd0-d89a7cf95711",
+"name": "Salt Creek",
+"state": "CA",
+"city": "Dana Point",
+"lat": 33.471397,
+"lon": -117.720065
+},
+{
+"id": "73cfa55c-0708-533b-b8c8-9af6db7bc7b2",
+"name": "Surfers Beach / Princeton Jetty (El Granada)",
+"state": "CA",
+"city": "El Granada",
+"lat": 37.4994,
+"lon": -122.4715
+},
+{
+"id": "7471245e-287d-519a-9838-3bd0befd2bd6",
+"name": "Eckner Street",
+"state": "NC",
+"city": "Kitty Hawk",
+"lat": 36.08823,
+"lon": -75.70172
+},
+{
+"id": "755b71d6-74d5-50f8-b44b-08154ce50401",
+"name": "Mākua Beach (Makua, Oʻahu)",
+"state": "HI",
+"city": "Waianae",
+"lat": 21.5299767,
+"lon": -158.2293892
+},
+{
+"id": "758ca27d-73c6-57d9-a4cf-fd20c532273e",
+"name": "Cherry Grove Pier Southside",
+"state": "SC",
+"city": "North Myrtle Beach",
+"lat": 33.82813,
+"lon": -78.63442
+},
+{
+"id": "75e0bd7d-f25d-54eb-b455-af99eb561200",
+"name": "Kaanapali Beach",
+"state": "HI",
+"city": "Lahaina",
+"lat": 20.922221,
+"lon": -156.6963
+},
+{
+"id": "76057acb-e6b4-46c0-ae0e-4110cd7a19d1",
+"name": "Folly Beach",
+"state": "SC",
+"city": "Folly Beach",
+"lat": 32.653597,
+"lon": -79.94
+},
+{
+"id": "762fcfa2-8fd8-40ea-8955-b9cc6945a422",
+"name": "The Rock, Oceanside",
+"state": "CA",
+"city": "Oceanside",
+"lat": 33.1958,
+"lon": -117.3869
+},
+{
+"id": "76915aac-2354-5026-a6d4-dbfb7db640af",
+"name": "Matanzas Inlet",
+"state": "FL",
+"city": "St. Augustine",
+"lat": 29.70559,
+"lon": -81.2251
+},
+{
+"id": "77903282-042b-4294-b6b2-2e3815489513",
+"name": "Middles Isabela",
+"state": "PR",
+"city": "Isabela",
+"lat": 18.515531,
+"lon": -67.090578
+},
+{
+"id": "77d286c5-87e9-4678-82d3-81d0125285fa",
+"name": "K-38",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.264,
+"lon": -117.006
+},
+{
+"id": "785980ea-6213-48bf-8571-55f3267bd2da",
+"name": "Kaisers",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.278326,
+"lon": -157.839711
+},
+{
+"id": "79e8be90-df33-4b80-9d92-e79e26a67a69",
+"name": "Rockpile",
+"state": "CA",
+"city": "Laguna Beach",
+"lat": 33.545,
+"lon": -117.7906
+},
+{
+"id": "7a093b7e-2230-4bf1-abeb-9b31faa794d5",
+"name": "Manhattan Beach Pier",
+"state": "CA",
+"city": "Manhattan Beach",
+"lat": 33.8841,
+"lon": -118.413064
+},
+{
+"id": "7b08a935-aa5b-475f-a9a2-9f8b7ac6cd08",
+"name": "Sandbridge Beach",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.74626,
+"lon": -75.94224
+},
+{
+"id": "7c9ac9f8-a836-4ee4-b5bb-5fe5936d54b4",
+"name": "Coast Guard Beach",
+"state": "MA",
+"city": "Eastham",
+"lat": 41.843433,
+"lon": -69.947033
+},
+{
+"id": "7db87d82-4e66-4a48-9c8b-d5f95a282a4c",
+"name": "La Selva",
+"state": "PR",
+"city": "Luquillo",
+"lat": 18.368333,
+"lon": -65.684338
+},
+{
+"id": "7dca6429-25ee-4161-a2c2-800555ed8a6a",
+"name": "George's",
+"state": "CA",
+"city": "Cardiff-by-the-Sea",
+"lat": 33.0039,
+"lon": -117.2778
+},
+{
+"id": "7e7b38b1-767f-4213-9314-538f51ab5084",
+"name": "Rockaway Beach – 90th St",
+"state": "NY",
+"city": "Queens",
+"lat": 40.583336,
+"lon": -73.811233
+},
+{
+"id": "7fc84dd8-abcc-4d7c-9ade-3d1500c1c24c",
+"name": "Del Mar Rivermouth",
+"state": "CA",
+"city": "Del Mar",
+"lat": 32.9628,
+"lon": -117.2694
+},
+{
+"id": "803f0345-3d9d-5a3f-a356-083418d48884",
+"name": "La Fonda",
+"state": "Baja California",
+"city": "La Misión",
+"lat": 32.118225,
+"lon": -116.885667
+},
+{
+"id": "80e4aada-7d4a-4df1-b11b-841a97603979",
+"name": "Strands",
+"state": "CA",
+"city": "Dana Point",
+"lat": 33.4663,
+"lon": -117.7166
+},
+{
+"id": "80efa1c0-37a2-4879-819b-647ae3c3d749",
+"name": "Cardiff Reef",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.019881,
+"lon": -117.285014
+},
+{
+"id": "80fc2c1b-2d3f-4a94-bcc2-c8ea0e9b8fc5",
+"name": "Ala Moana Bowls",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.280883,
+"lon": -157.843883
+},
+{
+"id": "811d06d8-9a04-59b7-93e6-59ad21bba75e",
+"name": "Venice North Jetty",
+"state": "FL",
+"city": "Nokomis",
+"lat": 27.11376,
+"lon": -82.47039
+},
+{
+"id": "8160745c-6322-45b0-8bad-81319574008b",
+"name": "Hampton Beach",
+"state": "NH",
+"city": "Hampton",
+"lat": 42.904331,
+"lon": -70.809034
+},
+{
+"id": "81dac2f3-8646-4f01-b8e3-a863c421ba2a",
+"name": "Seven Presidents Oceanfront Park",
+"state": "NJ",
+"city": "Long Branch",
+"lat": 40.288418,
+"lon": -73.982209
+},
+{
+"id": "81e81dff-b9b9-5a5b-a1dc-24a38aed7bb1",
+"name": "Punta Colorado",
+"state": "Baja California Sur",
+"city": "La Ribera",
+"lat": 23.588293,
+"lon": -109.53
+},
+{
+"id": "83424cca-bcfd-5de9-9738-7446b103c000",
+"name": "Bethune Beach",
+"state": "FL",
+"city": "New Smyrna Beach",
+"lat": 28.95125,
+"lon": -80.83837
+},
+{
+"id": "83572ce5-aa5d-4631-925c-9e4a19967a7c",
+"name": "Washington Beach",
+"state": "NJ",
+"city": "Spring Lake",
+"lat": 40.156515,
+"lon": -74.019576
+},
+{
+"id": "836f218a-9471-46c9-b201-24da1dfe0f3a",
+"name": "Zuma Beach",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.019076,
+"lon": -118.82926
+},
+{
+"id": "839bab65-0ae4-443e-94a5-0d5bb4b4a5a8",
+"name": "Long Beach (Boardwalk)",
+"state": "WA",
+"city": "Long Beach",
+"lat": 46.35343,
+"lon": -124.066818
+},
+{
+"id": "84564bea-a736-474e-a822-efa55be830ee",
+"name": "3rd Avenue Beach",
+"state": "NJ",
+"city": "Bradley Beach",
+"lat": 40.199531,
+"lon": -74.005707
+},
+{
+"id": "846ccff8-0e26-41f3-8496-5c5221109c6c",
+"name": "Waikiki Beach",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.272,
+"lon": -157.821
+},
+{
+"id": "84d3468b-c1ec-46ad-8621-d8507e5f167a",
+"name": "Hotel Del Coronado",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.6809,
+"lon": -117.182242
+},
+{
+"id": "85ed0ba5-61f1-53da-b0a3-4c2e73e14588",
+"name": "40th St",
+"state": "FL",
+"city": "Miami Beach",
+"lat": 25.81216,
+"lon": -80.12082
+},
+{
+"id": "86710207-89d0-4d3d-a44b-36648d0e9588",
+"name": "Makapuʻu",
+"state": "HI",
+"city": "Waimanalo",
+"lat": 21.311,
+"lon": -157.66
+},
+{
+"id": "86f9f0cd-e095-4416-af44-b2dd1cfecbe6",
+"name": "12th Street Jetty",
+"state": "NJ",
+"city": "Sea Isle City",
+"lat": 39.1525,
+"lon": -74.691
+},
+{
+"id": "872fdb8c-6e6b-459e-813c-e8fc6a9561bd",
+"name": "Nags Head Beach",
+"state": "NC",
+"city": "Nags Head",
+"lat": 35.926163,
+"lon": -75.604748
+},
+{
+"id": "880748ee-5423-4b2e-a5c3-b2faab5c4a7a",
+"name": "Waikiki (Aquarium)",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.268,
+"lon": -157.822
+},
+{
+"id": "8809c326-c194-4b6a-aba0-dd25102294a5",
+"name": "Kewalo Basin",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.289,
+"lon": -157.858
+},
+{
+"id": "88424465-0b1d-4f93-aa17-93dd1c4d03f3",
+"name": "Tres Palmas",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.34868,
+"lon": -67.26398
+},
+{
+"id": "885440f6-10c2-4c70-aa40-b7b71044cda3",
+"name": "Corolla",
+"state": "NC",
+"city": "Corolla",
+"lat": 36.377285,
+"lon": -75.82363
+},
+{
+"id": "885ad595-67cb-4408-b4cc-9ecf2ce3a848",
+"name": "Moss Landing",
+"state": "CA",
+"city": "Moss Landing",
+"lat": 36.81,
+"lon": -121.79
+},
+{
+"id": "886b4230-dfa0-5480-aed3-97f2b63bcb4f",
+"name": "Marisol",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.391428,
+"lon": -117.086755
+},
+{
+"id": "8a2b0951-38b4-4d7e-b5d5-6e076b58a5f0",
+"name": "Domes",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.36611,
+"lon": -67.27056
+},
+{
+"id": "8a47b323-0874-45d9-aa17-ced468f70f2d",
+"name": "San Onofre State Beach",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.373262,
+"lon": -117.5655
+},
+{
+"id": "8be1065c-9428-55b8-b23f-e268634e4e62",
+"name": "South Chesterman Beach",
+"state": "BC",
+"city": "Tofino",
+"lat": 49.1105,
+"lon": -125.8843
+},
+{
+"id": "8d4afe79-ac68-4508-84d5-9175282a3f2c",
+"name": "Gold Beach (South Jetty)",
+"state": "OR",
+"city": "Gold Beach",
+"lat": 42.407026,
+"lon": -124.425803
+},
+{
+"id": "8d557db8-4bae-51a4-8aaa-26a41d023c79",
+"name": "Asuncion Bay",
+"state": "Baja California Sur",
+"city": "Bahía Asunción",
+"lat": 27.151662,
+"lon": -114.27
+},
+{
+"id": "8de2c2cf-2b8d-4a4e-8d5e-3e7b5d5c7d07",
+"name": "Campus Point (UCSB)",
+"state": "CA",
+"city": "Goleta",
+"lat": 34.405869,
+"lon": -119.845558
+},
+{
+"id": "8ee452f0-4043-4fe0-a049-207afbd95523",
+"name": "Diamond Head (Cliffs)",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.252533,
+"lon": -157.804117
+},
+{
+"id": "902a215b-2a3d-40af-9391-16b0afed7dee",
+"name": "D Street",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.046,
+"lon": -117.298358
+},
+{
+"id": "90df1267-5d2e-51b6-ba06-21e89405166c",
+"name": "Cowell Beach",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.960806,
+"lon": -122.0243
+},
+{
+"id": "91a6c7f9-ae5d-5a26-89b1-fd7587e1fee4",
+"name": "Cherie Down Park Beach",
+"state": "FL",
+"city": "Cape Canaveral",
+"lat": 28.39179,
+"lon": -80.59513
+},
+{
+"id": "91bc1063-c7eb-5345-8977-3009873dda34",
+"name": "La Punta",
+"state": "Baja California Sur",
+"city": "Cabo San Lucas",
+"lat": 22.94,
+"lon": -109.81
+},
+{
+"id": "91df193c-f2c8-4e6c-984e-b859bd741061",
+"name": "Tourmaline Surf Park",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.806163,
+"lon": -117.263817
+},
+{
+"id": "929caa5e-c79f-4b60-8fe0-bec75c2df2d6",
+"name": "Tijuana Sloughs",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.5517,
+"lon": -117.1271
+},
+{
+"id": "92aa01cc-b2e8-576f-9156-d25ad8796dba",
+"name": "Islas de Todos Santos",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.809029279377,
+"lon": -116.808197970004
+},
+{
+"id": "92b42511-987f-548b-85ca-99dae3fe0a34",
+"name": "North Buxton",
+"state": "NC",
+"city": "Buxton",
+"lat": 35.26673,
+"lon": -75.51781
+},
+{
+"id": "92e18cf0-97c3-4c68-9cdf-800eb9ac4313",
+"name": "Bodega Bay / Doran Beach",
+"state": "CA",
+"city": "Bodega Bay",
+"lat": 38.3117,
+"lon": -123.0477
+},
+{
+"id": "93109d1f-5135-58f4-8415-adfa9bb33088",
+"name": "Playa San Ramon",
+"state": "Baja California",
+"city": "Emiliano Zapata",
+"lat": 30.74,
+"lon": -116.046682
+},
+{
+"id": "93b78607-4c26-51eb-b632-f1552805085f",
+"name": "San Pedrito (El Pescadero)",
+"state": "Baja California Sur",
+"city": "El Pescadero",
+"lat": 23.367293038162,
+"lon": -110.20268
+},
+{
+"id": "93ba3c90-2337-55c6-b7a6-ff05d633ae30",
+"name": "18th Street",
+"state": "FL",
+"city": "Atlantic Beach",
+"lat": 30.34696,
+"lon": -81.39451
+},
+{
+"id": "943e369c-2180-4152-b457-26dbbbb9c23e",
+"name": "Rocky Point",
+"state": "HI",
+"city": "Pupukea",
+"lat": 21.672,
+"lon": -158.052
+},
+{
+"id": "945bb965-e088-50e9-b72f-f64c029734ea",
+"name": "Maniniʻōwali Beach (Kua Bay)",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.8076655,
+"lon": -156.0103709
+},
+{
+"id": "94e9fbaf-3fbf-546f-a682-6f8a7f73d633",
+"name": "Bahia Chileno",
+"state": "Baja California Sur",
+"city": "Cabo San Lucas",
+"lat": 22.950119,
+"lon": -109.807173
+},
+{
+"id": "94f1010b-c71f-4025-bda1-c26ed9467c85",
+"name": "Silver Strand State Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.644819,
+"lon": -117.148271
+},
+{
+"id": "965196e2-81c3-4c1a-8c2f-e5c9c0f8e3fd",
+"name": "Las Gaviotas",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.2520292816467,
+"lon": -116.963040483561
+},
+{
+"id": "965e8902-d30f-57f9-a713-0851da7a69a0",
+"name": "Juno Pier",
+"state": "FL",
+"city": "Juno Beach",
+"lat": 26.89373,
+"lon": -80.054
+},
+{
+"id": "96fd7011-b894-4776-a68d-ff16fb1985d8",
+"name": "Venice Breakwater",
+"state": "CA",
+"city": "Venice",
+"lat": 33.985,
+"lon": -118.4749
+},
+{
+"id": "97277108-adbf-5862-a941-7e489b8ebac9",
+"name": "Halfway House",
+"state": "Baja California",
+"city": "La Misión",
+"lat": 32.131898,
+"lon": -116.888246
+},
+{
+"id": "9841bdd0-e70f-4c10-bc54-135575006298",
+"name": "Malibu First Point (Surfrider)",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0342,
+"lon": -118.6782
+},
+{
+"id": "985623dc-83c1-58fc-95f9-4dedaab370f9",
+"name": "Cantamar Settlement",
+"state": "Baja California",
+"city": "Puerto Nuevo",
+"lat": 32.223122,
+"lon": -116.921331
+},
+{
+"id": "98926bfd-98f3-505b-9e9c-a42fc591e743",
+"name": "Puerto San Andres",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.706738,
+"lon": -114.286711
+},
+{
+"id": "998e264e-3ad7-4875-bb19-04c25d1b173e",
+"name": "Nelscott Reef",
+"state": "OR",
+"city": "Lincoln City",
+"lat": 44.949667,
+"lon": -124.026333
+},
+{
+"id": "99c6a506-e4b7-42e4-be2d-c3afb303c22e",
+"name": "Publics",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.266535,
+"lon": -157.822671
+},
+{
+"id": "99e50d6b-a1cf-458b-8fff-c199cd55b23c",
+"name": "Cocoa Beach Pier",
+"state": "FL",
+"city": "Cocoa Beach",
+"lat": 28.367648,
+"lon": -80.602777
+},
+{
+"id": "9a3da3b5-e25b-45a4-b9dd-3ba6bc75a9fa",
+"name": "Palos Verdes Cove",
+"state": "CA",
+"city": "Palos Verdes",
+"lat": 33.787923,
+"lon": -118.417172
+},
+{
+"id": "9a55000f-b70b-4318-bbe9-1347bd940b7f",
+"name": "North End",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.910221,
+"lon": -75.989094
+},
+{
+"id": "9a64d63a-0c0c-40b7-bc97-d3d931204bba",
+"name": "Mondos Beach",
+"state": "CA",
+"city": "Ventura",
+"lat": 34.320498,
+"lon": -119.377033
+},
+{
+"id": "9b292a48-7a88-4d79-926f-16601515d7a0",
+"name": "Marine Street Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.840443,
+"lon": -117.282078
+},
+{
+"id": "9c6bdc37-68c3-4101-9c2f-d188384528b6",
+"name": "Ponce Inlet",
+"state": "FL",
+"city": "Ponce Inlet",
+"lat": 29.064008,
+"lon": -80.907025
+},
+{
+"id": "9ca1fa2f-2b90-4aa3-8784-48721e5463bb",
+"name": "Flagler Beach",
+"state": "FL",
+"city": "Flagler Beach",
+"lat": 29.47498,
+"lon": -81.123904
+},
+{
+"id": "9e659597-6b0c-5a4d-86f7-7f04f928d128",
+"name": "Lynn Beach",
+"state": "MA",
+"city": "Lynn",
+"lat": 42.46718,
+"lon": -70.92082
+},
+{
+"id": "9e94759c-d531-4e5c-9bc2-d022acea9dcd",
+"name": "Imperial Beach",
+"state": "CA",
+"city": "Imperial Beach",
+"lat": 32.578072,
+"lon": -117.133005
+},
+{
+"id": "9eeb258d-2fb7-4e72-a6a4-4451882dedb6",
+"name": "Nauset Beach",
+"state": "MA",
+"city": "Orleans",
+"lat": 41.7885,
+"lon": -69.935661
+},
+{
+"id": "a0332432-4877-48c5-855d-b30fd097ba38",
+"name": "Church",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.38013937,
+"lon": -117.5798893
+},
+{
+"id": "a092afae-8606-5d0f-838c-ca56bf26e373",
+"name": "Campo Renes",
+"state": "Baja California Sur",
+"city": "Municipio de Mulegé",
+"lat": 26.800774,
+"lon": -113.484
+},
+{
+"id": "a0e764f1-d0bb-4341-b397-7b21823cb93b",
+"name": "River Jetties",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.626591,
+"lon": -117.9533
+},
+{
+"id": "a13f108b-ad2a-43fa-8ea7-40577ebce66c",
+"name": "Leo Carrillo State Beach",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0445,
+"lon": -118.9355
+},
+{
+"id": "a1566585-0143-4a1d-983f-c7fd195c5e55",
+"name": "Scarborough Beach",
+"state": "ME",
+"city": "Scarborough",
+"lat": 43.595406,
+"lon": -70.352226
+},
+{
+"id": "a17f4c57-324d-4157-a641-fa935464302e",
+"name": "Refugio State Beach",
+"state": "CA",
+"city": "Goleta",
+"lat": 34.460127,
+"lon": -120.075505
+},
+{
+"id": "a1a7c2e8-2b3f-4b0d-9a6a-3b9d3b6b6c06",
+"name": "Carmel River State Beach",
+"state": "CA",
+"city": "Carmel-by-the-Sea",
+"lat": 36.532184,
+"lon": -121.926899
+},
+{
+"id": "a240ccfc-d047-4471-a406-6ae5e92b0816",
+"name": "Shacks",
+"state": "PR",
+"city": "Isabela",
+"lat": 18.515891,
+"lon": -67.100179
+},
+{
+"id": "a29b713e-3d14-552b-85f5-a3e0a6066645",
+"name": "Punta Cabras",
+"state": "Baja California",
+"city": "Municipio de Ensenada",
+"lat": 31.329,
+"lon": -116.457
+},
+{
+"id": "a30b9870-aace-48ef-a3e6-e275ad9c28c1",
+"name": "Oceanside Harbor",
+"state": "CA",
+"city": "Oceanside",
+"lat": 33.204471,
+"lon": -117.394186
+},
+{
+"id": "a3344c6e-847a-4d85-84f4-6c8de7f7256f",
+"name": "Kook Bay (Spring Lake)",
+"state": "NJ",
+"city": "Spring Lake",
+"lat": 40.15096,
+"lon": -74.023412
+},
+{
+"id": "a3d480de-3743-4dd7-8092-fb52772a0fb2",
+"name": "Del Monte Beach",
+"state": "CA",
+"city": "Monterey",
+"lat": 36.6,
+"lon": -121.88
+},
+{
+"id": "a3e9d10c-92e9-4302-b808-a3de0c2eca22",
+"name": "Torrance Beach (RAT Beach)",
+"state": "CA",
+"city": "Torrance",
+"lat": 33.8125,
+"lon": -118.3925
+},
+{
+"id": "a3f9b33e-6b29-4b41-8024-3f7cf1eb66c8",
+"name": "Crystal Beach",
+"state": "TX",
+"city": "Crystal Beach",
+"lat": 29.4507,
+"lon": -94.63347
+},
+{
+"id": "a4472f56-626e-4905-b909-5f1dc27174a9",
+"name": "Jacksonville Beach Pier",
+"state": "FL",
+"city": "Jacksonville Beach",
+"lat": 30.293218,
+"lon": -81.388387
+},
+{
+"id": "a4575b12-2bc3-44d4-ba53-4415707f3851",
+"name": "Doheny State Beach",
+"state": "CA",
+"city": "Dana Point",
+"lat": 33.461947,
+"lon": -117.687554
+},
+{
+"id": "a46175e6-4ba5-55fe-a73d-b4f5eef9c65d",
+"name": "Marisol North Point",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.398112,
+"lon": -117.090771
+},
+{
+"id": "a4a93ba5-33b9-5ed5-9c86-cfb16ac509a9",
+"name": "Casas",
+"state": "Baja California",
+"city": "El Rosario",
+"lat": 30.143,
+"lon": -115.818
+},
+{
+"id": "a4b380d0-da3a-55b1-a873-b03effdcbe5c",
+"name": "Kahana Bay Beach",
+"state": "HI",
+"city": "Kaʻaʻawa",
+"lat": 21.555917,
+"lon": -157.872694
+},
+{
+"id": "a57ae4c8-7a27-4d3f-91d5-6229350fb888",
+"name": "Doheny Beach",
+"state": "CA",
+"city": "Dana Point",
+"lat": 33.4612,
+"lon": -117.6893
+},
+{
+"id": "a6da2354-48ed-540b-a20d-00d8d36b60e1",
+"name": "8th Ave South",
+"state": "FL",
+"city": "Jacksonville Beach",
+"lat": 30.28125,
+"lon": -81.3839
+},
+{
+"id": "a797dcac-2507-4b2b-9d37-1f92dfd6af89",
+"name": "Avalon Pier",
+"state": "NC",
+"city": "Kill Devil Hills",
+"lat": 36.03,
+"lon": -75.667
+},
+{
+"id": "a7a94616-4d60-5965-b1be-568890d162e8",
+"name": "North Salmon Creek Beach",
+"state": "CA",
+"city": "Bodega Bay",
+"lat": 38.3573,
+"lon": -123.0681
+},
+{
+"id": "a83def7f-6b68-402f-a0ef-f78a5bcfbf81",
+"name": "Westport (Marina/Groins/Jetty)",
+"state": "WA",
+"city": "Westport",
+"lat": 46.89,
+"lon": -124.108
+},
+{
+"id": "a8620990-f63e-5372-8776-0bf78e829fee",
+"name": "Beverly Beach",
+"state": "OR",
+"city": "Newport",
+"lat": 44.72473,
+"lon": -124.0608
+},
+{
+"id": "a8c5307b-65d6-57c9-899b-a9b2a7eb81d7",
+"name": "Makalawena Beach",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.7915293,
+"lon": -156.0282826
+},
+{
+"id": "a956de46-b204-448e-a541-db427be7e85f",
+"name": "Old Man's (SanO)",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.380086,
+"lon": -117.575655
+},
+{
+"id": "a9806f0c-f403-568c-9b1e-7373a961d94b",
+"name": "The Rock (La Roca, Costa Azul)",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.0250632465934,
+"lon": -109.71456
+},
+{
+"id": "aad65c42-a9f4-5104-807b-801a6524014c",
+"name": "La Pastora",
+"state": "Baja California Sur",
+"city": "Todos Santos",
+"lat": 23.530544,
+"lon": -110.301476
+},
+{
+"id": "ab1d5a66-6c11-5b5c-bb81-27bd3e74c925",
+"name": "3Ms",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.878,
+"lon": -116.69
+},
+{
+"id": "ab8127ed-3653-505b-968f-b0a5bbf074a4",
+"name": "Kamakahonu Beach",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.63934,
+"lon": -155.99748
+},
+{
+"id": "abb56ca0-7dad-4026-960f-23412fa5cc8b",
+"name": "Mitchell's Cove",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.953079,
+"lon": -122.039181
+},
+{
+"id": "abc5df3b-5290-5072-b1dc-06d984c73ebd",
+"name": "Los Frailes",
+"state": "Baja California Sur",
+"city": "Cabo Frailes",
+"lat": 23.38,
+"lon": -109.43
+},
+{
+"id": "abd3b0fa-6de6-480a-a6cc-c5c83143a707",
+"name": "Malibu Third Point",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.031033,
+"lon": -118.682488
+},
+{
+"id": "ac6d886e-7326-5710-91e7-0bc3c7f21e70",
+"name": "Kihei Cove",
+"state": "HI",
+"city": "Kihei",
+"lat": 20.727759,
+"lon": -156.450398
+},
+{
+"id": "acfad2b2-7d0c-4c42-9fba-e78fa73e4ae3",
+"name": "Crash Boat",
+"state": "PR",
+"city": "Aguadilla",
+"lat": 18.458392,
+"lon": -67.164863
+},
+{
+"id": "ad6e6d45-25ab-5b50-a67e-a34dbc204468",
+"name": "Punta Santo Domingo",
+"state": "Baja California Sur",
+"city": "Mulegé",
+"lat": 26.316454,
+"lon": -112.680278
+},
+{
+"id": "adcd7128-424e-46d3-b8d1-f3aad6dd5edb",
+"name": "Higgins Beach",
+"state": "ME",
+"city": "Scarborough",
+"lat": 43.567,
+"lon": -70.283
+},
+{
+"id": "ae2e2eee-897c-4198-80fa-04b2d47128d7",
+"name": "Waikiki – Queens",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.27481,
+"lon": -157.82281
+},
+{
+"id": "ae84ce3a-25ed-5600-804c-cd1d8aa5ca00",
+"name": "Roads End Beach",
+"state": "OR",
+"city": "Lincoln City",
+"lat": 45.00827,
+"lon": -124.0105
+},
+{
+"id": "aefb5101-ffd9-52b2-b38d-168eaeb89ba5",
+"name": "Jennette's Pier",
+"state": "NC",
+"city": "Nags Head",
+"lat": 35.90993,
+"lon": -75.59298
+},
+{
+"id": "aefc94c2-84fd-5016-a6e9-75f09b54b017",
+"name": "Beachbreak",
+"state": "Baja California Sur",
+"city": "La Paz",
+"lat": 23.823396,
+"lon": -110.734605
+},
+{
+"id": "af165901-5820-557d-8101-152f56f479d3",
+"name": "Cannery (Stacks)",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.87,
+"lon": -116.68
+},
+{
+"id": "afbd3aaf-099f-4147-b845-443590f0e148",
+"name": "Malibu Surfrider (First Point)",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0355,
+"lon": -118.6796
+},
+{
+"id": "b1831be4-6333-5c39-9d69-6624d40c2175",
+"name": "Atlantic City Beach",
+"state": "NJ",
+"city": "Atlantic City",
+"lat": 39.35813,
+"lon": -74.4178
+},
+{
+"id": "b1adcf43-2b85-4247-b840-6b1230e886b4",
+"name": "Spanish Bay / South Moss Beach",
+"state": "CA",
+"city": "Pebble Beach",
+"lat": 36.619281,
+"lon": -121.941605
+},
+{
+"id": "b1b49703-2376-407d-b1fb-9df06130ac1d",
+"name": "Tamarack",
+"state": "CA",
+"city": "Carlsbad",
+"lat": 33.157099,
+"lon": -117.353079
+},
+{
+"id": "b1d6dd7c-cfd7-47ba-83ad-6fe09e67cfe4",
+"name": "Asilomar State Beach",
+"state": "CA",
+"city": "Pacific Grove",
+"lat": 36.618051,
+"lon": -121.942037
+},
+{
+"id": "b2286d82-0f40-45db-b4d1-3774950f6632",
+"name": "Cannon Beach (Ecola/Indian)",
+"state": "OR",
+"city": "Cannon Beach",
+"lat": 45.898312,
+"lon": -123.960898
+},
+{
+"id": "b24c6fa9-9f82-4a1e-afcd-0d1fb0ce69d0",
+"name": "Swami's",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.0350423,
+"lon": -117.291704
+},
+{
+"id": "b29821f9-c91a-486f-981b-7085c6d86b68",
+"name": "Coronado North Jetty",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.6785,
+"lon": -117.177977
+},
+{
+"id": "b2b469ea-3d00-44df-88e8-621934c6926f",
+"name": "Kalapaki Beach",
+"state": "HI",
+"city": "Lihue",
+"lat": 21.960485,
+"lon": -159.349928
+},
+{
+"id": "b3c15951-443a-44c9-a415-7f0a40927164",
+"name": "S-Turn",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.719486,
+"lon": -75.932828
+},
+{
+"id": "b4202dc4-e308-4dc2-9844-665413a75cb1",
+"name": "Hanalei Bay (Kauai)",
+"state": "HI",
+"city": "Hanalei",
+"lat": 22.2162,
+"lon": -159.5002
+},
+{
+"id": "b429cf8e-8b93-5f16-b0e1-0a3649528f4c",
+"name": "Lighthouse Third Groin",
+"state": "NC",
+"city": "Buxton",
+"lat": 35.25637,
+"lon": -75.5194
+},
+{
+"id": "b4e6aa73-9bf0-5f0d-ba2b-a2ce3c3d81d3",
+"name": "Old Station / Laundromats",
+"state": "NC",
+"city": "Kitty Hawk",
+"lat": 36.0683,
+"lon": -75.6899
+},
+{
+"id": "b57b32b9-0057-46f6-9fa9-cd35d5bd5319",
+"name": "Huntington St.",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.651743,
+"lon": -117.997128
+},
+{
+"id": "b5bcd27f-3399-4a0a-b5d5-da8147e43b9a",
+"name": "Middles",
+"state": "CA",
+"city": "San Onofre",
+"lat": 33.381794,
+"lon": -117.582884
+},
+{
+"id": "b695c8ce-f063-5971-9866-2b0396b6aebe",
+"name": "San Antonio Del Mar (Colonet Area)",
+"state": "Baja California",
+"city": "Punta Colonet",
+"lat": 31.03161,
+"lon": -116.325652
+},
+{
+"id": "b702951a-21d4-505f-b02c-8f376db7f639",
+"name": "Cherry Grove Pier Northside",
+"state": "SC",
+"city": "North Myrtle Beach",
+"lat": 33.82924,
+"lon": -78.62813
+},
+{
+"id": "b8e6da01-3696-4d18-b00f-e71081e7a8dc",
+"name": "Pops",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.278,
+"lon": -157.835
+},
+{
+"id": "b939f928-2653-494a-831d-6394cb548190",
+"name": "Sunset Cliffs – Garbage",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.719424,
+"lon": -117.257115
+},
+{
+"id": "b9627a2a-493e-467f-9521-9081b47512cc",
+"name": "Bay Head Beach",
+"state": "NJ",
+"city": "Bay Head",
+"lat": 40.0725,
+"lon": -74.0418
+},
+{
+"id": "b97ebd24-dcf6-49ce-a503-f678b4de0019",
+"name": "Threes",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.279,
+"lon": -157.838
+},
+{
+"id": "b9c4a949-4562-47db-ae7d-b2131e20d7a7",
+"name": "Poche Beach",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.454034,
+"lon": -117.66688
+},
+{
+"id": "badd7986-4609-421a-ab3d-81fcd8409a5b",
+"name": "Ponto",
+"state": "CA",
+"city": "Carlsbad",
+"lat": 33.0862,
+"lon": -117.313404
+},
+{
+"id": "bb286d50-ad8d-4315-b966-5dbc31605a26",
+"name": "Makaha",
+"state": "HI",
+"city": "Waianae",
+"lat": 21.477537,
+"lon": -158.222713
+},
+{
+"id": "bba95994-b2a3-4505-8e6f-1f85ccfbb0dc",
+"name": "Point Dume",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.0015,
+"lon": -118.8065
+},
+{
+"id": "bbdaa189-393d-5b7f-a11f-18f6220c01d4",
+"name": "Pet Den",
+"state": "FL",
+"city": "Satellite Beach",
+"lat": 28.17365,
+"lon": -80.58847
+},
+{
+"id": "bbe7f4eb-9807-4e65-8e69-e2cee28d6b24",
+"name": "Newport Lower Jetties",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.599194,
+"lon": -117.898201
+},
+{
+"id": "bd7a7984-d69a-4969-85b1-b97ea78d8fb7",
+"name": "Sunset Bay State Park",
+"state": "OR",
+"city": "Charleston",
+"lat": 43.332353,
+"lon": -124.374403
+},
+{
+"id": "be03bc6f-878a-4806-bff2-9cf870a9f241",
+"name": "El Segundo Beach Jetty",
+"state": "CA",
+"city": "El Segundo",
+"lat": 33.915243,
+"lon": -118.429405
+},
+{
+"id": "bec2d595-ed20-4c2b-93c7-4b880406332f",
+"name": "Rincon",
+"state": "CA",
+"city": "Carpinteria",
+"lat": 34.3729,
+"lon": -119.4765
+},
+{
+"id": "bf11355b-3072-49ce-9682-783349d5a17d",
+"name": "El Cocal",
+"state": "PR",
+"city": "Yabucoa",
+"lat": 18.01405,
+"lon": -65.846954
+},
+{
+"id": "bfcdd918-de0f-4b0f-b771-caca7a9c8baa",
+"name": "La Ocho",
+"state": "PR",
+"city": "San Juan",
+"lat": 18.467,
+"lon": -66.085
+},
+{
+"id": "bfd3e168-f268-4692-901c-4b80b9b58dcb",
+"name": "The Point at Sandy",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.368,
+"lon": -67.256
+},
+{
+"id": "c0024ced-d774-4e5f-b580-1bc8cb8da136",
+"name": "Moonstone Beach / Little River",
+"state": "CA",
+"city": "Trinidad",
+"lat": 41.0259,
+"lon": -124.114321
+},
+{
+"id": "c018c79c-ece5-5140-9d2c-50a664c6d493",
+"name": "Rehoboth Beach",
+"state": "DE",
+"city": "Rehoboth Beach",
+"lat": 38.7202,
+"lon": -75.0756
+},
+{
+"id": "c02b4ede-69d9-440e-b8de-22ea4bde10ef",
+"name": "Mission Beach",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.781986,
+"lon": -117.254657
+},
+{
+"id": "c03fc6d7-913e-4c99-b1f4-610d036b3cbf",
+"name": "La Push – Third Beach",
+"state": "WA",
+"city": "La Push",
+"lat": 47.879255,
+"lon": -124.596393
+},
+{
+"id": "c06c6bd7-dbce-4df7-8479-73c44c1cb905",
+"name": "Boynton Inlet",
+"state": "FL",
+"city": "Boynton Beach",
+"lat": 26.546182,
+"lon": -80.041866
+},
+{
+"id": "c0977bcd-5475-4745-b4b8-0ca1e16a7faf",
+"name": "Carlsbad State Beach",
+"state": "CA",
+"city": "Carlsbad",
+"lat": 33.1571,
+"lon": -117.3525
+},
+{
+"id": "c0d00a44-d6ab-53f4-9ffb-087c992afe57",
+"name": "Short Sands Beach (York Beach)",
+"state": "ME",
+"city": "York",
+"lat": 43.17479,
+"lon": -70.60668
+},
+{
+"id": "c0f23f4b-fcc4-4849-88f4-cb6da7206d80",
+"name": "Marina State Beach",
+"state": "CA",
+"city": "Marina",
+"lat": 36.690764,
+"lon": -121.812031
+},
+{
+"id": "c18f586b-85fb-47d2-8e0a-7786cd1eb341",
+"name": "White Plains",
+"state": "HI",
+"city": "Ewa Beach",
+"lat": 21.3036,
+"lon": -158.045
+},
+{
+"id": "c24d1eae-1f72-5c28-af55-a8442adb7c52",
+"name": "Rockaway Beach",
+"state": "OR",
+"city": "Rockaway Beach",
+"lat": 45.61469,
+"lon": -123.94836
+},
+{
+"id": "c2c7cc01-4920-4fd9-941c-68df6b46ced0",
+"name": "The Wedge",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.5938,
+"lon": -117.882
+},
+{
+"id": "c3b12b5b-cba6-5ad7-be34-dc3fb410076f",
+"name": "Kaʻaʻawa Beach Park (Kaaawa)",
+"state": "HI",
+"city": "Kaʻaʻawa",
+"lat": 21.5498167,
+"lon": -157.84655
+},
+{
+"id": "c3b42f85-e650-445f-89b1-1debe661652e",
+"name": "Osprey Point",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.7362,
+"lon": -117.2561
+},
+{
+"id": "c4d52cb8-438e-54da-a344-a2ca850f9249",
+"name": "Bath House",
+"state": "NC",
+"city": "Kill Devil Hills",
+"lat": 36.01599,
+"lon": -75.65344
+},
+{
+"id": "c5cb000f-c684-5fa6-8e71-52ca2ff71cfe",
+"name": "Jenkinson’s Beach",
+"state": "NJ",
+"city": "Point Pleasant Beach",
+"lat": 40.09355,
+"lon": -74.03434
+},
+{
+"id": "c603b138-e4e6-5286-9a43-9521abf2efc3",
+"name": "Frisco Pier Beach",
+"state": "NC",
+"city": "Frisco",
+"lat": 35.22439,
+"lon": -75.6355
+},
+{
+"id": "c62b7ad4-8deb-4275-889d-b0eb8ec7c5f0",
+"name": "Brookings (Harris Beach)",
+"state": "OR",
+"city": "Brookings",
+"lat": 42.052296,
+"lon": -124.299165
+},
+{
+"id": "c778cc0a-2094-4649-84cd-4c38ce864f23",
+"name": "Point Arena / Manchester Beach",
+"state": "CA",
+"city": "Manchester",
+"lat": 38.968803,
+"lon": -123.71688
+},
+{
+"id": "c9659503-c562-4379-9177-fff60acdfb7f",
+"name": "Anahola",
+"state": "HI",
+"city": "Anahola",
+"lat": 22.150278,
+"lon": -159.306944
+},
+{
+"id": "c9daf288-10ae-5640-9b4f-c1b6efa6591c",
+"name": "San Jorge",
+"state": "Baja California Sur",
+"city": "Las Barrancas",
+"lat": 25.63,
+"lon": -112.097285
+},
+{
+"id": "c9ea72a3-d7bf-5f3d-b77e-1aa6cce81dee",
+"name": "Sapphire Street (Redondo Beach)",
+"state": "CA",
+"city": "Redondo Beach",
+"lat": 33.8325,
+"lon": -118.3918
+},
+{
+"id": "ca0f960e-e859-4b33-8e88-6b2980e48e6a",
+"name": "Monastery Beach / San Jose Creek Beach",
+"state": "CA",
+"city": "Carmel",
+"lat": 36.525,
+"lon": -121.925379
+},
+{
+"id": "ca2b1d6f-2428-4273-ab02-7555eeec4323",
+"name": "Birdrock",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.815031,
+"lon": -117.273505
+},
+{
+"id": "ca9f0f1b-f4f5-4601-91c5-5e972c5f1a41",
+"name": "Latigo Point",
+"state": "CA",
+"city": "Malibu",
+"lat": 34.026051,
+"lon": -118.755821
+},
+{
+"id": "cb488223-4397-415c-a4f4-cdf3845dc241",
+"name": "Samoa Dunes Surf Area",
+"state": "CA",
+"city": "Samoa",
+"lat": 40.7668424692,
+"lon": -124.23107
+},
+{
+"id": "cb75834d-79cb-4b65-859b-d0a370bfc75e",
+"name": "Westport – The Jetty",
+"state": "WA",
+"city": "Westport",
+"lat": 46.900662,
+"lon": -124.13216
+},
+{
+"id": "cbee6d3f-1532-58fa-9f1f-532ea23a9b26",
+"name": "Migrino",
+"state": "Baja California Sur",
+"city": "Municipio de Los Cabos",
+"lat": 23.05,
+"lon": -110.105363
+},
+{
+"id": "cbf331fa-1c8b-5b0c-b385-60a5ce2bc60d",
+"name": "Punta Piedra (Rocky Point)",
+"state": "Baja California",
+"city": "La Misión",
+"lat": 32.085715,
+"lon": -116.886374
+},
+{
+"id": "cc0b9ee8-0efc-4f78-9049-48a99e0d2c52",
+"name": "Galveston – Pleasure Pier",
+"state": "TX",
+"city": "Galveston",
+"lat": 29.285581,
+"lon": -94.789608
+},
+{
+"id": "cc7c0837-257c-42c3-9d98-634911e73a6a",
+"name": "Crystal Pier",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.795,
+"lon": -117.257
+},
+{
+"id": "cceecad1-7668-4ad8-88ff-ade893c605cd",
+"name": "Oceanside Pier",
+"state": "CA",
+"city": "Oceanside",
+"lat": 33.1923,
+"lon": -117.3823
+},
+{
+"id": "cdcf733b-a704-45ef-affc-d8152ffde1e4",
+"name": "Mission Beach (Central)",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.7681,
+"lon": -117.253245
+},
+{
+"id": "cdfb7e59-ce4e-4112-acc5-15fe56a8b6a3",
+"name": "Pleasure Point",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.955386,
+"lon": -121.972029
+},
+{
+"id": "ce47aad5-8a2d-490c-8d42-5ebafc9e9105",
+"name": "Seaside Park",
+"state": "NJ",
+"city": "Seaside Park",
+"lat": 39.9268,
+"lon": -74.072
+},
+{
+"id": "ce8fc4b1-9d0c-549a-9946-fbebc2418faa",
+"name": "Baja Malibu",
+"state": "Baja California",
+"city": "Tijuana",
+"lat": 32.417,
+"lon": -117.096
+},
+{
+"id": "cf59e55d-f146-4a72-8daf-5781a0693d13",
+"name": "Pacific City (Cape Kiwanda)",
+"state": "OR",
+"city": "Pacific City",
+"lat": 45.202097,
+"lon": -123.969102
+},
+{
+"id": "d0f77b47-ec94-4188-8dde-d52a10b7be49",
+"name": "Sebastian Inlet",
+"state": "FL",
+"city": "Melbourne Beach",
+"lat": 27.86,
+"lon": -80.4483
+},
+{
+"id": "d15efc29-c4cb-407c-99b8-be92914473f4",
+"name": "Isle of Palms",
+"state": "SC",
+"city": "Isle of Palms",
+"lat": 32.806835,
+"lon": -79.723907
+},
+{
+"id": "d18eb3aa-6647-4a92-a044-c352ea392d1b",
+"name": "Croatan Beach",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.81843,
+"lon": -75.966978
+},
+{
+"id": "d1c7eab1-51c9-5390-b5c5-53e9e2b13a9c",
+"name": "El Rincon",
+"state": "Baja California Sur",
+"city": "Municipio de Los Cabos",
+"lat": 23.48,
+"lon": -109.45
+},
+{
+"id": "d2394c1c-fdb3-5cb6-8000-c9c07beed1e2",
+"name": "Folly Beach Pier Northside",
+"state": "SC",
+"city": "Folly Beach",
+"lat": 32.65335,
+"lon": -79.93787
+},
+{
+"id": "d264fbf8-0525-4d31-adb5-9a0742eaeb7e",
+"name": "Cape Hatteras Lighthouse",
+"state": "NC",
+"city": "Buxton",
+"lat": 35.226608,
+"lon": -75.523723
+},
+{
+"id": "d28f15d5-95da-5515-a1d3-ffb7b2d1f886",
+"name": "Fort Pierce Inlet",
+"state": "FL",
+"city": "Fort Pierce",
+"lat": 27.47699,
+"lon": -80.28964
+},
+{
+"id": "d291411d-d331-4bf1-ad1a-302da3c69de0",
+"name": "La Jolla Shores",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.8567,
+"lon": -117.2575
+},
+{
+"id": "d2d0b946-da8b-40ea-86ee-5ca2075d7851",
+"name": "Matagorda",
+"state": "TX",
+"city": "Matagorda",
+"lat": 28.5947877,
+"lon": -95.979953
+},
+{
+"id": "d305ba0d-47cd-4494-b790-f924dac7bf1f",
+"name": "Sunset Cliffs North (Garbage)",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.717437,
+"lon": -117.257293
+},
+{
+"id": "d30f16ed-f5b2-513d-852e-cf20092b1050",
+"name": "Cox Bay",
+"state": "BC",
+"city": "Tofino",
+"lat": 49.1016,
+"lon": -125.8763
+},
+{
+"id": "d346806c-de6b-5645-908f-527052e4cb76",
+"name": "3rd Street",
+"state": "NC",
+"city": "Kill Devil Hills",
+"lat": 36.03482,
+"lon": -75.66647
+},
+{
+"id": "d3740aa5-3c96-4575-a60c-d8200023affe",
+"name": "Tybee Island",
+"state": "GA",
+"city": "Tybee Island",
+"lat": 32.004,
+"lon": -80.842
+},
+{
+"id": "d43d6f41-1458-4141-b11e-837760e8b14c",
+"name": "La Pozita",
+"state": "PR",
+"city": "Yabucoa",
+"lat": 18.0158,
+"lon": -65.8444
+},
+{
+"id": "d56a19ac-a0ee-4f99-b041-a10d70c26860",
+"name": "The Cove (Cape May)",
+"state": "NJ",
+"city": "Cape May",
+"lat": 38.931,
+"lon": -74.91
+},
+{
+"id": "d56fc04f-f98d-5e09-9baa-fc1ca646f9a0",
+"name": "San Hipolito",
+"state": "Baja California Sur",
+"city": "Municipio de Mulegé",
+"lat": 26.98,
+"lon": -114.01
+},
+{
+"id": "d60dd5c8-d147-4042-a531-c2ec55c620af",
+"name": "HB Cliffs",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.6908,
+"lon": -118.0451
+},
+{
+"id": "d640e904-4a17-597a-98e7-11c42e9c8166",
+"name": "Pohaku Park (S-Turns)",
+"state": "HI",
+"city": "Lahaina",
+"lat": 20.96708,
+"lon": -156.68165
+},
+{
+"id": "d663a525-f59d-4873-b67a-50898ca1c72c",
+"name": "Sandy Beach",
+"state": "HI",
+"city": "Honolulu",
+"lat": 21.28725,
+"lon": -157.66925
+},
+{
+"id": "d7215651-a2be-5385-9ea1-6ea9faa9aeb7",
+"name": "Punta Marquez",
+"state": "Baja California Sur",
+"city": "La Paz",
+"lat": 23.972695,
+"lon": -110.885379
+},
+{
+"id": "d7ed5c84-df3b-4837-85b8-d73c5a7bff3e",
+"name": "Carmel Beach",
+"state": "CA",
+"city": "Carmel-by-the-Sea",
+"lat": 36.55,
+"lon": -121.93
+},
+{
+"id": "d85492b8-31ed-4dd8-af53-4284e9456be9",
+"name": "Mustang Island State Park",
+"state": "TX",
+"city": "Corpus Christi",
+"lat": 27.674714,
+"lon": -97.168197
+},
+{
+"id": "d920e1b9-9e23-4ba8-9f8e-776571435f6f",
+"name": "New Break (Nubes)",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.7145,
+"lon": -117.2575
+},
+{
+"id": "d9524c9d-8315-4686-9d35-24ceb6db2a82",
+"name": "Ocean Beach SF – Sloat",
+"state": "CA",
+"city": "San Francisco",
+"lat": 37.7367,
+"lon": -122.507918
+},
+{
+"id": "d9cbd2f3-bacf-5d3b-86a3-e3977e2a87ae",
+"name": "Long Beach (Pacific Rim)",
+"state": "BC",
+"city": "Tofino",
+"lat": 49.0658,
+"lon": -125.7535
+},
+{
+"id": "d9f93c82-7f4b-440a-865a-55cdbb821f74",
+"name": "Imperial Beach Pier",
+"state": "CA",
+"city": "Imperial Beach",
+"lat": 32.5789,
+"lon": -117.136
+},
+{
+"id": "da7dc3e8-51c7-46a7-86f6-c3a90f4da036",
+"name": "Matunuck",
+"state": "RI",
+"city": "South Kingstown",
+"lat": 41.3737,
+"lon": -71.5408
+},
+{
+"id": "da8ad733-8e6b-4781-8b3f-0fe4ee492c3f",
+"name": "54th Street",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.613186,
+"lon": -117.934125
+},
+{
+"id": "da98b4fc-bfdf-5350-a75e-616543bd8bf2",
+"name": "Boca De Santo Tomas",
+"state": "Baja California",
+"city": "La Bocana",
+"lat": 31.561,
+"lon": -116.693
+},
+{
+"id": "dbbafa09-3143-4f73-82e8-90a69a4121f5",
+"name": "Big Rock",
+"state": "CA",
+"city": "La Jolla",
+"lat": 32.821,
+"lon": -117.281
+},
+{
+"id": "dc3e8490-9560-4713-8b87-dcc1a6a89c53",
+"name": "Velzyland",
+"state": "HI",
+"city": "Kahuku",
+"lat": 21.703356,
+"lon": -157.998747
+},
+{
+"id": "dca521c3-ab32-46c6-8045-8aa7477f59a8",
+"name": "Capitola Beach",
+"state": "CA",
+"city": "Capitola",
+"lat": 36.972751,
+"lon": -121.948054
+},
+{
+"id": "dd0c6e3e-6c47-5be2-804b-a9b4a49b603f",
+"name": "El Pescadero",
+"state": "Baja California Sur",
+"city": "El Pescadero",
+"lat": 23.347225,
+"lon": -110.18907
+},
+{
+"id": "dd131d2a-e3d2-50be-9d15-e177f3f7f313",
+"name": "Punta Santa Rosalillita",
+"state": "Baja California",
+"city": "Santa Rosaliíta",
+"lat": 28.6539,
+"lon": -114.245
+},
+{
+"id": "dd21a212-1f15-5b34-8749-8d54c44f3b25",
+"name": "Bolsa Chica State Beach",
+"state": "CA",
+"city": "Huntington Beach",
+"lat": 33.697,
+"lon": -118.0521
+},
+{
+"id": "ddf374af-5f69-5119-8f85-d97b201ffad5",
+"name": "Spyglass Drive",
+"state": "FL",
+"city": "Panama City Beach",
+"lat": 30.20276,
+"lon": -85.85626
+},
+{
+"id": "de6575ce-4ee1-4c6b-a2cf-7009ba171c3b",
+"name": "K-40",
+"state": "Baja California",
+"city": "Puerto Nuevo",
+"lat": 32.242551,
+"lon": -116.936495
+},
+{
+"id": "dee4c779-2670-5143-9372-ff9b0d8dc364",
+"name": "Punta San Gregorio",
+"state": "Baja California Sur",
+"city": "San Juanico",
+"lat": 26.08,
+"lon": -112.3081
+},
+{
+"id": "deea2ae1-849d-47a1-9c27-b7bd505dbc07",
+"name": "Moonlight State Beach",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.0469,
+"lon": -117.297987
+},
+{
+"id": "dfeecc16-6395-4600-89e6-baf8456e3d69",
+"name": "T-Street",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.4164,
+"lon": -117.6177
+},
+{
+"id": "e09e465f-67e2-5216-a9e6-ab863c66c763",
+"name": "Folly Beach Pier Southside",
+"state": "SC",
+"city": "Folly Beach",
+"lat": 32.65327,
+"lon": -79.93916
+},
+{
+"id": "e0dd3e3a-1a9e-4b7d-8c55-2d3b6f9b7f09",
+"name": "Leadbetter",
+"state": "CA",
+"city": "Santa Barbara",
+"lat": 34.402213,
+"lon": -119.697854
+},
+{
+"id": "e12b9c1b-c500-47e0-a31c-3765736fe270",
+"name": "Chun’s Reef",
+"state": "HI",
+"city": "Haleiwa",
+"lat": 21.613,
+"lon": -158.094
+},
+{
+"id": "e18bcae1-3f4e-5aca-af88-609ae5865609",
+"name": "Punta San Jacinto (Shipwrecks — Baja Norte)",
+"state": "Baja California",
+"city": "Camalú",
+"lat": 30.860839,
+"lon": -116.168139
+},
+{
+"id": "e1c9107d-e335-5a34-9243-17e09131840f",
+"name": "Open Doors (Isla Natividad)",
+"state": "Baja California Sur",
+"city": "Isla Natividad",
+"lat": 27.86,
+"lon": -115.17
+},
+{
+"id": "e28bbce6-2ad8-478c-9271-3dc82461975d",
+"name": "Belmar Fishing Pier",
+"state": "NJ",
+"city": "Belmar",
+"lat": 40.185434,
+"lon": -74.008353
+},
+{
+"id": "e2fa1b4d-b965-5119-89ef-9856167db2e7",
+"name": "The Washout South",
+"state": "SC",
+"city": "Folly Beach",
+"lat": 32.66842,
+"lon": -79.90824
+},
+{
+"id": "e5251554-03ce-49c3-b8e8-bc7a40ecd44e",
+"name": "Lovers Point",
+"state": "CA",
+"city": "Pacific Grove",
+"lat": 36.625201,
+"lon": -121.916687
+},
+{
+"id": "e598eee7-5170-5f43-add1-8e3fc0d5065b",
+"name": "Rincon De Baja",
+"state": "Baja California",
+"city": "Camalú",
+"lat": 30.83,
+"lon": -116.12
+},
+{
+"id": "e5b82e11-0483-5cff-a76a-7bbfba9b7be5",
+"name": "Shipwrecks (East Cape)",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.11945,
+"lon": -109.528067
+},
+{
+"id": "e5d99942-3d12-55eb-9354-5b771036b1a9",
+"name": "Flagler Ave",
+"state": "FL",
+"city": "New Smyrna Beach",
+"lat": 29.03874,
+"lon": -80.89334
+},
+{
+"id": "e5f995d2-4d8c-4765-ad7e-3113430d0881",
+"name": "Waverly Beach",
+"state": "NJ",
+"city": "Ocean City",
+"lat": 39.267248,
+"lon": -74.58603
+},
+{
+"id": "e5fee219-672c-4113-a0bb-a86a5d97700f",
+"name": "Forster St. Oceanside",
+"state": "CA",
+"city": "Oceanside",
+"lat": 33.186,
+"lon": -117.37704
+},
+{
+"id": "e64001e6-e2bd-4596-8f24-d8064e7f5186",
+"name": "Newport Upper Jetties",
+"state": "CA",
+"city": "Newport Beach",
+"lat": 33.6057,
+"lon": -117.9308
+},
+{
+"id": "e6602d4e-7b5a-456d-b675-230ca5501cde",
+"name": "Seal Beach Pier",
+"state": "CA",
+"city": "Seal Beach",
+"lat": 33.737726,
+"lon": -118.107552
+},
+{
+"id": "e6cec9c8-ab43-4ff8-9d79-cb297422b529",
+"name": "Ho'okipa",
+"state": "HI",
+"city": "Paia",
+"lat": 20.935328,
+"lon": -156.355577
+},
+{
+"id": "e73e1aa8-7d90-5a3c-956f-5d64fc90cac1",
+"name": "Kēʻē Beach (Kee)",
+"state": "HI",
+"city": "Hanalei",
+"lat": 22.22149,
+"lon": -159.58294
+},
+{
+"id": "e8a921b7-c2b5-4259-9e5c-bd06765f7ae4",
+"name": "Ocean Beach SF – Middle",
+"state": "CA",
+"city": "San Francisco",
+"lat": 37.7601,
+"lon": -122.51229
+},
+{
+"id": "e90e4374-d15c-5a11-9a06-e1836600fbd7",
+"name": "K-55 1/2",
+"state": "Baja California",
+"city": "La Salina",
+"lat": 32.085524,
+"lon": -116.886512
+},
+{
+"id": "e99552bf-45bd-46a8-a716-4cdfff2061f2",
+"name": "San Clemente Pier, Northside",
+"state": "CA",
+"city": "San Clemente",
+"lat": 33.4218,
+"lon": -117.6223
+},
+{
+"id": "eadd2bf6-759a-46e4-a8af-8df1feb635cb",
+"name": "Banyans",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.606817,
+"lon": -155.977117
+},
+{
+"id": "eb18d122-5d15-4239-9eb5-eca0392b4c4b",
+"name": "South End Jetty",
+"state": "NJ",
+"city": "Spring Lake",
+"lat": 40.146994,
+"lon": -74.022151
+},
+{
+"id": "eb373a84-6a6a-5c61-a16c-4bd66cc43ab4",
+"name": "42nd–46th Street North End",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.87262,
+"lon": -75.97846
+},
+{
+"id": "ec73bb77-4be5-4126-8986-348929c1e7e9",
+"name": "Big Jetty",
+"state": "CA",
+"city": "San Diego",
+"lat": 32.7563,
+"lon": -117.2557
+},
+{
+"id": "ec7b1ab4-5f43-4af3-b45f-325d29b8d5e6",
+"name": "Teresa's",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.262807,
+"lon": -116.997887
+},
+{
+"id": "eca7e91a-0e5e-40d5-acb4-59c6ff50d861",
+"name": "Ocean Beach SF – North",
+"state": "CA",
+"city": "San Francisco",
+"lat": 37.7751,
+"lon": -122.5142
+},
+{
+"id": "eceeb33f-1bc6-5fe4-b3b0-b6b5610849fe",
+"name": "San Miguel",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.9001651947431,
+"lon": -116.731165956641
+},
+{
+"id": "ed1c2dfe-bdba-51bc-8d1d-aeb698b2c7ed",
+"name": "Twin Piers",
+"state": "FL",
+"city": "Bradenton Beach",
+"lat": 27.46077,
+"lon": -82.69924
+},
+{
+"id": "ee2aad76-966d-4aa3-86a2-499fde59b271",
+"name": "Pismo Pier",
+"state": "CA",
+"city": "Pismo Beach",
+"lat": 35.142,
+"lon": -120.644197
+},
+{
+"id": "ee68a84a-9e5e-5012-a8ae-cd6a45d3a110",
+"name": "Scorpion Bay (San Juanico)",
+"state": "Baja California Sur",
+"city": "San Juanico",
+"lat": 26.2424,
+"lon": -112.475
+},
+{
+"id": "ee7239d5-8e40-4385-b60c-288aff0d4706",
+"name": "Pawleys Island Pier",
+"state": "SC",
+"city": "Pawleys Island",
+"lat": 33.432308,
+"lon": -79.119119
+},
+{
+"id": "ee905024-1532-4540-9edb-e371c2dde4da",
+"name": "Mambo Beach",
+"state": "NJ",
+"city": "Spring Lake",
+"lat": 40.156,
+"lon": -74.0222
+},
+{
+"id": "ef5d9f02-6dfa-4513-92c2-c158dc8c17b5",
+"name": "Broadway Beach",
+"state": "NJ",
+"city": "Cape May",
+"lat": 38.933147,
+"lon": -74.907382
+},
+{
+"id": "f0d0c0d9-6c1a-4d2b-9f4e-9f7bb7b8c205",
+"name": "Garrapata State Beach (southern coves)",
+"state": "CA",
+"city": "Carmel-by-the-Sea",
+"lat": 36.459286,
+"lon": -121.925338
+},
+{
+"id": "f0ddfc6a-7392-40c5-9211-836c05e449f1",
+"name": "Rosarito",
+"state": "Baja California",
+"city": "Rosarito",
+"lat": 32.349056,
+"lon": -117.064603
+},
+{
+"id": "f11ccd59-b778-4ea1-a8ff-88bffb447cd8",
+"name": "Sandy Beach Rincón",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.370386,
+"lon": -67.25763
+},
+{
+"id": "f1899def-896d-48ea-adf3-f7de468966eb",
+"name": "Ghost Tree",
+"state": "CA",
+"city": "Pebble Beach",
+"lat": 36.561442,
+"lon": -121.951164
+},
+{
+"id": "f22871ce-6847-514b-b99a-ca5595f2a46c",
+"name": "Pompano Pier Southside",
+"state": "FL",
+"city": "Pompano Beach",
+"lat": 26.23467,
+"lon": -80.0874
+},
+{
+"id": "f28ae15f-a7ad-5121-bcc7-d64f97bdb6f6",
+"name": "Jensen Beach",
+"state": "FL",
+"city": "Jensen Beach",
+"lat": 27.25389,
+"lon": -80.19403
+},
+{
+"id": "f298d080-177b-4407-9e3a-be51bae58605",
+"name": "Indicators",
+"state": "PR",
+"city": "Rincón",
+"lat": 18.362057,
+"lon": -67.271425
+},
+{
+"id": "f29ddb0a-6d46-4589-a4a4-da406ddd3d5c",
+"name": "Grandview Beach",
+"state": "CA",
+"city": "Encinitas",
+"lat": 33.0806,
+"lon": -117.311509
+},
+{
+"id": "f2cc331f-6569-40d9-a98b-9f50fb3da67f",
+"name": "Pacifica / Linda Mar",
+"state": "CA",
+"city": "Pacifica",
+"lat": 37.596743,
+"lon": -122.505874
+},
+{
+"id": "f3750657-2f49-5a07-a9c9-0c80c7d628ef",
+"name": "Popotla",
+"state": "Baja California",
+"city": "Popotla",
+"lat": 32.279672,
+"lon": -117.022506
+},
+{
+"id": "f3e1216f-2a17-47be-8c2e-67d8588ab065",
+"name": "The Hook",
+"state": "CA",
+"city": "Santa Cruz",
+"lat": 36.96,
+"lon": -121.964
+},
+{
+"id": "f52f2c49-342a-4694-b04a-d66503446736",
+"name": "Sunset Beach",
+"state": "HI",
+"city": "Pupukea",
+"lat": 21.673056,
+"lon": -158.048056
+},
+{
+"id": "f5eec6e8-844a-41be-b3bf-4c47e0615545",
+"name": "New Smyrna Beach (NSB) Inlet",
+"state": "FL",
+"city": "New Smyrna Beach",
+"lat": 29.064681,
+"lon": -80.907126
+},
+{
+"id": "f636e4b4-b76f-4305-aa5c-a35e796e14ec",
+"name": "Croatan Jetty",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.828382,
+"lon": -75.968594
+},
+{
+"id": "f6ee6558-28e3-5e18-aad7-a06768b9741d",
+"name": "San Jose Rivermouth",
+"state": "Baja California Sur",
+"city": "San José del Cabo",
+"lat": 23.049162,
+"lon": -109.680618
+},
+{
+"id": "f71eade0-4275-584d-ac67-e790a76d8c21",
+"name": "Playa Santa Maria",
+"state": "Baja California",
+"city": "Venustiano Carranza (Santa María)",
+"lat": 30.383167,
+"lon": -115.8881
+},
+{
+"id": "f73cea3d-d7c7-57cf-b2d1-9a4370f75123",
+"name": "Muir Beach",
+"state": "CA",
+"city": "Muir Beach",
+"lat": 37.8594,
+"lon": -122.57728
+},
+{
+"id": "f7505c91-f56c-555c-bf83-43c6c112de51",
+"name": "Punta Rosarito (The Wall)",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.559691,
+"lon": -114.148364
+},
+{
+"id": "f7d5b137-3950-43ce-891a-0c6ef8917dfd",
+"name": "Ortley Beach",
+"state": "NJ",
+"city": "Toms River",
+"lat": 39.9557,
+"lon": -74.0695
+},
+{
+"id": "f7ebea96-dc6c-4a32-b881-9969cce2f986",
+"name": "1st Street Jetty",
+"state": "NJ",
+"city": "Ocean City",
+"lat": 39.281,
+"lon": -74.567
+},
+{
+"id": "f7fbc2c4-7c4e-4c2c-8f8a-5e3bd1ee8e08",
+"name": "Devereux / Sands (Coal Oil Point)",
+"state": "CA",
+"city": "Isla Vista",
+"lat": 34.411227,
+"lon": -119.87688
+},
+{
+"id": "f84767c3-4c79-42ed-9e77-2351ab80d20e",
+"name": "Long Branch Beach",
+"state": "NJ",
+"city": "Long Branch",
+"lat": 40.313171,
+"lon": -73.97669
+},
+{
+"id": "f9088599-fca8-528e-a34e-01df2a5fca11",
+"name": "Jennette's Pier Northside",
+"state": "NC",
+"city": "Nags Head",
+"lat": 35.91081,
+"lon": -75.59549
+},
+{
+"id": "f9179d81-eb20-5863-844f-5a81ee33febb",
+"name": "Lighthouse (Punta San Jose)",
+"state": "Baja California",
+"city": "Ensenada",
+"lat": 31.462,
+"lon": -116.589
+},
+{
+"id": "f924aa96-395f-41e0-b966-502b37def7ac",
+"name": "Upper Trestles",
+"state": "CA",
+"city": "San Onofre",
+"lat": 33.384736,
+"lon": -117.591709
+},
+{
+"id": "f950d05c-2a78-5bcd-8d5f-01fcc7c51633",
+"name": "St. Augustine Beach Pier",
+"state": "FL",
+"city": "St. Augustine Beach",
+"lat": 29.8576,
+"lon": -81.264
+},
+{
+"id": "fa19107a-a276-4257-872d-c5331264d01b",
+"name": "South Padre Island – Isla Blanca Park",
+"state": "TX",
+"city": "South Padre Island",
+"lat": 26.069884,
+"lon": -97.154611
+},
+{
+"id": "fa2da68d-2eb0-5d5c-bf4a-511313c0afb3",
+"name": "71st Street North End",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.89736,
+"lon": -75.98501
+},
+{
+"id": "fa504123-92e2-59fd-a0b5-0c4a85cca27a",
+"name": "East Beach (St. Simons Island)",
+"state": "GA",
+"city": "St. Simons Island",
+"lat": 31.1439,
+"lon": -81.3688
+},
+{
+"id": "fad234b3-4c14-4c02-a0fe-db1ba6e67bbe",
+"name": "Turtle Cove",
+"state": "NY",
+"city": "Montauk",
+"lat": 41.071,
+"lon": -71.8571
+},
+{
+"id": "fb0ee60f-a269-47ed-b244-e8dc64fff891",
+"name": "Belmar Beach",
+"state": "NJ",
+"city": "Belmar",
+"lat": 40.175979,
+"lon": -74.013223
+},
+{
+"id": "fb1e9c30-0bde-576b-a1d9-ad4af82a84d1",
+"name": "Crescent Beach",
+"state": "FL",
+"city": "St. Augustine",
+"lat": 29.76879,
+"lon": -81.25109
+},
+{
+"id": "fb4fa0e0-328c-442b-b17a-82f95fbb6af5",
+"name": "Manasquan Inlet",
+"state": "NJ",
+"city": "Manasquan",
+"lat": 40.103229,
+"lon": -74.033796
+},
+{
+"id": "fbe805b3-b9f5-40e0-afbb-3c5a8d45f67b",
+"name": "Pine Trees (Kohanaiki)",
+"state": "HI",
+"city": "Kailua-Kona",
+"lat": 19.698012,
+"lon": -156.045533
+},
+{
+"id": "fc3cb924-1937-5194-8652-4025d82c1bb1",
+"name": "Punta Cono",
+"state": "Baja California",
+"city": "Santa Rosalillita",
+"lat": 28.967215,
+"lon": -114.582567
+},
+{
+"id": "fcc2fcea-529b-4e0c-b745-f2505335b487",
+"name": "Little Island Fishing Pier",
+"state": "VA",
+"city": "Virginia Beach",
+"lat": 36.6941363,
+"lon": -75.92274
+},
+{
+"id": "fd6522df-caf5-4d78-bb35-8b53ce603db2",
+"name": "Surf City",
+"state": "NC",
+"city": "Surf City",
+"lat": 34.4271,
+"lon": -77.5463
+},
+{
+"id": "fea10ecf-6b55-4cc9-b29b-f215f923759d",
+"name": "Kill Devil Hills",
+"state": "NC",
+"city": "Kill Devil Hills",
+"lat": 36.022631,
+"lon": -75.659848
+},
+{
+"id": "fea81a34-3a55-5a3c-9656-1de099818e07",
+"name": "Main Beach (East Hampton)",
+"state": "NY",
+"city": "East Hampton",
+"lat": 40.9424,
+"lon": -72.1944
+},
+{
+"id": "ffb233ec-d069-59a6-8892-f58b6d9bdb12",
+"name": "Punta Negra",
+"state": "Baja California",
+"city": "Municipio de San Quintín",
+"lat": 28.807095,
+"lon": -114.386048
+},
+{
+"id": "ffc0dcae-83d7-4b90-ade3-03c14e789088",
+"name": "Agate Beach",
+"state": "OR",
+"city": "Newport",
+"lat": 44.67365,
+"lon": -124.06345
+}
+]
