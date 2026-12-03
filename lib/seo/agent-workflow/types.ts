@@ -190,6 +190,14 @@ export interface VercelReferrerMetric {
   visits: number;
 }
 
+/** A country excluded from burstFilteredPageViews. Units are Vercel pageviews. */
+export interface VercelBurstSegment {
+  country: string;
+  pageViews: number;
+  baselinePageViews: number;
+  reason: string;
+}
+
 export interface VercelExportInput {
   generatedAt: string;
   dateRange: { from: string; to: string };
@@ -202,6 +210,9 @@ export interface VercelExportInput {
   referrers: VercelReferrerMetric[];
   countries: Array<{ country: string; visits: number }>;
   devices: Array<{ device: string; visits: number }>;
+  /** rawPageViews minus the pageviews of each country in `bursts`. Absent when no prior-window baseline was fetched. */
+  burstFilteredPageViews?: number;
+  bursts?: VercelBurstSegment[];
   missing?: string[];
 }
 

@@ -999,4 +999,55 @@ describe("SEO workflow weekly report", () => {
       "rawPaths=/beach/c-street-ventura-ca -> /ca/ventura/c-street-ventura-ca",
     );
   });
+  describe("Vercel burst-filtered pageviews", () => {
+    const vercelBase = {
+      generatedAt: "2026-12-02T09:08:52Z",
+      dateRange: { from: "2026-11-25T09:08:52", to: "2026-12-02T09:08:52" },
+      rawPageViews: 6757,
+      adjustedPageViews: 6405,
+      botPageViews: 352,
+      pages: [],
+      referrers: [],
+      countries: [],
+      devices: [],
+    };
+
+    function webSeoSection(vercel: typeof vercelBase & Record<string, unknown>): string {
+      const report = renderWeeklySeoReport({
+        generatedAt: "2026-12-02T12:00:00Z",
+        recommendations: [],
+        missing: [],
+        vercel,
+      });
+      return report.split("\n").find((line) => line.startsWith("- Vercel raw pageviews")) ?? "";
+    }
+
+    it("shows the burst-filtered total beside the raw total and names each excluded country", () => {
+      const line = webSeoSection({
+        ...vercelBase,
+        burstFilteredPageViews: 6757 - 196 - 169,
+        bursts: [
+          { country: "PK", pageViews: 196, baselinePageViews: 0, reason: "196 pageviews vs 0 in the prior 7 days" },
+          { country: "AR", pageViews: 169, baselinePageViews: 8, reason: "169 pageviews vs 8 in the prior 7 days" },
+        ],
+      });
+
+      expect(line).toBe(
+        "- Vercel raw pageviews: 6757; adjusted pageviews: 6405; bot-path views removed: 352; " +
+          "burst-filtered pageviews: 6392 (excluded country bursts: PK 196 vs 0 prior week, AR 169 vs 8 prior week).",
+      );
+    });
+
+    it("says no bursts were excluded when the filter ran and found none", () => {
+      const line = webSeoSection({ ...vercelBase, burstFilteredPageViews: 6757, bursts: [] });
+
+      expect(line).toContain("; burst-filtered pageviews: 6757 (no country bursts excluded).");
+    });
+
+    it("keeps the old line unchanged for exports without burst fields", () => {
+      expect(webSeoSection(vercelBase)).toBe(
+        "- Vercel raw pageviews: 6757; adjusted pageviews: 6405; bot-path views removed: 352.",
+      );
+    });
+  });
 });

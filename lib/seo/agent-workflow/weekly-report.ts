@@ -331,13 +331,24 @@ function renderWebSeo(gsc?: GscExportInput, vercel?: VercelExportInput): string 
     rows.push("- GSC export unavailable.");
   }
   if (vercel) {
-    rows.push(`- Vercel raw pageviews: ${vercel.rawPageViews}; adjusted pageviews: ${vercel.adjustedPageViews}; bot-path views removed: ${vercel.botPageViews}.`);
+    rows.push(`- Vercel raw pageviews: ${vercel.rawPageViews}; adjusted pageviews: ${vercel.adjustedPageViews}; bot-path views removed: ${vercel.botPageViews}${renderBurstFilter(vercel)}.`);
     rows.push(`- Top page: ${vercel.pages[0]?.path ?? "none available"}.`);
     rows.push(`- Top referrer: ${vercel.referrers[0]?.referrer ?? "none available"}.`);
   } else {
     rows.push("- Vercel export unavailable.");
   }
   return rows.join("\n");
+}
+
+function renderBurstFilter(vercel: VercelExportInput): string {
+  if (vercel.burstFilteredPageViews === undefined) return "";
+  const bursts = vercel.bursts ?? [];
+  const excluded = bursts.length === 0
+    ? "no country bursts excluded"
+    : `excluded country bursts: ${bursts
+      .map((burst) => `${burst.country} ${burst.pageViews} vs ${burst.baselinePageViews} prior week`)
+      .join(", ")}`;
+  return `; burst-filtered pageviews: ${vercel.burstFilteredPageViews} (${excluded})`;
 }
 
 function renderKeywordMovement(
