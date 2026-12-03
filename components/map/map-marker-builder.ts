@@ -171,6 +171,8 @@ export interface MarkerBuilderDeps {
   onPreviewHold?: () => void;
   /** Requests preview close; caller decides whether to delay */
   onPreviewClose?: () => void;
+  /** map_globe_intro: a resolved "No read" is a small solid dot, not the dashed ring. */
+  plainNoReadDot?: boolean;
 }
 
 /**
@@ -320,7 +322,16 @@ export function createWaveHeightBadge(
     if (recommendationLabel === null && !deps.waterQualityHold) {
       visual.style.background = "#F4ECD8";
       visual.style.borderColor = "#64748B";
-      visual.style.borderStyle = "dashed";
+      if (deps.plainNoReadDot) {
+        const noReadSize = 12 * visualScale;
+        visual.style.width = `${noReadSize}px`;
+        visual.style.height = `${noReadSize}px`;
+        visual.style.borderWidth = `${1.5 * visualScale}px`;
+        visual.style.borderStyle = "solid";
+        visual.style.boxShadow = "none";
+      } else {
+        visual.style.borderStyle = "dashed";
+      }
     }
     badge.title = `${location.name}: ${conditionMarkerCall.label}`;
     const evidence = (location as Partial<MapBeach>).waterQualityEvidence;

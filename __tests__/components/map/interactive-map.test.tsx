@@ -2084,6 +2084,39 @@ describe("InteractiveMap", () => {
     });
   });
 
+  it("draws no verdict-dot marker while the timeline frame holds no data", async () => {
+    // After the globe fly lands, a new timeline scope reloads and every frame label
+    // reads null; the beaches must not all flash "No read".
+    const { InteractiveMap } = await import("@/components/map/interactive-map");
+    const response = timelineResponse(["beach-1"], "2026-07-10T20:00:00.000Z", 48, false);
+    (response.data as Record<string, unknown>).recommendationLabels = { "beach-1": "Maybe" };
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => response,
+    }) as unknown as typeof fetch;
+    const Marker = require("mapbox-gl").Marker;
+    const beachMarkers = (): HTMLElement[] =>
+      Marker.mock.calls
+        .map(([options]: [{ element?: HTMLElement }]) => options?.element)
+        .filter((element: HTMLElement | undefined): element is HTMLElement =>
+          element?.getAttribute("data-testid") === "beach-marker");
+
+    render(
+      <InteractiveMap
+        beaches={[{ id: "beach-1", name: "Mission Beach", lat: 32.77, lon: -117.25 } as import("@/types/database").Beach]}
+        disableBeachClustering
+        markerDisplay="points"
+        showSwellField
+        swellTimelineMode="expandable-hourly"
+        verdictDotMarkers
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("swell-field-empty-note")).toBeInTheDocument());
+    expect(beachMarkers()).toHaveLength(0);
+  });
+
   it("rebuilds an owed swell mask on sourcedata without waiting for idle", async () => {
     const { InteractiveMap } = await import("@/components/map/interactive-map");
     mockStyleLayers = [{ id: "water" }];
@@ -3443,6 +3476,121 @@ describe("InteractiveMap", () => {
         duration: 800,
       }));
       expect(getMapInstance().flyTo).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no preload preview pills while the map loads", async () => {
+      const originalFetch = global.fetch;
+      global.fetch = jest.fn(() => new Promise<Response>(() => {})) as typeof fetch;
+      const beach = { id: "preloaded-beach", name: "Preloaded Beach", lat: 32.75, lon: -117.25 } as import("@/types/database").Beach;
+      mockFetchNearbyBeaches.mockResolvedValue({ data: [beach] });
+      try {
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(
+          <InteractiveMap
+            disableBeachClustering
+            initialCenter={[mockMapCenter.lat, mockMapCenter.lng]}
+            verdictDotMarkers
+          />,
+        );
+        await waitFor(() => expect(mockFetchNearbyBeaches).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+        expect(screen.getByTestId("map-loading-overlay")).toBeInTheDocument();
+        expect(screen.queryByTestId("map-preload-preview")).not.toBeInTheDocument();
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
+    it("draws no beach marker until its forecast resolves, and no wave pill", async () => {
+      const originalFetch = global.fetch;
+      let resolveForecast: ((response: Response) => void) | null = null;
+      global.fetch = jest.fn((url: RequestInfo | URL) => {
+        if (String(url).includes("/api/forecasts/bulk")) {
+          return new Promise<Response>((resolve) => {
+            resolveForecast = resolve;
+          });
+        }
+        if (String(url).includes("/api/custom-spots/current-display")) {
+          // The planet-view pill came from this path: a public spot's own wave label.
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ data: { displays: { "spot-1": { label: "5-6ft" } } } }),
+          } as Response);
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ data: {} }) } as Response);
+      }) as typeof fetch;
+      const quiet = { id: "quiet-beach", name: "Quiet Cove", lat: 32.75, lon: -117.25 } as import("@/types/database").Beach;
+      const peak = { id: "peak-beach", name: "Peak Point", lat: 32.77, lon: -117.27 } as import("@/types/database").Beach;
+      mockFetchNearbyBeaches.mockResolvedValue({ data: [quiet, peak] });
+      const customSpots = [{
+        id: "spot-1",
+        name: "Public Peak",
+        lat: 32.76,
+        lon: -117.26,
+        nearestBeachId: "peak-beach",
+        visibility: "public",
+      }];
+      const elements = (testId: string): HTMLElement[] => {
+        const Marker = require("mapbox-gl").Marker;
+        return Marker.mock.calls
+          .map(([options]: [{ element?: HTMLElement }]) => options?.element)
+          .filter((element: HTMLElement | undefined): element is HTMLElement =>
+            element?.getAttribute("data-testid") === testId);
+      };
+      try {
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(
+          <InteractiveMap
+            customSpots={customSpots as never}
+            disableBeachClustering
+            markerDisplay="points"
+            initialCenter={[32.75, -117.25]}
+            verdictDotMarkers
+          />,
+        );
+        await waitFor(() => expect(resolveForecast).not.toBeNull());
+        await waitFor(() => expect(elements("custom-spot-marker").length).toBeGreaterThan(0));
+        expect(elements("beach-marker")).toHaveLength(0);
+        expect(screen.queryByTestId("map-preload-preview")).not.toBeInTheDocument();
+
+        await act(async () => {
+          resolveForecast?.({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                forecasts: { [quiet.id]: 5.5, [peak.id]: 5.5 },
+                displayForecasts: { [quiet.id]: { label: "5-6ft" }, [peak.id]: { label: "5-6ft" } },
+                recommendationLabels: { [quiet.id]: null, [peak.id]: "Maybe" },
+                swellPartitions: {},
+              },
+            }),
+          } as Response);
+        });
+
+        await waitFor(() => expect(elements("beach-marker").length).toBeGreaterThan(0));
+        await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining("/api/custom-spots/current-display"),
+          expect.anything(),
+        ));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        const beachMarker = elements("beach-marker")
+          .filter((element) => element.getAttribute("data-recommendation-label") === "No read")
+          .at(-1) as HTMLElement;
+        expect(beachMarker).toHaveAttribute("data-recommendation-label", "No read");
+        const visual = beachMarker.querySelector("[data-marker-visual='true']") as HTMLElement;
+        expect(visual.style.borderStyle).toBe("solid");
+        expect(elements("custom-spot-marker").at(-1)).toHaveAttribute("data-recommendation-label", "Maybe");
+        for (const element of elements("custom-spot-marker")) {
+          expect(element).not.toHaveAttribute("data-wave-label");
+          expect(element.textContent).toBe("");
+        }
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

@@ -312,6 +312,7 @@ export function MapContent({
             viewTimezone={viewTimezone}
             timelineFocusBeachId={timelineFocusBeachId}
             globeProjection={globeMode !== "off"}
+            verdictDotMarkers={globeMode !== "off"}
             // Any explicit command or user camera move ends the opening.
             globeIntro={globeMode === "intro" && cameraOwner === "initial"}
             className="absolute inset-0 z-0 w-full h-full"

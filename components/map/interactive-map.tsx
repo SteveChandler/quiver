@@ -475,6 +475,11 @@ interface InteractiveMapProps {
    * Read at mount to start; turning false later ends the opening at once.
    */
   globeIntro?: boolean;
+  /**
+   * map_globe_intro markers: verdict dots only. No wave-height pills, no beach
+   * marker before its forecast resolves, and "No read" as a plain solid dot.
+   */
+  verdictDotMarkers?: boolean;
 }
 
 const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
@@ -647,6 +652,7 @@ export function InteractiveMap({
   onMapLoadFailure,
   globeProjection = false,
   globeIntro = false,
+  verdictDotMarkers = false,
 }: InteractiveMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRetryButtonRef = useRef<HTMLButtonElement>(null);
@@ -1079,6 +1085,7 @@ export function InteractiveMap({
       activeConditionPartitions.get(beach.id)?.recommendationLabel ?? null,
     ]));
   }, [activeConditionPartitions, initialRecommendationLabelMap, markerBeaches]);
+  const timelineFrameEmpty = activeConditionPartitions !== null && activeConditionPartitions.size === 0;
 
   useEffect(() => {
     const activePartitions = isExpandableTimeline
@@ -1640,6 +1647,7 @@ export function InteractiveMap({
         onPreviewOpen: showConditionsOnTap ? undefined : openBeachPreviewPopup,
         onPreviewHold: clearBeachPreviewCloseTimer,
         onPreviewClose: scheduleBeachPreviewClose,
+        plainNoReadDot: verdictDotMarkers,
       };
       return createWaveHeightBadge(location, waveHeight, deps);
     },
@@ -1661,6 +1669,7 @@ export function InteractiveMap({
       openBeachPreviewPopup,
       clearBeachPreviewCloseTimer,
       scheduleBeachPreviewClose,
+      verdictDotMarkers,
     ]
   );
 
@@ -3448,6 +3457,12 @@ export function InteractiveMap({
         );
       } else if (!cluster.isCluster && cluster.beach) {
         const location = cluster.beach;
+        // No placeholder marker while the beach's forecast is still loading, or while a
+        // new timeline scope reloads and every frame label reads null.
+        if (
+          verdictDotMarkers &&
+          (!initialRecommendationLabelMap.has(location.id) || timelineFrameEmpty)
+        ) return;
         const markerId = `location-${location.id}`;
         const waveHeight = cluster.waveHeight;
         const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
@@ -3493,9 +3508,12 @@ export function InteractiveMap({
             recommendationLabel: recommendationLabelMap.get(nearestBeachId),
             conditionScore: conditionScoreMap.get(nearestBeachId),
             // Same label Home shows: adjusted to the spot's terrain when analyzed.
-            waveLabel: customSpotDisplays.get(spot.id)?.label
-              ?? displayForecastMap.get(nearestBeachId)?.label
-              ?? null,
+            // Verdict-dot markers never draw the wave-height pill.
+            waveLabel: verdictDotMarkers
+              ? null
+              : customSpotDisplays.get(spot.id)?.label
+                ?? displayForecastMap.get(nearestBeachId)?.label
+                ?? null,
           }
         : undefined;
       const lngLat: [number, number] = [spot.lon, spot.lat];
@@ -3576,6 +3594,9 @@ export function InteractiveMap({
     isMapReady,
     conditionScoreMap,
     recommendationLabelMap,
+    initialRecommendationLabelMap,
+    verdictDotMarkers,
+    timelineFrameEmpty,
     activeConditionPartitions,
     displayForecastMap,
     waterTempMap,
@@ -3714,8 +3735,9 @@ export function InteractiveMap({
           role="status"
           aria-live="polite"
         >
-          {/* The globe opening must not flash a coast still before the planet. */}
-          {!globeIntroAtMountRef.current && (
+          {/* The globe opening must not flash a coast still before the planet, and
+              verdict-dot markers must not show its wave-height pills. */}
+          {!globeIntroAtMountRef.current && !verdictDotMarkers && (
             <MapPreloadPreview
               beaches={markerBeaches}
               center={initialCenterRef.current}
