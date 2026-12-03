@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import beaches from "@/__tests__/fixtures/map-region-sets/public-beaches-2026-12-03.json";
 import { bulkForecastHandler } from "@/app/api/forecasts/bulk/route";
 import { assignMapRegionSets, MAP_REGION_SETS } from "@/lib/map/map-region-sets";
+import { withMapBeachWaterQuality } from "@/lib/services/nearby-beach-service";
 import {
   bestVerdict,
   computeMapRegionVerdicts,
@@ -95,6 +96,34 @@ describe("map region verdicts (map_globe_intro)", () => {
     expect(result.regions.find((region) => region.id === "oregon")!.best).toBe("Maybe");
   });
 
+  it("never lets a beach under a water-quality hold lead its region", async () => {
+    const [heldId] = [...hawaiiIds];
+    bulkAnswers((id) => (id === heldId ? "Worth it" : "Skip"));
+    const result = await computeMapRegionVerdicts({
+      beaches: realBeaches,
+      hour: new Date("2026-12-03T21:00:00.000Z"),
+      heldBeachIds: new Set([heldId]),
+    });
+    const hawaii = result.regions.find((region) => region.id === "hawaii")!;
+    expect(hawaii.best).toBe("Skip");
+    expect(hawaii.counts.held).toBe(1);
+  });
+
+  it("ends a pass at the deadline even when a read never answers", async () => {
+    const labelsFor = jest.fn((ids: string[]) =>
+      ids.some((id) => hawaiiIds.has(id))
+        ? new Promise<Record<string, Label>>(() => {})
+        : Promise.resolve(Object.fromEntries(ids.map((id) => [id, "Maybe" as Label]))));
+    const result = await computeMapRegionVerdicts({
+      beaches: realBeaches,
+      hour: new Date("2026-12-03T21:00:00.000Z"),
+      labelsFor,
+      deadlineMs: 50,
+    });
+    expect(result.failedRegionIds).toContain("hawaii");
+    expect(result.regions.find((region) => region.id === "hawaii")!.best).toBeNull();
+  });
+
   describe("GET /api/map/region-verdicts", () => {
     async function get(path: string): Promise<Response> {
       const { GET } = await import("@/app/api/map/region-verdicts/route");
@@ -124,11 +153,23 @@ describe("map region verdicts (map_globe_intro)", () => {
       warn.mockRestore();
     });
 
+    it("reads the water-quality holds and drops held beaches from the region verdict", async () => {
+      const [heldId] = [...hawaiiIds];
+      (withMapBeachWaterQuality as jest.Mock).mockImplementationOnce(async (rows: Beach[]) =>
+        rows.map((row) => ({ ...row, waterQualityHold: row.id === heldId ? "advisory" : null })));
+      bulkAnswers((id) => (id === heldId ? "Worth it" : "Skip"));
+      const { data } = await (await get("/api/map/region-verdicts")).json();
+      expect(data.regions.find((region: { id: string }) => region.id === "hawaii").best).toBe("Skip");
+    });
+
     it("lists one set's beaches nearest its centre first, and 404s an unknown set", async () => {
       const response = await get("/api/map/region-verdicts?set=hawaii");
       const { data } = await response.json();
       expect(data.beaches).toHaveLength(hawaiiIds.size);
       expect(data.beaches.every((beach: Beach) => hawaiiIds.has(beach.id))).toBe(true);
+      const fromCentre = (beach: Beach): number => ((beach.lat ?? 0) - 20.902) ** 2 + ((beach.lon ?? 0) + 157.738) ** 2;
+      const distances = data.beaches.map(fromCentre);
+      expect(distances).toEqual([...distances].sort((left: number, right: number) => left - right));
       expect((await get("/api/map/region-verdicts?set=southern-california")).status).toBe(404);
     });
   });

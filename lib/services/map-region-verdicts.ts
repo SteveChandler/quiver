@@ -18,7 +18,7 @@ type BeachLabel = RecommendationLabel | null;
 
 export interface MapRegionVerdict extends MapRegionSet {
   best: RegionVerdict | null;
-  counts: { worthIt: number; maybe: number; skip: number; noRead: number };
+  counts: { worthIt: number; maybe: number; skip: number; noRead: number; held: number };
   beachCount: number;
 }
 
@@ -87,6 +87,28 @@ export const labelsFromBulkTimeline: LabelsForBeaches = async (beachIds, hour, s
   ]));
 };
 
+/** Rejects when the signal aborts, even if the work never settles. */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function runLimited<T>(tasks: Array<() => Promise<T>>, limit: number): Promise<Array<PromiseSettledResult<T>>> {
   const results: Array<PromiseSettledResult<T>> = new Array(tasks.length);
   let next = 0;
@@ -108,12 +130,15 @@ async function runLimited<T>(tasks: Array<() => Promise<T>>, limit: number): Pro
 export async function computeMapRegionVerdicts({
   beaches,
   hour,
+  heldBeachIds = new Set<string>(),
   labelsFor = labelsFromBulkTimeline,
   concurrency = DEFAULT_CONCURRENCY,
   deadlineMs = REGION_VERDICTS_DEADLINE_MS,
 }: {
   beaches: readonly Beach[];
   hour: Date;
+  /** Beaches under a water-quality hold: their map dot shows the hold, not a verdict. */
+  heldBeachIds?: ReadonlySet<string>;
   labelsFor?: LabelsForBeaches;
   concurrency?: number;
   deadlineMs?: number;
@@ -131,12 +156,13 @@ export async function computeMapRegionVerdicts({
   const settled = await runLimited(
     chunks.map(({ beachIds }) => () => {
       signal.throwIfAborted();
-      return labelsFor(beachIds, hour, signal);
+      return untilAborted(labelsFor(beachIds, hour, signal), signal);
     }),
     concurrency,
   );
 
   const labelsBySet = new Map<string, BeachLabel[]>();
+  const heldBySet = new Map<string, number>();
   const failed = new Set<string>();
   settled.forEach((result, index) => {
     const { setId, beachIds } = chunks[index];
@@ -145,7 +171,13 @@ export async function computeMapRegionVerdicts({
       return;
     }
     const labels = labelsBySet.get(setId) ?? [];
-    labels.push(...beachIds.map((beachId) => result.value[beachId] ?? null));
+    for (const beachId of beachIds) {
+      if (heldBeachIds.has(beachId)) {
+        heldBySet.set(setId, (heldBySet.get(setId) ?? 0) + 1);
+        continue;
+      }
+      labels.push(result.value[beachId] ?? null);
+    }
     labelsBySet.set(setId, labels);
   });
 
@@ -159,6 +191,7 @@ export async function computeMapRegionVerdicts({
         maybe: labels.filter((label) => label === "Maybe").length,
         skip: labels.filter((label) => label === "Skip").length,
         noRead: labels.filter((label) => label === null).length,
+        held: failed.has(set.id) ? 0 : heldBySet.get(set.id) ?? 0,
       },
       beachCount: sets.get(set.id)?.length ?? 0,
     };

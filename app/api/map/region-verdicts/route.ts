@@ -31,10 +31,11 @@ const cachedPublicMapBeaches = unstable_cache(getPublicMapBeaches, ["map-region-
 function cachedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult> {
   return unstable_cache(
     async (): Promise<MapRegionVerdictsResult> => {
-      const result = await computeMapRegionVerdicts({
-        beaches: await cachedPublicMapBeaches(),
-        hour: new Date(hourIso),
-      });
+      const beaches = await cachedPublicMapBeaches();
+      // A held beach's dot shows the hold, so its verdict cannot lead the region.
+      const withHolds = await withMapBeachWaterQuality(beaches, () => 0);
+      const heldBeachIds = new Set(withHolds.filter((beach) => beach.waterQualityHold).map((beach) => beach.id));
+      const result = await computeMapRegionVerdicts({ beaches, hour: new Date(hourIso), heldBeachIds });
       if (result.failedRegionIds.length > 0) throw new DegradedRegionVerdicts(result);
       return result;
     },
