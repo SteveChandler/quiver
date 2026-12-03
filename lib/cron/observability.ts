@@ -10,6 +10,8 @@ import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 interface ObservedCronRun {
   runId: string | null;
+  /** Epoch ms when the wrapper started, before its ledger writes. */
+  startedAt?: number;
   outcome?: Record<string, unknown>;
   /** No up-front ledger row: legitimately idle runs leave none at all. */
   skipIdleRuns?: boolean;
@@ -25,6 +27,11 @@ interface ObservedCronOptions {
 }
 
 export const observedCronRun = new AsyncLocalStorage<ObservedCronRun>();
+
+/** The wrapper's start time, so a handler can budget against the whole route duration. */
+export function observedCronStartedAt(): number | null {
+  return observedCronRun.getStore()?.startedAt ?? null;
+}
 
 // Supabase query builders are thenables, not full Promises — they expose
 // .then() but not .catch(). PromiseLike accurately reflects that shape;
@@ -203,7 +210,7 @@ export function withObservedCron<H extends (request: Request) => Promise<Respons
       runId = insertResult?.data?.id ?? null;
     }
 
-    const observedRun: ObservedCronRun = { runId, skipIdleRuns };
+    const observedRun: ObservedCronRun = { runId, skipIdleRuns, startedAt: start };
     const recordSkippedFailure = async (errorMessage: string) => {
       if (!authorized || !skipIdleRuns || observedRun.outcome) return;
       await recordCronWrite(route, "insert", null, async () => {
