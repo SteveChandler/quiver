@@ -38,7 +38,7 @@ type Candidate = {
   attempted_at?: string | null;
   outcome?: string | null;
 };
-type Attempt = { station_id: string; attempted_at: string; outcome: string };
+type Attempt = { station_id: string; attempted_at: string; outcome: string; coverage_end: string | null };
 type CoverageRow = Candidate & { attempted_at: string | null; outcome: string | null; never_attempted: boolean };
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const DAY_MS = 86_400_000;
@@ -55,6 +55,7 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
   coverageFilters: string[];
   conflictTargets: string[];
   attempts: Map<string, Attempt>;
+  attemptShapes: string[];
   onPredictionWrite?: () => void;
   attemptWriteError?: string;
 } {
@@ -64,11 +65,15 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
   const coverageFilters: string[] = [];
   const conflictTargets: string[] = [];
   const attempts = new Map<string, Attempt>(stations.flatMap((station) => station.attempted_at
-    ? [[station.id, { station_id: station.id, attempted_at: station.attempted_at, outcome: station.outcome! }]]
+    ? [[station.id, {
+      station_id: station.id, attempted_at: station.attempted_at, outcome: station.outcome!, coverage_end: station.coverage_end,
+    }]]
     : []));
+  // The view reads coverage_end stored by the cron, not the prediction rows.
   const coverage = new Map(stations.map((station) => [station.id, station.coverage_end]));
+  const attemptShapes: string[] = [];
   const result = {
-    upserts, deletes, orders, coverageFilters, conflictTargets, attempts,
+    upserts, deletes, orders, coverageFilters, conflictTargets, attempts, attemptShapes,
     onPredictionWrite: undefined as (() => void) | undefined,
     attemptWriteError: undefined as string | undefined,
   };
@@ -135,13 +140,17 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
   };
   (createSupabaseServiceRoleClient as jest.Mock).mockReturnValue({
     from: (table: string) => {
-      if (table === "tide_station_prediction_coverage") return coverageQuery;
+      if (table === "tide_station_prediction_coverage_v2") return coverageQuery;
       if (table === "cron_runs") return { insert: async () => ({ error: null }) };
       if (table === "tide_station_prediction_attempts") return {
         upsert: async (rows: Attempt[], options: { onConflict: string }) => {
           expect(options.onConflict).toBe("station_id");
           if (result.attemptWriteError) return { error: { message: result.attemptWriteError } };
-          for (const row of rows) attempts.set(row.station_id, row);
+          for (const row of rows) {
+            attemptShapes.push(Object.keys(row).sort().join(","));
+            attempts.set(row.station_id, row);
+            coverage.set(row.station_id, row.coverage_end);
+          }
           return { error: null };
         },
       };
@@ -149,10 +158,6 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
         upsert: async (rows: TideStationPredictionRow[], options: { onConflict: string }) => {
           upserts.push(rows);
           conflictTargets.push(options.onConflict);
-          if (!upsertError) for (const row of rows) {
-            const previous = coverage.get(row.station_id);
-            if (!previous || Date.parse(previous) < Date.parse(row.ts)) coverage.set(row.station_id, row.ts);
-          }
           result.onPredictionWrite?.();
           return { error: upsertError ? { message: upsertError } : null };
         },
@@ -365,7 +370,9 @@ it("excludes failures from one hour ago, retries failures from 25 hours ago, and
   const body = await run();
   expect((fetchHighLowTidePredictions as jest.Mock).mock.calls.map((call) => call[0])).toEqual(["new", "retry", "urgent"]);
   expect(body.data.stationsAttempted).toBe(3);
-  expect(db.attempts.get("noaa:retry")).toEqual({ station_id: "noaa:retry", attempted_at: new Date(NOW).toISOString(), outcome: "written" });
+  expect(db.attempts.get("noaa:retry")).toEqual({
+    station_id: "noaa:retry", attempted_at: new Date(NOW).toISOString(), outcome: "written", coverage_end: "2026-12-31T00:00:00Z",
+  });
   expect(db.attempts.get("noaa:recent")?.outcome).toBe("noaa-empty");
 });
 
@@ -455,4 +462,37 @@ it("counts only fetched stations when the deadline arrives while launching a bat
   expect(body.data.stationsAttempted).toBe(1);
   expect(fetchHighLowTidePredictions).toHaveBeenCalledTimes(1);
   expect([...db.attempts.keys()]).toEqual(["noaa:a"]);
+});
+
+it("stores the latest written prediction time on the attempt and keeps it for a failed station in the same batch", async () => {
+  const db = mockDatabase([
+    candidate("ok", "reference", "2026-11-20T00:00:00Z"),
+    { ...candidate("bad", "subordinate", "2026-11-25T00:00:00Z"), attempted_at: new Date(NOW - 2 * DAY_MS).toISOString(), outcome: "written" },
+  ]);
+  (fetchHighLowTidePredictions as jest.Mock).mockImplementation((id: string) =>
+    id === "bad" ? Promise.reject(new NoaaTideRequestError("NOAA tide failed: 504", 504)) : Promise.resolve(hilo));
+  const body = await run();
+  expect(body.data).toMatchObject({ stationsWritten: 1, upstreamSkipped: { "noaa-request": 1 } });
+  expect(db.attempts.get("noaa:ok")).toMatchObject({ outcome: "written", coverage_end: "2026-12-31T01:00:00Z" });
+  expect(db.attempts.get("noaa:bad")).toMatchObject({ outcome: "noaa-request", coverage_end: "2026-11-25T00:00:00Z" });
+  // Every row in one bulk upsert has the same keys, so PostgREST never writes NULL for a missing key.
+  expect(new Set(db.attemptShapes)).toEqual(new Set(["attempted_at,coverage_end,outcome,station_id"]));
+});
+
+it("never lowers stored coverage when NOAA returns a shorter series than the one stored", async () => {
+  const db = mockDatabase([candidate("short", "subordinate", "2026-11-20T00:00:00Z")]);
+  (fetchHighLowTidePredictions as jest.Mock).mockResolvedValue([{ ...hilo[0], ts: "2026-11-18T00:00:00Z" }]);
+  const body = await run();
+  expect(body.data.stationsWritten).toBe(1);
+  expect(db.attempts.get("noaa:short")?.coverage_end).toBe("2026-11-20T00:00:00Z");
+});
+
+it("does not select a station again once its written coverage is stored past the refresh horizon", async () => {
+  mockDatabase([candidate("a", "subordinate", "2026-11-20T00:00:00Z")]);
+  expect((await run()).data.stationsWritten).toBe(1);
+  (fetchHighLowTidePredictions as jest.Mock).mockClear();
+  jest.spyOn(Date, "now").mockReturnValue(NOW + 3_600_000);
+  const body = await run();
+  expect(fetchHighLowTidePredictions).not.toHaveBeenCalled();
+  expect(body.data).toMatchObject({ stationsAttempted: 0, coverageGap: { count: 0, earliestCoverageEnd: null } });
 });

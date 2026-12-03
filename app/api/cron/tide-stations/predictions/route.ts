@@ -18,6 +18,8 @@ const DAY_MS = 86_400_000;
 const DEADLINE_MS = 75_000;
 const PAUSE_MS = 250;
 const BATCH_SIZE = 2;
+// Reads coverage_end stored on the attempt row; the old view probed every station's predictions (#1623).
+const COVERAGE_VIEW = "tide_station_prediction_coverage_v2";
 
 interface Candidate {
   id: string;
@@ -41,6 +43,7 @@ interface StationAttempt {
   station_id: string;
   attempted_at: string;
   outcome: string;
+  coverage_end: string | null;
 }
 
 interface StationFetch {
@@ -85,8 +88,16 @@ async function fetchStation(station: Candidate, startIso: string, endIso: string
   return { station, rows };
 }
 
+function latestTs(previous: string | null, rows: TideStationPredictionRow[]): string | null {
+  let latest = previous;
+  for (const row of rows) {
+    if (latest === null || Date.parse(row.ts) > Date.parse(latest)) latest = row.ts;
+  }
+  return latest;
+}
+
 async function readCoverageGap(db: SupabaseClient): Promise<Summary["coverageGap"]> {
-  const { data, count, error } = await db.from("tide_station_prediction_coverage")
+  const { data, count, error } = await db.from(COVERAGE_VIEW)
     .select("coverage_end", { count: "exact" })
     .not("coverage_end", "is", null)
     .lt("coverage_end", new Date(Date.now() + 7 * DAY_MS).toISOString())
@@ -106,7 +117,7 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
   const cutoff = new Date(dayStartMs - 3 * DAY_MS).toISOString();
   const refreshBefore = new Date(startedAt + 20 * DAY_MS).toISOString();
   const retryBefore = new Date(startedAt - DAY_MS).toISOString();
-  const { data, error } = await db.from("tide_station_prediction_coverage")
+  const { data, error } = await db.from(COVERAGE_VIEW)
     .select("id, source_station_id, station_kind, coverage_end")
     .or(`coverage_end.is.null,coverage_end.lt.${refreshBefore}`)
     .or(`attempted_at.is.null,outcome.eq.written,attempted_at.lte.${retryBefore}`)
@@ -147,7 +158,9 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
     for (const fetched of results) {
       if (!fetched) continue;
       const { station, attemptedAt, result } = fetched;
-      const attempt: StationAttempt = { station_id: station.id, attempted_at: attemptedAt, outcome: "error" };
+      const attempt: StationAttempt = {
+        station_id: station.id, attempted_at: attemptedAt, outcome: "error", coverage_end: station.coverage_end,
+      };
       attempts.push(attempt);
       if (result.status === "rejected") {
         errors.push(result.reason);
@@ -177,6 +190,7 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
         summary.rowsDeleted += count ?? 0;
         summary.stationsWritten++;
         attempt.outcome = "written";
+        attempt.coverage_end = latestTs(station.coverage_end, value.rows);
       } catch (error) {
         errors.push(error);
       }
