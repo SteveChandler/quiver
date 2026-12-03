@@ -52,6 +52,13 @@ jest.mock("mapbox-gl", () => ({
     easeTo: jest.fn(),
     fitBounds: jest.fn(),
     resize: jest.fn(),
+    stop: jest.fn(),
+    once: jest.fn((event: string, callback: (...args: unknown[]) => void) => {
+      (mockMapHandlers[`once:${event}`] ??= []).push(callback);
+    }),
+    setFog: jest.fn(),
+    dragPan: { isEnabled: jest.fn(() => true), enable: jest.fn(), disable: jest.fn() },
+    scrollZoom: { isEnabled: jest.fn(() => true), enable: jest.fn(), disable: jest.fn() },
     getBounds: jest.fn(() =>
       mockMapBoundsAvailable
         ? {
@@ -3217,5 +3224,169 @@ describe("InteractiveMap", () => {
         headers: { Authorization: "Bearer signed-user-token" },
       }));
     }
+  });
+  describe("globe opening (map_globe_intro)", () => {
+    const coastCommand = {
+      id: 1,
+      source: "fallback" as const,
+      center: { lat: 32.7702, lon: -117.2525 },
+    };
+    const oneBeach = [{
+      id: "mission-beach",
+      name: "Mission Beach",
+      lat: 32.7702,
+      lon: -117.2525,
+    } as import("@/types/database").Beach];
+
+    function getMapOptions(): Record<string, unknown> {
+      const Map = require("mapbox-gl").Map;
+      return Map.mock.calls[Map.mock.calls.length - 1][0];
+    }
+
+    it("builds today's flat map at the coast when the globe is off", async () => {
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(
+        <InteractiveMap
+          beaches={oneBeach}
+          initialCenter={[32.7702, -117.2525]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+        />,
+      );
+
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith({
+        center: [-117.2525, 32.7702],
+        zoom: 13,
+        duration: 800,
+      }));
+      const options = getMapOptions();
+      expect(options).not.toHaveProperty("projection");
+      expect(options.center).toEqual([-117.2525, 32.7702]);
+      expect(options.zoom).toBe(12);
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      expect((getMapInstance() as unknown as { setFog: jest.Mock }).setFog).not.toHaveBeenCalled();
+      expect(getMapInstance().easeTo).not.toHaveBeenCalled();
+    });
+
+    it("keeps the globe projection without the opening at the coast", async () => {
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(
+        <InteractiveMap
+          beaches={oneBeach}
+          initialCenter={[32.7702, -117.2525]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+          globeProjection
+        />,
+      );
+
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith(
+        expect.objectContaining({ duration: 800 }),
+      ));
+      expect(getMapOptions()).toMatchObject({ projection: "globe", zoom: 12 });
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      expect((getMapInstance() as unknown as { setFog: jest.Mock }).setFog).toHaveBeenCalledWith({
+        color: "#252D6B",
+        "high-color": "#161A40",
+        "horizon-blend": 0.04,
+        "space-color": "#0B0E24",
+        "star-intensity": 0.55,
+      });
+    });
+
+    it("opens at the planet, holds the coast, and flies there on the first input", async () => {
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(
+        <InteractiveMap
+          beaches={[]}
+          initialCenter={[32.7702, -117.2525]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+          globeProjection
+          globeIntro
+        />,
+      );
+
+      expect(getMapOptions()).toMatchObject({
+        projection: "globe",
+        center: [-135, 28],
+        zoom: 1.6,
+      });
+      await waitFor(() => expect(getMapInstance().easeTo).toHaveBeenCalled());
+      expect(getMapInstance().flyTo).not.toHaveBeenCalled();
+      const dragPan = (getMapInstance() as unknown as { dragPan: { disable: jest.Mock } }).dragPan;
+      expect(dragPan.disable).toHaveBeenCalled();
+
+      act(() => {
+        window.dispatchEvent(new Event("pointerdown"));
+      });
+
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith({
+        center: [-117.2525, 32.7702],
+        zoom: 12,
+        duration: 3500,
+      }));
+      expect(getMapInstance().flyTo).toHaveBeenCalledTimes(1);
+
+      act(() => mockMapHandlers["once:moveend"]?.forEach((handler) => handler()));
+      await waitFor(() =>
+        expect((getMapInstance() as unknown as { dragPan: { enable: jest.Mock } }).dragPan.enable)
+          .toHaveBeenCalled(),
+      );
+    });
+
+    it("flies in on its own about 4 s after beaches resolve", async () => {
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(
+        <InteractiveMap
+          beaches={oneBeach}
+          initialCenter={[32.7702, -117.2525]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+          globeProjection
+          globeIntro
+        />,
+      );
+      await waitFor(() => expect(getMapInstance().easeTo).toHaveBeenCalled());
+      expect(getMapInstance().flyTo).not.toHaveBeenCalled();
+
+      await waitFor(
+        () => expect(getMapInstance().flyTo).toHaveBeenCalledWith(
+          expect.objectContaining({ zoom: 12, duration: 3500 }),
+        ),
+        { timeout: 6000 },
+      );
+    }, 10000);
+
+    it("ends the opening for an explicit command and applies it as today", async () => {
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(
+        <InteractiveMap
+          beaches={[]}
+          initialZoom={12}
+          cameraCommand={coastCommand}
+          globeProjection
+          globeIntro
+        />,
+      );
+      await waitFor(() => expect(getMapInstance().easeTo).toHaveBeenCalled());
+
+      rerender(
+        <InteractiveMap
+          beaches={[]}
+          initialZoom={12}
+          cameraCommand={{ id: 2, source: "search", center: { lat: 21.28, lon: -157.85 } }}
+          globeProjection
+          globeIntro={false}
+        />,
+      );
+
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith({
+        center: [-157.85, 21.28],
+        zoom: 13,
+        duration: 800,
+      }));
+      expect(getMapInstance().flyTo).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -16,6 +16,12 @@ import {
   type MapCameraOwner,
 } from "@/components/map/map-camera-command";
 import { type SwellLayerId } from "@/components/map/swell-map-theme";
+import {
+  isPlainMapOpen,
+  resolveMapGlobeMode,
+  type MapGlobeMode,
+} from "@/components/map/map-globe-intro";
+import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { useProfileContext } from "@/context/profile-context";
 import type { Beach } from "@/types/database";
 
@@ -109,11 +115,37 @@ async function resolveLastViewedCenter(): Promise<{
   }
 }
 
+function hasStoredLastView(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.localStorage.getItem(LAST_BEACH_KEY);
+  } catch {
+    return false;
+  }
+}
+
+// Read the media query directly: useReducedMotion starts false until its effect runs.
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function MapView() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = useRoutePathname();
   const isShareView = searchParams.get("share") === "1";
+  // Decided once at mount: a later URL change must not replay the opening.
+  const [globeMode] = useState<MapGlobeMode>(() =>
+    resolveMapGlobeMode({
+      flagEnabled: isMapGlobeIntroEnabled(),
+      isPlainOpen: isPlainMapOpen(searchParams),
+      hasStoredLastView: hasStoredLastView(),
+      reducedMotion: prefersReducedMotion(),
+    }),
+  );
   const [showFieldGuide, setShowFieldGuide] = useState(false);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
@@ -629,6 +661,7 @@ export function MapView() {
             onSwellLayerChange={setSwellLayerId}
             swellTimelineMode="expandable-hourly"
             viewTimezone={viewTimezone}
+            globeMode={globeMode}
             timelineFocusBeachId={
               selectedBeach?.id
               ?? (cameraCommand?.source === "home" ? homeBeach?.id : null)

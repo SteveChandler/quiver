@@ -77,6 +77,7 @@ import {
   SWELL_FIELD_DARK_STAGE_DIM,
   SWELL_FIELD_DARK_STAGE_WATER,
   SWELL_FIELD_DARK_STAGE_DASH_LENGTH_SCALE,
+  SWELL_MAP_GLOBE_FOG,
   SWELL_MAP_LEGEND_SURFACE,
   SWELL_MAP_SURFACE,
   SWELL_MAP_STICKER_SHADOW,
@@ -123,6 +124,17 @@ import { captureClientPostHogEventAfterConsent } from "@/lib/posthog-client";
 import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
 import type { MapCameraCommand } from "@/components/map/map-camera-command";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
+import {
+  GLOBE_INTRO_CENTER,
+  GLOBE_INTRO_FLY_DURATION_MS,
+  GLOBE_INTRO_MAX_WAIT_MS,
+  GLOBE_INTRO_TURN_SEGMENT_MS,
+  GLOBE_INTRO_ZOOM,
+  globeIntroFlyDelayMs,
+  globeIntroPhaseAfterInput,
+  nextGlobeTurnCenter,
+  type GlobeIntroPhase,
+} from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
 import { formatDisplaySwellPeriod } from "@/lib/domains/conditions/display-swell";
 import {
@@ -441,6 +453,13 @@ interface InteractiveMapProps {
   placementPinDraggable?: boolean;
   onPlacementPinChange?: (latlng: mapboxgl.LngLat) => void;
   onMapLoadFailure?: (reason: string) => void;
+  /** Globe projection with the Deep Twilight atmosphere. Read once at mount. */
+  globeProjection?: boolean;
+  /**
+   * Open at the planet view, turn, then fly to the first location command.
+   * Read at mount to start; turning false later ends the opening at once.
+   */
+  globeIntro?: boolean;
 }
 
 const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
@@ -611,11 +630,26 @@ export function InteractiveMap({
   placementPinDraggable = true,
   onPlacementPinChange,
   onMapLoadFailure,
+  globeProjection = false,
+  globeIntro = false,
 }: InteractiveMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRetryButtonRef = useRef<HTMLButtonElement>(null);
   const shouldRestoreMapFocusRef = useRef(false);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  // The map is built once, so the globe choice is fixed at mount.
+  const globeProjectionRef = useRef(globeProjection);
+  const globeIntroAtMountRef = useRef(globeIntro);
+  const [globeIntroPhase, setGlobeIntroPhaseState] = useState<GlobeIntroPhase>(
+    globeIntro ? "turning" : "done",
+  );
+  // Map event handlers read the ref; effects re-run from the state.
+  const globeIntroPhaseRef = useRef<GlobeIntroPhase>(globeIntroPhase);
+  const setGlobeIntroPhase = useCallback((phase: GlobeIntroPhase): void => {
+    globeIntroPhaseRef.current = phase;
+    setGlobeIntroPhaseState(phase);
+  }, []);
+  const [globeIntroTarget, setGlobeIntroTarget] = useState<MapCameraCommand | null>(null);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
   const markerSignatureRef = useRef<Record<string, string>>({});
   const placementMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -2571,11 +2605,15 @@ export function InteractiveMap({
     emittedFailureTypesRef.current = new Set();
     setMapLoadFailure(null);
 
+    const opensAtPlanet = globeIntroPhaseRef.current !== "done";
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: "mapbox://styles/mapbox/streets-v11",
-      center: [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
-      zoom: initialZoom,
+      center: opensAtPlanet
+        ? GLOBE_INTRO_CENTER
+        : [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
+      zoom: opensAtPlanet ? GLOBE_INTRO_ZOOM : initialZoom,
+      ...(globeProjectionRef.current ? { projection: "globe" as const } : {}),
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
     });
@@ -2691,6 +2729,8 @@ export function InteractiveMap({
     map.on("styledata", markMapReady);
     map.on("idle", markMapReady);
     const styleLoadHandler = (): void => {
+      // A style load replaces the atmosphere, so set it on each load.
+      if (globeProjectionRef.current) map.setFog({ ...SWELL_MAP_GLOBE_FOG });
       setMapStyleRevision((current) => current + 1);
     };
     map.on("style.load", styleLoadHandler);
@@ -2772,6 +2812,9 @@ export function InteractiveMap({
           }
         ).__quiverMapDebugCenter = { lat: center.lat, lon: center.lng };
       }
+      // The idle globe turn is not a view anyone chose: no tracking, bounds or loads.
+      const introPhase = globeIntroPhaseRef.current;
+      if (introPhase === "turning" || introPhase === "holding") return;
       const pendingLeashCommand = pendingLeashCommandRef.current;
       const { lng: longitude, lat: latitude } = map.getCenter();
       if (
@@ -3086,6 +3129,151 @@ export function InteractiveMap({
     markerDisplay,
   ]);
 
+  const applyCameraCommand = useCallback(
+    (map: mapboxgl.Map, command: MapCameraCommand, globeFlyIn: boolean): void => {
+      // A command represents a new location intent. Invalidate any prior viewport
+      // load before releasing its coastal leash so stale data cannot constrain the
+      // camera back to the previous region when that request resolves.
+      if (command.source !== "pin") invalidateSwellForecastState();
+      pendingLeashCommandRef.current = command;
+      setLeashSuspendedCommandId(command.id);
+      releaseSwellFieldLeash(map);
+      if (command.bounds) {
+        map.fitBounds(command.bounds, {
+          padding: 48,
+          maxZoom: command.zoom ?? 13,
+          ...(globeFlyIn ? { duration: GLOBE_INTRO_FLY_DURATION_MS } : {}),
+        });
+      } else if (command.center) {
+        map.flyTo({
+          center: [command.center.lon, command.center.lat],
+          // From the planet, the current zoom is space; land at the coast zoom.
+          zoom: command.zoom ?? (globeFlyIn ? initialZoom : map.getZoom()),
+          duration: globeFlyIn ? GLOBE_INTRO_FLY_DURATION_MS : 800,
+        });
+      }
+      appliedCameraCommandIdRef.current = command.id;
+    },
+    [initialZoom, invalidateSwellForecastState, releaseSwellFieldLeash],
+  );
+
+  // An explicit command or user camera move ends the globe opening at once.
+  // Declared before the command effect so that effect sees the opening ended.
+  useEffect(() => {
+    if (globeIntro) return;
+    if (globeIntroPhaseRef.current === "done") return;
+    setGlobeIntroPhase("done");
+    mapRef.current?.stop();
+  }, [globeIntro, setGlobeIntroPhase]);
+
+  // Idle turn: chained linear easeTo segments, so moveend fires once a segment.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || globeIntroPhase !== "turning") return;
+    const turn = (): void => {
+      if (globeIntroPhaseRef.current !== "turning") return;
+      const { lng: longitude, lat: latitude } = map.getCenter();
+      map.easeTo({
+        center: nextGlobeTurnCenter({ lon: longitude, lat: latitude }),
+        duration: GLOBE_INTRO_TURN_SEGMENT_MS,
+        easing: (t: number) => t,
+      });
+    };
+    map.on("moveend", turn);
+    turn();
+    return () => {
+      map.off("moveend", turn);
+    };
+  }, [isMapReady, globeIntroPhase]);
+
+  // The first pointer, touch, wheel or key input anywhere stops the turn for good.
+  useEffect(() => {
+    if (globeIntroPhase !== "turning") return;
+    const stopTurn = (): void => {
+      if (globeIntroPhaseRef.current !== "turning") return;
+      setGlobeIntroPhase(globeIntroPhaseAfterInput("turning"));
+      mapRef.current?.stop();
+    };
+    const inputEvents = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
+    for (const type of inputEvents) {
+      window.addEventListener(type, stopTurn, { capture: true, passive: true });
+    }
+    return () => {
+      for (const type of inputEvents) {
+        window.removeEventListener(type, stopTurn, { capture: true });
+      }
+    };
+  }, [globeIntroPhase, setGlobeIntroPhase]);
+
+  // Gesture handlers stay off through the opening: a drag or wheel would stop the
+  // fly-in it started and leave the user in space with no beaches.
+  const globeIntroLocksCamera = globeIntroPhase !== "done";
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeIntroLocksCamera) return;
+    const handlers: Array<{ isEnabled(): boolean; enable(): void; disable(): void }> = [
+      map.dragPan,
+      map.scrollZoom,
+      map.boxZoom,
+      map.dragRotate,
+      map.keyboard,
+      map.doubleClickZoom,
+      map.touchZoomRotate,
+      map.touchPitch,
+    ].filter((handler) => handler?.isEnabled());
+    for (const handler of handlers) handler.disable();
+    return () => {
+      if (mapRef.current !== map) return;
+      for (const handler of handlers) handler.enable();
+    };
+  }, [isMapReady, globeIntroLocksCamera]);
+
+  const startGlobeFlyIn = useCallback(
+    (map: mapboxgl.Map, target: MapCameraCommand): void => {
+      // Stop the turn while still "holding" so its moveend is ignored, then fly.
+      setGlobeIntroPhase("holding");
+      map.stop();
+      setGlobeIntroPhase("flying");
+      applyCameraCommand(map, target, true);
+      map.once("moveend", () => {
+        if (globeIntroPhaseRef.current === "flying") setGlobeIntroPhase("done");
+      });
+    },
+    [applyCameraCommand, setGlobeIntroPhase],
+  );
+
+  const globeBeachesReady = (beaches?.length ?? 0) > 0;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeIntroTarget) return;
+    const delay = globeIntroFlyDelayMs({
+      phase: globeIntroPhase,
+      hasTarget: true,
+      beachesReady: globeBeachesReady,
+    });
+    if (delay === null) return;
+    const timer = window.setTimeout(() => startGlobeFlyIn(map, globeIntroTarget), delay);
+    return () => window.clearTimeout(timer);
+  }, [isMapReady, globeIntroPhase, globeIntroTarget, globeBeachesReady, startGlobeFlyIn]);
+
+  // Never hold the user in space: fly to any target, or hand the camera back.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map) return;
+    if (globeIntroPhase !== "turning" && globeIntroPhase !== "holding") return;
+    const timer = window.setTimeout(() => {
+      const phase = globeIntroPhaseRef.current;
+      if (phase !== "turning" && phase !== "holding") return;
+      if (globeIntroTarget) {
+        startGlobeFlyIn(map, globeIntroTarget);
+        return;
+      }
+      setGlobeIntroPhase("done");
+      map.stop();
+    }, GLOBE_INTRO_MAX_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [isMapReady, globeIntroPhase, globeIntroTarget, startGlobeFlyIn, setGlobeIntroPhase]);
+
   // Camera commands are monotonic. A command is applied once, after the map is
   // ready, and user gestures never create a replacement command.
   useEffect(() => {
@@ -3093,32 +3281,14 @@ export function InteractiveMap({
     if (!isMapReady || !map || !cameraCommand) return;
     if (appliedCameraCommandIdRef.current === cameraCommand.id) return;
 
-    // A command represents a new location intent. Invalidate any prior viewport
-    // load before releasing its coastal leash so stale data cannot constrain the
-    // camera back to the previous region when that request resolves.
-    if (cameraCommand.source !== "pin") invalidateSwellForecastState();
-    pendingLeashCommandRef.current = cameraCommand;
-    setLeashSuspendedCommandId(cameraCommand.id);
-    releaseSwellFieldLeash(map);
-    if (cameraCommand.bounds) {
-      map.fitBounds(cameraCommand.bounds, {
-        padding: 48,
-        maxZoom: cameraCommand.zoom ?? 13,
-      });
-    } else if (cameraCommand.center) {
-      map.flyTo({
-        center: [cameraCommand.center.lon, cameraCommand.center.lat],
-        zoom: cameraCommand.zoom ?? map.getZoom(),
-        duration: 800,
-      });
+    const introPhase = globeIntroPhaseRef.current;
+    if (introPhase === "turning" || introPhase === "holding") {
+      // Hold the location until the fly-in; the latest one wins.
+      setGlobeIntroTarget(cameraCommand);
+      return;
     }
-    appliedCameraCommandIdRef.current = cameraCommand.id;
-  }, [
-    cameraCommand,
-    isMapReady,
-    invalidateSwellForecastState,
-    releaseSwellFieldLeash,
-  ]);
+    applyCameraCommand(map, cameraCommand, introPhase === "flying");
+  }, [cameraCommand, isMapReady, applyCameraCommand]);
 
   // Re-populate locations when beaches prop changes (filters applied)
   useEffect(() => {
@@ -3522,13 +3692,16 @@ export function InteractiveMap({
           role="status"
           aria-live="polite"
         >
-          <MapPreloadPreview
-            beaches={markerBeaches}
-            center={initialCenterRef.current}
-            zoom={initialZoom}
-            recommendationLabelMap={recommendationLabelMap}
-            displayForecastMap={displayForecastMap}
-          />
+          {/* The globe opening must not flash a coast still before the planet. */}
+          {!globeIntroAtMountRef.current && (
+            <MapPreloadPreview
+              beaches={markerBeaches}
+              center={initialCenterRef.current}
+              zoom={initialZoom}
+              recommendationLabelMap={recommendationLabelMap}
+              displayForecastMap={displayForecastMap}
+            />
+          )}
           <div className="relative flex items-center gap-2 rounded-lg border border-white/25 bg-[#151C36]/90 px-4 py-3 text-sm font-medium text-white shadow-lg">
             <LoaderCircle
               className="h-4 w-4 motion-safe:animate-spin"

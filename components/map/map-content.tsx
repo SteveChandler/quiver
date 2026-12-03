@@ -14,6 +14,7 @@ import type {
   MapCameraCommand,
   MapCameraOwner,
 } from "@/components/map/map-camera-command";
+import type { MapGlobeMode } from "@/components/map/map-globe-intro";
 
 const DEFAULT_MAP_CENTER = { lat: 32.7702, lon: -117.2525 } as const;
 
@@ -77,6 +78,7 @@ interface MapContentProps {
   swellTimelineMode?: "legacy" | "hourly" | "expandable-hourly";
   viewTimezone?: string;
   timelineFocusBeachId?: string | null;
+  globeMode?: MapGlobeMode;
 }
 
 const InteractiveMap = dynamic(
@@ -99,6 +101,7 @@ export function MapContent({
   customSpots,
   searchQuery,
   regionViewport,
+  cameraOwner,
   cameraCommand,
   onGetUserLocation,
   onUseDefaultLocation,
@@ -120,6 +123,7 @@ export function MapContent({
   swellTimelineMode = "legacy",
   viewTimezone,
   timelineFocusBeachId,
+  globeMode = "off",
 }: MapContentProps) {
   const mapCenterState = useMemo(() => {
     if (
@@ -307,6 +311,9 @@ export function MapContent({
             swellTimelineMode={swellTimelineMode}
             viewTimezone={viewTimezone}
             timelineFocusBeachId={timelineFocusBeachId}
+            globeProjection={globeMode !== "off"}
+            // Any explicit command or user camera move ends the opening.
+            globeIntro={globeMode === "intro" && cameraOwner === "initial"}
             className="absolute inset-0 z-0 w-full h-full"
           />
         </DataErrorBoundary>

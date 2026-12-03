@@ -18,6 +18,16 @@ export const SWELL_MAP_SURFACE = {
   border: "rgba(255,255,255,0.12)",
 } as const;
 
+// Globe atmosphere (map_globe_intro): the planet sits on the Deep Twilight stage,
+// not a satellite sky. Space is the one darker navy; no glow colours.
+export const SWELL_MAP_GLOBE_FOG = {
+  color: SWELL_MAP_SURFACE.base,
+  "high-color": SWELL_MAP_SURFACE.panelDeep,
+  "horizon-blend": 0.04,
+  "space-color": "#0B0E24",
+  "star-intensity": 0.55,
+} as const;
+
 export const SWELL_MAP_LEGEND_SURFACE = {
   paper: "#F4EBD8",
   paperRaised: "#F5EEDC",
