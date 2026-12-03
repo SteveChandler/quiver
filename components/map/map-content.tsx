@@ -15,6 +15,7 @@ import type {
   MapCameraOwner,
 } from "@/components/map/map-camera-command";
 import type { MapGlobeMode } from "@/components/map/map-globe-intro";
+import type { RegionDot } from "@/components/map/map-marker-builder";
 
 const DEFAULT_MAP_CENTER = { lat: 32.7702, lon: -117.2525 } as const;
 
@@ -81,6 +82,9 @@ interface MapContentProps {
   viewTimezone?: string;
   timelineFocusBeachId?: string | null;
   globeMode?: MapGlobeMode;
+  /** map_globe_intro region dots; undefined when the flag is off. */
+  regionDots?: RegionDot[] | null;
+  onRegionSelect?: (region: RegionDot) => void;
 }
 
 const InteractiveMap = dynamic(
@@ -126,6 +130,8 @@ export function MapContent({
   viewTimezone,
   timelineFocusBeachId,
   globeMode = "off",
+  regionDots,
+  onRegionSelect,
 }: MapContentProps) {
   const mapCenterState = useMemo(() => {
     if (
@@ -321,6 +327,8 @@ export function MapContent({
               cameraOwner === "initial"
             }
             globeIntroTurn={globeMode === "intro"}
+            regionDots={globeMode === "off" ? undefined : regionDots ?? null}
+            onRegionSelect={onRegionSelect}
             className="absolute inset-0 z-0 w-full h-full"
           />
         </DataErrorBoundary>

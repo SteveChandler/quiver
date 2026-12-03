@@ -1175,3 +1175,17 @@ html.has-auth-cookie #ssr-beach-links {
   [style*="animationDelay"] { animation: none !important; }
   .alert-breath { animation: none !important; }
 }
+
+/* map_globe_intro: one flat ring on a "Worth it" region dot. No glow, no blur. */
+@keyframes map-region-ping {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.map-region-ping {
+  animation: map-region-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-region-ping { animation: none; display: none; }
+}

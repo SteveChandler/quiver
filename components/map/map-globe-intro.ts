@@ -29,6 +29,8 @@ export const GLOBE_VIEW_CONTROL_MIN_ZOOM = 4;
 export const GLOBE_LIST_RELOAD_MILES = 10;
 // Below this zoom the swell field has no data to draw.
 export const GLOBE_SPACE_ZOOM = 6;
+// Below this zoom the globe draws one dot per region, and no beach dots.
+export const REGION_DOT_MAX_ZOOM = 5;
 
 // Campaign and click-id params are not deep links.
 const NON_DEEP_LINK_PARAM = /^(utm_[a-z_]+|gclid|fbclid|msclkid|ttclid)$/i;
@@ -98,6 +100,10 @@ export function isMapKeyboardMove(key: string): boolean {
 /** The swell field and its status note have nothing to show from space. */
 export function isGlobeSpaceZoom(zoom: number): boolean {
   return zoom < GLOBE_SPACE_ZOOM;
+}
+
+export function showsRegionDots(zoom: number): boolean {
+  return zoom < REGION_DOT_MAX_ZOOM;
 }
 
 /** [lon, lat] for the next turn segment; westward so the planet turns like the Earth. */

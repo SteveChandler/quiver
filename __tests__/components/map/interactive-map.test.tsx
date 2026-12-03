@@ -3802,13 +3802,14 @@ describe("InteractiveMap", () => {
       };
     }
 
-    it("dives to a beach dot clicked from the planet, then opens its preview", async () => {
-      mockMapZoom = 1.6;
+    // Beach dots show from the region zoom (5) up, so the dive starts above the coast, not in space.
+    it("dives to a beach dot clicked above the coast, then opens its preview", async () => {
+      mockMapZoom = 6;
       global.fetch = respondWith((ids) => labelledTimeline(ids));
       const onLocationClick = jest.fn();
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       render(
-        <InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} onLocationClick={onLocationClick} />,
+        <InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} regionDots={null} onLocationClick={onLocationClick} />,
       );
       await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
       const badge = liveBeachMarker(beachA.id)?.querySelector<HTMLElement>('[data-marker-badge="true"]');
@@ -3828,12 +3829,12 @@ describe("InteractiveMap", () => {
       );
     });
 
-    it("dives to a spot dot clicked from the planet, with no page change", async () => {
-      mockMapZoom = 1.6;
+    it("dives to a spot dot clicked above the coast, with no page change", async () => {
+      mockMapZoom = 6;
       global.fetch = respondWith((ids) => labelledTimeline(ids));
       const spot = { id: "spot-1", name: "Public Peak", lat: 32.76, lon: -117.26, nearestBeachId: beachA.id, visibility: "public" };
       const { InteractiveMap } = await import("@/components/map/interactive-map");
-      render(<InteractiveMap beaches={[beachA]} customSpots={[spot] as never} {...globeTimelineProps(true)} />);
+      render(<InteractiveMap beaches={[beachA]} customSpots={[spot] as never} {...globeTimelineProps(true)} regionDots={null} />);
       await waitFor(() => expect(getLastCustomSpotMarkerElement("spot-1")).toBeInstanceOf(HTMLElement));
       fireEvent.click(getLastCustomSpotMarkerElement("spot-1"));
       expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({ center: [-117.26, 32.76], zoom: 12, duration: 3500 });
@@ -3974,6 +3975,159 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(calls).toBeGreaterThan(1));
       await waitFor(() => expect(screen.queryByTestId("swell-day-timeline")).not.toBeInTheDocument());
       expect(liveBeachMarker(beachA.id)).toBeUndefined();
+    });
+  });
+
+  describe("region dots (map_globe_intro)", () => {
+    const beachA = { id: "beach-a", name: "Beach A", lat: 32.75, lon: -117.25 } as import("@/types/database").Beach;
+    const spot = { id: "spot-1", name: "Public Peak", lat: 32.76, lon: -117.26, nearestBeachId: null, visibility: "public" };
+    const regions = [
+      { id: "san-diego", name: "San Diego", center: { lat: 32.878, lon: -117.261 }, zoom: 8.5, best: "Worth it" as const },
+      { id: "oregon", name: "Oregon", center: { lat: 44.023, lon: -124.211 }, zoom: 5.5, best: "Skip" as const },
+      { id: "tofino", name: "Tofino", center: { lat: 49.094, lon: -125.826 }, zoom: 11.5, best: null },
+    ];
+    const labelled = {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { forecasts: { [beachA.id]: 3 }, recommendationLabels: { [beachA.id]: "Maybe" }, swellPartitions: {} } }),
+    } as Response;
+    const liveElements = (testId: string): HTMLElement[] =>
+      mockMarkerInstances
+        .filter((marker) => marker.remove.mock.calls.length === 0)
+        .map((marker) => (marker as unknown as { getElement: () => HTMLElement }).getElement())
+        .filter((element) => element.getAttribute("data-testid") === testId);
+    const zoomTo = (zoom: number): void => {
+      mockMapZoom = zoom;
+      act(() => mockMapHandlers.zoom?.forEach((handler) => handler()));
+    };
+    let originalFetch: typeof fetch;
+    let originalMatchMedia: typeof window.matchMedia;
+    beforeEach(() => {
+      originalFetch = global.fetch;
+      originalMatchMedia = window.matchMedia;
+      global.fetch = jest.fn(async () => labelled) as unknown as typeof fetch;
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+      window.matchMedia = originalMatchMedia;
+    });
+    function mapProps(regionDots: typeof regions | null | undefined, onRegionSelect = jest.fn()) {
+      return {
+        beaches: [beachA],
+        customSpots: [spot] as never,
+        disableBeachClustering: true,
+        markerDisplay: "points" as const,
+        initialZoom: 12,
+        globeProjection: regionDots !== undefined,
+        verdictDotMarkers: regionDots !== undefined,
+        regionDots,
+        onRegionSelect,
+      };
+    }
+
+    it("draws one dot per region and no beach or spot dots below zoom 5", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      await act(async () => Promise.resolve());
+      expect(liveElements("beach-marker")).toHaveLength(0);
+      expect(liveElements("custom-spot-marker")).toHaveLength(0);
+      const sanDiego = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "san-diego")!;
+      const button = sanDiego.querySelector("button")!;
+      expect(button).toHaveAttribute("aria-label", "San Diego: Worth it");
+      expect(button.title).toBe("San Diego: Worth it");
+      expect(button.textContent).toBe("");
+      const tofino = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "tofino")!;
+      expect(tofino.querySelector("button")).toHaveAttribute("aria-label", "Tofino: No read");
+    });
+
+    it("swaps region dots for beach dots as the zoom crosses 5, and back", async () => {
+      mockMapZoom = 4.9;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      zoomTo(5);
+      await waitFor(() => expect(liveElements("beach-marker")).toHaveLength(1));
+      expect(liveElements("region-marker")).toHaveLength(0);
+      expect(liveElements("custom-spot-marker")).toHaveLength(1);
+      zoomTo(4.5);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      expect(liveElements("beach-marker")).toHaveLength(0);
+    });
+
+    it("pings only a Worth it region", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const pinged = liveElements("region-marker").filter((el) => el.querySelector("[data-testid=region-ping]"));
+      expect(pinged.map((el) => el.getAttribute("data-region-id"))).toEqual(["san-diego"]);
+      const ring = pinged[0].querySelector<HTMLElement>("[data-testid=region-ping]")!;
+      expect(ring.className).toBe("map-region-ping");
+      expect(ring.style.boxShadow).toBe("");
+    });
+
+    it("draws no ring with reduced motion", async () => {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query, onchange: null,
+        addListener: jest.fn(), removeListener: jest.fn(),
+        addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn(),
+      })) as unknown as typeof window.matchMedia;
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      expect(document.querySelector("[data-testid=region-ping]")).toBeNull();
+      for (const el of liveElements("region-marker")) expect(el.querySelector("[data-testid=region-ping]")).toBeNull();
+    });
+
+    it("hands a region dot click to the parent for the dive", async () => {
+      mockMapZoom = 1.6;
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+      fireEvent.click(oregon.querySelector("button")!);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+    });
+
+    it("dives in 3.5 s to a region camera command", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(
+        <InteractiveMap
+          {...mapProps(regions)}
+          cameraCommand={{ id: 3, source: "region", center: regions[1].center, zoom: 5.5 }}
+        />,
+      );
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalledWith({
+        center: [-124.211, 44.023],
+        zoom: 5.5,
+        duration: 3500,
+      }));
+    });
+
+    it("draws no region dots while they load or after an error, and the beach dots stay hidden", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(null)} />);
+      await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+      await act(async () => Promise.resolve());
+      expect(liveElements("region-marker")).toHaveLength(0);
+      expect(liveElements("beach-marker")).toHaveLength(0);
+      zoomTo(6);
+      await waitFor(() => expect(liveElements("beach-marker")).toHaveLength(1));
+    });
+
+    it("draws no region dots with the flag off, and the beach dots as today", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(undefined)} />);
+      await waitFor(() => expect(liveElements("beach-marker")).toHaveLength(1));
+      expect(liveElements("region-marker")).toHaveLength(0);
     });
   });
 });

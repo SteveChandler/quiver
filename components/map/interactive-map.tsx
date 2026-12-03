@@ -40,6 +40,8 @@ import {
   type MarkerBuilderDeps,
   type MapDisplayMode,
   type MapMarkerDisplay,
+  createRegionVerdictDot,
+  type RegionDot,
 } from "@/components/map/map-marker-builder";
 import {
   loadBeachesAndWaveHeights,
@@ -136,6 +138,7 @@ import {
   isMapKeyboardMove,
   nextGlobeTurnCenter,
   shouldDiveToBeach,
+  showsRegionDots,
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
@@ -480,6 +483,13 @@ interface InteractiveMapProps {
    * marker before its forecast resolves, and "No read" as a plain solid dot.
    */
   verdictDotMarkers?: boolean;
+  /**
+   * map_globe_intro region dots. Undefined = off. Below the region zoom the map
+   * draws these and no beach or spot dots; null (loading, error) draws none.
+   */
+  regionDots?: RegionDot[] | null;
+  /** A click on a region dot; the parent dives there and loads its beaches. */
+  onRegionSelect?: (region: RegionDot) => void;
 }
 
 const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
@@ -654,6 +664,8 @@ export function InteractiveMap({
   globeIntro = false,
   globeIntroTurn = true,
   verdictDotMarkers = false,
+  regionDots,
+  onRegionSelect,
 }: InteractiveMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRetryButtonRef = useRef<HTMLButtonElement>(null);
@@ -778,6 +790,10 @@ export function InteractiveMap({
   const [swellFieldBeaches, setSwellFieldBeaches] = useState<Beach[]>([]);
   const [swellFieldLoadStatus, setSwellFieldLoadStatus] =
     useState<SwellFieldLoadStatus>("loading");
+  // Flipped on the zoom event as the camera crosses the region zoom, not at moveend.
+  const [regionDotZoom, setRegionDotZoom] = useState(() => globeIntro);
+  const regionMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const regionDotsEnabled = regionDots !== undefined;
   const [expandableTimelineHeight, setExpandableTimelineHeight] = useState(0);
   const [expandablePlaybackPosition, setExpandablePlaybackPosition] = useState(0);
   const [showAuth, setShowAuth] = useState(false);
@@ -1980,6 +1996,14 @@ export function InteractiveMap({
                 timelineFocusBeachId,
                 signal: abortController.signal,
                 onLocationsResolved,
+                // Globe dots show batch by batch; the last batch no longer holds them all.
+                onBatchLoaded: verdictDotMarkers
+                  ? (partial) => {
+                      if (!isCurrentRequest()) return;
+                      commitResult(partial, false);
+                      applyTimelineResult(partial);
+                    }
+                  : undefined,
               }
             : {
                 skillLevel,
@@ -2060,6 +2084,7 @@ export function InteractiveMap({
       swellTimelineStart,
       timelineFocusBeachId,
       invalidateSwellForecastState,
+      verdictDotMarkers,
     ]
   );
 
@@ -3262,7 +3287,11 @@ export function InteractiveMap({
         map.flyTo({
           center: [command.center.lon, command.center.lat],
           zoom,
-          duration: landingPending ? GLOBE_INTRO_FLY_DURATION_MS : 800,
+          // On the globe a region dot dive takes the same 3.5 s as the landing.
+          duration:
+            landingPending || (globeProjectionRef.current && command.source === "region")
+              ? GLOBE_INTRO_FLY_DURATION_MS
+              : 800,
         });
         if (landingPending) {
           // A later command can stop this fly mid-air; only a landing ends the space zoom.
@@ -3481,7 +3510,9 @@ export function InteractiveMap({
       }
     };
 
-    clusters.forEach((cluster) => {
+    // Below the region zoom the globe shows region dots only.
+    const regionView = regionDotsEnabled && regionDotZoom;
+    if (!regionView) clusters.forEach((cluster) => {
       if (cluster.isCluster && cluster.clusterId !== undefined) {
         const markerId = `cluster-${cluster.clusterId}`;
         const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
@@ -3542,7 +3573,7 @@ export function InteractiveMap({
       }
     });
 
-    customSpots.forEach((spot) => {
+    if (!regionView) customSpots.forEach((spot) => {
       if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lon)) {
         return;
       }
@@ -3677,7 +3708,40 @@ export function InteractiveMap({
     beaches,
     markerBeaches.length,
     swellFieldLoadStatus,
+    regionDotsEnabled,
+    regionDotZoom,
   ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !regionDotsEnabled) return;
+    const sync = (): void => setRegionDotZoom(showsRegionDots(map.getZoom()));
+    sync();
+    map.on("zoom", sync);
+    return () => {
+      map.off("zoom", sync);
+    };
+  }, [isMapReady, regionDotsEnabled]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
+    regionMarkersRef.current = regionDots.map((region) =>
+      new mapboxgl.Marker({
+        element: createRegionVerdictDot(region, {
+          reducedMotion,
+          onSelect: (selected) => onRegionSelect?.(selected),
+        }),
+        anchor: "center",
+      })
+        .setLngLat([region.center.lon, region.center.lat])
+        .addTo(map),
+    );
+    return () => {
+      regionMarkersRef.current.forEach((marker) => marker.remove());
+      regionMarkersRef.current = [];
+    };
+  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect]);
 
   useEffect(() => {
     const map = mapRef.current;

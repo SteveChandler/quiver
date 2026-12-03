@@ -24,6 +24,7 @@ import {
   type MapGlobeMode,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
+import type { RegionDot } from "@/components/map/map-marker-builder";
 import { useProfileContext } from "@/context/profile-context";
 import type { Beach } from "@/types/database";
 
@@ -117,6 +118,20 @@ async function resolveLastViewedCenter(): Promise<{
   }
 }
 
+const REGION_VERDICTS = new Set(["Worth it", "Maybe", "Skip"]);
+
+function parseRegionDots(payload: unknown): RegionDot[] | null {
+  const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
+  if (!Array.isArray(regions) || regions.length === 0) return null;
+  const dots = regions.flatMap((region): RegionDot[] => {
+    const { id, name, center, zoom, best } = (region ?? {}) as Partial<RegionDot>;
+    if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
+    if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
+    return [{ id, name, center, zoom, best: best && REGION_VERDICTS.has(best) ? best : null }];
+  });
+  return dots.length > 0 ? dots : null;
+}
+
 // Read the media query directly: useReducedMotion starts false until its effect runs.
 function prefersReducedMotion(): boolean {
   return (
@@ -140,6 +155,8 @@ export function MapView() {
     }),
   );
   const [showFieldGuide, setShowFieldGuide] = useState(false);
+  // Loading, error and empty all draw no region dots; search still works.
+  const [regionDots, setRegionDots] = useState<RegionDot[] | null>(null);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraOwnerRef = useRef<MapCameraOwner>("initial");
@@ -469,6 +486,44 @@ export function MapView() {
     [issueCameraCommand, setSelectedBeach]
   );
 
+  useEffect(() => {
+    if (globeMode === "off") return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/map/region-verdicts", {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`region verdicts returned ${response.status}`);
+        setRegionDots(parseRegionDots(await response.json()));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.warn("[map] region dots unavailable", error);
+      }
+    })();
+    return () => controller.abort();
+  }, [globeMode]);
+
+  // A region dot dives to the region and loads its own beaches, not a radius.
+  // A later pan or zoom by hand goes back to the nearby list.
+  const handleRegionSelect = useCallback(
+    (region: RegionDot) => {
+      setSelectedBeach(null);
+      setLocationDeniedPromptDismissed(true);
+      issueCameraCommand(
+        { source: "region", center: region.center, zoom: region.zoom },
+        "explicit-command",
+      );
+      lastLocationRef.current = { ...region.center };
+      void loadNearbyBeaches(region.center.lat, region.center.lon, {
+        background: true,
+        regionSetId: region.id,
+      });
+    },
+    [issueCameraCommand, loadNearbyBeaches, setSelectedBeach],
+  );
+
   const handleSuggestionSelect = useCallback(
     (beach: Beach) => {
       handleBeachSelect(beach);
@@ -672,6 +727,8 @@ export function MapView() {
             swellTimelineMode="expandable-hourly"
             viewTimezone={viewTimezone}
             globeMode={globeMode}
+            regionDots={globeMode === "off" ? undefined : regionDots}
+            onRegionSelect={handleRegionSelect}
             timelineFocusBeachId={
               selectedBeach?.id
               ?? (cameraCommand?.source === "home" ? homeBeach?.id : null)

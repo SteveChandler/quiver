@@ -928,4 +928,80 @@ describe("MapView", () => {
       "true",
     );
   });
+
+  describe("region dots (map_globe_intro)", () => {
+    const FLAG = "NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED";
+    const original = process.env[FLAG];
+    let originalFetch: typeof fetch;
+    const hawaii = { id: "hawaii", name: "Hawaii", center: { lat: 20.902, lon: -157.738 }, zoom: 6.5, best: "Maybe" };
+    beforeEach(() => {
+      originalFetch = global.fetch;
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+    const respond = (status: number, body: unknown): jest.Mock => {
+      const mock = jest.fn(async () => ({ ok: status < 400, status, json: async () => body }) as Response);
+      global.fetch = mock as unknown as typeof fetch;
+      return mock;
+    };
+
+    it("passes the region dots to the map and dives into a region's own beaches", async () => {
+      process.env[FLAG] = "true";
+      const fetchMock = respond(200, { data: { regions: [hawaii, { ...hawaii, id: "bad", center: null }] } });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toEqual([hawaii]));
+      expect(fetchMock).toHaveBeenCalledWith("/api/map/region-verdicts", expect.anything());
+      mockLoadNearbyBeaches.mockClear();
+      act(() => (lastMapContentProps.onRegionSelect as (region: unknown) => void)(hawaii));
+      expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "region", center: hawaii.center, zoom: 6.5 });
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(20.902, -157.738, { background: true, regionSetId: "hawaii" });
+    });
+
+    it("goes back to the nearby list after a pan by hand", async () => {
+      process.env[FLAG] = "true";
+      respond(200, { data: { regions: [hawaii] } });
+      mockFilteredBeaches = [{ id: "pipe", lat: 21.66, lon: -158.05 } as Beach];
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toEqual([hawaii]));
+      act(() => (lastMapContentProps.onRegionSelect as (region: unknown) => void)(hawaii));
+      mockLoadNearbyBeaches.mockClear();
+      const report = lastMapContentProps.onUserCameraInteraction as (interaction: {
+        action: "pan"; center: { lat: number; lon: number }; phase: "start" | "end"; zoom?: number;
+      }) => void;
+      act(() => report({ action: "pan", center: { lat: 21.3, lon: -157.85 }, phase: "start" }));
+      act(() => report({ action: "pan", center: { lat: 21.3, lon: -157.85 }, phase: "end", zoom: 9 }));
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(21.3, -157.85, { background: true });
+    });
+
+    it("draws no region dots and warns once when the route fails", async () => {
+      process.env[FLAG] = "true";
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      respond(500, {});
+      render(<MapView />);
+      await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+      expect(lastMapContentProps.regionDots).toBeNull();
+      expect(screen.queryByText(/region/i)).not.toBeInTheDocument();
+      warn.mockRestore();
+    });
+
+    it("draws no region dots for an empty answer", async () => {
+      process.env[FLAG] = "true";
+      const fetchMock = respond(200, { data: { regions: [] } });
+      render(<MapView />);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await act(async () => Promise.resolve());
+      expect(lastMapContentProps.regionDots).toBeNull();
+    });
+
+    it("asks for no region dots with the flag off", () => {
+      delete process.env[FLAG];
+      const fetchMock = respond(200, { data: { regions: [hawaii] } });
+      render(<MapView />);
+      expect(lastMapContentProps.regionDots).toBeUndefined();
+      expect(fetchMock).not.toHaveBeenCalledWith("/api/map/region-verdicts", expect.anything());
+    });
+  });
 });

@@ -175,6 +175,99 @@ export interface MarkerBuilderDeps {
   plainNoReadDot?: boolean;
 }
 
+/** map_globe_intro: one dot per map region set below the beach-dot zoom. */
+export interface RegionDot {
+  id: string;
+  name: string;
+  center: { lat: number; lon: number };
+  zoom: number;
+  best: Exclude<RecommendationLabel, null> | null;
+}
+
+const REGION_DOT_SIZE = 20;
+const REGION_DOT_INK = "#11100D";
+const REGION_DOT_STICKER_SHADOW = "2px 3px 0 0 rgba(0,0,0,0.35)";
+const REGION_PING_COLOR = "#008F7A";
+
+/**
+ * A region dot: the beach verdict dot one size up, ink border, sticker shadow,
+ * no text. A "Worth it" region gets one flat ring, never with reduced motion.
+ */
+export function createRegionVerdictDot(
+  region: RegionDot,
+  { onSelect, reducedMotion }: { onSelect: (region: RegionDot) => void; reducedMotion: boolean },
+): HTMLElement {
+  const label = getConditionMarkerCall({ recommendationLabel: region.best }).label;
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("role", "group");
+  wrapper.setAttribute("aria-label", region.name);
+  wrapper.setAttribute("data-testid", "region-marker");
+  wrapper.setAttribute("data-region-id", region.id);
+  wrapper.setAttribute("data-recommendation-label", label);
+  wrapper.style.cssText = "pointer-events: auto; display: flex; align-items: center; justify-content: center;";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.title = `${region.name}: ${label}`;
+  button.setAttribute("aria-label", button.title);
+  button.style.cssText = `
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  `;
+
+  if (region.best === "Worth it" && !reducedMotion) {
+    const ring = document.createElement("span");
+    ring.setAttribute("data-testid", "region-ping");
+    ring.setAttribute("aria-hidden", "true");
+    ring.className = "map-region-ping";
+    ring.style.cssText = `
+      position: absolute;
+      width: ${REGION_DOT_SIZE}px;
+      height: ${REGION_DOT_SIZE}px;
+      border-radius: 50%;
+      border: 2px solid ${REGION_PING_COLOR};
+      pointer-events: none;
+    `;
+    button.appendChild(ring);
+  }
+
+  const visual = document.createElement("span");
+  visual.setAttribute("data-marker-visual", "true");
+  visual.setAttribute("aria-hidden", "true");
+  visual.style.cssText = `
+    position: relative;
+    display: block;
+    width: ${REGION_DOT_SIZE}px;
+    height: ${REGION_DOT_SIZE}px;
+    border-radius: 50%;
+    border: 2.5px solid ${REGION_DOT_INK};
+    background: ${getConditionMarkerGradient(region.best)};
+    box-shadow: ${REGION_DOT_STICKER_SHADOW};
+    pointer-events: none;
+  `;
+  button.appendChild(visual);
+
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onSelect(region);
+  });
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  wrapper.appendChild(button);
+  return wrapper;
+}
+
 /**
  * Creates an enhanced wave height badge DOM element for a beach marker.
  *
