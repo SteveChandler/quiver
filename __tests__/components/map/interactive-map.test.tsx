@@ -2121,9 +2121,10 @@ describe("InteractiveMap", () => {
     await waitFor(() => expect(screen.getByTestId("swell-field-empty-note")).toBeInTheDocument());
   });
 
-  it("draws no verdict-dot marker while the timeline frame holds no data", async () => {
-    // After the globe fly lands, a new timeline scope reloads and every frame label
-    // reads null; the beaches must not all flash "No read".
+  it("draws a No read dot when the loaded timeline has no data this hour", async () => {
+    // The beach has a row in the loaded timeline, so its empty hour is a real
+    // "No read". The flash after a globe move is stopped by keeping the last frame
+    // (see "keeps the dots and the timeline on screen through a search on the globe").
     const { InteractiveMap } = await import("@/components/map/interactive-map");
     const response = timelineResponse(["beach-1"], "2026-07-10T20:00:00.000Z", 48, false);
     (response.data as Record<string, unknown>).recommendationLabels = { "beach-1": "Maybe" };
@@ -2151,7 +2152,7 @@ describe("InteractiveMap", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("swell-field-empty-note")).toBeInTheDocument());
-    expect(beachMarkers()).toHaveLength(0);
+    await waitFor(() => expect(beachMarkers().at(-1)).toHaveAttribute("data-recommendation-label", "No read"));
   });
 
   it("rebuilds an owed swell mask on sourcedata without waiting for idle", async () => {
@@ -3902,6 +3903,77 @@ describe("InteractiveMap", () => {
       fireEvent.click(liveBeachMarker(beachA.id)?.querySelector<HTMLElement>('[data-marker-badge="true"]') as HTMLElement);
       expect(getMapInstance().flyTo).not.toHaveBeenCalled();
       expect(onLocationClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the dots and the timeline on screen through a search on the globe", async () => {
+      global.fetch = respondWith((ids) => labelledTimeline(ids));
+      const onHourlyTimelineLoaded = jest.fn();
+      const props = { ...globeTimelineProps(true), onHourlyTimelineLoaded };
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...props} />);
+      await screen.findByTestId("swell-day-timeline");
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
+
+      rerender(<InteractiveMap beaches={[beachA]} {...props} cameraCommand={searchCommand} />);
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalled());
+      await act(async () => Promise.resolve());
+      expect(onHourlyTimelineLoaded).not.toHaveBeenCalledWith(null);
+      expect(screen.getByTestId("swell-day-timeline")).toBeInTheDocument();
+      expect(screen.queryByTestId("swell-field-loading-note")).not.toBeInTheDocument();
+      expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement);
+    });
+
+    it("still clears the frame on a search with the globe off", async () => {
+      global.fetch = respondWith((ids) => labelledTimeline(ids));
+      const onHourlyTimelineLoaded = jest.fn();
+      const props = { ...globeTimelineProps(false), onHourlyTimelineLoaded };
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...props} />);
+      await screen.findByTestId("swell-day-timeline");
+      expect(onHourlyTimelineLoaded).not.toHaveBeenCalled();
+
+      rerender(<InteractiveMap beaches={[beachA]} {...props} cameraCommand={searchCommand} />);
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalled());
+      expect(onHourlyTimelineLoaded).toHaveBeenLastCalledWith(null);
+    });
+
+    it("holds the playhead when the reload after a globe search brings the same hours", async () => {
+      global.fetch = respondWith((ids) => labelledTimeline(ids));
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} />);
+      const slider = await screen.findByRole("slider", { name: "Forecast time" });
+      fireEvent.change(slider, { target: { value: "5" } });
+      expect(slider).toHaveValue("5");
+      const fetchesBefore = (global.fetch as jest.Mock).mock.calls.length;
+
+      rerender(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} cameraCommand={searchCommand} />);
+      await waitFor(() => expect(getMapInstance().flyTo).toHaveBeenCalled());
+      await act(async () => {
+        mockMapHandlers.moveend?.forEach((handler) => handler());
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+      });
+      expect((global.fetch as jest.Mock).mock.calls.length).toBeGreaterThan(fetchesBefore);
+      expect(screen.getByRole("slider", { name: "Forecast time" })).toHaveValue("5");
+    });
+
+    it("clears the kept frame when the load after a globe search fails", async () => {
+      let calls = 0;
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        calls += 1;
+        if (calls > 1) return { ok: false, status: 500, json: async () => ({}) } as Response;
+        const url = new URL(String(input), "https://example.test");
+        const ids = (url.searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+      }) as unknown as typeof fetch;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} />);
+      await screen.findByTestId("swell-day-timeline");
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toHaveAttribute("data-recommendation-label", "Maybe"));
+
+      rerender(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} cameraCommand={searchCommand} />);
+      await waitFor(() => expect(calls).toBeGreaterThan(1));
+      await waitFor(() => expect(screen.queryByTestId("swell-day-timeline")).not.toBeInTheDocument());
+      expect(liveBeachMarker(beachA.id)).toBeUndefined();
     });
   });
 });

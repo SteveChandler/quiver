@@ -709,6 +709,8 @@ export function InteractiveMap({
   );
   const lastPopulateKeyRef = useRef<string | null>(null);
   const populateRequestIdRef = useRef(0);
+  // True while the globe shows the frame kept from before a camera move.
+  const keptFrameIsStaleRef = useRef(false);
   const populateAbortControllerRef = useRef<AbortController | null>(null);
   const forecastUnavailableRef = useRef(false);
   const swellFieldDataInvalidatedRef = useRef(false);
@@ -1090,7 +1092,13 @@ export function InteractiveMap({
       activeConditionPartitions.get(beach.id)?.recommendationLabel ?? null,
     ]));
   }, [activeConditionPartitions, initialRecommendationLabelMap, markerBeaches]);
-  const timelineFrameEmpty = activeConditionPartitions !== null && activeConditionPartitions.size === 0;
+  // A beach with no row in the loaded timeline has no verdict yet (its scope is
+  // still loading); a row with no partition this hour is a real "No read".
+  const timelineLacksBeach = useCallback(
+    (beachId: string): boolean =>
+      isExpandableTimeline && !(beachId in expandableTimeline.partitionsByBeach),
+    [isExpandableTimeline, expandableTimeline.partitionsByBeach],
+  );
 
   useEffect(() => {
     const activePartitions = isExpandableTimeline
@@ -1480,6 +1488,7 @@ export function InteractiveMap({
     populateRequestIdRef.current += 1;
     lastPopulateKeyRef.current = null;
     lastViewportRef.current = null;
+    keptFrameIsStaleRef.current = false;
     forecastUnavailableRef.current = false;
     swellFieldDataInvalidatedRef.current = true;
     partitionsMapRef.current = new Map();
@@ -1497,6 +1506,17 @@ export function InteractiveMap({
     setSwellFieldLoadStatus("loading");
     onHourlyTimelineLoadedRef.current?.(null);
     mapRef.current?.triggerRepaint();
+  }, []);
+
+  // Globe path: drop the in-flight load but keep markers, timeline and field on
+  // screen until the next load commits, so a dive never shows an empty map.
+  const abandonSwellForecastLoad = useCallback((): void => {
+    populateAbortControllerRef.current?.abort();
+    populateAbortControllerRef.current = null;
+    populateRequestIdRef.current += 1;
+    lastPopulateKeyRef.current = null;
+    lastViewportRef.current = null;
+    keptFrameIsStaleRef.current = true;
   }, []);
 
   // Helper to check if viewport has significantly changed
@@ -1866,6 +1886,7 @@ export function InteractiveMap({
           merge: boolean,
           statusOverride?: ForecastLoadStatus,
         ): void => {
+          keptFrameIsStaleRef.current = false;
           committedWaveHeightMap = mergeMapEntries(
             committedWaveHeightMap,
             result.waveHeightMap,
@@ -1971,7 +1992,13 @@ export function InteractiveMap({
               },
         );
         if (!isCurrentRequest()) return;
-        if (initialResult.forecastStatus === "unavailable" && partitionsMapRef.current.size > 0) {
+        // A failed refresh keeps the loaded data, unless that data is a frame the
+        // globe kept from before a camera move: then the failure clears it.
+        if (
+          initialResult.forecastStatus === "unavailable" &&
+          partitionsMapRef.current.size > 0 &&
+          !keptFrameIsStaleRef.current
+        ) {
           lastPopulateKeyRef.current = null;
           setSwellFieldLoadStatus("ready");
           return;
@@ -2008,6 +2035,9 @@ export function InteractiveMap({
         }
       } catch (e) {
         if (!isCurrentRequest()) return;
+        // The globe keeps the last frame through a camera move; once the new load
+        // fails, that frame no longer describes the view, so clear it.
+        if (keptFrameIsStaleRef.current) invalidateSwellForecastState();
         lastPopulateKeyRef.current = null;
         forecastUnavailableRef.current = true;
         setSwellFieldLoadStatus("unavailable");
@@ -2029,6 +2059,7 @@ export function InteractiveMap({
       swellTimelineMode,
       swellTimelineStart,
       timelineFocusBeachId,
+      invalidateSwellForecastState,
     ]
   );
 
@@ -3073,7 +3104,8 @@ export function InteractiveMap({
         zoom: regionViewport.zoom ?? map.getZoom(),
       };
     } else {
-      invalidateSwellForecastState();
+      if (globeProjectionRef.current) abandonSwellForecastLoad();
+      else invalidateSwellForecastState();
     }
     releaseSwellFieldLeash(map);
 
@@ -3096,6 +3128,7 @@ export function InteractiveMap({
     regionViewport,
     isMapReady,
     invalidateSwellForecastState,
+    abandonSwellForecastLoad,
     releaseSwellFieldLeash,
   ]);
 
@@ -3206,10 +3239,13 @@ export function InteractiveMap({
 
   const applyCameraCommand = useCallback(
     (map: mapboxgl.Map, command: MapCameraCommand): void => {
-      // A command represents a new location intent. Invalidate any prior viewport
-      // load before releasing its coastal leash so stale data cannot constrain the
-      // camera back to the previous region when that request resolves.
-      if (command.source !== "pin") invalidateSwellForecastState();
+      // A command represents a new location intent. Drop any prior viewport load.
+      // On the globe the old markers, timeline and field stay on screen until the
+      // next load commits, so a dive never shows an empty map.
+      if (command.source !== "pin") {
+        if (globeProjectionRef.current) abandonSwellForecastLoad();
+        else invalidateSwellForecastState();
+      }
       pendingLeashCommandRef.current = command;
       setLeashSuspendedCommandId(command.id);
       releaseSwellFieldLeash(map);
@@ -3237,7 +3273,7 @@ export function InteractiveMap({
       }
       appliedCameraCommandIdRef.current = command.id;
     },
-    [initialZoom, invalidateSwellForecastState, releaseSwellFieldLeash],
+    [initialZoom, abandonSwellForecastLoad, invalidateSwellForecastState, releaseSwellFieldLeash],
   );
 
   // An explicit command or user camera move ends the globe opening at once.
@@ -3471,7 +3507,7 @@ export function InteractiveMap({
         // new timeline scope reloads and every frame label reads null.
         if (
           verdictDotMarkers &&
-          (!initialRecommendationLabelMap.has(location.id) || timelineFrameEmpty)
+          (!initialRecommendationLabelMap.has(location.id) || timelineLacksBeach(location.id))
         ) return;
         const markerId = `location-${location.id}`;
         const waveHeight = cluster.waveHeight;
@@ -3628,7 +3664,7 @@ export function InteractiveMap({
     recommendationLabelMap,
     initialRecommendationLabelMap,
     verdictDotMarkers,
-    timelineFrameEmpty,
+    timelineLacksBeach,
     activeConditionPartitions,
     displayForecastMap,
     waterTempMap,
