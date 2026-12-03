@@ -20,6 +20,7 @@ jest.mock("@/lib/cron/daily-call-runner", () => ({
 }));
 jest.mock("@/lib/cron/observability", () => ({
   withObservedCron: (_path: string, handler: unknown) => handler,
+  observedCronStartedAt: () => 1_700_000_000_000,
 }));
 
 import { GET } from "@/app/api/cron/daily-call/route";
@@ -55,7 +56,7 @@ describe("GET /api/cron/daily-call", () => {
     expect(response.status).toBe(200);
     expect(body).toEqual(expect.objectContaining({ sent: 1 }));
     expect(mockRunDailyCallCron).toHaveBeenCalledWith(
-      expect.objectContaining({ now: expect.any(Date) }),
+      expect.objectContaining({ now: expect.any(Date), startedAt: 1_700_000_000_000 }),
     );
   });
 });

@@ -77,6 +77,12 @@ import {
 const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const GRID_MS = 3 * HOUR_MS;
+const DAILY_CALL_CONCURRENCY = 5;
+// Budgets count from the route start, inside the route's 300-second limit.
+// Stop taking profiles at 240 s; stop waiting for active ones at 280 s so the
+// wrapper still has 20 s to finish the Sentry check-in and the cron_runs update.
+const DAILY_CALL_START_BUDGET_MS = 240_000;
+const DAILY_CALL_DRAIN_BUDGET_MS = 280_000;
 
 export interface DailyCallCandidate {
   pool: PoolBeach;
@@ -106,6 +112,7 @@ export const RANKING_VERDICT_MISMATCH_RECORD_CAP = 20;
 
 interface DailyCallRunSummary {
   evaluated: number;
+  unreached: number;
   sent: number;
   silent: number;
   skippedCounts: Record<string, number>;
@@ -961,18 +968,26 @@ async function loadProfiles(
   userIds?: readonly string[],
 ): Promise<DailyCallProfile[]> {
   // PostgREST returns at most 1,000 rows, so read every page or later signups never get a call.
-  const rows = [];
-  for (let from = 0; ; from += PROFILE_PAGE_SIZE) {
+  // Keyset pages by id: an offset page shifts when a profile is added or deleted mid-read,
+  // which repeats or skips a user.
+  type ProfileRow = Pick<Database["public"]["Tables"]["profiles"]["Row"],
+    "id" | "home_beach_id" | "timezone" | "daily_call_time" | "notif_push_enabled" | "notif_forecast_alerts"
+    | "experience_level" | "max_drive_minutes" | "preferred_session_time">;
+  const rows: ProfileRow[] = [];
+  for (let lastId: string | null = null; ;) {
     const base = supabase
       .from("profiles")
       .select("id, home_beach_id, timezone, daily_call_time, notif_push_enabled, notif_forecast_alerts, experience_level, max_drive_minutes, preferred_session_time")
       .is("deleted_at", null);
-    const { data, error } = await (userIds ? base.in("id", userIds) : base)
+    const filtered = userIds ? base.in("id", userIds) : base;
+    const { data, error } = await (lastId === null ? filtered : filtered.gt("id", lastId))
       .order("id")
-      .range(from, from + PROFILE_PAGE_SIZE - 1);
+      .limit(PROFILE_PAGE_SIZE);
     if (error) throw new Error(`Failed to load daily-call profiles: ${error.message}`);
-    rows.push(...(data ?? []));
-    if ((data?.length ?? 0) < PROFILE_PAGE_SIZE) break;
+    const page: ProfileRow[] = data ?? [];
+    rows.push(...page);
+    if (page.length < PROFILE_PAGE_SIZE) break;
+    lastId = page[page.length - 1].id;
   }
   const loadedUserIds = rows.map((row) => row.id);
   const homeBeachIds = [...new Set(rows.flatMap((row) => row.home_beach_id ? [row.home_beach_id] : []))];
@@ -1104,12 +1119,17 @@ export async function runDailyCallCron(args: {
   now: Date;
   supabase?: SupabaseClient<Database>;
   deps?: Partial<DailyCallDeps & DailyCallRankingDeps>;
+  /** Epoch ms when the route started; the wrapper spends time before the runner. */
+  startedAt?: number;
 }): Promise<DailyCallRunSummary> {
-  const startedAt = Date.now();
+  const startedAt = args.startedAt ?? Date.now();
+  const takeDeadline = startedAt + DAILY_CALL_START_BUDGET_MS;
+  const drainDeadline = startedAt + DAILY_CALL_DRAIN_BUDGET_MS;
   const supabase = args.supabase ?? createSupabaseServiceRoleClient();
   const deps = { ...defaultDeps(supabase), ...args.deps };
   const summary: DailyCallRunSummary = {
     evaluated: 0,
+    unreached: 0,
     sent: 0,
     silent: 0,
     skippedCounts: skippedCounts(),
@@ -1124,25 +1144,26 @@ export async function runDailyCallCron(args: {
   }
 
   const profiles = await deps.loadProfiles(supabase);
-  for (const loadedProfile of profiles) {
-    const { anchor, source } = resolveLocationAnchor(
-      loadedProfile.location,
-      args.now,
-      loadedProfile.homeBeach,
-      DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS,
-    );
-    const profile = { ...loadedProfile, location: source === "location" ? loadedProfile.location : null, anchorSource: source, anchor };
-    summary.evaluated += 1;
-    if (profile.notifPushEnabled !== true || profile.notifForecastAlerts !== true) {
-      increment(summary, "disabled");
-      continue;
-    }
-    if (!deps.isUserAllowed(profile.id)) {
-      increment(summary, "allowlist");
-      continue;
-    }
-
+  // Set when the run returns; an abandoned worker must not send a late call if the instance resumes later.
+  let stopped = false;
+  async function processProfile(loadedProfile: DailyCallProfile): Promise<void> {
     try {
+      const { anchor, source } = resolveLocationAnchor(
+        loadedProfile.location,
+        args.now,
+        loadedProfile.homeBeach,
+        DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS,
+      );
+      const profile = { ...loadedProfile, location: source === "location" ? loadedProfile.location : null, anchorSource: source, anchor };
+      if (profile.notifPushEnabled !== true || profile.notifForecastAlerts !== true) {
+        increment(summary, "disabled");
+        return;
+      }
+      if (!deps.isUserAllowed(profile.id)) {
+        increment(summary, "allowlist");
+        return;
+      }
+
       const timezone = deps.resolveTimezone(profile);
       if (!isSendHour({
         now: args.now,
@@ -1151,18 +1172,18 @@ export async function runDailyCallCron(args: {
         sunrise: deps.getSunrise(profile, args.now),
       })) {
         increment(summary, "not_send_hour");
-        continue;
+        return;
       }
       const alertDate = getLocalDateString(args.now, timezone);
       // Home-beach picks are for a place the surfer is not; say nothing rather than send them.
       if (source === "home" && isAwayFromHome(loadedProfile.location, args.now, profile.homeBeach)) {
         increment(summary, "away_from_home");
         summary.silent += 1;
-        continue;
+        return;
       }
       if (await deps.alreadySentToday(profile.id, alertDate)) {
         increment(summary, "already_sent_today");
-        continue;
+        return;
       }
       // The same skill-first cap as Home's Week Scout, so the two choose from one list.
       const { pool } = capNearbyPool(await deps.loadPool({
@@ -1175,7 +1196,7 @@ export async function runDailyCallCron(args: {
       if (pool.length === 0) {
         increment(summary, "no_pool");
         summary.silent += 1;
-        continue;
+        return;
       }
       let winner: DailyCallCandidate;
       let options: DailyCallCandidate[];
@@ -1191,7 +1212,7 @@ export async function runDailyCallCron(args: {
             if (records.length < RANKING_VERDICT_MISMATCH_RECORD_CAP) records.push(shared.mismatch);
             summary.rankingVerdictMismatches = records;
           }
-          continue;
+          return;
         }
         ({ winner, options, home } = shared);
       } else {
@@ -1205,7 +1226,7 @@ export async function runDailyCallCron(args: {
         if (!built.hadForecasts) {
           increment(summary, "no_forecast");
           summary.silent += 1;
-          continue;
+          return;
         }
         // The push never names a beach the app withholds; that includes home in the comparison line.
         const held = await deps.resolveHeldBeaches({
@@ -1241,7 +1262,7 @@ export async function runDailyCallCron(args: {
               ? "no_in_window_row" : "no_go_window");
           }
           summary.silent += 1;
-          continue;
+          return;
         }
         const seenBeachIds = new Set([winner.pool.beach.id]);
         options = [...eligible].sort((left, right) =>
@@ -1270,7 +1291,7 @@ export async function runDailyCallCron(args: {
       if (!vars.swell) {
         increment(summary, "no_swell_copy");
         summary.silent += 1;
-        continue;
+        return;
       }
       const title = deps.selectTitle({
         pool: "daily",
@@ -1281,6 +1302,7 @@ export async function runDailyCallCron(args: {
         recentFilmCount: 0,
         vars,
       });
+      if (stopped) return;
       const enqueueResult = await deps.enqueue({
         type: "daily_call",
         recipientUserId: profile.id,
@@ -1311,11 +1333,50 @@ export async function runDailyCallCron(args: {
         });
       }
     } catch (error) {
-      console.error(`[daily-call] Error processing ${profile.id}:`, error);
+      console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;
     }
   }
 
-  summary.durationMs = Date.now() - startedAt;
-  return summary;
+  let nextIndex = 0;
+  let active = 0;
+  async function worker(): Promise<void> {
+    while (nextIndex < profiles.length && Date.now() < takeDeadline) {
+      const index = nextIndex;
+      nextIndex += 1;
+      active += 1;
+      await processProfile(profiles[index]);
+      active -= 1;
+      summary.evaluated += 1;
+    }
+  }
+
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(Array.from({ length: Math.min(DAILY_CALL_CONCURRENCY, profiles.length) }, worker)),
+      new Promise<void>((resolve) => {
+        drainTimer = setTimeout(resolve, Math.max(0, drainDeadline - Date.now()));
+      }),
+    ]);
+  } finally {
+    stopped = true;
+    clearTimeout(drainTimer);
+  }
+  // Profiles still active at the drain deadline count as unreached. They may finish in the background;
+  // the next tick's alreadySentToday check and the active-event dedupe index stop a second send.
+  // Copy the summary so that late workers cannot change the counts after the run returns.
+  const result: DailyCallRunSummary = {
+    ...summary,
+    skippedCounts: { ...summary.skippedCounts },
+    ...(summary.rankingVerdictMismatches ? { rankingVerdictMismatches: [...summary.rankingVerdictMismatches] } : {}),
+    // Count only users who would have been ranked; disabled and non-allowlisted profiles miss nothing.
+    unreached: profiles.slice(nextIndex).filter((profile) =>
+      profile.notifPushEnabled === true && profile.notifForecastAlerts === true && deps.isUserAllowed(profile.id)).length + active,
+    durationMs: Date.now() - startedAt,
+  };
+  if (result.unreached > 0) {
+    console.warn("[daily-call] Stopped at the run deadline", { unreached: result.unreached, abandoned: active });
+  }
+  return result;
 }
