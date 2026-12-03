@@ -78,8 +78,11 @@ const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const GRID_MS = 3 * HOUR_MS;
 const DAILY_CALL_CONCURRENCY = 5;
-// Reserve 60 seconds of the route's 300-second limit for active users and the run summary.
+// Budgets count from the route start, inside the route's 300-second limit.
+// Stop taking profiles at 240 s; stop waiting for active ones at 280 s so the
+// wrapper still has 20 s to finish the Sentry check-in and the cron_runs update.
 const DAILY_CALL_START_BUDGET_MS = 240_000;
+const DAILY_CALL_DRAIN_BUDGET_MS = 280_000;
 
 export interface DailyCallCandidate {
   pool: PoolBeach;
@@ -965,18 +968,26 @@ async function loadProfiles(
   userIds?: readonly string[],
 ): Promise<DailyCallProfile[]> {
   // PostgREST returns at most 1,000 rows, so read every page or later signups never get a call.
-  const rows = [];
-  for (let from = 0; ; from += PROFILE_PAGE_SIZE) {
+  // Keyset pages by id: an offset page shifts when a profile is added or deleted mid-read,
+  // which repeats or skips a user.
+  type ProfileRow = Pick<Database["public"]["Tables"]["profiles"]["Row"],
+    "id" | "home_beach_id" | "timezone" | "daily_call_time" | "notif_push_enabled" | "notif_forecast_alerts"
+    | "experience_level" | "max_drive_minutes" | "preferred_session_time">;
+  const rows: ProfileRow[] = [];
+  for (let lastId: string | null = null; ;) {
     const base = supabase
       .from("profiles")
       .select("id, home_beach_id, timezone, daily_call_time, notif_push_enabled, notif_forecast_alerts, experience_level, max_drive_minutes, preferred_session_time")
       .is("deleted_at", null);
-    const { data, error } = await (userIds ? base.in("id", userIds) : base)
+    const filtered = userIds ? base.in("id", userIds) : base;
+    const { data, error } = await (lastId === null ? filtered : filtered.gt("id", lastId))
       .order("id")
-      .range(from, from + PROFILE_PAGE_SIZE - 1);
+      .limit(PROFILE_PAGE_SIZE);
     if (error) throw new Error(`Failed to load daily-call profiles: ${error.message}`);
-    rows.push(...(data ?? []));
-    if ((data?.length ?? 0) < PROFILE_PAGE_SIZE) break;
+    const page: ProfileRow[] = data ?? [];
+    rows.push(...page);
+    if (page.length < PROFILE_PAGE_SIZE) break;
+    lastId = page[page.length - 1].id;
   }
   const loadedUserIds = rows.map((row) => row.id);
   const homeBeachIds = [...new Set(rows.flatMap((row) => row.home_beach_id ? [row.home_beach_id] : []))];
@@ -1108,9 +1119,12 @@ export async function runDailyCallCron(args: {
   now: Date;
   supabase?: SupabaseClient<Database>;
   deps?: Partial<DailyCallDeps & DailyCallRankingDeps>;
+  /** Epoch ms when the route started; the wrapper spends time before the runner. */
+  startedAt?: number;
 }): Promise<DailyCallRunSummary> {
-  const startedAt = Date.now();
-  const deadline = startedAt + DAILY_CALL_START_BUDGET_MS;
+  const startedAt = args.startedAt ?? Date.now();
+  const takeDeadline = startedAt + DAILY_CALL_START_BUDGET_MS;
+  const drainDeadline = startedAt + DAILY_CALL_DRAIN_BUDGET_MS;
   const supabase = args.supabase ?? createSupabaseServiceRoleClient();
   const deps = { ...defaultDeps(supabase), ...args.deps };
   const summary: DailyCallRunSummary = {
@@ -1131,8 +1145,6 @@ export async function runDailyCallCron(args: {
 
   const profiles = await deps.loadProfiles(supabase);
   async function processProfile(loadedProfile: DailyCallProfile): Promise<void> {
-    summary.evaluated += 1;
-
     try {
       const { anchor, source } = resolveLocationAnchor(
         loadedProfile.location,
@@ -1324,19 +1336,41 @@ export async function runDailyCallCron(args: {
   }
 
   let nextIndex = 0;
+  let active = 0;
   async function worker(): Promise<void> {
-    while (nextIndex < profiles.length && Date.now() < deadline) {
+    while (nextIndex < profiles.length && Date.now() < takeDeadline) {
       const index = nextIndex;
       nextIndex += 1;
+      active += 1;
       await processProfile(profiles[index]);
+      active -= 1;
+      summary.evaluated += 1;
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(DAILY_CALL_CONCURRENCY, profiles.length) }, worker));
-  summary.unreached = profiles.length - nextIndex;
-  summary.durationMs = Date.now() - startedAt;
-  if (summary.unreached > 0) {
-    console.warn("[daily-call] Stopped taking profiles at the run deadline", { unreached: summary.unreached });
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(Array.from({ length: Math.min(DAILY_CALL_CONCURRENCY, profiles.length) }, worker)),
+      new Promise<void>((resolve) => {
+        drainTimer = setTimeout(resolve, Math.max(0, drainDeadline - Date.now()));
+      }),
+    ]);
+  } finally {
+    clearTimeout(drainTimer);
   }
-  return summary;
+  // Profiles still active at the drain deadline count as unreached. They may finish in the background;
+  // the next tick's alreadySentToday check and the active-event dedupe index stop a second send.
+  // Copy the summary so that late workers cannot change the counts after the run returns.
+  const result: DailyCallRunSummary = {
+    ...summary,
+    skippedCounts: { ...summary.skippedCounts },
+    ...(summary.rankingVerdictMismatches ? { rankingVerdictMismatches: [...summary.rankingVerdictMismatches] } : {}),
+    unreached: profiles.length - nextIndex + active,
+    durationMs: Date.now() - startedAt,
+  };
+  if (result.unreached > 0) {
+    console.warn("[daily-call] Stopped at the run deadline", { unreached: result.unreached, abandoned: active });
+  }
+  return result;
 }
