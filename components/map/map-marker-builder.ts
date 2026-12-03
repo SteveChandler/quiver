@@ -189,6 +189,14 @@ const REGION_DOT_INK = "#11100D";
 const REGION_DOT_STICKER_SHADOW = "2px 3px 0 0 rgba(0,0,0,0.35)";
 const REGION_PING_COLOR = "#008F7A";
 
+const REGION_STACK_RANK: Record<string, number> = { "Worth it": 3, Maybe: 2, Skip: 1 };
+
+/** Draw order for overlapping region dots: a better verdict sits on top. */
+export function regionDotsInDrawOrder<T extends Pick<RegionDot, "best">>(regions: readonly T[]): T[] {
+  return [...regions].sort((left, right) =>
+    (REGION_STACK_RANK[left.best ?? ""] ?? 0) - (REGION_STACK_RANK[right.best ?? ""] ?? 0));
+}
+
 /**
  * A region dot: the beach verdict dot one size up, ink border, sticker shadow,
  * no text. A "Worth it" region gets one flat ring, never with reduced motion.
@@ -258,12 +266,13 @@ export function createRegionVerdictDot(
   `;
   button.appendChild(visual);
 
-  button.addEventListener("click", (event) => {
+  // The whole marker is the hit area: on the planet the dots of near regions overlap.
+  wrapper.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
     onSelect(region);
   });
-  button.addEventListener("mousedown", (event) => event.preventDefault());
+  wrapper.addEventListener("mousedown", (event) => event.preventDefault());
   wrapper.appendChild(button);
   return wrapper;
 }

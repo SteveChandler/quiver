@@ -41,6 +41,7 @@ import {
   type MapDisplayMode,
   type MapMarkerDisplay,
   createRegionVerdictDot,
+  regionDotsInDrawOrder,
   type RegionDot,
 } from "@/components/map/map-marker-builder";
 import {
@@ -1978,6 +1979,8 @@ export function InteractiveMap({
             setHourlyTimelineSeed(result.hourlySwellTimeline);
           }
         };
+        const loadedTimelineIds = new Set(hourlyTimelineBeachIdsRef.current);
+        const sharesLoadedBeach = (beaches ?? []).some((beach) => loadedTimelineIds.has(beach.id));
         const preloadedForecast = initialForecastResponsePromiseRef.current;
         initialForecastResponsePromiseRef.current = null;
         const initialResult = await loadBeachesAndWaveHeights(
@@ -1996,8 +1999,9 @@ export function InteractiveMap({
                 timelineFocusBeachId,
                 signal: abortController.signal,
                 onLocationsResolved,
-                // Globe dots show batch by batch; the last batch no longer holds them all.
-                onBatchLoaded: verdictDotMarkers
+                // A dive to a new coast shows its dots batch by batch. A list that shares a
+                // beach with the dots on screen loads in one commit, so no dot blinks.
+                onBatchLoaded: verdictDotMarkers && !sharesLoadedBeach
                   ? (partial) => {
                       if (!isCurrentRequest()) return;
                       commitResult(partial, false);
@@ -3726,7 +3730,7 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
-    regionMarkersRef.current = regionDots.map((region) =>
+    regionMarkersRef.current = regionDotsInDrawOrder(regionDots).map((region) =>
       new mapboxgl.Marker({
         element: createRegionVerdictDot(region, {
           reducedMotion,

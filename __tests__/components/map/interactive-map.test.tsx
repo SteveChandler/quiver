@@ -3799,6 +3799,8 @@ describe("InteractiveMap", () => {
         initialZoom: 12,
         globeProjection: globe,
         verdictDotMarkers: globe,
+        // The app always passes region dots with the globe on (null until they load).
+        regionDots: globe ? null : undefined,
       };
     }
 
@@ -3866,7 +3868,8 @@ describe("InteractiveMap", () => {
       global.fetch = respondWith((ids) => labelledTimeline(ids));
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} showConditionsOnTap />);
-      await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
+      // From space the beach dot is hidden behind its region dot; wait for the beach's data instead.
+      await screen.findByTestId("swell-day-timeline");
       const tap = (): void => act(() => {
         for (const handler of mockMapHandlers.click ?? []) handler({ lngLat: { lng: -117.26, lat: 32.74 } });
       });
@@ -3904,6 +3907,36 @@ describe("InteractiveMap", () => {
       fireEvent.click(liveBeachMarker(beachA.id)?.querySelector<HTMLElement>('[data-marker-badge="true"]') as HTMLElement);
       expect(getMapInstance().flyTo).not.toHaveBeenCalled();
       expect(onLocationClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("never blinks a dot on screen while a list that keeps it loads batch by batch", async () => {
+      mockMapZoom = 12;
+      let releaseHeld!: () => void;
+      const held = new Promise<void>((resolve) => { releaseHeld = resolve; });
+      let holdBeachA = false;
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "https://example.test");
+        const ids = (url.searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        if (holdBeachA && ids.includes(beachA.id)) await held;
+        return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+      }) as unknown as typeof fetch;
+      const others = Array.from({ length: 20 }, (_, index) =>
+        ({ id: `other-${index}`, name: `Other ${index}`, lat: 32.8 + index * 0.01, lon: -117.27 }) as import("@/types/database").Beach);
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} />);
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
+      const markerA = liveBeachMarker(beachA.id);
+      holdBeachA = true;
+      rerender(<InteractiveMap beaches={[beachA, ...others]} {...globeTimelineProps(true)} />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(liveBeachMarker(beachA.id)).toBe(markerA);
+      await act(async () => {
+        releaseHeld();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      await waitFor(() => expect(liveBeachMarker("other-0")).toBeInstanceOf(HTMLElement));
     });
 
     it("keeps the dots and the timeline on screen through a search on the globe", async () => {
@@ -4092,6 +4125,17 @@ describe("InteractiveMap", () => {
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
       expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+      // The marker's edge, outside the dot, is part of the hit area too.
+      fireEvent.click(oregon);
+      expect(onRegionSelect).toHaveBeenCalledTimes(2);
+    });
+
+    it("stacks a better verdict on top where region dots overlap", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      expect(liveElements("region-marker").map((el) => el.getAttribute("data-region-id"))).toEqual(["tofino", "oregon", "san-diego"]);
     });
 
     it("dives in 3.5 s to a region camera command", async () => {
@@ -4115,7 +4159,9 @@ describe("InteractiveMap", () => {
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       render(<InteractiveMap {...mapProps(null)} />);
       await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-      await act(async () => Promise.resolve());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
       expect(liveElements("region-marker")).toHaveLength(0);
       expect(liveElements("beach-marker")).toHaveLength(0);
       zoomTo(6);
