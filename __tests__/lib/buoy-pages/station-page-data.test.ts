@@ -7,6 +7,7 @@ import { loadAreaHub, loadRootHub, mapPins } from "@/lib/buoy-pages/hub-data";
 import { isMissingCatalogueError, type BuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage, resolveStationSlug, withinNearbyRadius } from "@/lib/buoy-pages/station-page-data";
 import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
+import type { WaveStationRow } from "@/lib/services/wave-stations/types";
 
 // The newest capture in the fixtures is 2026-11-11T03:26Z (46225).
 const NOW = new Date("2026-11-11T03:46:00Z");
@@ -252,6 +253,67 @@ describe("loadStationPage", () => {
     const result = await loadStationPage(source({ fetchModelAtBuoy: async () => null }), "torrey-pines-outer-ca-46225", NOW);
     if (result.kind !== "found") throw new Error("expected found");
     expect(result.data.model).toBeNull();
+  });
+});
+
+describe("station breadcrumbs", () => {
+  const TORREY = "torrey-pines-outer-ca-46225";
+
+  async function unlistedStation(overrides: Partial<WaveStationRow>): Promise<WaveStationRow> {
+    const row = await source().getStationBySlug(TORREY);
+    if (!row) throw new Error("fixture station missing");
+    return { ...row, active: false, ...overrides };
+  }
+
+  async function crumbPaths(fixture: BuoyPageSource, slug: string): Promise<string[]> {
+    const result = await loadStationPage(fixture, slug, NOW);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    return result.data.breadcrumbs.map((crumb) => crumb.path);
+  }
+
+  it("keeps the country and region crumbs for a listed station without a hub read", async () => {
+    const fixture = source();
+    const listStations = jest.fn(fixture.listStations);
+    expect(await crumbPaths({ ...fixture, listStations }, TORREY)).toEqual([
+      "/buoys",
+      "/buoys/us",
+      "/buoys/us/ca",
+      `/buoys/station/${TORREY}`,
+    ]);
+    expect(listStations).not.toHaveBeenCalled();
+  });
+
+  it("drops the country crumb when the country has no listed station (its hub 404s)", async () => {
+    const station = await unlistedStation({ slug: "mayotte", name: "Mayotte", country_code: "YT", region: null });
+    const listStations = jest.fn().mockResolvedValue([]);
+    const paths = await crumbPaths(
+      source({ getStationBySlug: jest.fn().mockResolvedValue(station), listStations }),
+      "mayotte",
+    );
+    expect(paths).toEqual(["/buoys", "/buoys/station/mayotte"]);
+    expect(listStations).toHaveBeenCalledWith({ country: "YT" });
+  });
+
+  it("keeps the country crumb but drops the region crumb when only the region has no listed station", async () => {
+    const station = await unlistedStation({ region: "ZZ" });
+    const paths = await crumbPaths(source({ getStationBySlug: jest.fn().mockResolvedValue(station) }), TORREY);
+    expect(paths).toEqual(["/buoys", "/buoys/us", `/buoys/station/${TORREY}`]);
+  });
+
+  it("drops both hub crumbs and marks the render degraded when the hub read fails", async () => {
+    const station = await unlistedStation({});
+    const result = await loadStationPage(
+      source({
+        getStationBySlug: jest.fn().mockResolvedValue(station),
+        listStations: jest.fn().mockRejectedValue(new Error("statement timeout")),
+      }),
+      TORREY,
+      NOW,
+    );
+    expectConsoleWarnings([/\[buoy-pages\] hub links failed/]);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    expect(result.degraded).toBe(true);
+    expect(result.data.breadcrumbs.map((crumb) => crumb.path)).toEqual(["/buoys", `/buoys/station/${TORREY}`]);
   });
 });
 
