@@ -17,6 +17,7 @@ import {
 } from "@/components/map/map-camera-command";
 import { type SwellLayerId } from "@/components/map/swell-map-theme";
 import {
+  autoRequestsLocationOnOpen,
   isGlobeSpaceZoom,
   isPlainMapOpen,
   resolveMapGlobeMode,
@@ -356,7 +357,7 @@ export function MapView() {
       );
       lastLocationRef.current = { ...MISSION_BEACH_COORDS };
       void loadNearbyBeaches(MISSION_BEACH_COORDS.lat, MISSION_BEACH_COORDS.lon);
-      getUserLocation();
+      if (autoRequestsLocationOnOpen(globeMode)) getUserLocation();
     })();
 
     return () => {
@@ -365,6 +366,7 @@ export function MapView() {
   }, [
     cameraOwner,
     getUserLocation,
+    globeMode,
     homeBeach,
     issueCameraCommand,
     loadNearbyBeaches,
