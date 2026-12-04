@@ -53,8 +53,8 @@ const releases: Release[] = [
     summary:
       "Quiver for Android is out of testing and free on Google Play, with the same forecasts, tides, and session logging as the iPhone app.",
     intro: [
-      "Android was the most common ask in our inbox. Thanks to everyone who ran the closed test with us, Quiver for Android is now on Google Play.",
-      "It is the same app you know from iPhone, on the same account. If something looks off on your phone, tell us at quiversurf.app/support and we will fix it in the open.",
+      "Quiver for Android is now on Google Play. Thanks to everyone who ran the closed test with us.",
+      "It is the same app as on iPhone, on the same account. If something looks off on your phone, tell us at quiversurf.app/support.",
     ],
     sections: [
       {
