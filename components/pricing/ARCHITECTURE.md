@@ -24,8 +24,8 @@ Pricing components render the public `/plans` acquisition and purchase surface. 
   sent to sign in before an identified web checkout link is exposed.
 - Do not imply App Store and web purchases are interchangeable.
 - Pre-auth signup analytics must only fire for anonymous users.
-- The Google account email on `/android-beta` is required before the Google
-  Group, Play opt-in, or QR handoff links unlock.
+- `/android-beta` shows the Google Group and Play opt-in steps directly. The
+  Google account email is optional and only sends a copy of the steps.
 - The plans page can use Quiver sticker-sheet assets for zine texture, but
   those visuals must stay decorative and must not introduce pricing or checkout
   claims before RevenueCat Web Billing is verified.
@@ -43,7 +43,7 @@ Pricing components render the public `/plans` acquisition and purchase surface. 
   on, and everything else to `/android-beta`, with source, surface, placement,
   auth-state, and destination analytics.
 - `/android-beta` owns the ordered Google Group → Play opt-in → install
-  instructions and required Google-account email capture. Canonical
+  instructions and the optional Google-account email capture. Canonical
   `android_waitlist_entries` records own enrollment state, while
   `android_beta_leads` remains the sendable-address book. Signed-in CTA status
   is read through the private, no-store `/api/android-beta/status` endpoint.
