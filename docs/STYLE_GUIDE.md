@@ -339,7 +339,8 @@ The guest home page at `/` with `NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED=true` (`
 
 - **Type:** Space Grotesk for headings, DM Sans for body. The global theme forces h1 to h3 to the display font with 0.01em tracking.
 - **Photos:** real beach photos only (hero `hero-3-windansea.webp`, final CTA `blacks.webp`, approved `beach_photos` on cards). No illustrations, stickers, grain or scan lines.
-- **Store badges:** text stand-ins in `store-badge.tsx` until the official artwork is in the repo.
+- **Store badges:** the official Apple and Google artwork in `public/images/store-badges/`, 44 px high. Do not redraw, recolour or crop the files.
+- **Tier chip on the tomorrow cards:** the fill the beach page day strip shows for that tier, written as hex because the dark theme repaints Tailwind colour names: Epic `#F2C94C`, Good `#5CB87A`, Fair `#BFD2E6`, Rideable `#F0E5CC` (ink text), Meh `#475569` (white text). The source is the "Tier-specific cream-paper palette" block in `app/styles/zine.css`; a test keeps the two equal.
 
 ---
 
