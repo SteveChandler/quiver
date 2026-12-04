@@ -6,7 +6,10 @@ import { getBajaFeaturedPhoto } from "@/app/beaches/_lib/get-baja-featured-photo
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
-import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
+import {
+  PUBLIC_BREAK_COUNT_LABEL,
+  PUBLIC_US_BREAK_COUNT_LABEL,
+} from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
@@ -111,7 +114,7 @@ export default async function BeachesIndexPage() {
                 </div>
                 <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#11100D]/72">
                   Browse surf spots across 18 coastal states from California to
-                  Maine. {PUBLIC_BREAK_COUNT_LABEL} beaches with live forecasts.
+                  Maine. {PUBLIC_US_BREAK_COUNT_LABEL} beaches with live forecasts.
                 </p>
                 <span className="mt-auto inline-flex pt-5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#AA4918] group-hover:underline">
                   Browse the states →

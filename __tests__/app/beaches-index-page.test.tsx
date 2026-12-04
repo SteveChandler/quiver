@@ -50,7 +50,8 @@ describe("beaches region index", () => {
       "/beaches/mexico",
     );
     expect(screen.getByText(/18 coastal states/i)).toBeInTheDocument();
-    expect(screen.getByText(/570\+ beaches with live forecasts/i)).toBeInTheDocument();
+    // The United States card states the US count, not the site total.
+    expect(screen.getByText(/450\+ beaches with live forecasts/i)).toBeInTheDocument();
 
     const schemas = getSchemas(container).join("\n");
     expect(schemas).toContain('"@type":"BreadcrumbList"');

@@ -202,7 +202,8 @@ export function AndroidBetaClient() {
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[#11100D]/75 sm:text-xl">
               Get personalized surf decisions and best-window guidance across{" "}
-              {PUBLIC_BREAK_COUNT_LABEL}{" "}beaches, then keep saved spots, alerts, and session logging
+              {PUBLIC_BREAK_COUNT_LABEL}
+              {" "}beaches, then keep saved spots, alerts, and session logging
               with you in the native Android app. Access is available now after
               Google&apos;s closed-test steps. Email is optional if you want a
               copy of the instructions.
