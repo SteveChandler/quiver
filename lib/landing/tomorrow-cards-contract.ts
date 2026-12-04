@@ -10,7 +10,7 @@ export interface LandingTomorrowCard {
   city: string | null;
   href: string | null;
   photoUrl: string | null;
-  /** Same formatter as the /forecast outlook; null when there is no height. */
+  /** Tomorrow's height as the beach page's day strip shows it; null when there is none. */
   waveHeightLabel: string | null;
 }
 

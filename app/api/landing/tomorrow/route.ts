@@ -7,8 +7,10 @@ import {
   buildTomorrowCards,
   LANDING_TOMORROW_CACHE_CONTROL,
   LANDING_TOMORROW_DEFAULT_REGION,
+  rankTomorrowBeaches,
   type LandingTomorrowPayload,
 } from "@/lib/landing/tomorrow-cards";
+import { loadTomorrowStripLabels } from "@/lib/landing/tomorrow-strip-labels";
 import { methodNotAllowed, withRateLimit } from "@/lib/middleware/api-wrappers";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -51,15 +53,14 @@ async function loadRegionCards(regionSlug: string): Promise<LandingTomorrowPaylo
   }
 
   if (pageData) {
-    const ranked = buildTomorrowCards({
-      summary: pageData.summary,
-      beaches: pageData.beaches,
-      photoByBeachId: new Map(),
-      now: new Date(),
-    });
-    if (ranked.length > 0) {
-      const photos = await loadApprovedPhotos(ranked.map((card) => card.beachId));
-      return ranked.map((card) => ({ ...card, photoUrl: photos.get(card.beachId) ?? null }));
+    const inputs = { summary: pageData.summary, beaches: pageData.beaches, now: new Date() };
+    const ranking = rankTomorrowBeaches(inputs);
+    if (ranking) {
+      const [photoByBeachId, heightLabelByBeachId] = await Promise.all([
+        loadApprovedPhotos(ranking.beachIds),
+        loadTomorrowStripLabels(ranking.beachIds, ranking.tomorrow),
+      ]);
+      return buildTomorrowCards({ ...inputs, photoByBeachId, heightLabelByBeachId });
     }
   }
 

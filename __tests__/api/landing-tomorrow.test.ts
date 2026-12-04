@@ -10,6 +10,10 @@ import { getCachedRegionalForecastPageData } from "@/lib/utils/forecast-hub-util
 import { createEmptyRegionalSummary } from "@/lib/utils/forecast-hub-utils";
 import { FORECAST_REGIONS } from "@/lib/data/forecast-regions";
 import { withApprovedPhotos } from "@/lib/supabase/query-builders";
+import { aggregateDayForecasts, formatWaveRange } from "@/lib/utils/horizon-strip-utils";
+import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
+import { getFreshForecastFromCache } from "@/lib/utils/forecast-service-utils";
+import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
 
 jest.mock("@/lib/middleware/api-wrappers", () => {
   const actual = jest.requireActual("@/lib/middleware/api-wrappers");
@@ -41,8 +45,25 @@ jest.mock("@/lib/supabase/query-builders", () => ({
   })),
 }));
 
+jest.mock("@/lib/services/beach-query-service", () => ({
+  getBeachByIdFromDb: jest.fn(),
+}));
+
+jest.mock("@/lib/utils/forecast-service-utils", () => {
+  const actual = jest.requireActual("@/lib/utils/forecast-service-utils");
+  return { ...actual, getFreshForecastFromCache: jest.fn() };
+});
+
+jest.mock("@/lib/services/forecast/v5-display-gate", () => {
+  const actual = jest.requireActual("@/lib/services/forecast/v5-display-gate");
+  return { ...actual, applyV51DisplayOverrideToForecasts: jest.fn() };
+});
+
 const mockPageData = getCachedRegionalForecastPageData as jest.Mock;
 const mockFeatured = getFeaturedBeaches as jest.Mock;
+const mockBeachRow = getBeachByIdFromDb as jest.Mock;
+const mockRows = getFreshForecastFromCache as jest.Mock;
+const mockDisplayOverride = applyV51DisplayOverrideToForecasts as jest.Mock;
 
 // 2026-12-03 12:00 in Los Angeles; tomorrow there is 2026-12-04.
 const NOW = new Date("2026-12-03T20:00:00Z");
@@ -51,6 +72,41 @@ const beaches = [
   { id: "b1", name: "La Jolla Shores", slug: "la-jolla-shores", city: "La Jolla", state: "CA", country: "USA", timezone: "America/Los_Angeles" },
   { id: "b2", name: "Blacks Beach", slug: "blacks-beach", city: "San Diego", state: "CA", country: "USA", timezone: "America/Los_Angeles" },
 ];
+
+// Rows as the beach page reads them. 17:00Z and 19:00Z are 9 and 11 AM in
+// Los Angeles on 2026-12-04, inside one ±3 h strip window.
+function row(beachId: string, forecastAt: string, waveHeight: string, dataSource = "NOAA_NWS") {
+  return {
+    id: `${beachId}-${forecastAt}`,
+    beach_id: beachId,
+    forecast_at: forecastAt,
+    wave_height: waveHeight,
+    wave_period: "12s",
+    wave_direction: "W",
+    wind_speed: "5 mph",
+    wind_direction: "E",
+    data_source: dataSource,
+  };
+}
+
+const rowsByBeachId: Record<string, ReturnType<typeof row>[]> = {
+  // La Jolla: hub average 4.3 ("4-5 ft"); strip range 3.0-4.6 ("3-5ft").
+  // The strip drops the FALLBACK row.
+  b1: [
+    row("b1", "2026-12-04T17:00:00Z", "3.0"),
+    row("b1", "2026-12-04T19:00:00Z", "4.6"),
+    row("b1", "2026-12-04T18:00:00Z", "11", "FALLBACK"),
+  ],
+  // Blacks: hub average 6.4 ("6-7 ft"); strip range 5.5-6.2 ("5-7ft").
+  b2: [
+    row("b2", "2026-12-04T17:00:00Z", "5.5"),
+    row("b2", "2026-12-04T19:00:00Z", "6.2"),
+  ],
+};
+
+function rowsResult(forecasts: unknown[]) {
+  return { forecasts, metadata: { cached: true, stale: false, missing: false, reason: null } };
+}
 
 function summaryWithTomorrow(regionSlug: string) {
   const summary = createEmptyRegionalSummary(FORECAST_REGIONS[regionSlug]);
@@ -94,6 +150,15 @@ describe("GET /api/landing/tomorrow", () => {
       beaches: [{ ...beaches[1], photo_url: "/images/blacks.webp" }],
       isNearby: false,
     });
+    mockBeachRow.mockReset();
+    mockRows.mockReset();
+    mockDisplayOverride.mockReset();
+    mockBeachRow.mockImplementation(async (id: string) => ({
+      success: true,
+      data: beaches.find((beach) => beach.id === id),
+    }));
+    mockRows.mockImplementation(async (id: string) => rowsResult(rowsByBeachId[id] ?? []));
+    mockDisplayOverride.mockImplementation(async (rows: unknown[]) => rows);
   });
 
   afterEach(() => jest.useRealTimers());
@@ -106,7 +171,7 @@ describe("GET /api/landing/tomorrow", () => {
     expect(mockPageData).toHaveBeenCalledWith(FORECAST_REGIONS["southern-california"]);
   });
 
-  it("reads tomorrow, not today, with the outlook's height formatter", async () => {
+  it("reads tomorrow, not today, with the beach page strip's height", async () => {
     const body = await (await GET(request("?region=san-diego"))).json();
 
     expect(body.region.slug).toBe("san-diego");
@@ -117,7 +182,7 @@ describe("GET /api/landing/tomorrow", () => {
         city: "La Jolla",
         href: expect.stringContaining("la-jolla-shores"),
         photoUrl: "https://images.example.com/b1.jpg",
-        waveHeightLabel: "4-5 ft",
+        waveHeightLabel: "3-5 ft",
       },
       {
         beachId: "b2",
@@ -125,9 +190,125 @@ describe("GET /api/landing/tomorrow", () => {
         city: "San Diego",
         href: expect.stringContaining("blacks-beach"),
         photoUrl: null,
-        waveHeightLabel: "6-7 ft",
+        waveHeightLabel: "5-7 ft",
       },
     ]);
+  });
+
+  it("reads the rows the signed-out beach page reads", async () => {
+    await GET(request("?region=san-diego"));
+
+    expect(mockRows).toHaveBeenCalledTimes(2);
+    expect(mockRows).toHaveBeenCalledWith("b1", 15 * 24, { allowStale: true, maxStaleHours: 24 });
+    expect(mockBeachRow).toHaveBeenCalledWith("b1");
+    expect(mockDisplayOverride).toHaveBeenCalledWith(rowsByBeachId.b1);
+  });
+
+  it("equals aggregateDayForecasts on the same rows, not the hub average", async () => {
+    const day = aggregateDayForecasts(rowsByBeachId.b1 as never, beaches[0] as never, {
+      maxDays: 12,
+      timezone: "America/Los_Angeles",
+      skillLevel: null,
+    }).find((summary) => summary.fullDate === "2026-12-04");
+    const stripLabel = day ? day.headlineLabel ?? formatWaveRange(day.minHeight, day.maxHeight) : null;
+
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(stripLabel).toBe("3-5ft");
+    expect(body.cards[0].waveHeightLabel).toBe("3-5 ft");
+  });
+
+  it("leaves out the height for a beach with no rows for tomorrow, and keeps the others", async () => {
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(id === "b1" ? [row("b1", "2026-12-06T18:00:00Z", "4.0")] : rowsByBeachId[id]),
+    );
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(body.cards.map((card: { waveHeightLabel: string | null }) => card.waveHeightLabel)).toEqual([
+      null,
+      "5-7 ft",
+    ]);
+  });
+
+  it("leaves out a Flat height", async () => {
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(
+        id === "b1"
+          ? [row("b1", "2026-12-04T17:00:00Z", "0"), row("b1", "2026-12-04T19:00:00Z", "0")]
+          : rowsByBeachId[id],
+      ),
+    );
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(body.cards[0]).toMatchObject({ name: "La Jolla Shores", waveHeightLabel: null });
+    expect(body.cards[1].waveHeightLabel).toBe("5-7 ft");
+  });
+
+  it("keeps the route and the other cards when one beach's rows fail to load", async () => {
+    mockRows.mockImplementation(async (id: string) => {
+      if (id === "b1") throw new Error("forecast read failed");
+      return rowsResult(rowsByBeachId[id]);
+    });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const response = await GET(request("?region=san-diego"));
+    const body = await response.json();
+    const warned = warn.mock.calls.map((call) => String(call[0]));
+    warn.mockRestore();
+
+    expect(response.status).toBe(200);
+    expect(
+      body.cards.map((card: { name: string; waveHeightLabel: string | null }) => [card.name, card.waveHeightLabel]),
+    ).toEqual([
+      ["La Jolla Shores", null],
+      ["Blacks Beach", "5-7 ft"],
+    ]);
+    expect(mockFeatured).not.toHaveBeenCalled();
+    expect(warned.some((line) => line.includes("beach page rows unavailable for b1"))).toBe(true);
+  });
+
+  it("leaves out the height when the beach row or the display override fails", async () => {
+    mockBeachRow.mockImplementation(async (id: string) =>
+      id === "b2" ? { success: false, error: "Database operation failed" } : { success: true, data: beaches[0] },
+    );
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const beachRowFailed = await (await GET(request("?region=san-diego"))).json();
+
+    mockBeachRow.mockImplementation(async (id: string) => ({ success: true, data: beaches.find((b) => b.id === id) }));
+    mockDisplayOverride.mockImplementation(async (rows: Array<{ beach_id: string }>) => {
+      if (rows[0]?.beach_id === "b1") throw new Error("calibration read failed");
+      return rows;
+    });
+    const overrideFailed = await (await GET(request("?region=san-diego"))).json();
+    warn.mockRestore();
+
+    const labels = (body: { cards: Array<{ waveHeightLabel: string | null }> }) =>
+      body.cards.map((card) => card.waveHeightLabel);
+    expect(labels(beachRowFailed)).toEqual(["3-5 ft", null]);
+    expect(labels(overrideFailed)).toEqual([null, "5-7 ft"]);
+  });
+
+  it("does not read beach rows when the regional summary fails", async () => {
+    mockPageData.mockRejectedValue(new Error("beaches unavailable"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const body = await (await GET(request("?region=san-diego"))).json();
+    warn.mockRestore();
+
+    expect(body.cards).toEqual([expect.objectContaining({ name: "Blacks Beach", waveHeightLabel: null })]);
+    expect(mockRows).not.toHaveBeenCalled();
+    expect(mockBeachRow).not.toHaveBeenCalled();
+  });
+
+  it("still fails the route when the names-only fallback fails", async () => {
+    mockPageData.mockRejectedValue(new Error("beaches unavailable"));
+    mockFeatured.mockRejectedValue(new Error("featured beaches unavailable"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    const response = await GET(request("?region=san-diego"));
+    warn.mockRestore();
+    errorLog.mockRestore();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
   });
 
   it("never sends a rating label or a window, which the beach page computes differently", async () => {
@@ -174,7 +355,7 @@ describe("GET /api/landing/tomorrow", () => {
     const body = await (await GET(request("?region=san-diego"))).json();
     warn.mockRestore();
 
-    expect(body.cards.map((card: { waveHeightLabel: string }) => card.waveHeightLabel)).toEqual(["4-5 ft", "6-7 ft"]);
+    expect(body.cards.map((card: { waveHeightLabel: string }) => card.waveHeightLabel)).toEqual(["3-5 ft", "5-7 ft"]);
     expect(body.cards.every((card: { photoUrl: string | null }) => card.photoUrl === null)).toBe(true);
   });
 

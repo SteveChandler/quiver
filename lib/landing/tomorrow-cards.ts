@@ -1,12 +1,13 @@
 import { formatInTimeZone } from "date-fns-tz";
 
-import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
+import { aggregateDayForecasts, formatWaveRange } from "@/lib/utils/horizon-strip-utils";
 import {
   resolveRegionTimezone,
   type RegionalForecastSummary,
 } from "@/lib/utils/regional-forecast-utils";
 import type { Beach } from "@/types/database";
+import type { EnhancedForecastEntity } from "@/types/forecast";
 
 import {
   LANDING_TOMORROW_CARD_LIMIT,
@@ -42,47 +43,85 @@ function hrefFor(beach: BeachIdentity | undefined): string | null {
   });
 }
 
+interface TomorrowInputs {
+  summary: RegionalForecastSummary;
+  beaches: Beach[];
+  now: Date;
+}
+
+function tomorrowTopBeaches({ summary, beaches, now }: TomorrowInputs) {
+  if (beaches.length === 0) return null;
+  const tomorrow = tomorrowDateString(now, resolveRegionTimezone(beaches));
+  const day = summary.days.find((candidate) => candidate.dateString === tomorrow);
+  if (!day || day.topBeaches.length === 0) return null;
+  return { tomorrow, top: day.topBeaches.slice(0, LANDING_TOMORROW_CARD_LIMIT) };
+}
+
+/** Tomorrow's date and the beaches that get a card, so the route reads rows for those only. */
+export function rankTomorrowBeaches(
+  inputs: TomorrowInputs,
+): { tomorrow: string; beachIds: string[] } | null {
+  const ranked = tomorrowTopBeaches(inputs);
+  if (!ranked) return null;
+  return { tomorrow: ranked.tomorrow, beachIds: ranked.top.map((beach) => beach.id) };
+}
+
+/**
+ * The height the beach page's day strip shows for `date`: the same function,
+ * options and label rule as `HorizonStrip` for a signed-out visitor. Null when
+ * the strip has no such day or reads Flat.
+ */
+export function stripDayLabel(
+  rows: EnhancedForecastEntity[],
+  beach: Beach,
+  timezone: string | undefined,
+  date: string,
+): string | null {
+  const day = aggregateDayForecasts(rows, beach, { maxDays: 12, timezone, skillLevel: null })
+    .find((candidate) => candidate.fullDate === date);
+  if (!day) return null;
+  const label = day.headlineLabel ?? formatWaveRange(day.minHeight, day.maxHeight);
+  return label === "Flat" ? null : spacedFeet(label);
+}
+
 /**
  * Tomorrow's ranked beaches for one region, from the cached /forecast summary.
  *
- * No rating label and no best window: the regional day score and the hub's
- * week-best window are not what the beach page shows for tomorrow (measured
- * 2026-12-03: 3 of 4 San Diego labels differed), and each card links to that
- * page. The height uses the /forecast outlook formatter. With no ranked day
- * the height is left out, never filled in.
+ * The summary only picks and orders the beaches. Its heights are a day
+ * average, which disagreed with the beach page's strip on 7 of 32 cards
+ * (measured 2026-12-03), so each height comes in through
+ * `heightLabelByBeachId` from that beach's own rows. No rating label and no
+ * best window, for the same reason. A beach with no label shows none.
  */
 export function buildTomorrowCards({
   summary,
   beaches,
   photoByBeachId,
+  heightLabelByBeachId,
   now,
-}: {
-  summary: RegionalForecastSummary;
-  beaches: Beach[];
+}: TomorrowInputs & {
   photoByBeachId: ReadonlyMap<string, string>;
-  now: Date;
+  heightLabelByBeachId: ReadonlyMap<string, string>;
 }): LandingTomorrowCard[] {
-  if (beaches.length === 0) return [];
-  const tomorrow = tomorrowDateString(now, resolveRegionTimezone(beaches));
-  const day = summary.days.find((candidate) => candidate.dateString === tomorrow);
-  if (!day || day.topBeaches.length === 0) return [];
+  const ranked = tomorrowTopBeaches({ summary, beaches, now });
+  if (!ranked) return [];
 
   const beachById = new Map(beaches.map((beach) => [beach.id, beach]));
 
-  return day.topBeaches.slice(0, LANDING_TOMORROW_CARD_LIMIT).map((ranked) => {
-    const beach = beachById.get(ranked.id);
+  return ranked.top.map((rankedBeach) => {
+    const beach = beachById.get(rankedBeach.id);
     return {
-      beachId: ranked.id,
-      name: ranked.name,
+      beachId: rankedBeach.id,
+      name: rankedBeach.name,
       city: beach?.city ?? null,
       href: hrefFor(beach),
-      photoUrl: photoByBeachId.get(ranked.id) ?? null,
-      waveHeightLabel: ranked.waveHeight > 0 ? spacedFeet(formatWaveHeightRange(ranked.waveHeight)) : null,
+      photoUrl: photoByBeachId.get(rankedBeach.id) ?? null,
+      waveHeightLabel: heightLabelByBeachId.get(rankedBeach.id) ?? null,
     };
   });
 }
 
-// Same band as the hub, written "4-5 ft" as the beach page shows it.
+// The strip writes "4-5ft"; the card writes "4-5 ft".
 function spacedFeet(label: string): string {
   return label.replace(/ft$/, " ft");
 }
