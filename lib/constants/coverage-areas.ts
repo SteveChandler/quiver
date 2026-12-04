@@ -1,3 +1,7 @@
+// Prod DB read 2026-12-03 with the getBeachesFromDb filter: 574 public breaks (USA 457, Mexico 113, Canada 4).
+export const PUBLIC_BREAK_COUNT = 570;
+export const PUBLIC_BREAK_COUNT_LABEL = `${PUBLIC_BREAK_COUNT}+`;
+
 /** Regions with active forecast coverage. */
 // Regions with active forecast coverage
 export const COVERED_REGIONS = [

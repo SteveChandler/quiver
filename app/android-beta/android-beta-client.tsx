@@ -15,6 +15,7 @@ import {
   ANDROID_BETA_PLAY_URL,
 } from "@/lib/constants/app-store";
 import { buildSmartQrHandoffUrl } from "@/lib/constants/app-handoff";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { getVisitorId } from "@/lib/utils/visitor-id";
 import { cn } from "@/lib/utils";
@@ -200,8 +201,8 @@ export function AndroidBetaClient() {
               Join the Quiver Android beta
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[#11100D]/75 sm:text-xl">
-              Get personalized surf decisions and best-window guidance across
-              279+ beaches, then keep saved spots, alerts, and session logging
+              Get personalized surf decisions and best-window guidance across{" "}
+              {PUBLIC_BREAK_COUNT_LABEL}{" "}beaches, then keep saved spots, alerts, and session logging
               with you in the native Android app. Access is available now after
               Google&apos;s closed-test steps. Email is optional if you want a
               copy of the instructions.

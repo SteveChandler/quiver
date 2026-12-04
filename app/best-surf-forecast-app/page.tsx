@@ -13,6 +13,7 @@ import {
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import {
   ANDROID_PLAY_STORE_LISTING_URL,
@@ -74,7 +75,7 @@ const FREE_FAQ_ITEMS = [
   {
     question: "Can I use Quiver without paying?",
     answer:
-      "Yes. Quiver's free tier includes forecasts, conditions, and tides for 280+ breaks; session logging with a free account; and one watched beach with up to three alert rules. The personal match score, ranked session windows, and personal alerts require Quiver Pro.",
+      `Yes. Quiver's free tier includes forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks; session logging with a free account; and one watched beach with up to three alert rules. The personal match score, ranked session windows, and personal alerts require Quiver Pro.`,
   },
 ] as const;
 
@@ -118,7 +119,7 @@ const SURF_APP_NEEDS: SurfAppNeedRow[] = [
     need: "Know if it's worth going today",
     lookFor: "A call for your actual beach and the best window to go, not a regional wave height.",
     quiver:
-      "Per-beach forecast and best window for 280+ US, Hawaii, Puerto Rico, and Baja breaks, free on the web, iPhone and Android.",
+      `Per-beach forecast and best window for ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico, and Baja breaks, free on the web, iPhone and Android.`,
   },
   {
     need: "Learn to surf",
@@ -244,7 +245,7 @@ function SoftwareApplicationStructuredData(): ReactElement {
     url: `${SITE_URL}/download`,
     downloadUrl: [IOS_APP_STORE_URL, ANDROID_PLAY_STORE_LISTING_URL],
     description:
-      "Surf forecast app for iPhone, Android and the web covering 280+ US, Hawaii, Puerto Rico, and Baja breaks, with free forecasts, tides, and session logging.",
+      `Surf forecast app for iPhone, Android and the web covering ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico, and Baja breaks, with free forecasts, tides, and session logging.`,
     offers: {
       "@type": "Offer",
       price: "0",
@@ -441,7 +442,7 @@ export default function BestSurfForecastAppPage(): ReactElement {
                 <p>
                   For surfers who want forecast basics and session
                   logging without paying, Quiver is our pick. The free tier
-                  includes forecasts, conditions, and tides for 280+ breaks;
+                  includes forecasts, conditions, and tides for {PUBLIC_BREAK_COUNT_LABEL} breaks;
                   session logging with a free account; and one watched beach
                   with up to three alert rules. The personal match score,
                   ranked session windows, and personal alerts are Quiver Pro

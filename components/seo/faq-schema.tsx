@@ -5,6 +5,7 @@
  * healthcare sites.
  */
 
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import type { RichContent } from "@/lib/seo/rich-content";
 
@@ -107,7 +108,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "What is Quiver?",
     answer:
-      "Quiver is a free surf report and forecast app that tells you when to go surfing at your beach. It uses real buoy data from CDIP, NDBC, and IOOS networks to build a forecast model for each of its 279+ beaches across California, Hawaii, Oregon, Washington, Florida, the East Coast, and Puerto Rico. The forecast updates every 3 hours and gets more accurate as surfers log sessions and report conditions. Features include surf reports, tide charts, crowd data, best-time-to-surf windows, session tracking, and a surf community — all free.",
+      `Quiver is a free surf report and forecast app that tells you when to go surfing at your beach. It uses real buoy data from CDIP, NDBC, and IOOS networks to build a forecast model for each of its ${PUBLIC_BREAK_COUNT_LABEL} beaches across California, Hawaii, Oregon, Washington, Florida, the East Coast, and Puerto Rico. The forecast updates every 3 hours and gets more accurate as surfers log sessions and report conditions. Features include surf reports, tide charts, crowd data, best-time-to-surf windows, session tracking, and a surf community — all free.`,
   },
   {
     question: "How do I track surf sessions on Quiver?",
@@ -137,7 +138,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "What areas does Quiver cover?",
     answer:
-      "Quiver covers 279+ surf spots across the US, including California, Hawaii, Florida, Oregon, Washington, the East Coast (NJ, NY, NC, SC), New England, Texas, and Baja Mexico. Every spot includes live conditions, forecasts, tide charts, and crowd data — all free.",
+      `Quiver covers ${PUBLIC_BREAK_COUNT_LABEL} surf spots across the US, including California, Hawaii, Florida, Oregon, Washington, the East Coast (NJ, NY, NC, SC), New England, Texas, and Baja Mexico. Every spot includes live conditions, forecasts, tide charts, and crowd data — all free.`,
   },
   {
     question: "Is my data private on Quiver?",

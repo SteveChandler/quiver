@@ -121,7 +121,7 @@ const APP_SCREENS = [
   },
   {
     src: "/images/app-screenshots/native-features/explore-beaches.png",
-    alt: "Quiver explore screen showing 300 beaches and saved beach cards.",
+    alt: "Quiver explore screen with beach search, filter chips, and best-conditions beach cards.",
     label: "Explore",
   },
   {

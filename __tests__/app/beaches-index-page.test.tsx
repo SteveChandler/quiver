@@ -49,8 +49,8 @@ describe("beaches region index", () => {
       "href",
       "/beaches/mexico",
     );
-    expect(screen.getByText(/16 coastal states/i)).toBeInTheDocument();
-    expect(screen.getByText(/over 5,000 beaches/i)).toBeInTheDocument();
+    expect(screen.getByText(/18 coastal states/i)).toBeInTheDocument();
+    expect(screen.getByText(/570\+ beaches with live forecasts/i)).toBeInTheDocument();
 
     const schemas = getSchemas(container).join("\n");
     expect(schemas).toContain('"@type":"BreadcrumbList"');

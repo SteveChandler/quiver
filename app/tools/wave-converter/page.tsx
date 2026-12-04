@@ -19,6 +19,7 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { HowToWaveConverterSchema } from "@/components/seo/how-to-wave-converter-schema";
 import { WaveHeightConverter } from "@/components/tools/wave-height-converter";
 import { ToolHero } from "@/components/tools/tool-hero";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 
@@ -136,8 +137,8 @@ export default function WaveConverterPage() {
               Know your wave size — now check the forecast.
             </p>
             <p className="mt-1 text-sm text-[#B8C7E0]">
-              See real-time wave heights, swell periods, and conditions at
-              hundreds of beaches.
+              See real-time wave heights, swell periods, and conditions at{" "}
+              {PUBLIC_BREAK_COUNT_LABEL} beaches.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Link
