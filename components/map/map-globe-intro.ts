@@ -303,8 +303,9 @@ export interface MapViewPadding {
 const REGION_DIVE_WIDE_MIN_WIDTH = 768;
 // Measured on a 375x812 phone (map 375x626): the chips cover the top ~100 px, the timeline the bottom ~120 px.
 export const REGION_DIVE_NARROW_PADDING: MapViewPadding = { top: 100, right: 28, bottom: 120, left: 28 };
-// Not measured: the full-width timeline is taller with its labels, and the layer panel sits top right.
-export const REGION_DIVE_WIDE_PADDING: MapViewPadding = { top: 100, right: 48, bottom: 140, left: 48 };
+// Measured at 768, 1024 and 1440 px wide: the Globe view control ends 92 px down, the timeline
+// covers the bottom 118 px, and the legend sits above it on the left, 84 px wide.
+export const REGION_DIVE_WIDE_PADDING: MapViewPadding = { top: 100, right: 48, bottom: 140, left: 96 };
 
 export function regionDivePadding(width: number): MapViewPadding {
   return width < REGION_DIVE_WIDE_MIN_WIDTH ? REGION_DIVE_NARROW_PADDING : REGION_DIVE_WIDE_PADDING;
