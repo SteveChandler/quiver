@@ -72,6 +72,8 @@ export const POST = withAuth(async (
     .from('recommendation_session_contexts')
     .upsert(toRecommendationSessionContextRow(parsed.data, user.id), {
       onConflict: 'user_id,session_id,recommendation_id',
+      // An inferred link is a guess: it must not rewrite a row that is already there.
+      ...(parsed.data.linkMethod === 'inferred' ? { ignoreDuplicates: true } : {}),
     });
 
   if (error) {
