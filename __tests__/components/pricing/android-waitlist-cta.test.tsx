@@ -208,6 +208,21 @@ describe("AndroidWaitlistCta", () => {
       );
     });
 
+    it("reports the same words on the view event when on", async () => {
+      process.env[FLAG] = "true";
+      renderPublic("Get the Android beta");
+
+      await waitFor(() => {
+        expect(mockTrackAndroidWaitlistCtaView).toHaveBeenCalledTimes(1);
+      });
+      expect(mockTrackAndroidWaitlistCtaView).toHaveBeenCalledWith(
+        expect.objectContaining({
+          destination_type: "app_handoff",
+          cta_text: "Get Quiver for Android",
+        }),
+      );
+    });
+
     it("keeps a caller's own label when on and reports it as cta_text", async () => {
       process.env[FLAG] = "true";
       const user = userEvent.setup();

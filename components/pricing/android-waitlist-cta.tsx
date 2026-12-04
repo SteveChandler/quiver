@@ -85,12 +85,15 @@ export function AndroidWaitlistCta({
     const trackView = (): void => {
       if (hasTrackedView.current) return;
       hasTrackedView.current = true;
+      const shownText = link.textContent?.trim();
       trackAndroidWaitlistCtaView({
         source,
         surface,
         placement,
         auth_state: user ? "authenticated" : "anonymous",
         ...handoffMetadata,
+        // Same words as the click event. Flag off keeps the tracker's default.
+        ...(viaAppHandoff && shownText ? { cta_text: shownText } : {}),
       });
     };
 
@@ -110,7 +113,7 @@ export function AndroidWaitlistCta({
 
     observer.observe(link);
     return () => observer.disconnect();
-  }, [handoffMetadata, isLoading, placement, source, surface, user]);
+  }, [handoffMetadata, isLoading, placement, source, surface, user, viaAppHandoff]);
 
   function handleClick(): void {
     onClickTrack?.();
