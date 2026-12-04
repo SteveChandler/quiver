@@ -90,6 +90,8 @@ export const WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES = [
   "download_platforms",
   "swell_share",
   "app_links",
+  // Guest home page v2 (landing_refresh_v2): the feature tour's store badges.
+  "landing_tour",
 ] as const;
 export const WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES = [
   "post_signup_handoff",
@@ -101,6 +103,7 @@ export const WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS = [
   "android_card",
   "desktop_android",
   "android_app_link",
+  "tour",
 ] as const;
 
 const WEB_INSTALL_ATTRIBUTION_SOURCES = [
