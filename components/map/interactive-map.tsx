@@ -2081,11 +2081,12 @@ export function InteractiveMap({
         if (!isCurrentRequest()) return;
         // The globe keeps the last frame through a camera move; once the new load
         // fails, that frame no longer describes the view, so clear it.
+        // Settle first: the clear ends this request, and a settle after it does nothing.
+        settleForecastLoad(beaches ?? []);
         if (keptFrameIsStaleRef.current) invalidateSwellForecastState();
         lastPopulateKeyRef.current = null;
         forecastUnavailableRef.current = true;
         setSwellFieldLoadStatus("unavailable");
-        settleForecastLoad(beaches ?? []);
         console.error("Error populating locations", e);
       } finally {
         if (populateAbortControllerRef.current === abortController) {
