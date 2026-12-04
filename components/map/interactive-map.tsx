@@ -686,7 +686,8 @@ export function InteractiveMap({
     setGlobeIntroPhaseState(phase);
   }, []);
   // True while the camera is in space: the next explicit command dives to the coast
-  // zoom. Cleared only by a landing, so a dive stopped mid-air still lands later.
+  // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
+  // stopped mid-air by another command still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
@@ -2987,6 +2988,10 @@ export function InteractiveMap({
       handleMoveEndRef.current?.(activeUserGesture ? "user" : "programmatic");
       if (activeUserGesture) {
         activeUserCameraGestureRef.current = null;
+        // A hand zoom to the coast is a landing; a hand zoom out to space arms the next dive.
+        if (globeProjectionRef.current) {
+          globeLandingPendingRef.current = isGlobeSpaceZoom(map.getZoom());
+        }
         const center = map.getCenter();
         onUserCameraInteractionRef.current?.({
           action: activeUserGesture,
