@@ -76,6 +76,20 @@ export function crestSizeScale(cssWidthPx: number): number {
 export const CREST_DEPTH_ASPECT = 1.6;
 export const CREST_SOLID_PORTION = 17 / 40;
 export const CREST_WAKE_START_ALPHA = 0.85;
+// The field is sized and sampled for coast zoom. At region zoom (the globe's
+// region dive) crests grow km long and flow data bunches near beaches, so the
+// field fades out between these zooms.
+export const SWELL_FIELD_FADE_OUT_ZOOM = 7.5;
+export const SWELL_FIELD_FULL_ZOOM = 8.5;
+
+/** Swell-field opacity factor at `zoom`: 0 at region zoom, 1 at coast zoom. */
+export function swellFieldZoomOpacity(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  if (zoom <= SWELL_FIELD_FADE_OUT_ZOOM) return 0;
+  if (zoom >= SWELL_FIELD_FULL_ZOOM) return 1;
+  return (zoom - SWELL_FIELD_FADE_OUT_ZOOM) / (SWELL_FIELD_FULL_ZOOM - SWELL_FIELD_FADE_OUT_ZOOM);
+}
+
 // How aggressively weak cells thin out their particles (higher = sparser weak).
 export const STRENGTH_DENSITY_CULL = 0.8;
 

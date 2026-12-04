@@ -21,6 +21,7 @@ import {
   WIND_STREAK_FRACTION,
   gridDimensions,
   resolveParticleCount,
+  swellFieldZoomOpacity,
   type MercatorBox,
 } from "./particle-style";
 
@@ -854,6 +855,13 @@ export function createSwellParticleLayer(
 
     render(gl: WebGL2RenderingContext, matrix: number[]) {
       if (!program || !mapRef) return;
+      const zoomOpacity = swellFieldZoomOpacity(mapRef.getZoom());
+      if (zoomOpacity <= 0) {
+        // No repaint request: the next camera move re-enters render. Drop the frame
+        // clock so the gap does not read as one slow frame on return.
+        lastFrameMs = null;
+        return;
+      }
       const field = options.getField();
       const shouldAnimate =
         !options.reducedMotion && shouldAnimateSwellParticles(mapRef);
@@ -900,7 +908,7 @@ export function createSwellParticleLayer(
       gl.uniform3f(uColorLoc, r, g, b);
       // Near-opaque so the dark dashes read crisply on the light basemap; the static
       // reduced-motion frame stays a touch dimmer.
-      gl.uniform1f(uAlphaLoc, options.reducedMotion ? 0.95 : 1.0);
+      gl.uniform1f(uAlphaLoc, (options.reducedMotion ? 0.95 : 1.0) * zoomOpacity);
       // Dot diameter in device pixels. Ignored when drawing LINES.
       const dpr =
         typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
