@@ -287,6 +287,21 @@ describe("GET /api/landing/tomorrow", () => {
     expect(labels(overrideFailed)).toEqual([null, "5-7 ft"]);
   });
 
+  it("does not hide a bug in the strip label step behind the row-load fallback", async () => {
+    // Rows that load but break aggregateDayForecasts: a code bug, not a read failure.
+    mockRows.mockImplementation(async (id: string) => rowsResult(id === "b1" ? [null] : rowsByBeachId[id]));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    const response = await GET(request("?region=san-diego"));
+    const warned = warn.mock.calls.map((call) => String(call[0]));
+    warn.mockRestore();
+    errorLog.mockRestore();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
+    expect(warned.some((line) => line.includes("beach page rows unavailable"))).toBe(false);
+  });
+
   it("does not read beach rows when the regional summary fails", async () => {
     mockPageData.mockRejectedValue(new Error("beaches unavailable"));
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
