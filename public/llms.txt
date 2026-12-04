@@ -1,14 +1,14 @@
 # Quiver
 
-> Personal surf forecast and community platform for US coasts, Hawaii, and Baja California.
+> Personal surf forecast and community platform for US coasts, Hawaii, Puerto Rico, and Baja California.
 
 ## About
 
-Quiver is a free surf forecasting platform that applies per-beach XGBoost bias correction on top of NOAA WaveWatch III baseline models, trained on 30,000+ buoy observations from CDIP, NDBC, and IOOS. Forecasts are updated every 3 hours across 72 directional bins. The platform combines ML-corrected wave predictions with personalized Match Scores, session tracking, and a community layer where surfers share conditions and sessions.
+Quiver is a free surf forecasting platform that applies per-beach XGBoost bias correction on top of NOAA WaveWatch III baseline models, trained on 30,000+ buoy observations from CDIP, NDBC, and IOOS. Forecasts are updated every 3 hours across 72 directional bins. The platform combines ML-corrected wave predictions with personalized Match Scores (Pro), session tracking, and a community layer where surfers share conditions and sessions.
 
 ## Features
 
-- Match Scores: personalized 0-100 surf quality rating per beach that learns from your sessions and preferred conditions
+- Match Scores (Pro): a personal 0-100 rating of how conditions fit your surfing
 - 7-Day Forecasts: ML-corrected wave height, period, direction, and wind forecasts updated every 3 hours
 - Tide Charts: NWS-sourced tide predictions for every beach
 - Live Conditions: real-time buoy observations from CDIP, NDBC, and IOOS stations
@@ -93,7 +93,7 @@ Curated AEO targets for surf-report, surf-forecast, forecast-accuracy, ML foreca
 
 ## Pricing
 
-Free. All features including ML forecasts, session tracking, and community are free with no paywalled tiers.
+Forecasts, tides, cams, custom spots and session logging are free. Pro adds personal forecasting and has a 14-day free trial on the App Store and Google Play.
 
 ## Contact
 

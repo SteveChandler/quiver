@@ -77,7 +77,7 @@ const DECISION_ITEMS: DecisionItem[] = [
     label: "Log rated sessions",
     title: "You want to build useful history",
     description:
-      "A free account can capture and rate sessions. After five eligible rated sessions, Quiver matches the forecast to your own history. Before that, the match comes from your profile and the spot.",
+      "Log and rate sessions with a free account. With Pro, Quiver matches the forecast to your history after five rated sessions. Before that, the match comes from your profile and the spot.",
     icon: <ClipboardCheck className="h-5 w-5" aria-hidden />,
   },
   {

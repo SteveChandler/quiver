@@ -13,7 +13,7 @@ const AUDIENCES = [
 const ACCESS_POINTS = [
   "Public forecast data stays free forever",
   "No paywall for basic beach reads",
-  "Pro adds board-aware picks, alerts, offline session saving, and personal forecasting",
+  "Pro adds board-aware picks, more alerts, offline session saving, and personal forecasting",
 ] as const;
 
 export function FieldGuideAudienceAccess(): ReactElement {
@@ -51,7 +51,7 @@ export function FieldGuideAudienceAccess(): ReactElement {
         </h2>
         <p className="mx-auto mt-4 max-w-2xl font-sans text-[15px] leading-relaxed text-[#11100D]/70 sm:text-base">
           Public forecast data and custom spots are free forever. Upgrade for
-          board-aware picks, smart alerts, offline session saving, and personal
+          board-aware picks, more alerts, offline session saving, and personal
           forecasting that learns from your boards, spots, alerts, and saved
           sessions.
         </p>

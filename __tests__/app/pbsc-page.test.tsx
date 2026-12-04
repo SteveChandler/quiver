@@ -71,7 +71,7 @@ describe("PbscPage", () => {
       absolute: "Get the Quiver Surf App | Welcome",
     });
     expect(metadata.description).toBe(
-      "You found the flyer. Get the surf app that matches today's forecast against the sessions you loved.",
+      "You found the flyer. Get the surf app that, with Pro, matches today's forecast to the sessions you loved.",
     );
     expect(metadata.alternates?.canonical).toBe("http://localhost:3000/pbsc");
     expect(metadata.robots).toEqual({
@@ -88,7 +88,7 @@ describe("PbscPage", () => {
     ).toBeGreaterThan(0);
     expect(
       screen.getByText(
-        /Quiver matches today's forecast against the sessions you loved/i,
+        /With Pro, Quiver matches today's forecast to the sessions you loved/i,
       ),
     ).toBeInTheDocument();
     const heroWords = screen.getByLabelText("Welcome to Quiver.");
