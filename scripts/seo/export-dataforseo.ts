@@ -39,11 +39,13 @@ import { isRecord } from "../../lib/utils/guards";
 
 loadSeoEnv();
 
+// The ASO phase polls two stores and has the longest possible duration, so it
+// runs last: a slow store day cannot take the time of another phase.
 const PHASES: DataForSeoExportPhase[] = [
   "googleRankings",
   "keywordMetrics",
-  "asoRankings",
   "competitorKeywords",
+  "asoRankings",
 ];
 
 const outputPath = getFlag("--output") ??
@@ -295,35 +297,49 @@ async function fetchAsoRankings(
     const endAt = Math.min(deadline.endAt, Date.now() + asoPhaseBudgetMs);
     return new ExportDeadline(endAt - Date.now(), endAt);
   };
+  // A store that uses all of its window does not stop the next store. After
+  // the export deadline the next store gets an empty window and sends nothing.
+  // The phase still fails after all stores ran.
+  const storeTimeouts: DeadlineExceededError[] = [];
+  const runStore = async (run: (window: ExportDeadline) => Promise<void>): Promise<void> => {
+    try {
+      await run(storeDeadline());
+    } catch (error) {
+      if (!(error instanceof DeadlineExceededError)) throw error;
+      storeTimeouts.push(error);
+    }
+  };
 
   if (platforms.includes("ios")) {
     const contexts = buildAsoContexts(watchlist, "ios");
-    await fetchAppSearchRankings(
+    await runStore((window) => fetchAppSearchRankings(
       "/v3/app_data/apple/app_searches/task_post",
       "/v3/app_data/apple/app_searches/task_get/advanced",
       contexts,
       watchlist.aso.quiver.iosAppId,
       state,
-      storeDeadline(),
-    );
+      window,
+    ));
   }
 
   if (platforms.includes("android")) {
     const androidAppId = watchlist.aso.quiver.androidAppId;
-    if (!androidAppId) {
+    if (androidAppId) {
+      const contexts = buildAsoContexts(watchlist, "android");
+      await runStore((window) => fetchAppSearchRankings(
+        "/v3/app_data/google/app_searches/task_post",
+        "/v3/app_data/google/app_searches/task_get/advanced",
+        contexts,
+        androidAppId,
+        state,
+        window,
+      ));
+    } else {
       state.missing.push("DATAFORSEO_ANDROID_APP_ID");
-      return;
     }
-    const contexts = buildAsoContexts(watchlist, "android");
-    await fetchAppSearchRankings(
-      "/v3/app_data/google/app_searches/task_post",
-      "/v3/app_data/google/app_searches/task_get/advanced",
-      contexts,
-      androidAppId,
-      state,
-      storeDeadline(),
-    );
   }
+
+  if (storeTimeouts.length > 0) throw storeTimeouts[0];
 }
 
 async function fetchAppSearchRankings(

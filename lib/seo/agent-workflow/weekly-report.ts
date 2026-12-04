@@ -219,13 +219,21 @@ export function buildWeeklySeoComparison(
       countTop100(previous.dataforseo.googleRankings),
       "checks",
     );
-    addMetric(
-      metrics,
-      "DataForSEO ASO top-100 checks",
-      countTop100(current.dataforseo.asoRankings),
-      countTop100(previous.dataforseo.asoRankings),
-      "checks",
-    );
+    // One metric for each store. A store without rows in one of the two
+    // reports has no baseline: a mixed count shows the first Android week as
+    // a jump, and a failed store pull as a fall.
+    for (const platform of ["ios", "android"] as const) {
+      const currentRows = current.dataforseo.asoRankings.filter((row) => row.platform === platform);
+      const previousRows = previous.dataforseo.asoRankings.filter((row) => row.platform === platform);
+      if (currentRows.length === 0 || previousRows.length === 0) continue;
+      addMetric(
+        metrics,
+        `DataForSEO ASO top-100 checks (${platform})`,
+        countTop100(currentRows),
+        countTop100(previousRows),
+        "checks",
+      );
+    }
   }
 
   if (metrics.length === 0) return undefined;

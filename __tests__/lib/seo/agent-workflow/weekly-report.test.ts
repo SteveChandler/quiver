@@ -128,6 +128,50 @@ describe("SEO workflow weekly report", () => {
     ]));
   });
 
+  it("compares ASO top-100 counts for each store, and only for a store that both reports have", () => {
+    const asoRow = (platform: "ios" | "android", keyword: string, quiverRank: number | null) => ({
+      keyword,
+      platform,
+      location: "United States",
+      depth: 100,
+      quiverRank,
+      topCompetitors: [],
+    });
+    const report = (generatedAt: string, asoRankings: Array<ReturnType<typeof asoRow>>) => ({
+      generatedAt,
+      recommendations: [],
+      missing: [],
+      dataforseo: { generatedAt, googleRankings: [], asoRankings, competitorKeywords: [], missing: [] },
+    });
+    const iosOnly = report("2026-12-02T12:00:00Z", [asoRow("ios", "surf forecast", 5), asoRow("ios", "surf report", null)]);
+    const firstAndroidWeek = report("2026-12-09T12:00:00Z", [
+      asoRow("ios", "surf forecast", 5),
+      asoRow("ios", "surf report", null),
+      asoRow("android", "surf forecast", 9),
+      asoRow("android", "surf report", 30),
+    ]);
+    const secondAndroidWeek = report("2026-12-16T12:00:00Z", [
+      asoRow("ios", "surf forecast", 5),
+      asoRow("ios", "surf report", 40),
+      asoRow("android", "surf forecast", 9),
+      asoRow("android", "surf report", null),
+    ]);
+
+    // The first week with Android rows has no Android baseline. The count for
+    // iOS did not change, so the report must not show a rise from 1 to 3.
+    expect(buildWeeklySeoComparison(firstAndroidWeek, iosOnly)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 1, previous: 1, unit: "checks" },
+    ]);
+    expect(buildWeeklySeoComparison(secondAndroidWeek, firstAndroidWeek)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 2, previous: 1, unit: "checks" },
+      { label: "DataForSEO ASO top-100 checks (android)", current: 1, previous: 2, unit: "checks" },
+    ]);
+    // A week in which the Android pull failed is not a fall to zero.
+    expect(buildWeeklySeoComparison(iosOnly, firstAndroidWeek)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 1, previous: 1, unit: "checks" },
+    ]);
+  });
+
   it("renders required sections and free-data limitations with partial inputs", () => {
     const report = renderWeeklySeoReport({
       generatedAt: "2026-05-20T12:00:00Z",
