@@ -150,7 +150,7 @@ function degreesBetween(a: { lat: number; lon: number }, b: { lat: number; lon: 
 
 /**
  * A tap on a region dot that touches other dots on screen first flies to the
- * centre of that touching group, at the lowest zoom where its closest two dots
+ * tapped dot, at the lowest zoom where the touching group's closest two dots
  * are 44 px apart. A lone dot, or a group still touching at the step cap, dives.
  */
 export function planRegionDotTap(input: {
@@ -192,10 +192,8 @@ export function planRegionDotTap(input: {
     : REGION_GROUP_STEP_MAX_ZOOM;
   return {
     kind: "group-step",
-    center: {
-      lat: group.reduce((sum, dot) => sum + dot.center.lat, 0) / group.length,
-      lon: group.reduce((sum, dot) => sum + dot.center.lon, 0) / group.length,
-    },
+    // A chain can run the length of a coast; its mean would put the tapped dot off screen.
+    center: { lat: tapped.center.lat, lon: tapped.center.lon },
     zoom: Math.min(apartZoom, REGION_GROUP_STEP_MAX_ZOOM),
   };
 }

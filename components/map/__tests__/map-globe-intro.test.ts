@@ -266,7 +266,7 @@ describe("planRegionDotTap", () => {
       .toEqual({ kind: "region-dive" });
   });
 
-  it("steps to the centre of the touching group, chained within 24 px, until its closest dots are 44 px apart", () => {
+  it("steps to the tapped dot until the closest dots of its touching group, chained within 24 px, are 44 px apart", () => {
     const plan = planRegionDotTap({
       tappedId: "los-angeles",
       dots: [hawaii, losAngeles, santaBarbara, orangeCounty, sanDiego],
@@ -275,9 +275,9 @@ describe("planRegionDotTap", () => {
     });
     expect(plan.kind).toBe("group-step");
     if (plan.kind !== "group-step") return;
+    expect(plan.center.lat).toBeCloseTo(33.9, 6);
+    expect(plan.center.lon).toBeCloseTo(-118.4, 6);
     // San Diego touches Orange County (10.8 px), not Los Angeles; the chain takes it in.
-    expect(plan.center.lat).toBeCloseTo((33.9 + 34.4 + 33.6 + 32.8) / 4, 6);
-    expect(plan.center.lon).toBeCloseTo((-118.4 - 119.7 - 117.9 - 117.3) / 4, 6);
     // Closest pair: Los Angeles to Santa Barbara, 5 px. 5 * 2^(z - 1) = 44.
     expect(plan.zoom).toBeCloseTo(1 + Math.log2(44 / 5), 6);
   });
