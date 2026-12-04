@@ -1271,6 +1271,17 @@ export function InteractiveMap({
     setExpandableIndex(index);
   }, [diveTimelineHour, expandableTimestamps, expandableIndex, setExpandableIndex]);
 
+  // Back on the planet, lit dots read "now": a timeline left on a dive's hour would
+  // make the next "now" dive open on beach dots that disagree with its region dot.
+  const wasRegionDotZoomRef = useRef(regionDotZoom);
+  useEffect(() => {
+    const returned = regionDotZoom && !wasRegionDotZoomRef.current;
+    wasRegionDotZoomRef.current = regionDotZoom;
+    if (!returned || !diveTimelineHour) return;
+    setDiveTimelineHour(null);
+    setExpandableIndex(0);
+  }, [regionDotZoom, diveTimelineHour, setExpandableIndex]);
+
   const handleExpandableTimelineIndexChange = useCallback(
     (index: number): void => {
       setDiveTimelineHour(null);
@@ -4080,7 +4091,7 @@ export function InteractiveMap({
             color: SWELL_MAP_LEGEND_SURFACE.ink,
           }}
         >
-          Dark coasts show tomorrow&apos;s best
+          Dark coasts show their next daylight
         </div>
       )}
       {showMapChrome &&

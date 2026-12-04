@@ -4555,7 +4555,7 @@ describe("InteractiveMap", () => {
         expect(oregon.querySelector("button")).toHaveAttribute("aria-label", "Oregon: Maybe next daylight (dark now)");
         expect(oregon).toHaveAttribute("data-region-basis", "next-light");
         expect(screen.getAllByTestId("region-next-light-chip")).toHaveLength(1);
-        expect(screen.getByTestId("region-next-light-chip")).toHaveTextContent("Dark coasts show tomorrow's best");
+        expect(screen.getByTestId("region-next-light-chip")).toHaveTextContent("Dark coasts show their next daylight");
         zoomTo(6);
         await waitFor(() => expect(screen.queryByTestId("region-next-light-chip")).not.toBeInTheDocument());
       });
@@ -4579,6 +4579,24 @@ describe("InteractiveMap", () => {
         tapRegion("oregon");
         expect(onRegionSelect).toHaveBeenCalledWith(dark);
         await waitFor(() => expect(slider()).toHaveValue("3"));
+      });
+
+      it("puts the timeline back on now when the map returns to the planet after a dark dive", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+        zoomTo(9);
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("3");
+        zoomTo(1.6);
+        await waitFor(() => expect(slider()).toHaveValue("0"));
       });
 
       it("leaves the timeline alone for a now region, or an hour it has not loaded", async () => {
