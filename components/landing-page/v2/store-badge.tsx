@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import Image from "next/image";
 
 import { NativeAppFunnelCta } from "@/components/app-store/native-app-funnel-cta";
 import { IosAppStoreCta } from "@/components/app-store/ios-app-store-cta";
@@ -12,26 +13,46 @@ export const LANDING_V2_VARIANT = "landing_v2";
 type Store = "app_store" | "google_play";
 
 /*
- * Text stand-ins for the official badges. The official App Store and Google
- * Play artwork is not in the repo; when it is, replace the two lines below
- * with it here and nowhere else.
+ * The official artwork, as Apple and Google publish it (downloaded
+ * 2026-12-04). Their rules: do not redraw, recolour or crop into the badge.
+ * Both render 44 px high; the widths keep each file's own ratio.
  */
-const BADGE_COPY: Record<Store, { small: string; big: string }> = {
-  app_store: { small: "Download on the", big: "App Store" },
-  google_play: { small: "GET IT ON", big: "Google Play" },
+const BADGES: Record<Store, { src: string; alt: string; width: number; height: number }> = {
+  app_store: {
+    src: "/images/store-badges/app-store-badge.svg",
+    alt: "Download on the App Store",
+    width: 132,
+    height: 44,
+  },
+  google_play: {
+    src: "/images/store-badges/google-play-badge.png",
+    alt: "Get it on Google Play",
+    width: 148,
+    height: 44,
+  },
 };
 
+/** Apple asks for a credit line on a site that shows its badge; Google's line sits with it. */
+export const STORE_TRADEMARK_CREDIT =
+  "App Store and the Apple logo are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.";
+
 export const STORE_BADGE_CLASS =
-  "inline-flex h-11 min-w-[150px] flex-col justify-center rounded-[9px] bg-black px-4 text-left leading-[1.05] text-white no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
+  "inline-flex h-11 items-center rounded-[8px] no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
 
 /** The badge face. Passed as children into the tracked CTA links. */
 export function StoreBadge({ store }: { store: Store }): ReactElement {
-  const copy = BADGE_COPY[store];
+  const badge = BADGES[store];
   return (
-    <span className="flex flex-col" data-store-badge={store}>
-      <small className="text-[9.5px] tracking-[0.04em] opacity-85">{copy.small}</small>{" "}
-      <b className="font-heading text-[17px] font-medium tracking-[-0.01em]">{copy.big}</b>
-    </span>
+    <Image
+      src={badge.src}
+      alt={badge.alt}
+      width={badge.width}
+      height={badge.height}
+      // Tiny files, and the optimizer does not take SVG.
+      unoptimized
+      className="h-11 w-auto"
+      data-store-badge={store}
+    />
   );
 }
 
@@ -88,7 +109,8 @@ export function LandingStoreButtons({
         showEmailForm={false}
         className={QR_ONLY_CLASS}
       />
-      <div className="grid gap-2">
+      {/* Both vendors ask for clear space of a quarter of the badge height: 11 px here. */}
+      <div className="grid gap-3">
         <IosAppStoreCta
           source={source}
           surface={surface}

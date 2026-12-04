@@ -14,14 +14,13 @@ import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { LandingStoreButtons } from "./store-badge";
 
 /*
- * Temporary low-resolution captures from the Play listing, cropped to the app
- * screen. The main session replaces them with device captures; only these
- * paths change. Layout does not depend on their pixel size.
+ * Captures from the live Android app (Pixel 8 Pro, 2026-12-04), cropped below
+ * the status bar. Layout does not depend on their pixel size.
  */
 export const LANDING_TOUR_SCREENS = {
-  whenToGo: "/images/landing-v2/when-to-go.png",
-  weekScout: "/images/landing-v2/week-scout.jpg",
-  yourForecast: "/images/landing-v2/your-forecast.png",
+  whenToGo: "/images/landing-v2/when-to-go.webp",
+  weekScout: "/images/landing-v2/week-scout.webp",
+  yourForecast: "/images/landing-v2/your-forecast.webp",
 } as const;
 
 export const LANDING_TOUR_SLIDES = [
@@ -37,7 +36,7 @@ export const LANDING_TOUR_SLIDES = [
     tab: "Week Scout",
     title: "Your week, scouted.",
     body: "One pick for each day of the week ahead: the break, the window and the wave height.",
-    pro: false,
+    pro: true,
     screen: LANDING_TOUR_SCREENS.weekScout,
     alt: "App screen: Week Scout, the best window of each day",
   },
@@ -47,7 +46,7 @@ export const LANDING_TOUR_SLIDES = [
     body: "The same swell is a different day on a longboard and on a shortboard. Quiver rates each break for the board you ride.",
     pro: true,
     screen: LANDING_TOUR_SCREENS.yourForecast,
-    alt: "App screen: a beach forecast with its rating and best window",
+    alt: "App screen: the rating and best window at one break, for the board the surfer rides",
   },
 ] as const;
 
