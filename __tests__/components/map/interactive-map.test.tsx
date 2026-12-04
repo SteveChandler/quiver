@@ -4047,6 +4047,11 @@ describe("InteractiveMap", () => {
       render(<InteractiveMap beaches={[...coast, beachB]} {...globeTimelineProps(true)} />);
       await waitFor(() => expect(liveBeachMarker("coast-0")).toHaveAttribute("data-recommendation-label", "Maybe"));
       await waitFor(() => expect(liveBeachMarker(beachB.id)).toHaveAttribute("data-recommendation-label", "No read"));
+      // The marker refresh keeps it the small solid dot, not the dashed ring.
+      await act(async () => Promise.resolve());
+      const noRead = liveBeachMarker(beachB.id)!.querySelector<HTMLElement>("[data-marker-visual='true']")!;
+      expect(noRead.style.borderStyle).toBe("solid");
+      expect(noRead.style.width).toBe("12px");
       warn.mockRestore();
     });
 

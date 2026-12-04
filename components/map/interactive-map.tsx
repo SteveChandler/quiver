@@ -3207,12 +3207,14 @@ export function InteractiveMap({
       if (badge instanceof HTMLElement) {
         // Nested transforms inflate WebKit's accessibility bounds for map pins.
         const scale = selectedBeachId === beachId ? 1.4 : hoveredBeachId === beachId ? 1.2 : 1;
-        const size = (markerDisplay === "points" ? 18 : 15) * scale;
+        const missing = recommendationLabel === null && !getWaterQualityHold(beach);
+        // Verdict-dot markers keep "No read" as the small solid dot the builder drew.
+        const plainNoRead = missing && verdictDotMarkers;
+        const size = (plainNoRead ? 12 : markerDisplay === "points" ? 18 : 15) * scale;
         badge.style.width = `${size}px`;
         badge.style.height = `${size}px`;
-        badge.style.borderWidth = `${2.5 * scale}px`;
-        const missing = recommendationLabel === null && !getWaterQualityHold(beach);
-        badge.style.borderStyle = missing ? "dashed" : "solid";
+        badge.style.borderWidth = `${(plainNoRead ? 1.5 : 2.5) * scale}px`;
+        badge.style.borderStyle = missing && !plainNoRead ? "dashed" : "solid";
         badge.style.borderColor = missing ? "#64748B" : favoriteBeachIds.has(beachId) ? "#FDB84B" : "#ffffff";
       }
 
@@ -3286,6 +3288,7 @@ export function InteractiveMap({
     conditionScoreMap,
     reducedMotion,
     markerDisplay,
+    verdictDotMarkers,
   ]);
 
   const applyCameraCommand = useCallback(
