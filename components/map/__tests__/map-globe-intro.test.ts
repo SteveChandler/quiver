@@ -14,6 +14,10 @@ import {
   autoRequestsLocationOnOpen,
   planetLabelZoomRanges,
   planRegionDotTap,
+  regionDiveCenter,
+  regionDivePadding,
+  REGION_DIVE_NARROW_PADDING,
+  REGION_DIVE_WIDE_PADDING,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -309,5 +313,97 @@ describe("planRegionDotTap", () => {
     const farSide = dot("far-side", 201, 300, -30, 60);
     expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, farSide], zoom: 1, viewCenter }))
       .toEqual({ kind: "region-dive" });
+  });
+});
+
+describe("regionDiveCenter", () => {
+  const center = { lat: 20.902, lon: -157.738 };
+  const zoom = 6.5;
+  const width = 375;
+  const height = 626;
+  const padding = { top: 100, right: 28, bottom: 120, left: 28 };
+  const worldSize = 512 * 2 ** zoom;
+  // Web mercator at 512 px tiles, written out here so the test does not reuse the code under test.
+  const worldPoint = (point: { lat: number; lon: number }): { x: number; y: number } => {
+    const sin = Math.sin((point.lat * Math.PI) / 180);
+    return {
+      x: ((point.lon + 180) / 360) * worldSize,
+      y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * worldSize,
+    };
+  };
+  const onScreen = (point: { lat: number; lon: number }, view: { lat: number; lon: number }): { x: number; y: number } => {
+    const at = worldPoint(point);
+    const middle = worldPoint(view);
+    return { x: width / 2 + at.x - middle.x, y: height / 2 + at.y - middle.y };
+  };
+  /** The point `px` screen pixels from the centre at this zoom. */
+  const offset = (dxPx: number, dyPx: number): { lat: number; lon: number } => {
+    const middle = worldPoint(center);
+    const x = middle.x + dxPx;
+    const y = middle.y + dyPx;
+    return {
+      lon: (x / worldSize) * 360 - 180,
+      lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / worldSize))) * 180) / Math.PI,
+    };
+  };
+  const dive = (bestBeach: { lat: number; lon: number } | null | undefined) =>
+    regionDiveCenter({ center, zoom, bestBeach, width, height, padding });
+
+  it("keeps the centre when the best beach is already in the padded view", () => {
+    expect(dive(offset(100, 150))).toBe(center);
+    expect(dive(offset(-150, -200))).toBe(center);
+  });
+
+  it("keeps the centre with no best beach", () => {
+    expect(dive(undefined)).toBe(center);
+    expect(dive(null)).toBe(center);
+  });
+
+  it.each([
+    ["left", -300, 0, (point: { x: number; y: number }) => point.x, padding.left, "lat"],
+    ["right", 300, 0, (point: { x: number; y: number }) => point.x, width - padding.right, "lat"],
+    ["top", 0, -400, (point: { x: number; y: number }) => point.y, padding.top, "lon"],
+    ["bottom", 0, 400, (point: { x: number; y: number }) => point.y, height - padding.bottom, "lon"],
+  ] as const)("moves the centre the least amount to put a beach beyond the %s edge on that edge", (_side, dx, dy, axis, edge, still) => {
+    const beach = offset(dx, dy);
+    const moved = dive(beach);
+    expect(moved).not.toBe(center);
+    expect(axis(onScreen(beach, moved))).toBeCloseTo(edge, 6);
+    // The other axis does not move.
+    expect(moved[still]).toBeCloseTo(center[still], 9);
+  });
+
+  it("moves on both axes for a beach off a corner", () => {
+    const beach = offset(-400, 500);
+    const point = onScreen(beach, dive(beach));
+    expect(point.x).toBeCloseTo(padding.left, 6);
+    expect(point.y).toBeCloseTo(height - padding.bottom, 6);
+  });
+
+  it("goes the short way round the antimeridian", () => {
+    const nearDateLine = { lat: -17.7, lon: 179.9 };
+    const beach = { lat: -17.7, lon: -178.5 };
+    const moved = regionDiveCenter({ center: nearDateLine, zoom: 8, bestBeach: beach, width, height, padding });
+    // East across the date line, short of the beach; the long way would end west of 179.9.
+    expect(moved.lon).toBeGreaterThan(-180);
+    expect(moved.lon).toBeLessThan(beach.lon);
+  });
+
+  it("keeps the centre on bad input", () => {
+    const beach = offset(-300, 0);
+    const base = { center, zoom, bestBeach: beach, width, height, padding };
+    expect(regionDiveCenter({ ...base, zoom: Number.NaN })).toBe(center);
+    expect(regionDiveCenter({ ...base, bestBeach: { lat: Number.NaN, lon: 0 } })).toBe(center);
+    expect(regionDiveCenter({ ...base, width: 0 })).toBe(center);
+    expect(regionDiveCenter({ ...base, height: Number.POSITIVE_INFINITY })).toBe(center);
+    expect(regionDiveCenter({ ...base, padding: { ...padding, left: 200, right: 200 } })).toBe(center);
+    expect(regionDiveCenter({ ...base, padding: { ...padding, top: 400, bottom: 300 } })).toBe(center);
+    expect(regionDiveCenter({ ...base, padding: { ...padding, top: -1 } })).toBe(center);
+  });
+
+  it("pads a phone for the chips and the timeline, and a wide map more", () => {
+    expect(regionDivePadding(375)).toBe(REGION_DIVE_NARROW_PADDING);
+    expect(REGION_DIVE_NARROW_PADDING).toEqual({ top: 100, right: 28, bottom: 120, left: 28 });
+    expect(regionDivePadding(1280)).toBe(REGION_DIVE_WIDE_PADDING);
   });
 });

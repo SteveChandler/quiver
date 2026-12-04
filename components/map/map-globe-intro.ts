@@ -291,3 +291,93 @@ export function timelineIndexForHour(timestamps: readonly string[], hour: string
   const index = timestamps.findIndex((timestamp) => Date.parse(timestamp) === target);
   return index >= 0 ? index : null;
 }
+
+export interface MapViewPadding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+// The map container width from which the desktop layout applies (Tailwind md).
+const REGION_DIVE_WIDE_MIN_WIDTH = 768;
+// Measured on a 375x812 phone (map 375x626): the chips cover the top ~100 px, the timeline the bottom ~120 px.
+export const REGION_DIVE_NARROW_PADDING: MapViewPadding = { top: 100, right: 28, bottom: 120, left: 28 };
+// Not measured: the full-width timeline is taller with its labels, and the layer panel sits top right.
+export const REGION_DIVE_WIDE_PADDING: MapViewPadding = { top: 100, right: 48, bottom: 140, left: 48 };
+
+export function regionDivePadding(width: number): MapViewPadding {
+  return width < REGION_DIVE_WIDE_MIN_WIDTH ? REGION_DIVE_NARROW_PADDING : REGION_DIVE_WIDE_PADDING;
+}
+
+// Mapbox GL tiles are 512 px: the world is 512 * 2^zoom px wide.
+const MAPBOX_TILE_SIZE = 512;
+const MERCATOR_MAX_LAT = 85.0511287798;
+
+function mercatorX(lon: number, worldSize: number): number {
+  return ((lon + 180) / 360) * worldSize;
+}
+
+function mercatorY(lat: number, worldSize: number): number {
+  const rad = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(Math.PI / 4 + rad / 2)) / Math.PI) / 2) * worldSize;
+}
+
+function lonOfX(x: number, worldSize: number): number {
+  const lon = (x / worldSize) * 360 - 180;
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+function latOfY(y: number, worldSize: number): number {
+  const n = Math.PI * (1 - (2 * y) / worldSize);
+  return (Math.atan(Math.sinh(n)) * 180) / Math.PI;
+}
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/**
+ * The centre a region dive flies to, at the region's own zoom. A fixed centre can leave
+ * the beach that gives the dot its verdict under the chips or the timeline on a phone,
+ * so the centre moves by the least amount that puts that beach on the edge of the view
+ * left open by the padding. A beach already in view, or bad input, keeps the centre.
+ */
+export function regionDiveCenter(input: {
+  center: { lat: number; lon: number };
+  zoom: number;
+  bestBeach?: { lat: number; lon: number } | null;
+  width: number;
+  height: number;
+  padding: MapViewPadding;
+}): { lat: number; lon: number } {
+  const { center, zoom, bestBeach, width, height, padding } = input;
+  if (!bestBeach) return center;
+  const numbers = [center.lat, center.lon, zoom, bestBeach.lat, bestBeach.lon, width, height,
+    padding.top, padding.right, padding.bottom, padding.left];
+  if (!numbers.every(isFiniteNumber)) return center;
+  if (width <= 0 || height <= 0 || Math.min(padding.top, padding.right, padding.bottom, padding.left) < 0) return center;
+  if (padding.left + padding.right >= width || padding.top + padding.bottom >= height) return center;
+  if (Math.abs(center.lat) > MERCATOR_MAX_LAT || Math.abs(bestBeach.lat) > MERCATOR_MAX_LAT) return center;
+
+  const worldSize = MAPBOX_TILE_SIZE * 2 ** zoom;
+  const centerX = mercatorX(center.lon, worldSize);
+  const centerY = mercatorY(center.lat, worldSize);
+  // The shorter way round, so a region near the antimeridian does not shift the long way.
+  let dx = mercatorX(bestBeach.lon, worldSize) - centerX;
+  dx -= Math.round(dx / worldSize) * worldSize;
+  const dy = mercatorY(bestBeach.lat, worldSize) - centerY;
+
+  // The beach's offset from the view centre must lie in the padded view.
+  const minX = padding.left - width / 2;
+  const maxX = width / 2 - padding.right;
+  const minY = padding.top - height / 2;
+  const maxY = height / 2 - padding.bottom;
+  const shiftX = dx < minX ? dx - minX : dx > maxX ? dx - maxX : 0;
+  const shiftY = dy < minY ? dy - minY : dy > maxY ? dy - maxY : 0;
+  if (shiftX === 0 && shiftY === 0) return center;
+
+  const lat = latOfY(centerY + shiftY, worldSize);
+  return {
+    lat: Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat)),
+    lon: lonOfX(centerX + shiftX, worldSize),
+  };
+}

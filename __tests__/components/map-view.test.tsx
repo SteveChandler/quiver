@@ -1037,6 +1037,38 @@ describe("MapView", () => {
       }
     });
 
+    it("keeps a region's bestBeach, and leaves out a missing or bad one without dropping the region", async () => {
+      process.env[FLAG] = "true";
+      const bestBeach = { lat: 21.66, lon: -158.05 };
+      respond(200, {
+        data: {
+          regions: [
+            { ...hawaii, bestBeach },
+            { ...hawaii, id: "old" },
+            { ...hawaii, id: "bad-lat", bestBeach: { lat: Number.NaN, lon: -158.05 } },
+            { ...hawaii, id: "bad-shape", bestBeach: "north shore" },
+          ],
+        },
+      });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toHaveLength(4));
+      const dots = lastMapContentProps.regionDots as Array<Record<string, unknown>>;
+      expect(dots[0]).toEqual({ ...hawaii, bestBeach });
+      for (const dot of dots.slice(1)) expect(dot).not.toHaveProperty("bestBeach");
+    });
+
+    it("flies a dive to the map's dive centre, but loads the region around its own centre", async () => {
+      process.env[FLAG] = "true";
+      respond(200, { data: { regions: [hawaii] } });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toEqual([hawaii]));
+      mockLoadNearbyBeaches.mockClear();
+      const diveCenter = { lat: 21.1, lon: -157.9 };
+      act(() => (lastMapContentProps.onRegionSelect as (region: unknown, center: unknown) => void)(hawaii, diveCenter));
+      expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "region", center: diveCenter, zoom: 6.5 });
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(20.902, -157.738, { background: true, regionSetId: "hawaii" });
+    });
+
     it("goes back to the nearby list after a pan by hand", async () => {
       process.env[FLAG] = "true";
       respond(200, { data: { regions: [hawaii] } });
