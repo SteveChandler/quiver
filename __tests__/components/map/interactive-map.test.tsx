@@ -3954,6 +3954,38 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveBeachMarker("other-0")).toBeInstanceOf(HTMLElement));
     });
 
+    it("shows no empty note when the first batch of a new coast lands with no data", async () => {
+      mockMapZoom = 12;
+      let releaseHeld!: () => void;
+      const held = new Promise<void>((resolve) => { releaseHeld = resolve; });
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "https://example.test");
+        const ids = (url.searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        if (ids.includes(beachB.id)) {
+          await held;
+          return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+        }
+        if (ids.includes(beachA.id)) return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+        return { ok: true, status: 200, json: async () => timelineResponse(ids, "2026-07-10T20:00:00.000Z", 8, false) } as Response;
+      }) as unknown as typeof fetch;
+      const coast = Array.from({ length: 20 }, (_, index) =>
+        ({ id: `coast-${index}`, name: `Coast ${index}`, lat: 21.3 + index * 0.01, lon: -157.85 }) as import("@/types/database").Beach);
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const { rerender } = render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} />);
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
+      rerender(<InteractiveMap beaches={[...coast, beachB]} {...globeTimelineProps(true)} />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("coast-0"), expect.anything());
+      expect(screen.queryByTestId("swell-field-empty-note")).not.toBeInTheDocument();
+      await act(async () => {
+        releaseHeld();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      await waitFor(() => expect(liveBeachMarker(beachB.id)).toBeInstanceOf(HTMLElement));
+    });
+
     it("keeps the dots and the timeline on screen through a search on the globe", async () => {
       global.fetch = respondWith((ids) => labelledTimeline(ids));
       const onHourlyTimelineLoaded = jest.fn();

@@ -2005,6 +2005,8 @@ export function InteractiveMap({
                 onBatchLoaded: verdictDotMarkers && !sharesLoadedBeach
                   ? (partial) => {
                       if (!isCurrentRequest()) return;
+                      // A batch with no data would replace the kept frame with nothing.
+                      if (partial.forecastStatus !== "ready") return;
                       commitResult(partial, false);
                       applyTimelineResult(partial);
                     }
