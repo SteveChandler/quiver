@@ -6,7 +6,6 @@ import {
   resolveRegionTimezone,
   type RegionalForecastSummary,
 } from "@/lib/utils/regional-forecast-utils";
-import { scoreLabel } from "@/lib/utils/score-color-utils";
 import type { Beach } from "@/types/database";
 
 /** One card in the guest home page row "Tomorrow near {region}". */
@@ -16,12 +15,8 @@ export interface LandingTomorrowCard {
   city: string | null;
   href: string | null;
   photoUrl: string | null;
-  /** scoreLabel() of the beach's day score; null when there is no rated day. */
-  ratingLabel: string | null;
   /** Same formatter as the /forecast outlook; null when there is no height. */
   waveHeightLabel: string | null;
-  /** The hub's best-window label, only when that window starts tomorrow. */
-  windowLabel: string | null;
 }
 
 export interface LandingTomorrowPayload {
@@ -64,8 +59,12 @@ function hrefFor(beach: BeachIdentity | undefined): string | null {
 
 /**
  * Tomorrow's ranked beaches for one region, from the cached /forecast summary.
- * Label, height and window use the hub's own formatters. With no rated day,
- * or with positive calls held, the numbers are left out, never filled in.
+ *
+ * No rating label and no best window: the regional day score and the hub's
+ * week-best window are not what the beach page shows for tomorrow (measured
+ * 2026-12-03: 3 of 4 San Diego labels differed), and each card links to that
+ * page. The height uses the /forecast outlook formatter. With no ranked day
+ * the height is left out, never filled in.
  */
 export function buildTomorrowCards({
   summary,
@@ -84,27 +83,16 @@ export function buildTomorrowCards({
   if (!day || day.topBeaches.length === 0) return [];
 
   const beachById = new Map(beaches.map((beach) => [beach.id, beach]));
-  const callsAvailable = summary.recommendationAvailability?.state === "available";
 
   return day.topBeaches.slice(0, LANDING_TOMORROW_CARD_LIMIT).map((ranked) => {
     const beach = beachById.get(ranked.id);
-    const window = callsAvailable
-      ? summary.bestSurfWindows?.find(
-          (candidate) =>
-            candidate.beach.id === ranked.id &&
-            formatInTimeZone(new Date(candidate.startIso), candidate.timezone, "yyyy-MM-dd") ===
-              tomorrow,
-        )
-      : undefined;
     return {
       beachId: ranked.id,
       name: ranked.name,
       city: beach?.city ?? null,
       href: hrefFor(beach),
       photoUrl: photoByBeachId.get(ranked.id) ?? null,
-      ratingLabel: callsAvailable ? scoreLabel(ranked.score) : null,
       waveHeightLabel: ranked.waveHeight > 0 ? formatWaveHeightRange(ranked.waveHeight) : null,
-      windowLabel: window?.localTimeLabel ?? null,
     };
   });
 }
@@ -119,8 +107,6 @@ export function buildNameOnlyCards(
     city: beach.city ?? null,
     href: hrefFor(beach),
     photoUrl: beach.photo_url ?? null,
-    ratingLabel: null,
     waveHeightLabel: null,
-    windowLabel: null,
   }));
 }

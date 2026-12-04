@@ -105,7 +105,7 @@ describe("GET /api/landing/tomorrow", () => {
     expect(mockPageData).toHaveBeenCalledWith(FORECAST_REGIONS["southern-california"]);
   });
 
-  it("reads tomorrow, not today, with the hub's label, height and window", async () => {
+  it("reads tomorrow, not today, with the outlook's height formatter", async () => {
     const body = await (await GET(request("?region=san-diego"))).json();
 
     expect(body.region.slug).toBe("san-diego");
@@ -116,9 +116,7 @@ describe("GET /api/landing/tomorrow", () => {
         city: "La Jolla",
         href: expect.stringContaining("la-jolla-shores"),
         photoUrl: "https://images.example.com/b1.jpg",
-        ratingLabel: "FAIR",
         waveHeightLabel: "4-5ft",
-        windowLabel: "8:30-11:00 AM",
       },
       {
         beachId: "b2",
@@ -126,12 +124,14 @@ describe("GET /api/landing/tomorrow", () => {
         city: "San Diego",
         href: expect.stringContaining("blacks-beach"),
         photoUrl: null,
-        ratingLabel: "MEH",
         waveHeightLabel: "6-7ft",
-        // Blacks' best window is on Saturday, so tomorrow's card has none.
-        windowLabel: null,
       },
     ]);
+  });
+
+  it("never sends a rating label or a window, which the beach page computes differently", async () => {
+    const body = JSON.stringify(await (await GET(request("?region=san-diego"))).json());
+    expect(body).not.toMatch(/FAIR|MEH|ratingLabel|windowLabel|8:30-11:00 AM/);
   });
 
   it("falls back to the default region for an unknown slug", async () => {
@@ -139,15 +139,6 @@ describe("GET /api/landing/tomorrow", () => {
     expect(body.region.slug).toBe("southern-california");
     const prototypeKey = await (await GET(request("?region=toString"))).json();
     expect(prototypeKey.region.slug).toBe("southern-california");
-  });
-
-  it("drops the rating and window while positive calls are held", async () => {
-    mockPageData.mockImplementation(async (region: { slug: string }) => ({
-      beaches,
-      summary: { ...summaryWithTomorrow(region.slug), recommendationAvailability: { state: "none" } },
-    }));
-    const body = await (await GET(request("?region=san-diego"))).json();
-    expect(body.cards[0]).toMatchObject({ ratingLabel: null, windowLabel: null, waveHeightLabel: "4-5ft" });
   });
 
   it("returns names and photos without numbers when the summary is empty", async () => {
@@ -161,9 +152,7 @@ describe("GET /api/landing/tomorrow", () => {
       expect.objectContaining({
         name: "Blacks Beach",
         photoUrl: "/images/blacks.webp",
-        ratingLabel: null,
         waveHeightLabel: null,
-        windowLabel: null,
       }),
     ]);
   });
@@ -175,7 +164,7 @@ describe("GET /api/landing/tomorrow", () => {
     warn.mockRestore();
 
     expect(body.cards).toHaveLength(1);
-    expect(body.cards[0]).toMatchObject({ ratingLabel: null, waveHeightLabel: null });
+    expect(body.cards[0]).toMatchObject({ name: "Blacks Beach", waveHeightLabel: null });
   });
 
   it("is CDN-cacheable per region and ignores coordinates", async () => {
