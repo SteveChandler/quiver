@@ -17,6 +17,10 @@ const CACHE_CONTROL = "public, s-maxage=900, stale-while-revalidate=1800";
 // A pass with a failed region is served, but only briefly, and never stored.
 const DEGRADED_CACHE_CONTROL = "public, s-maxage=60";
 const CACHE_SECONDS = 900;
+// unstable_cache stores no degraded pass, so keep the last one here; otherwise every
+// request repeats the full pass, up to the deadline, until a region recovers.
+const DEGRADED_MEMORY_MS = 60_000;
+let lastDegraded: { hourIso: string; result: MapRegionVerdictsResult; expiresAt: number } | null = null;
 
 class DegradedRegionVerdicts extends Error {
   constructor(readonly result: MapRegionVerdictsResult) {
@@ -73,11 +77,15 @@ async function regionVerdictsHandler(request: NextRequest): Promise<NextResponse
   }
 
   const hourIso = currentForecastHour(new Date()).toISOString();
+  if (lastDegraded?.hourIso === hourIso && Date.now() < lastDegraded.expiresAt) {
+    return NextResponse.json({ data: lastDegraded.result }, { headers: { "Cache-Control": DEGRADED_CACHE_CONTROL } });
+  }
   try {
     const result = await sharedRegionVerdicts(hourIso);
     return NextResponse.json({ data: result }, { headers: { "Cache-Control": CACHE_CONTROL } });
   } catch (error) {
     if (!(error instanceof DegradedRegionVerdicts)) throw error;
+    lastDegraded = { hourIso, result: error.result, expiresAt: Date.now() + DEGRADED_MEMORY_MS };
     console.warn("[api/map/region-verdicts] degraded pass", { failed: error.result.failedRegionIds });
     return NextResponse.json({ data: error.result }, { headers: { "Cache-Control": DEGRADED_CACHE_CONTROL } });
   }

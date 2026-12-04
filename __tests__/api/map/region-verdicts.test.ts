@@ -125,6 +125,22 @@ describe("map region verdicts (map_globe_intro)", () => {
   });
 
   describe("GET /api/map/region-verdicts", () => {
+    // The route keeps a degraded pass in memory for its hour, so each test runs in its own hour.
+    const HOUR_MS = 60 * 60 * 1000;
+    let testHour = 0;
+    beforeEach(() => {
+      testHour += 1;
+      jest.useFakeTimers({
+        now: Date.UTC(2026, 11, 3, 0, 5) + testHour * HOUR_MS,
+        doNotFake: [
+          "hrtime", "nextTick", "performance", "queueMicrotask", "requestAnimationFrame", "cancelAnimationFrame",
+          "requestIdleCallback", "cancelIdleCallback", "setImmediate", "clearImmediate", "setInterval",
+          "clearInterval", "setTimeout", "clearTimeout",
+        ],
+      });
+    });
+    afterEach(() => jest.useRealTimers());
+
     async function get(path: string): Promise<Response> {
       const { GET } = await import("@/app/api/map/region-verdicts/route");
       return GET(new NextRequest(`http://localhost${path}`));
@@ -149,6 +165,28 @@ describe("map region verdicts (map_globe_intro)", () => {
       const { data } = await response.json();
       expect(data.regions.find((region: { id: string }) => region.id === "hawaii").best).toBeNull();
       expect(data.regions.find((region: { id: string }) => region.id === "florida").best).toBe("Maybe");
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it("serves a degraded pass from memory for 60 s, then runs a new pass", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      bulkAnswers(() => "Maybe", (ids) => ids.some((id) => hawaiiIds.has(id)));
+      await get("/api/map/region-verdicts");
+      bulkAnswers(() => "Skip");
+      mockBulk.mockClear();
+
+      jest.setSystemTime(Date.now() + 59_000);
+      const held = await get("/api/map/region-verdicts");
+      expect(held.headers.get("cache-control")).toBe("public, s-maxage=60");
+      expect((await held.json()).data.regions.find((region: { id: string }) => region.id === "hawaii").best).toBeNull();
+      expect(mockBulk).not.toHaveBeenCalled();
+
+      jest.setSystemTime(Date.now() + 2_000);
+      const fresh = await get("/api/map/region-verdicts");
+      expect(fresh.headers.get("cache-control")).toBe("public, s-maxage=900, stale-while-revalidate=1800");
+      expect((await fresh.json()).data.regions.find((region: { id: string }) => region.id === "hawaii").best).toBe("Skip");
+      expect(mockBulk).toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
       warn.mockRestore();
     });
