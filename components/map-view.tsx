@@ -16,6 +16,15 @@ import {
   type MapCameraOwner,
 } from "@/components/map/map-camera-command";
 import { type SwellLayerId } from "@/components/map/swell-map-theme";
+import {
+  isGlobeSpaceZoom,
+  isPlainMapOpen,
+  resolveMapGlobeMode,
+  shouldReloadBeachListAfterZoom,
+  type MapGlobeMode,
+} from "@/components/map/map-globe-intro";
+import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
+import type { RegionDot } from "@/components/map/map-marker-builder";
 import { useProfileContext } from "@/context/profile-context";
 import type { Beach } from "@/types/database";
 
@@ -109,12 +118,47 @@ async function resolveLastViewedCenter(): Promise<{
   }
 }
 
+const REGION_VERDICTS = new Set(["Worth it", "Maybe", "Skip"]);
+const REGION_DOTS_RETRY_MS = 3000;
+
+function parseRegionDots(payload: unknown): RegionDot[] | null {
+  const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
+  if (!Array.isArray(regions) || regions.length === 0) return null;
+  const dots = regions.flatMap((region): RegionDot[] => {
+    const { id, name, center, zoom, best } = (region ?? {}) as Partial<RegionDot>;
+    if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
+    if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
+    return [{ id, name, center, zoom, best: best && REGION_VERDICTS.has(best) ? best : null }];
+  });
+  return dots.length > 0 ? dots : null;
+}
+
+// Read the media query directly: useReducedMotion starts false until its effect runs.
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function MapView() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = useRoutePathname();
   const isShareView = searchParams.get("share") === "1";
+  // Decided once at mount: a later URL change must not replay the opening.
+  const [globeMode] = useState<MapGlobeMode>(() =>
+    resolveMapGlobeMode({
+      flagEnabled: isMapGlobeIntroEnabled(),
+      isPlainOpen: isPlainMapOpen(searchParams),
+      reducedMotion: prefersReducedMotion(),
+    }),
+  );
   const [showFieldGuide, setShowFieldGuide] = useState(false);
+  // Null while loading draws no region dots; undefined (both tries failed) turns them
+  // off, so the map shows beach dots at every zoom. Search still works.
+  const [regionDots, setRegionDots] = useState<RegionDot[] | null | undefined>(null);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraOwnerRef = useRef<MapCameraOwner>("initial");
@@ -194,6 +238,9 @@ export function MapView() {
     toggleBreakType,
     clearAllFilters,
   } = useBeachSearch();
+  // Read at gesture end without re-creating the interaction handler per list.
+  const filteredBeachesRef = useRef(filteredBeaches);
+  filteredBeachesRef.current = filteredBeaches;
   const { customSpots } = useCustomSpots();
   const viewCenter = exploredCenter ?? cameraCommand?.center ?? null;
   const viewTimezone = useMemo(
@@ -441,6 +488,61 @@ export function MapView() {
     [issueCameraCommand, setSelectedBeach]
   );
 
+  useEffect(() => {
+    if (globeMode === "off") return;
+    const controller = new AbortController();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (retriesLeft: number): Promise<void> => {
+      let dots: RegionDot[] | null = null;
+      try {
+        const response = await fetch("/api/map/region-verdicts", {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`region verdicts returned ${response.status}`);
+        dots = parseRegionDots(await response.json());
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.warn("[map] region dots unavailable", error);
+      }
+      if (controller.signal.aborted) return;
+      if (dots) {
+        setRegionDots(dots);
+        return;
+      }
+      // Beach dots hide below the region zoom, so without region dots the planet is bare.
+      if (retriesLeft === 0) {
+        setRegionDots(undefined);
+        return;
+      }
+      retryTimer = setTimeout(() => void load(retriesLeft - 1), REGION_DOTS_RETRY_MS);
+    };
+    void load(1);
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+    };
+  }, [globeMode]);
+
+  // A region dot dives to the region and loads its own beaches, not a radius.
+  // A later pan or zoom by hand goes back to the nearby list.
+  const handleRegionSelect = useCallback(
+    (region: RegionDot) => {
+      setSelectedBeach(null);
+      setLocationDeniedPromptDismissed(true);
+      issueCameraCommand(
+        { source: "region", center: region.center, zoom: region.zoom },
+        "explicit-command",
+      );
+      lastLocationRef.current = { ...region.center };
+      void loadNearbyBeaches(region.center.lat, region.center.lon, {
+        background: true,
+        regionSetId: region.id,
+      });
+    },
+    [issueCameraCommand, loadNearbyBeaches, setSelectedBeach],
+  );
+
   const handleSuggestionSelect = useCallback(
     (beach: Beach) => {
       handleBeachSelect(beach);
@@ -538,18 +640,32 @@ export function MapView() {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    zoom?: number;
   }) => {
     if (interaction.phase === "end") {
       exploredCenterRef.current = interaction.center;
       setExploredCenter(interaction.center);
-      if (interaction.action === "pan" && !searchQuery.trim()) {
+      if (searchQuery.trim()) return;
+      // A spin of the planet keeps the list: from space the centre is often open
+      // ocean, and an empty list would take every dot off the globe.
+      if (globeMode !== "off" && interaction.zoom !== undefined && isGlobeSpaceZoom(interaction.zoom)) {
+        return;
+      }
+      // On the globe a zoom can travel far (from the planet down to a coast), so a
+      // zoom that ends away from the loaded list reloads it, as a pan does.
+      const reload =
+        interaction.action === "pan" ||
+        (globeMode !== "off" &&
+          interaction.action === "zoom" &&
+          shouldReloadBeachListAfterZoom(interaction.center, filteredBeachesRef.current));
+      if (reload) {
         void loadNearbyBeaches(interaction.center.lat, interaction.center.lon, { background: true });
       }
       return;
     }
     cameraOwnerRef.current = "user";
     setCameraOwner("user");
-  }, [loadNearbyBeaches, searchQuery]);
+  }, [globeMode, loadNearbyBeaches, searchQuery]);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
@@ -629,6 +745,9 @@ export function MapView() {
             onSwellLayerChange={setSwellLayerId}
             swellTimelineMode="expandable-hourly"
             viewTimezone={viewTimezone}
+            globeMode={globeMode}
+            regionDots={globeMode === "off" ? undefined : regionDots}
+            onRegionSelect={handleRegionSelect}
             timelineFocusBeachId={
               selectedBeach?.id
               ?? (cameraCommand?.source === "home" ? homeBeach?.id : null)

@@ -39,6 +39,8 @@ import {
 } from "@/lib/utils/beach-sub-page-crawl-copy";
 import { buildBeachUrl, cityToSlug, isValidStateSlug, regionToSlug, stateToSlug } from "@/lib/utils/beach-url-utils";
 import { slugifyAscii } from "@/lib/utils/text-utils";
+import { buildCitySlug } from "@/lib/seo/city-slug-utils";
+import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
 import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
 import {
@@ -309,7 +311,7 @@ export async function renderBeachSubPage({
                 seasonalTrendsHref={
                   // /water-temp/{city} guides exist only for US cities.
                   isValidStateSlug(stateToSlug(beach.state))
-                    ? `/water-temp/${cityToSlug(beach.city)}#seasonal-trends`
+                    ? `/water-temp/${buildCitySlug(beach.city ?? "", stateToSlug(beach.state), COLLISION_CITY_MAP)}#seasonal-trends`
                     : undefined
                 }
                 seasonalTrendsLocation={beach.city || "the area"}

@@ -12,7 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ChevronDown, ChevronUp, LoaderCircle } from "lucide-react";
+import { ChevronDown, ChevronUp, Globe2, LoaderCircle } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import type { PaintSpecification } from "mapbox-gl";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
@@ -40,6 +40,9 @@ import {
   type MarkerBuilderDeps,
   type MapDisplayMode,
   type MapMarkerDisplay,
+  createRegionVerdictDot,
+  regionDotsInDrawOrder,
+  type RegionDot,
 } from "@/components/map/map-marker-builder";
 import {
   loadBeachesAndWaveHeights,
@@ -77,6 +80,7 @@ import {
   SWELL_FIELD_DARK_STAGE_DIM,
   SWELL_FIELD_DARK_STAGE_WATER,
   SWELL_FIELD_DARK_STAGE_DASH_LENGTH_SCALE,
+  SWELL_MAP_GLOBE_FOG,
   SWELL_MAP_LEGEND_SURFACE,
   SWELL_MAP_SURFACE,
   SWELL_MAP_STICKER_SHADOW,
@@ -123,6 +127,22 @@ import { captureClientPostHogEventAfterConsent } from "@/lib/posthog-client";
 import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
 import type { MapCameraCommand } from "@/components/map/map-camera-command";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
+import {
+  GLOBE_INTRO_CENTER,
+  GLOBE_FACE_COAST_DURATION_MS,
+  GLOBE_INTRO_FLY_DURATION_MS,
+  GLOBE_INTRO_TURN_SEGMENT_MS,
+  GLOBE_INTRO_ZOOM,
+  GLOBE_VIEW_CONTROL_MIN_ZOOM,
+  initialGlobeIntroPhase,
+  isGlobeSpaceZoom,
+  isMapKeyboardMove,
+  nextGlobeTurnCenter,
+  shouldDiveToBeach,
+  regionDotMetricsForZoom,
+  showsRegionDots,
+  type GlobeIntroPhase,
+} from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
 import { formatDisplaySwellPeriod } from "@/lib/domains/conditions/display-swell";
 import {
@@ -156,6 +176,13 @@ const PARTICLE_VELOCITY_SMOOTHING: Record<FlowComponentId, number> = {
 const HOUR_MS = 60 * 60 * 1000;
 
 const EMPTY_FLOW_FIELD: FlowField = { cols: 0, rows: 0, cells: [] };
+
+// Command bounds go straight to Mapbox fitBounds, so they are [[lon, lat], [lon, lat]].
+function boundsCenter(bounds: MapCameraCommand["bounds"]): { lat: number; lon: number } | null {
+  if (!bounds) return null;
+  return { lon: (bounds[0][0] + bounds[1][0]) / 2, lat: (bounds[0][1] + bounds[1][1]) / 2 };
+}
+
 
 function clearMapDebugCenter(): void {
   if (
@@ -388,6 +415,8 @@ interface InteractiveMapProps {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    /** Camera zoom at the end of the gesture (end phase only). */
+    zoom?: number;
   }) => void;
   onLocationMove?: (latlng: mapboxgl.LngLat, beach: Beach) => void;
   onBoundsChange?: (
@@ -441,6 +470,28 @@ interface InteractiveMapProps {
   placementPinDraggable?: boolean;
   onPlacementPinChange?: (latlng: mapboxgl.LngLat) => void;
   onMapLoadFailure?: (reason: string) => void;
+  /** Globe projection with the Deep Twilight atmosphere. Read once at mount. */
+  globeProjection?: boolean;
+  /**
+   * Open at the planet view and stay there until the user acts. Opening location
+   * commands only turn the globe to face that coast. Read at mount to start;
+   * turning false later (an explicit command) ends the opening at once.
+   */
+  globeIntro?: boolean;
+  /** With globeIntro: the planet turns slowly until the first input. Read at mount. */
+  globeIntroTurn?: boolean;
+  /**
+   * map_globe_intro markers: verdict dots only. No wave-height pills, no beach
+   * marker before its forecast resolves, and "No read" as a plain solid dot.
+   */
+  verdictDotMarkers?: boolean;
+  /**
+   * map_globe_intro region dots. Undefined = off. Below the region zoom the map
+   * draws these and no beach or spot dots; null (loading, error) draws none.
+   */
+  regionDots?: RegionDot[] | null;
+  /** A click on a region dot; the parent dives there and loads its beaches. */
+  onRegionSelect?: (region: RegionDot) => void;
 }
 
 const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
@@ -611,11 +662,35 @@ export function InteractiveMap({
   placementPinDraggable = true,
   onPlacementPinChange,
   onMapLoadFailure,
+  globeProjection = false,
+  globeIntro = false,
+  globeIntroTurn = true,
+  verdictDotMarkers = false,
+  regionDots,
+  onRegionSelect,
 }: InteractiveMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRetryButtonRef = useRef<HTMLButtonElement>(null);
   const shouldRestoreMapFocusRef = useRef(false);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  // The map is built once, so the globe choice is fixed at mount.
+  const globeProjectionRef = useRef(globeProjection);
+  const globeIntroAtMountRef = useRef(globeIntro);
+  const [globeIntroPhase, setGlobeIntroPhaseState] = useState<GlobeIntroPhase>(() =>
+    initialGlobeIntroPhase({ planet: globeIntro, turn: globeIntroTurn }),
+  );
+  // Map event handlers read the ref; effects re-run from the state.
+  const globeIntroPhaseRef = useRef<GlobeIntroPhase>(globeIntroPhase);
+  const setGlobeIntroPhase = useCallback((phase: GlobeIntroPhase): void => {
+    globeIntroPhaseRef.current = phase;
+    setGlobeIntroPhaseState(phase);
+  }, []);
+  // True while the camera is in space: the next explicit command dives to the coast
+  // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
+  // stopped mid-air by another command still lands later.
+  const globeLandingPendingRef = useRef(globeIntro);
+  // Set when the user takes the globe; later opening commands no longer move the camera.
+  const globeUserTookCameraRef = useRef(false);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
   const markerSignatureRef = useRef<Record<string, string>>({});
   const placementMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -649,6 +724,8 @@ export function InteractiveMap({
   );
   const lastPopulateKeyRef = useRef<string | null>(null);
   const populateRequestIdRef = useRef(0);
+  // True while the globe shows the frame kept from before a camera move.
+  const keptFrameIsStaleRef = useRef(false);
   const populateAbortControllerRef = useRef<AbortController | null>(null);
   const forecastUnavailableRef = useRef(false);
   const swellFieldDataInvalidatedRef = useRef(false);
@@ -702,6 +779,9 @@ export function InteractiveMap({
     Map<string, SwellPartition[]>
   >(new Map());
   const [hourlyTimelineSeed, setHourlyTimelineSeed] = useState<HourlySwellTimeline | null>(null);
+  // Beaches whose forecast load has ended (ready, empty or unavailable). Until then a
+  // verdict dot with no data is a placeholder and stays hidden; after, it reads "No read".
+  const [forecastSettledBeachIds, setForecastSettledBeachIds] = useState<ReadonlySet<string>>(() => new Set());
   const waterMaskCacheRef = useRef<{
     zoomBucket: number;
     verdicts: Map<string, boolean>;
@@ -716,6 +796,10 @@ export function InteractiveMap({
   const [swellFieldBeaches, setSwellFieldBeaches] = useState<Beach[]>([]);
   const [swellFieldLoadStatus, setSwellFieldLoadStatus] =
     useState<SwellFieldLoadStatus>("loading");
+  // Flipped on the zoom event as the camera crosses the region zoom, not at moveend.
+  const [regionDotZoom, setRegionDotZoom] = useState(() => globeIntro);
+  const regionMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const regionDotsEnabled = regionDots !== undefined;
   const [expandableTimelineHeight, setExpandableTimelineHeight] = useState(0);
   const [expandablePlaybackPosition, setExpandablePlaybackPosition] = useState(0);
   const [showAuth, setShowAuth] = useState(false);
@@ -763,6 +847,8 @@ export function InteractiveMap({
   const hourlyTimelineBeachIdsRef = useRef<string[]>([]);
   const lastRegionViewportKeyRef = useRef<string | null>(null);
   const appliedCameraCommandIdRef = useRef<number | null>(null);
+  const latestCameraCommandIdRef = useRef<number | null>(cameraCommand?.id ?? null);
+  latestCameraCommandIdRef.current = cameraCommand?.id ?? null;
   const clusterCleanupRef = useRef<Map<string, () => void>>(new Map());
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onWaveHeightsChangeRef = useRef(onWaveHeightsChange);
@@ -1028,6 +1114,13 @@ export function InteractiveMap({
       activeConditionPartitions.get(beach.id)?.recommendationLabel ?? null,
     ]));
   }, [activeConditionPartitions, initialRecommendationLabelMap, markerBeaches]);
+  // A beach with no row in the loaded timeline has no verdict yet (its scope is
+  // still loading); a row with no partition this hour is a real "No read".
+  const timelineLacksBeach = useCallback(
+    (beachId: string): boolean =>
+      isExpandableTimeline && !(beachId in expandableTimeline.partitionsByBeach),
+    [isExpandableTimeline, expandableTimeline.partitionsByBeach],
+  );
 
   useEffect(() => {
     const activePartitions = isExpandableTimeline
@@ -1295,6 +1388,9 @@ export function InteractiveMap({
   }, [isMapReady, showCalloutForBeach]);
 
   const handleConditionsTap = useCallback((lngLat: mapboxgl.LngLat): void => {
+    // From space a tap on the planet is no request for one beach's conditions.
+    const map = mapRef.current;
+    if (globeProjectionRef.current && map && isGlobeSpaceZoom(map.getZoom())) return;
     const ctx = conditionsCtxRef.current;
     const nearest = nearestBeachInBounds(lngLat.lng, lngLat.lat, ctx.beaches, ctx.bounds);
     if (!nearest) return;
@@ -1308,6 +1404,18 @@ export function InteractiveMap({
 
   const handleConditionsTapRef = useRef(handleConditionsTap);
   useEffect(() => { handleConditionsTapRef.current = handleConditionsTap; }, [handleConditionsTap]);
+
+  // The Globe view control follows the camera at once, not the debounced
+  // clustering zoom, so it never shows from space or hides at the coast.
+  const [globeViewZoom, setGlobeViewZoom] = useState(0);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeProjection) return;
+    const sync = (): void => setGlobeViewZoom(map.getZoom());
+    sync();
+    map.on("moveend", sync);
+    return () => { map.off("moveend", sync); };
+  }, [isMapReady, globeProjection]);
 
   const scheduleBeachPreviewClose = useCallback((): void => {
     clearBeachPreviewCloseTimer();
@@ -1402,6 +1510,7 @@ export function InteractiveMap({
     populateRequestIdRef.current += 1;
     lastPopulateKeyRef.current = null;
     lastViewportRef.current = null;
+    keptFrameIsStaleRef.current = false;
     forecastUnavailableRef.current = false;
     swellFieldDataInvalidatedRef.current = true;
     partitionsMapRef.current = new Map();
@@ -1419,6 +1528,17 @@ export function InteractiveMap({
     setSwellFieldLoadStatus("loading");
     onHourlyTimelineLoadedRef.current?.(null);
     mapRef.current?.triggerRepaint();
+  }, []);
+
+  // Globe path: drop the in-flight load but keep markers, timeline and field on
+  // screen until the next load commits, so a dive never shows an empty map.
+  const abandonSwellForecastLoad = useCallback((): void => {
+    populateAbortControllerRef.current?.abort();
+    populateAbortControllerRef.current = null;
+    populateRequestIdRef.current += 1;
+    lastPopulateKeyRef.current = null;
+    lastViewportRef.current = null;
+    keptFrameIsStaleRef.current = true;
   }, []);
 
   // Helper to check if viewport has significantly changed
@@ -1551,27 +1671,54 @@ export function InteractiveMap({
             },
             debounceMs: 500,
           });
-          // When the conditions callout is enabled (embed), tapping a pin opens
-          // the merged arrows + info view for that beach instead of navigating —
-          // same toggle behavior as a water tap. The callout's "Full forecast"
-          // link is the path to the full page.
-          if (showConditionsOnTap) {
-            if (decideCalloutAction(activeCalloutRef.current?.beachId ?? null, beach.id) === "toggle-off") {
-              removeActiveCallout();
+          const openBeach = (): void => {
+            // When the conditions callout is enabled (embed), tapping a pin opens
+            // the merged arrows + info view for that beach instead of navigating —
+            // same toggle behavior as a water tap. The callout's "Full forecast"
+            // link is the path to the full page.
+            if (showConditionsOnTap) {
+              if (decideCalloutAction(activeCalloutRef.current?.beachId ?? null, beach.id) === "toggle-off") {
+                removeActiveCallout();
+                return;
+              }
+              showCalloutForBeach(beach);
+              onLocationClick?.(
+                beach,
+                mapSpotConditions(beach.id, conditionsCtxRef.current),
+              );
               return;
             }
-            showCalloutForBeach(beach);
+            removeActiveCallout();
             onLocationClick?.(
               beach,
               mapSpotConditions(beach.id, conditionsCtxRef.current),
             );
+          };
+          // On the globe, a dot clicked from above the coast dives to the beach
+          // first, then opens the same preview a coast-zoom click opens.
+          const map = mapRef.current;
+          if (
+            verdictDotMarkers &&
+            map &&
+            Number.isFinite(beach.lat) &&
+            Number.isFinite(beach.lon) &&
+            shouldDiveToBeach(map.getZoom(), initialZoom)
+          ) {
+            removeActiveCallout();
+            map.flyTo({
+              center: [beach.lon as number, beach.lat as number],
+              zoom: initialZoom,
+              duration: GLOBE_INTRO_FLY_DURATION_MS,
+            });
+            map.once("moveend", () => {
+              // A gesture that stops the dive mid-air keeps the user where they are.
+              if (shouldDiveToBeach(map.getZoom(), initialZoom)) return;
+              globeLandingPendingRef.current = false;
+              openBeach();
+            });
             return;
           }
-          removeActiveCallout();
-          onLocationClick?.(
-            beach,
-            mapSpotConditions(beach.id, conditionsCtxRef.current),
-          );
+          openBeach();
         },
         router,
         autoNavigate: showConditionsOnTap ? false : autoNavigateOnMarkerClick,
@@ -1589,6 +1736,7 @@ export function InteractiveMap({
         onPreviewOpen: showConditionsOnTap ? undefined : openBeachPreviewPopup,
         onPreviewHold: clearBeachPreviewCloseTimer,
         onPreviewClose: scheduleBeachPreviewClose,
+        plainNoReadDot: verdictDotMarkers,
       };
       return createWaveHeightBadge(location, waveHeight, deps);
     },
@@ -1610,6 +1758,8 @@ export function InteractiveMap({
       openBeachPreviewPopup,
       clearBeachPreviewCloseTimer,
       scheduleBeachPreviewClose,
+      verdictDotMarkers,
+      initialZoom,
     ]
   );
 
@@ -1708,6 +1858,13 @@ export function InteractiveMap({
         (getAuthGeneration?.() ?? authGeneration) === requestAuthGeneration;
       forecastUnavailableRef.current = false;
       if (partitionsMapRef.current.size === 0) setSwellFieldLoadStatus("loading");
+      if (verdictDotMarkers) {
+        setForecastSettledBeachIds((current) => (current.size === 0 ? current : new Set()));
+      }
+      const settleForecastLoad = (locations: Beach[]): void => {
+        if (!verdictDotMarkers || !isCurrentRequest()) return;
+        setForecastSettledBeachIds(new Set(locations.map((beach) => beach.id)));
+      };
       try {
         let committedWaveHeightMap = new Map<string, number | undefined>();
         let committedDisplayForecastMap = new Map<string, ForecastDisplay | undefined>();
@@ -1758,6 +1915,7 @@ export function InteractiveMap({
           merge: boolean,
           statusOverride?: ForecastLoadStatus,
         ): void => {
+          keptFrameIsStaleRef.current = false;
           committedWaveHeightMap = mergeMapEntries(
             committedWaveHeightMap,
             result.waveHeightMap,
@@ -1833,6 +1991,8 @@ export function InteractiveMap({
             setHourlyTimelineSeed(result.hourlySwellTimeline);
           }
         };
+        const loadedTimelineIds = new Set(hourlyTimelineBeachIdsRef.current);
+        const sharesLoadedBeach = (beaches ?? []).some((beach) => loadedTimelineIds.has(beach.id));
         const preloadedForecast = initialForecastResponsePromiseRef.current;
         initialForecastResponsePromiseRef.current = null;
         const initialResult = await loadBeachesAndWaveHeights(
@@ -1851,6 +2011,17 @@ export function InteractiveMap({
                 timelineFocusBeachId,
                 signal: abortController.signal,
                 onLocationsResolved,
+                // A dive to a new coast shows its dots batch by batch. A list that shares a
+                // beach with the dots on screen loads in one commit, so no dot blinks.
+                onBatchLoaded: verdictDotMarkers && !sharesLoadedBeach
+                  ? (partial) => {
+                      if (!isCurrentRequest()) return;
+                      // A batch with no data would replace the kept frame with nothing.
+                      if (partial.forecastStatus !== "ready") return;
+                      commitResult(partial, false);
+                      applyTimelineResult(partial);
+                    }
+                  : undefined,
               }
             : {
                 skillLevel,
@@ -1863,12 +2034,20 @@ export function InteractiveMap({
               },
         );
         if (!isCurrentRequest()) return;
-        if (initialResult.forecastStatus === "unavailable" && partitionsMapRef.current.size > 0) {
+        // A failed refresh keeps the loaded data, unless that data is a frame the
+        // globe kept from before a camera move: then the failure clears it.
+        if (
+          initialResult.forecastStatus === "unavailable" &&
+          partitionsMapRef.current.size > 0 &&
+          !keptFrameIsStaleRef.current
+        ) {
           lastPopulateKeyRef.current = null;
           setSwellFieldLoadStatus("ready");
+          settleForecastLoad(initialResult.locations);
           return;
         }
         commitResult(initialResult, false);
+        settleForecastLoad(initialResult.locations);
 
         if (swellTimelineMode === "hourly") {
           // Current forecasts and partitions are useful immediately. The absolute
@@ -1900,6 +2079,11 @@ export function InteractiveMap({
         }
       } catch (e) {
         if (!isCurrentRequest()) return;
+        // The globe keeps the last frame through a camera move; once the new load
+        // fails, that frame no longer describes the view, so clear it.
+        // Settle first: the clear ends this request, and a settle after it does nothing.
+        settleForecastLoad(beaches ?? []);
+        if (keptFrameIsStaleRef.current) invalidateSwellForecastState();
         lastPopulateKeyRef.current = null;
         forecastUnavailableRef.current = true;
         setSwellFieldLoadStatus("unavailable");
@@ -1921,6 +2105,8 @@ export function InteractiveMap({
       swellTimelineMode,
       swellTimelineStart,
       timelineFocusBeachId,
+      invalidateSwellForecastState,
+      verdictDotMarkers,
     ]
   );
 
@@ -2571,11 +2757,15 @@ export function InteractiveMap({
     emittedFailureTypesRef.current = new Set();
     setMapLoadFailure(null);
 
+    const opensAtPlanet = globeIntroPhaseRef.current !== "done";
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: "mapbox://styles/mapbox/streets-v11",
-      center: [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
-      zoom: initialZoom,
+      center: opensAtPlanet
+        ? GLOBE_INTRO_CENTER
+        : [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
+      zoom: opensAtPlanet ? GLOBE_INTRO_ZOOM : initialZoom,
+      ...(globeProjectionRef.current ? { projection: "globe" as const } : {}),
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
     });
@@ -2691,6 +2881,8 @@ export function InteractiveMap({
     map.on("styledata", markMapReady);
     map.on("idle", markMapReady);
     const styleLoadHandler = (): void => {
+      // A style load replaces the atmosphere, so set it on each load.
+      if (globeProjectionRef.current) map.setFog({ ...SWELL_MAP_GLOBE_FOG });
       setMapStyleRevision((current) => current + 1);
     };
     map.on("style.load", styleLoadHandler);
@@ -2772,6 +2964,9 @@ export function InteractiveMap({
           }
         ).__quiverMapDebugCenter = { lat: center.lat, lon: center.lng };
       }
+      // The idle globe turn is not a view anyone chose: no tracking, bounds or loads.
+      const introPhase = globeIntroPhaseRef.current;
+      if (introPhase !== "done") return;
       const pendingLeashCommand = pendingLeashCommandRef.current;
       const { lng: longitude, lat: latitude } = map.getCenter();
       if (
@@ -2807,11 +3002,16 @@ export function InteractiveMap({
       handleMoveEndRef.current?.(activeUserGesture ? "user" : "programmatic");
       if (activeUserGesture) {
         activeUserCameraGestureRef.current = null;
+        // A hand zoom to the coast is a landing; a hand zoom out to space arms the next dive.
+        if (globeProjectionRef.current) {
+          globeLandingPendingRef.current = isGlobeSpaceZoom(map.getZoom());
+        }
         const center = map.getCenter();
         onUserCameraInteractionRef.current?.({
           action: activeUserGesture,
           center: { lat: center.lat, lon: center.lng },
           phase: "end",
+          zoom: map.getZoom(),
         });
       }
     };
@@ -2955,7 +3155,8 @@ export function InteractiveMap({
         zoom: regionViewport.zoom ?? map.getZoom(),
       };
     } else {
-      invalidateSwellForecastState();
+      if (globeProjectionRef.current) abandonSwellForecastLoad();
+      else invalidateSwellForecastState();
     }
     releaseSwellFieldLeash(map);
 
@@ -2978,6 +3179,7 @@ export function InteractiveMap({
     regionViewport,
     isMapReady,
     invalidateSwellForecastState,
+    abandonSwellForecastLoad,
     releaseSwellFieldLeash,
   ]);
 
@@ -3005,12 +3207,14 @@ export function InteractiveMap({
       if (badge instanceof HTMLElement) {
         // Nested transforms inflate WebKit's accessibility bounds for map pins.
         const scale = selectedBeachId === beachId ? 1.4 : hoveredBeachId === beachId ? 1.2 : 1;
-        const size = (markerDisplay === "points" ? 18 : 15) * scale;
+        const missing = recommendationLabel === null && !getWaterQualityHold(beach);
+        // Verdict-dot markers keep "No read" as the small solid dot the builder drew.
+        const plainNoRead = missing && verdictDotMarkers;
+        const size = (plainNoRead ? 12 : markerDisplay === "points" ? 18 : 15) * scale;
         badge.style.width = `${size}px`;
         badge.style.height = `${size}px`;
-        badge.style.borderWidth = `${2.5 * scale}px`;
-        const missing = recommendationLabel === null && !getWaterQualityHold(beach);
-        badge.style.borderStyle = missing ? "dashed" : "solid";
+        badge.style.borderWidth = `${(plainNoRead ? 1.5 : 2.5) * scale}px`;
+        badge.style.borderStyle = missing && !plainNoRead ? "dashed" : "solid";
         badge.style.borderColor = missing ? "#64748B" : favoriteBeachIds.has(beachId) ? "#FDB84B" : "#ffffff";
       }
 
@@ -3084,7 +3288,113 @@ export function InteractiveMap({
     conditionScoreMap,
     reducedMotion,
     markerDisplay,
+    verdictDotMarkers,
   ]);
+
+  const applyCameraCommand = useCallback(
+    (map: mapboxgl.Map, command: MapCameraCommand): void => {
+      // A command represents a new location intent. Drop any prior viewport load.
+      // On the globe the old markers, timeline and field stay on screen until the
+      // next load commits, so a dive never shows an empty map.
+      if (command.source !== "pin") {
+        if (globeProjectionRef.current) abandonSwellForecastLoad();
+        else invalidateSwellForecastState();
+      }
+      pendingLeashCommandRef.current = command;
+      setLeashSuspendedCommandId(command.id);
+      releaseSwellFieldLeash(map);
+      const landingPending = globeLandingPendingRef.current;
+      if (command.bounds) {
+        map.fitBounds(command.bounds, {
+          padding: 48,
+          maxZoom: command.zoom ?? 13,
+          ...(landingPending ? { duration: GLOBE_INTRO_FLY_DURATION_MS } : {}),
+        });
+      } else if (command.center) {
+        // From the planet, the current zoom is space: dive to the coast zoom.
+        const zoom = command.zoom ?? (landingPending ? initialZoom : map.getZoom());
+        map.flyTo({
+          center: [command.center.lon, command.center.lat],
+          zoom,
+          // On the globe a region dot dive takes the same 3.5 s as the landing.
+          duration:
+            landingPending || (globeProjectionRef.current && command.source === "region")
+              ? GLOBE_INTRO_FLY_DURATION_MS
+              : 800,
+        });
+        if (landingPending) {
+          // A later command can stop this fly mid-air; only a landing ends the space zoom.
+          map.once("moveend", () => {
+            if (Math.abs(map.getZoom() - zoom) < 0.5) globeLandingPendingRef.current = false;
+          });
+        }
+      }
+      appliedCameraCommandIdRef.current = command.id;
+    },
+    [initialZoom, abandonSwellForecastLoad, invalidateSwellForecastState, releaseSwellFieldLeash],
+  );
+
+  // An explicit command or user camera move ends the globe opening at once.
+  // Declared before the command effect so that effect sees the opening ended.
+  useEffect(() => {
+    if (globeIntro) return;
+    if (globeIntroPhaseRef.current === "done") return;
+    setGlobeIntroPhase("done");
+    mapRef.current?.stop();
+  }, [globeIntro, setGlobeIntroPhase]);
+
+  // Idle turn: chained linear easeTo segments, so moveend fires once a segment.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || globeIntroPhase !== "turning") return;
+    const turn = (): void => {
+      if (globeIntroPhaseRef.current !== "turning") return;
+      const { lng: longitude, lat: latitude } = map.getCenter();
+      map.easeTo({
+        center: nextGlobeTurnCenter({ lon: longitude, lat: latitude }),
+        duration: GLOBE_INTRO_TURN_SEGMENT_MS,
+        easing: (t: number) => t,
+      });
+    };
+    map.on("moveend", turn);
+    turn();
+    return () => {
+      map.off("moveend", turn);
+    };
+  }, [isMapReady, globeIntroPhase]);
+
+  // The first pointer, touch, wheel or keyboard move on the map hands the globe to
+  // the user: the turn stops for good and later opening commands do not move it.
+  // Input elsewhere (search box, toolbar) does not end the opening by itself.
+  const globeIntroRunning = globeIntroPhase !== "done";
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeIntroRunning) return;
+    const container = map.getContainer();
+    const handOver = (): void => {
+      if (globeIntroPhaseRef.current === "done") return;
+      globeUserTookCameraRef.current = true;
+      // Drop the held opening target: the user's drag also hands the camera owner
+      // to "user", and that must not replay the held command as a fly.
+      appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
+      setGlobeIntroPhase("done");
+      map.stop();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isMapKeyboardMove(event.key)) handOver();
+    };
+    const pointerEvents = ["pointerdown", "touchstart", "wheel"] as const;
+    for (const type of pointerEvents) {
+      container.addEventListener(type, handOver, { capture: true, passive: true });
+    }
+    container.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => {
+      for (const type of pointerEvents) {
+        container.removeEventListener(type, handOver, { capture: true });
+      }
+      container.removeEventListener("keydown", onKeyDown, { capture: true });
+    };
+  }, [isMapReady, globeIntroRunning, setGlobeIntroPhase]);
 
   // Camera commands are monotonic. A command is applied once, after the map is
   // ready, and user gestures never create a replacement command.
@@ -3093,32 +3403,27 @@ export function InteractiveMap({
     if (!isMapReady || !map || !cameraCommand) return;
     if (appliedCameraCommandIdRef.current === cameraCommand.id) return;
 
-    // A command represents a new location intent. Invalidate any prior viewport
-    // load before releasing its coastal leash so stale data cannot constrain the
-    // camera back to the previous region when that request resolves.
-    if (cameraCommand.source !== "pin") invalidateSwellForecastState();
-    pendingLeashCommandRef.current = cameraCommand;
-    setLeashSuspendedCommandId(cameraCommand.id);
-    releaseSwellFieldLeash(map);
-    if (cameraCommand.bounds) {
-      map.fitBounds(cameraCommand.bounds, {
-        padding: 48,
-        maxZoom: cameraCommand.zoom ?? 13,
-      });
-    } else if (cameraCommand.center) {
-      map.flyTo({
-        center: [cameraCommand.center.lon, cameraCommand.center.lat],
-        zoom: cameraCommand.zoom ?? map.getZoom(),
-        duration: 800,
-      });
+    // An opening command (GPS, home beach) that resolves after the user took the
+    // globe is not a fly anyone asked for; search and "Use Near Me" end the opening.
+    if (globeIntro && globeUserTookCameraRef.current) {
+      appliedCameraCommandIdRef.current = cameraCommand.id;
+      return;
     }
-    appliedCameraCommandIdRef.current = cameraCommand.id;
-  }, [
-    cameraCommand,
-    isMapReady,
-    invalidateSwellForecastState,
-    releaseSwellFieldLeash,
-  ]);
+    if (globeIntro && globeIntroPhaseRef.current !== "done") {
+      // An opening location never moves the zoom: turn that coast to face the
+      // camera, then the planet rests (a turn would carry the coast away again).
+      appliedCameraCommandIdRef.current = cameraCommand.id;
+      const center = cameraCommand.center ?? boundsCenter(cameraCommand.bounds);
+      if (!center) return;
+      setGlobeIntroPhase("still");
+      map.easeTo({
+        center: [center.lon, center.lat],
+        duration: reducedMotion ? 0 : GLOBE_FACE_COAST_DURATION_MS,
+      });
+      return;
+    }
+    applyCameraCommand(map, cameraCommand);
+  }, [cameraCommand, isMapReady, applyCameraCommand, globeIntro, reducedMotion, setGlobeIntroPhase]);
 
   // Re-populate locations when beaches prop changes (filters applied)
   useEffect(() => {
@@ -3234,7 +3539,9 @@ export function InteractiveMap({
       }
     };
 
-    clusters.forEach((cluster) => {
+    // Below the region zoom the globe shows region dots only.
+    const regionView = regionDotsEnabled && regionDotZoom;
+    if (!regionView) clusters.forEach((cluster) => {
       if (cluster.isCluster && cluster.clusterId !== undefined) {
         const markerId = `cluster-${cluster.clusterId}`;
         const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
@@ -3256,6 +3563,18 @@ export function InteractiveMap({
         );
       } else if (!cluster.isCluster && cluster.beach) {
         const location = cluster.beach;
+        // No placeholder marker while the beach's forecast is still loading, or while a
+        // new timeline scope reloads and every frame label reads null. Once the load has
+        // ended, a beach with no data (a failed batch) draws as "No read" so it can open.
+        // The timeline hook takes a new seed one render late: a beach in the seed still waits.
+        const forecastPending =
+          !forecastSettledBeachIds.has(location.id) ||
+          Boolean(hourlyTimelineSeed && location.id in hourlyTimelineSeed.partitionsByBeach);
+        if (
+          verdictDotMarkers &&
+          forecastPending &&
+          (!initialRecommendationLabelMap.has(location.id) || timelineLacksBeach(location.id))
+        ) return;
         const markerId = `location-${location.id}`;
         const waveHeight = cluster.waveHeight;
         const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
@@ -3289,7 +3608,7 @@ export function InteractiveMap({
       }
     });
 
-    customSpots.forEach((spot) => {
+    if (!regionView) customSpots.forEach((spot) => {
       if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lon)) {
         return;
       }
@@ -3301,9 +3620,12 @@ export function InteractiveMap({
             recommendationLabel: recommendationLabelMap.get(nearestBeachId),
             conditionScore: conditionScoreMap.get(nearestBeachId),
             // Same label Home shows: adjusted to the spot's terrain when analyzed.
-            waveLabel: customSpotDisplays.get(spot.id)?.label
-              ?? displayForecastMap.get(nearestBeachId)?.label
-              ?? null,
+            // Verdict-dot markers never draw the wave-height pill.
+            waveLabel: verdictDotMarkers
+              ? null
+              : customSpotDisplays.get(spot.id)?.label
+                ?? displayForecastMap.get(nearestBeachId)?.label
+                ?? null,
           }
         : undefined;
       const lngLat: [number, number] = [spot.lon, spot.lat];
@@ -3324,6 +3646,27 @@ export function InteractiveMap({
           element.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
+
+            // On the globe a spot dot shares the coast with the beach dots: a click
+            // from above the coast dives there too, and the user picks from up close.
+            const map = mapRef.current;
+            if (
+              verdictDotMarkers &&
+              map &&
+              Number.isFinite(spot.lat) &&
+              Number.isFinite(spot.lon) &&
+              shouldDiveToBeach(map.getZoom(), initialZoom)
+            ) {
+              map.flyTo({
+                center: [spot.lon, spot.lat],
+                zoom: initialZoom,
+                duration: GLOBE_INTRO_FLY_DURATION_MS,
+              });
+              map.once("moveend", () => {
+                if (!shouldDiveToBeach(map.getZoom(), initialZoom)) globeLandingPendingRef.current = false;
+              });
+              return;
+            }
 
             if (onCustomSpotClick) {
               onCustomSpotClick(spot);
@@ -3381,9 +3724,15 @@ export function InteractiveMap({
     customSpots,
     customSpotDisplays,
     onCustomSpotClick,
+    initialZoom,
     isMapReady,
     conditionScoreMap,
     recommendationLabelMap,
+    initialRecommendationLabelMap,
+    verdictDotMarkers,
+    forecastSettledBeachIds,
+    hourlyTimelineSeed,
+    timelineLacksBeach,
     activeConditionPartitions,
     displayForecastMap,
     waterTempMap,
@@ -3396,7 +3745,48 @@ export function InteractiveMap({
     beaches,
     markerBeaches.length,
     swellFieldLoadStatus,
+    regionDotsEnabled,
+    regionDotZoom,
   ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !regionDotsEnabled) return;
+    const container = map.getContainer();
+    const sync = (): void => {
+      const zoom = map.getZoom();
+      setRegionDotZoom(showsRegionDots(zoom));
+      const { size, border, hit } = regionDotMetricsForZoom(zoom);
+      container.style.setProperty("--region-dot-size", `${size}px`);
+      container.style.setProperty("--region-dot-border", `${border}px`);
+      container.style.setProperty("--region-dot-hit", `${hit}px`);
+    };
+    sync();
+    map.on("zoom", sync);
+    return () => {
+      map.off("zoom", sync);
+    };
+  }, [isMapReady, regionDotsEnabled]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
+    regionMarkersRef.current = regionDotsInDrawOrder(regionDots).map((region) =>
+      new mapboxgl.Marker({
+        element: createRegionVerdictDot(region, {
+          reducedMotion,
+          onSelect: (selected) => onRegionSelect?.(selected),
+        }),
+        anchor: "center",
+      })
+        .setLngLat([region.center.lon, region.center.lat])
+        .addTo(map),
+    );
+    return () => {
+      regionMarkersRef.current.forEach((marker) => marker.remove());
+      regionMarkersRef.current = [];
+    };
+  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -3522,13 +3912,17 @@ export function InteractiveMap({
           role="status"
           aria-live="polite"
         >
-          <MapPreloadPreview
-            beaches={markerBeaches}
-            center={initialCenterRef.current}
-            zoom={initialZoom}
-            recommendationLabelMap={recommendationLabelMap}
-            displayForecastMap={displayForecastMap}
-          />
+          {/* The globe opening must not flash a coast still before the planet, and
+              verdict-dot markers must not show its wave-height pills. */}
+          {!globeIntroAtMountRef.current && !verdictDotMarkers && (
+            <MapPreloadPreview
+              beaches={markerBeaches}
+              center={initialCenterRef.current}
+              zoom={initialZoom}
+              recommendationLabelMap={recommendationLabelMap}
+              displayForecastMap={displayForecastMap}
+            />
+          )}
           <div className="relative flex items-center gap-2 rounded-lg border border-white/25 bg-[#151C36]/90 px-4 py-3 text-sm font-medium text-white shadow-lg">
             <LoaderCircle
               className="h-4 w-4 motion-safe:animate-spin"
@@ -3548,6 +3942,35 @@ export function InteractiveMap({
       {showMapChrome && displayMode !== "wave-height" && swellLayerSelector}
       {showMapChrome && displayMode !== "wave-height" && swellTimeline}
       {expandableSwellTimeline}
+      {showMapChrome && globeProjection && globeViewZoom >= GLOBE_VIEW_CONTROL_MIN_ZOOM && (
+        // Same paper sticker as the map legend; sits under Mapbox's info control.
+        <button
+          type="button"
+          aria-label="Globe view"
+          title="Globe view"
+          data-testid="map-globe-view-control"
+          onClick={() => {
+            const map = mapRef.current;
+            if (!map) return;
+            // From space again, the next explicit command dives to the coast zoom.
+            globeLandingPendingRef.current = true;
+            // A beach preview pinned to the coast means nothing from space.
+            removeActiveCallout();
+            closeBeachPreviewPopup();
+            map.flyTo({ zoom: GLOBE_INTRO_ZOOM, duration: GLOBE_INTRO_FLY_DURATION_MS });
+          }}
+          className="pointer-events-auto absolute right-3 top-12 z-10 inline-flex h-11 w-11 items-center justify-center transition-colors hover:bg-[#F5EEDC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
+          style={{
+            background: SWELL_MAP_LEGEND_SURFACE.paper,
+            border: `2px solid ${SWELL_MAP_LEGEND_SURFACE.border}`,
+            borderRadius: SWELL_MAP_STICKER_RADIUS,
+            boxShadow: SWELL_MAP_STICKER_SHADOW,
+            color: SWELL_MAP_LEGEND_SURFACE.ink,
+          }}
+        >
+          <Globe2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
       {showMapChrome && showLeashHint && (
         // One-time, auto-dismissing hint that the field locked the camera to the
         // coast (zoom-out is gone). Top-center, fades out under motion.
@@ -3589,7 +4012,9 @@ export function InteractiveMap({
         )}
       {showMapChrome &&
         showSwellField &&
-        swellFieldLoadStatus === "empty" && (
+        swellFieldLoadStatus === "empty" &&
+        // From space there is never field data; the note would only read as broken.
+        !(globeProjection && isGlobeSpaceZoom(currentZoom)) && (
         <div
           data-testid="swell-field-empty-note"
           className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 px-3 py-1.5 text-[11px] text-white/80"

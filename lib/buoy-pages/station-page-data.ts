@@ -18,6 +18,7 @@ import {
   type ModelHour,
   type ModelSeries,
 } from "./model-at-buoy";
+import { countryName, countryPath, isCodeSlug, regionName, regionPath, stationPath } from "./geo-names";
 import { buildReadingSentence } from "./reading";
 import {
   buildTrendSeries,
@@ -61,8 +62,21 @@ export interface ModelBlock {
   peaks: ModelDayPeak[];
 }
 
+export interface Breadcrumb {
+  name: string;
+  path: string;
+}
+
+/** Which hub pages for the station's country and region would render (not 404). */
+interface HubLinks {
+  country: boolean;
+  region: boolean;
+}
+
 interface StationPageData {
   station: WaveStationRow;
+  /** Buoys, then country and region hubs that render, then the station. */
+  breadcrumbs: Breadcrumb[];
   timeZone: string;
   status: StationStatus;
   index: StationIndexDecision;
@@ -173,6 +187,35 @@ export async function resolveStationSlug(source: BuoyPageSource, slugOrId: strin
   return matches.length === 1 ? matches[0].slug : null;
 }
 
+type HubStation = Pick<WaveStationRow, "active" | "has_wave" | "duplicate_of" | "country_code" | "region">;
+
+/** Same guards as /buoys/[country] and /buoys/[country]/[region]: a code slug and at least one listed station. */
+async function loadHubLinks(source: BuoyPageSource, station: HubStation): Promise<HubLinks> {
+  const country = station.country_code;
+  if (!country || !isCodeSlug(country.toLowerCase())) return { country: false, region: false };
+  const regionPossible = Boolean(station.region && isCodeSlug(station.region.toLowerCase()));
+  // A listed station is on its own hubs, so no read is needed.
+  if (station.active && station.has_wave && !station.duplicate_of) return { country: true, region: regionPossible };
+  const listed = await orEmptyWhenMissing(() => source.listStations({ country }), []);
+  return {
+    country: listed.length > 0,
+    region: regionPossible && listed.some((candidate) => candidate.region === station.region),
+  };
+}
+
+export function buildStationBreadcrumbs(
+  station: Pick<WaveStationRow, "name" | "slug" | "country_code" | "region">,
+  hubs: HubLinks,
+): Breadcrumb[] {
+  const { country_code: country, region } = station;
+  return [
+    { name: "Buoys", path: "/buoys" },
+    ...(country && hubs.country ? [{ name: countryName(country), path: countryPath(country) }] : []),
+    ...(country && region && hubs.region ? [{ name: regionName(country, region), path: regionPath(country, region) }] : []),
+    { name: station.name, path: stationPath(station.slug) },
+  ];
+}
+
 function pageStatus(station: WaveStationRow, latestWaveAt: string | null | undefined, nowMs: number): StationStatus {
   return station.has_wave
     ? classifyStationStatus(station.last_wave_observed_at ?? latestWaveAt, nowMs, liveLimitMs(station))
@@ -216,7 +259,7 @@ export async function loadStationPage(
   const modelRead = statusRead.then((status) =>
     status === "offline" ? null : source.fetchModelAtBuoy(station.lat, station.lon),
   );
-  const [latest, historyRaw, beachLinks, nearbyRaw, model, status] = await Promise.all([
+  const [latest, historyRaw, beachLinks, nearbyRaw, model, status, hubLinks] = await Promise.all([
     latestRead,
     source.getObservationHistory(station.id, (HISTORY_DAYS + 1) * 24, {
       lastWaveObservedAt: station.last_wave_observed_at,
@@ -244,6 +287,14 @@ export async function loadStationPage(
     }),
     modelRead,
     statusRead,
+    loadHubLinks(source, station).catch((error: unknown) => {
+      // Without proof that a hub renders, the crumb could link a 404; drop it for this render.
+      console.warn("[buoy-pages] hub links failed", {
+        station: station.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }),
   ]);
 
   // Start the history at a UTC midnight so regenerations within a day keep the same window.
@@ -266,9 +317,10 @@ export async function loadStationPage(
 
   return {
     kind: "found",
-    degraded: historyRaw === null || nearbyRaw === null,
+    degraded: historyRaw === null || nearbyRaw === null || hubLinks === null,
     data: {
       station,
+      breadcrumbs: buildStationBreadcrumbs(station, hubLinks ?? { country: false, region: false }),
       timeZone,
       status,
       index: evaluateStationIndexability(station, nowMs),

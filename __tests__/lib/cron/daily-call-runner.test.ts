@@ -983,6 +983,118 @@ describe("shared ranking (flag on)", () => {
     refiner.mockReturnValue(null);
   });
 
+  function slowRun(users: number, perUserMs: number) {
+    const profiles = Array.from({ length: users }, (_, index) => ({
+      ...profile, id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    }));
+    const events = new Set<string>();
+    const dayResult = { days: [day([window(blacksId)])] } as CanonicalWeekScoutResponse;
+    const counter = { active: 0, peak: 0 };
+    const mocked = sharedDeps(undefined, {
+      loadProfiles: async () => profiles,
+      rankDay: jest.fn(async () => {
+        counter.active += 1;
+        counter.peak = Math.max(counter.peak, counter.active);
+        await new Promise<void>((resolve) => setTimeout(resolve, perUserMs));
+        counter.active -= 1;
+        return dayResult;
+      }),
+      alreadySentToday: async (id, date) => events.has(`daily_call:${id}:${date}`),
+      enqueue: jest.fn(async ({ dedupeKey }) => {
+        if (dedupeKey) events.add(dedupeKey);
+        return { enqueued: true as const, eventId: "daily-call-event" };
+      }),
+    });
+    const run = async (at: Date, startedAt?: number) => {
+      const pending = runDailyCallCron({ now: at, supabase, deps: mocked, startedAt });
+      await jest.runAllTimersAsync();
+      return pending;
+    };
+    return { profiles, events, counter, mocked, run };
+  }
+
+  async function withFakeClock(body: (warning: jest.SpyInstance) => Promise<void>): Promise<void> {
+    jest.useFakeTimers({ now });
+    const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await body(warning);
+    } finally {
+      warning.mockRestore();
+      jest.useRealTimers();
+    }
+  }
+
+  it.each([
+    { users: 120, perUserMs: 5_000, reached: 120, durationMs: 120_000 },
+    { users: 28, perUserMs: 50_000, reached: 25, durationMs: 250_000 },
+  ])("bounds ranking and counts unreached users ($users users, $perUserMs ms each)", async ({ users, perUserMs, reached, durationMs }) => {
+    await withFakeClock(async (warning) => {
+      const { counter, mocked, run } = slowRun(users, perUserMs);
+      expect(await run(now)).toMatchObject({ evaluated: reached, sent: reached, unreached: users - reached, errors: 0, durationMs });
+      expect(counter.peak).toBe(5);
+      expect(counter.active).toBe(0);
+      expect(mocked.rankDay).toHaveBeenCalledTimes(reached);
+      expect(warning).toHaveBeenCalledTimes(reached < users ? 1 : 0);
+    });
+  });
+
+  it("returns at the drain deadline and counts still-active users as unreached", async () => {
+    await withFakeClock(async () => {
+      // Batches start at 0, 100 and 200 s; the third is still ranking at the 280 s drain deadline.
+      const { counter, mocked, run, events } = slowRun(15, 100_000);
+      const result = await run(now);
+      expect(result).toMatchObject({ evaluated: 10, sent: 10, unreached: 5, errors: 0, durationMs: 280_000 });
+      expect(mocked.rankDay).toHaveBeenCalledTimes(15);
+      // The abandoned workers finish in the background but send nothing, and the returned counts stay as they were.
+      expect(counter.active).toBe(0);
+      expect(events.size).toBe(10);
+      expect(mocked.enqueue).toHaveBeenCalledTimes(10);
+      expect(result.sent).toBe(10);
+    });
+  });
+
+  it("does not count untaken users with Daily Call off as unreached", async () => {
+    await withFakeClock(async () => {
+      const { profiles, run } = slowRun(28, 50_000);
+      // The three profiles past the take deadline have pushes off; they would be skipped, not ranked.
+      for (const late of profiles.slice(25)) late.notifPushEnabled = false;
+      expect(await run(now)).toMatchObject({ sent: 25, unreached: 0 });
+    });
+  });
+
+  it("counts the budget from the route start, not from the runner start", async () => {
+    await withFakeClock(async () => {
+      // The wrapper used 60 s, so the runner stops taking users at 180 s on its own clock.
+      const { mocked, run } = slowRun(28, 50_000);
+      const result = await run(now, Date.now() - 60_000);
+      expect(result).toMatchObject({ evaluated: 20, sent: 20, unreached: 8, durationMs: 260_000 });
+      expect(mocked.rankDay).toHaveBeenCalledTimes(20);
+    });
+  });
+
+  it("does not send to unreached users on the next hourly tick (that day's call is lost)", async () => {
+    await withFakeClock(async () => {
+      const { profiles, events, mocked, run } = slowRun(28, 50_000);
+      expect(await run(now)).toMatchObject({ sent: 25, unreached: 3 });
+      // The cron runs hourly; isSendHour accepts only the first hour after the send time.
+      const nextTick = await run(new Date(now.getTime() + 60 * 60 * 1000));
+      expect(nextTick).toMatchObject({ sent: 0, unreached: 0, skippedCounts: { not_send_hour: 28 } });
+      expect(mocked.enqueue).toHaveBeenCalledTimes(25);
+      expect(events).toEqual(new Set(profiles.slice(0, 25).map(({ id }) => `daily_call:${id}:2026-09-16`)));
+    });
+  });
+
+  it("sends only to unreached users when a second run lands in the same send hour", async () => {
+    await withFakeClock(async () => {
+      const { profiles, events, mocked, run } = slowRun(28, 50_000);
+      expect(await run(now)).toMatchObject({ sent: 25, unreached: 3 });
+      const retry = await run(now);
+      expect(retry).toMatchObject({ sent: 3, unreached: 0, skippedCounts: { already_sent_today: 25 } });
+      expect(mocked.enqueue).toHaveBeenCalledTimes(28);
+      expect(events).toEqual(new Set(profiles.map(({ id }) => `daily_call:${id}:2026-09-16`)));
+    });
+  });
+
   afterEach(() => {
     verdict.mockReset().mockImplementation(
       jest.requireActual("@/lib/alerts/canonical-forecast-verdict").evaluateForecastVerdict,
@@ -1404,7 +1516,10 @@ describe("shared ranking (flag on)", () => {
     try {
       const result = await runDailyCallCron({ now: new Date("2026-09-16T13:08:00.000Z"), supabase, deps: mocked });
       expect(result.skippedCounts.ranking_verdict_mismatch).toBe(total);
-      expect(result.rankingVerdictMismatches?.map((record) => record.userId)).toEqual(ids.slice(0, RANKING_VERDICT_MISMATCH_RECORD_CAP));
+      expect(result.rankingVerdictMismatches).toHaveLength(RANKING_VERDICT_MISMATCH_RECORD_CAP);
+      const sampledIds = new Set(result.rankingVerdictMismatches?.map((record) => record.userId));
+      expect(sampledIds.size).toBe(RANKING_VERDICT_MISMATCH_RECORD_CAP);
+      expect(ids).toEqual(expect.arrayContaining([...sampledIds]));
       expect(Buffer.byteLength(JSON.stringify({ data: result }))).toBeLessThan(8192);
     } finally {
       info.mockRestore();
@@ -2616,7 +2731,7 @@ describe("daily call location freshness", () => {
       const builder: Record<string, unknown> = {};
       let ids: string[] = [];
       builder.select = (fields: string) => { select(fields); return builder; };
-      builder.order = builder.eq = builder.not = builder.range = () => builder;
+      builder.order = builder.eq = builder.not = builder.range = builder.gt = builder.limit = () => builder;
       builder.in = (_column: string, values: string[]) => { ids = values; return builder; };
       builder.is = () => builder;
       builder.then = (resolve: (value: unknown) => void) => resolve({ data: table === "profiles"
@@ -2752,7 +2867,7 @@ describe("loadDailyCallProfiles at signup scale", () => {
     const client = { from: (table: string) => {
       const builder: Record<string, unknown> = {};
       let ids: string[] = [];
-      builder.select = builder.order = builder.range = () => builder;
+      builder.select = builder.order = builder.range = builder.gt = builder.limit = () => builder;
       builder.is = () => builder;
       builder.in = (_column: string, values: string[]) => { ids = values; (inSizes[table] ??= []).push(values.length); return builder; };
       builder.then = (resolve: (value: unknown) => void) => resolve({ error: null, data: table === "profiles" ? profiles
@@ -2775,7 +2890,7 @@ describe("loadDailyCallProfiles at signup scale", () => {
     let call = 0;
     const client = { from: (table: string) => {
       const builder: Record<string, unknown> = {};
-      builder.select = builder.order = builder.range = () => builder;
+      builder.select = builder.order = builder.range = builder.gt = builder.limit = () => builder;
       builder.is = () => builder;
       builder.in = () => builder;
       builder.then = (resolve: (value: unknown) => void) => resolve(table === "profiles" ? { data: profiles, error: null }
@@ -2786,21 +2901,48 @@ describe("loadDailyCallProfiles at signup scale", () => {
     await expect(loadDailyCallProfiles(client)).rejects.toThrow("Failed to load daily-call locations: Bad Request");
   });
 
-  it("reads profiles past the 1,000-row PostgREST cap", async () => {
-    const all = Array.from({ length: 1500 }, (_, n) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`, home_beach_id: null }));
-    const client = { from: (table: string) => {
+  // A table read in id order that honours either offset (range) or keyset (gt + limit) paging.
+  function pagedProfilesClient(table: Array<{ id: string; home_beach_id: null }>, afterFirstPage?: () => void) {
+    let pages = 0;
+    return { from: (name: string) => {
       const builder: Record<string, unknown> = {};
-      let page = [0, 999];
+      let after: string | null = null;
+      let offset = 0;
+      let size = 1000;
       builder.select = builder.order = builder.is = builder.in = () => builder;
-      builder.range = (from: number, to: number) => { page = [from, to]; return builder; };
-      builder.then = (resolve: (value: unknown) => void) => resolve({ error: null,
-        data: table === "profiles" ? all.slice(page[0], Math.min(page[1] + 1, page[0] + 1000)) : [] });
+      builder.gt = (_column: string, id: string) => { after = id; return builder; };
+      builder.limit = (count: number) => { size = count; return builder; };
+      builder.range = (from: number, to: number) => { offset = from; size = to - from + 1; return builder; };
+      builder.then = (resolve: (value: unknown) => void) => {
+        if (name !== "profiles") return resolve({ error: null, data: [] });
+        const sorted = [...table].sort((left, right) => left.id.localeCompare(right.id));
+        const rows = sorted.filter((row) => after === null || row.id > after).slice(offset, offset + Math.min(size, 1000));
+        pages += 1;
+        if (pages === 1) afterFirstPage?.();
+        return resolve({ error: null, data: rows });
+      };
       return builder;
     } } as unknown as SupabaseClient<Database>;
+  }
 
-    const loaded = await loadDailyCallProfiles(client);
+  it("reads profiles past the 1,000-row PostgREST cap", async () => {
+    const all = Array.from({ length: 1500 }, (_, n) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`, home_beach_id: null }));
+
+    const loaded = await loadDailyCallProfiles(pagedProfilesClient(all));
 
     expect(loaded).toHaveLength(1500);
     expect(new Set(loaded.map((row) => row.id)).size).toBe(1500);
+  });
+
+  it("reads each profile once when a signup lands between pages", async () => {
+    const all = Array.from({ length: 1500 }, (_, n) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`, home_beach_id: null }));
+    const table = [...all];
+    // A new profile sorts before the first page and shifts every later row by one position.
+    const client = pagedProfilesClient(table, () => table.push({ id: "00000000-0000-4000-8000-000000000000", home_beach_id: null }));
+
+    const ids = (await loadDailyCallProfiles(client)).map((row) => row.id);
+
+    expect(ids).toHaveLength(new Set(ids).size);
+    expect(ids).toEqual(expect.arrayContaining(all.map((row) => row.id)));
   });
 });
