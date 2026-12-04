@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
 import { LandingFilmBand } from "@/components/landing-page/v2/landing-film-band";
@@ -357,8 +359,8 @@ describe("LandingTomorrowCards", () => {
     await screen.findByText("La Jolla Shores");
     const chips = screen.getAllByTestId("landing-v2-card-tier");
     expect(chips.map((chip) => chip.textContent)).toEqual(["Fair", "Rideable"]);
-    expect(chips[0]).toHaveClass("bg-blue-400", "text-[#11100D]");
-    expect(chips[1]).toHaveClass("bg-[#2D357D]", "text-[#FFFFFF]");
+    expect(chips[0]).toHaveClass("bg-[#BFD2E6]", "text-[#11100D]");
+    expect(chips[1]).toHaveClass("bg-[#F0E5CC]", "text-[#11100D]");
     expect(screen.getByText("La Jolla · Best: Dawn Patrol")).toBeInTheDocument();
     // No window: the city line has no "Best:" and no separator.
     expect(screen.getByText("San Diego")).toBeInTheDocument();
@@ -378,9 +380,22 @@ describe("LandingTomorrowCards", () => {
     expect(screen.getByRole("link", { name: "La Jolla Shores, La Jolla" })).toBeInTheDocument();
   });
 
-  it("colours each chip with the beach page strip's fill for that tier", () => {
+  it("colours each chip with the fill the beach page strip shows for that tier", () => {
+    // The zine layer repaints the strip cells; the chip must follow that
+    // paint, not the Tailwind names in TIER_COLORS.
+    const zine = readFileSync(join(process.cwd(), "app/styles/zine.css"), "utf8");
+    const stripFill = (tier: keyof typeof TIER_COLORS): string => {
+      const name = TIER_COLORS[tier].bg;
+      const selector = name.includes("[")
+        ? `[data-day-card] button[class*="${name}"]`
+        : `[data-day-card] button.${name}`;
+      const at = zine.indexOf(selector);
+      // slate-600 is the one strip fill the zine layer leaves as Tailwind paints it.
+      if (at < 0) return name === "bg-slate-600" ? "#475569" : `no strip fill for ${name}`;
+      return /background-color:\s*(#[0-9A-Fa-f]{6})/.exec(zine.slice(at))?.[1] ?? "no colour";
+    };
     for (const tier of Object.keys(TIER_COLORS) as Array<keyof typeof TIER_COLORS>) {
-      expect(TIER_CHIP_CLASSES[tier].bg).toBe(TIER_COLORS[tier].bg);
+      expect(TIER_CHIP_CLASSES[tier].bg).toBe(`bg-[${stripFill(tier)}]`);
     }
   });
 

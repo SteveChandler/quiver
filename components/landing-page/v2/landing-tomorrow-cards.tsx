@@ -25,17 +25,18 @@ export async function fetchTomorrowCards(regionSlug: string): Promise<LandingTom
 }
 
 /**
- * The beach page strip's fill per tier (`TIER_COLORS[tier].bg`), written out
- * here because Tailwind does not scan lib/. Text is ink or white, whichever
- * passes WCAG AA on that fill: ink is 8.8:1 on amber, 7.5:1 on emerald and
- * 7.4:1 on blue; white is 10.9:1 on #2D357D and 7.6:1 on slate.
+ * The fill each tier has on the beach page strip as the visitor sees it: the
+ * zine layer repaints `TIER_COLORS` there (app/styles/zine.css, "Tier-specific
+ * cream-paper palette"). Hex values, not Tailwind colour names, because the
+ * site theme repaints names such as bg-emerald-500. Ink text is 7:1 or more
+ * on each light fill; white is 7.6:1 on the slate fill.
  */
 export const TIER_CHIP_CLASSES: Record<LandingTomorrowTier, { bg: string; text: string }> = {
-  epic: { bg: "bg-amber-500", text: "text-[#11100D]" },
-  good: { bg: "bg-emerald-500", text: "text-[#11100D]" },
-  fair: { bg: "bg-blue-400", text: "text-[#11100D]" },
-  rideable: { bg: "bg-[#2D357D]", text: "text-[#FFFFFF]" },
-  meh: { bg: "bg-slate-600", text: "text-[#FFFFFF]" },
+  epic: { bg: "bg-[#F2C94C]", text: "text-[#11100D]" },
+  good: { bg: "bg-[#5CB87A]", text: "text-[#11100D]" },
+  fair: { bg: "bg-[#BFD2E6]", text: "text-[#11100D]" },
+  rideable: { bg: "bg-[#F0E5CC]", text: "text-[#11100D]" },
+  meh: { bg: "bg-[#475569]", text: "text-[#FFFFFF]" },
 };
 
 function CardPhoto({ card }: { card: LandingTomorrowCard }): ReactElement {
