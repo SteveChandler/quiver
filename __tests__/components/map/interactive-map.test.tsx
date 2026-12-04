@@ -4009,6 +4009,77 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveBeachMarker("other-0")).toBeInstanceOf(HTMLElement));
     });
 
+    function everBeachMarker(beachId: string, label: string): boolean {
+      return mockMarkerInstances
+        .map((marker) => (marker as unknown as { getElement: () => HTMLElement }).getElement())
+        .some((element) =>
+          element.getAttribute("data-beach-id") === beachId &&
+          element.getAttribute("data-recommendation-label") === label);
+    }
+
+    // The label each beach marker had when it was built (a later refresh rewrites the element).
+    function recordBuiltBeachLabels(): { labels: string[]; restore: () => void } {
+      const Marker = require("mapbox-gl").Marker as jest.Mock;
+      const build = Marker.getMockImplementation()!;
+      const labels: string[] = [];
+      Marker.mockImplementation((options?: { element?: HTMLElement }) => {
+        const element = options?.element;
+        if (element?.getAttribute("data-testid") === "beach-marker") {
+          labels.push(`${element.getAttribute("data-beach-id")}:${element.getAttribute("data-recommendation-label")}`);
+        }
+        return build(options);
+      });
+      return { labels, restore: () => Marker.mockImplementation(build) };
+    }
+
+    it("draws a beach from a failed forecast batch as No read once the load ends", async () => {
+      mockMapZoom = 12;
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "https://example.test");
+        const ids = (url.searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        if (ids.includes(beachB.id)) return { ok: false, status: 500, json: async () => ({}) } as Response;
+        return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+      }) as unknown as typeof fetch;
+      const coast = Array.from({ length: 20 }, (_, index) =>
+        ({ id: `coast-${index}`, name: `Coast ${index}`, lat: 32.8 + index * 0.01, lon: -117.27 }) as import("@/types/database").Beach);
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={[...coast, beachB]} {...globeTimelineProps(true)} />);
+      await waitFor(() => expect(liveBeachMarker("coast-0")).toHaveAttribute("data-recommendation-label", "Maybe"));
+      await waitFor(() => expect(liveBeachMarker(beachB.id)).toHaveAttribute("data-recommendation-label", "No read"));
+      warn.mockRestore();
+    });
+
+    it("never draws a No read placeholder for a beach whose batch is still loading", async () => {
+      mockMapZoom = 12;
+      let releaseHeld!: () => void;
+      const held = new Promise<void>((resolve) => { releaseHeld = resolve; });
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "https://example.test");
+        const ids = (url.searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        if (ids.includes(beachB.id)) await held;
+        return { ok: true, status: 200, json: async () => labelledTimeline(ids) } as Response;
+      }) as unknown as typeof fetch;
+      const coast = Array.from({ length: 20 }, (_, index) =>
+        ({ id: `coast-${index}`, name: `Coast ${index}`, lat: 32.8 + index * 0.01, lon: -117.27 }) as import("@/types/database").Beach);
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      const built = recordBuiltBeachLabels();
+      try {
+        render(<InteractiveMap beaches={[...coast, beachB]} {...globeTimelineProps(true)} />);
+        await waitFor(() => expect(coast.some((beach) => everBeachMarker(beach.id, "Maybe"))).toBe(true));
+        expect(liveBeachMarker(beachB.id)).toBeUndefined();
+        await act(async () => {
+          releaseHeld();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        await waitFor(() => expect(liveBeachMarker(beachB.id)).toHaveAttribute("data-recommendation-label", "Maybe"));
+        expect(built.labels).toContain(`${beachB.id}:Maybe`);
+        expect(built.labels.filter((entry) => entry.endsWith(":No read"))).toEqual([]);
+      } finally {
+        built.restore();
+      }
+    });
+
     it("shows no empty note when the first batch of a new coast lands with no data", async () => {
       mockMapZoom = 12;
       let releaseHeld!: () => void;
@@ -4109,7 +4180,8 @@ describe("InteractiveMap", () => {
       rerender(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} cameraCommand={searchCommand} />);
       await waitFor(() => expect(calls).toBeGreaterThan(1));
       await waitFor(() => expect(screen.queryByTestId("swell-day-timeline")).not.toBeInTheDocument());
-      expect(liveBeachMarker(beachA.id)).toBeUndefined();
+      // The kept "Maybe" is gone; once the load has ended the beach still opens, as "No read".
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toHaveAttribute("data-recommendation-label", "No read"));
     });
   });
 

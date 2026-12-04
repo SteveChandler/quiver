@@ -779,6 +779,9 @@ export function InteractiveMap({
     Map<string, SwellPartition[]>
   >(new Map());
   const [hourlyTimelineSeed, setHourlyTimelineSeed] = useState<HourlySwellTimeline | null>(null);
+  // Beaches whose forecast load has ended (ready, empty or unavailable). Until then a
+  // verdict dot with no data is a placeholder and stays hidden; after, it reads "No read".
+  const [forecastSettledBeachIds, setForecastSettledBeachIds] = useState<ReadonlySet<string>>(() => new Set());
   const waterMaskCacheRef = useRef<{
     zoomBucket: number;
     verdicts: Map<string, boolean>;
@@ -1855,6 +1858,13 @@ export function InteractiveMap({
         (getAuthGeneration?.() ?? authGeneration) === requestAuthGeneration;
       forecastUnavailableRef.current = false;
       if (partitionsMapRef.current.size === 0) setSwellFieldLoadStatus("loading");
+      if (verdictDotMarkers) {
+        setForecastSettledBeachIds((current) => (current.size === 0 ? current : new Set()));
+      }
+      const settleForecastLoad = (locations: Beach[]): void => {
+        if (!verdictDotMarkers || !isCurrentRequest()) return;
+        setForecastSettledBeachIds(new Set(locations.map((beach) => beach.id)));
+      };
       try {
         let committedWaveHeightMap = new Map<string, number | undefined>();
         let committedDisplayForecastMap = new Map<string, ForecastDisplay | undefined>();
@@ -2033,9 +2043,11 @@ export function InteractiveMap({
         ) {
           lastPopulateKeyRef.current = null;
           setSwellFieldLoadStatus("ready");
+          settleForecastLoad(initialResult.locations);
           return;
         }
         commitResult(initialResult, false);
+        settleForecastLoad(initialResult.locations);
 
         if (swellTimelineMode === "hourly") {
           // Current forecasts and partitions are useful immediately. The absolute
@@ -2073,6 +2085,7 @@ export function InteractiveMap({
         lastPopulateKeyRef.current = null;
         forecastUnavailableRef.current = true;
         setSwellFieldLoadStatus("unavailable");
+        settleForecastLoad(beaches ?? []);
         console.error("Error populating locations", e);
       } finally {
         if (populateAbortControllerRef.current === abortController) {
@@ -3547,9 +3560,15 @@ export function InteractiveMap({
       } else if (!cluster.isCluster && cluster.beach) {
         const location = cluster.beach;
         // No placeholder marker while the beach's forecast is still loading, or while a
-        // new timeline scope reloads and every frame label reads null.
+        // new timeline scope reloads and every frame label reads null. Once the load has
+        // ended, a beach with no data (a failed batch) draws as "No read" so it can open.
+        // The timeline hook takes a new seed one render late: a beach in the seed still waits.
+        const forecastPending =
+          !forecastSettledBeachIds.has(location.id) ||
+          Boolean(hourlyTimelineSeed && location.id in hourlyTimelineSeed.partitionsByBeach);
         if (
           verdictDotMarkers &&
+          forecastPending &&
           (!initialRecommendationLabelMap.has(location.id) || timelineLacksBeach(location.id))
         ) return;
         const markerId = `location-${location.id}`;
@@ -3707,6 +3726,8 @@ export function InteractiveMap({
     recommendationLabelMap,
     initialRecommendationLabelMap,
     verdictDotMarkers,
+    forecastSettledBeachIds,
+    hourlyTimelineSeed,
     timelineLacksBeach,
     activeConditionPartitions,
     displayForecastMap,
