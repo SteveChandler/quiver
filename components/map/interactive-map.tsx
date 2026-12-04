@@ -111,8 +111,6 @@ import {
   COMBINED_PARTICLE_COUNT,
   PARTICLE_DASH_LENGTH_SCALE,
   PARTICLE_MOTION_SCALE,
-  SWELL_FIELD_FADE_OUT_ZOOM,
-  SWELL_FIELD_FULL_ZOOM,
   WIND_PARTICLE_SCALE,
   swellFieldZoomOpacity,
 } from "@/components/map/swell-field/particle-style";
@@ -2550,16 +2548,8 @@ export function InteractiveMap({
         type: "background",
         paint: {
           "background-color": SWELL_FIELD_DARK_STAGE_DIM.color,
-          // The dim exists for the field, so it fades with the field by zoom.
-          "background-opacity": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            SWELL_FIELD_FADE_OUT_ZOOM,
-            0,
-            SWELL_FIELD_FULL_ZOOM,
-            SWELL_FIELD_DARK_STAGE_DIM.opacity,
-          ],
+          // Full at every zoom: the planet and region views stay on the dark stage.
+          "background-opacity": SWELL_FIELD_DARK_STAGE_DIM.opacity,
         },
       },
       firstSymbolLayerId,

@@ -734,10 +734,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(map.addLayer).toHaveBeenCalledWith(
         expect.objectContaining({
           id: "quiver-swell-field-stage-dim",
-          paint: {
-            "background-color": "#252D6B",
-            "background-opacity": ["interpolate", ["linear"], ["zoom"], 7.5, 0, 8.5, 0.4],
-          },
+          paint: { "background-color": "#252D6B", "background-opacity": 0.4 },
         }),
         "road-oneway-arrow",
       ));
