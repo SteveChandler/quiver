@@ -13,7 +13,7 @@ import type { Beach } from "@/types/database";
  * timeline's first frame, made in process by the bulk forecast handler.
  */
 
-export type RegionVerdict = Exclude<RecommendationLabel, null>;
+type RegionVerdict = Exclude<RecommendationLabel, null>;
 type BeachLabel = RecommendationLabel | null;
 
 export interface MapRegionVerdict extends MapRegionSet {
@@ -33,9 +33,9 @@ export interface MapRegionVerdictsResult {
 const VERDICT_RANK: Record<RegionVerdict, number> = { "Worth it": 3, Maybe: 2, Skip: 1 };
 const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_CONCURRENCY = 3;
-export const REGION_VERDICTS_DEADLINE_MS = 25_000;
+const REGION_VERDICTS_DEADLINE_MS = 25_000;
 
-export type LabelsForBeaches = (
+type LabelsForBeaches = (
   beachIds: string[],
   hour: Date,
   signal: AbortSignal,

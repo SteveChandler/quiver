@@ -50,7 +50,7 @@ const LEAF_ORDER = [
   "new-jersey",
 ] as const;
 
-export const ORPHAN_ADOPTION_MILES = 40;
+const ORPHAN_ADOPTION_MILES = 40;
 
 /** Measured from the member beaches on 2026-12-03 (575 public beaches). */
 const LEAF_VIEW: Record<(typeof LEAF_ORDER)[number], Pick<MapRegionSet, "center" | "zoom">> = {
@@ -70,7 +70,7 @@ const LEAF_VIEW: Record<(typeof LEAF_ORDER)[number], Pick<MapRegionSet, "center"
   "new-jersey": { center: { lat: 39.694, lon: -74.443 }, zoom: 7 },
 };
 
-export const MAP_REGION_GROUPS: readonly MapRegionGroup[] = [
+const MAP_REGION_GROUPS: readonly MapRegionGroup[] = [
   { id: "tofino", name: "Tofino", center: { lat: 49.094, lon: -125.826 }, zoom: 11.5, bounds: { south: 48.5, north: 50.5, west: -127, east: -123 } },
   { id: "baja-california-sur", name: "Baja California Sur", center: { lat: 25.377, lon: -112.298 }, zoom: 5.5, bounds: { south: 22.5, north: 28, west: -116, east: -109 } },
   { id: "central-california-coast", name: "Central California Coast", center: { lat: 35.693, lon: -121.246 }, zoom: 7.5, bounds: { south: 34.95, north: 36.5, west: -122, east: -120.3 } },

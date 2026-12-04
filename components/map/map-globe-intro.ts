@@ -17,7 +17,7 @@ export type GlobeIntroPhase = "turning" | "still" | "done";
 
 export const GLOBE_INTRO_CENTER: [number, number] = [-135, 28]; // [lon, lat], east Pacific
 export const GLOBE_INTRO_ZOOM = 1.6;
-export const GLOBE_INTRO_TURN_DEGREES_PER_SECOND = 2.5;
+const GLOBE_INTRO_TURN_DEGREES_PER_SECOND = 2.5;
 // Long linear segments: each segment end fires one moveend, so keep them few.
 export const GLOBE_INTRO_TURN_SEGMENT_MS = 8000;
 export const GLOBE_INTRO_FLY_DURATION_MS = 3500;
@@ -26,11 +26,11 @@ export const GLOBE_FACE_COAST_DURATION_MS = 2500;
 // The "Globe view" control shows from this zoom up.
 export const GLOBE_VIEW_CONTROL_MIN_ZOOM = 4;
 // A zoom that ends this far from the beach list's centre reloads the list.
-export const GLOBE_LIST_RELOAD_MILES = 10;
+const GLOBE_LIST_RELOAD_MILES = 10;
 // Below this zoom the swell field has no data to draw.
-export const GLOBE_SPACE_ZOOM = 6;
+const GLOBE_SPACE_ZOOM = 6;
 // Below this zoom the globe draws one dot per region, and no beach dots.
-export const REGION_DOT_MAX_ZOOM = 5;
+const REGION_DOT_MAX_ZOOM = 5;
 /** Region dots are full size from this zoom up; below it they shrink so near regions stay apart. */
 export const REGION_DOT_FULL_SIZE_ZOOM = 4;
 
@@ -116,7 +116,7 @@ export function nextGlobeTurnCenter(
   return [center.lon - (GLOBE_INTRO_TURN_DEGREES_PER_SECOND * segmentMs) / 1000, center.lat];
 }
 
-export interface RegionDotMetrics {
+interface RegionDotMetrics {
   size: number;
   border: number;
   hit: number;
