@@ -10,6 +10,7 @@ import {
   GLOBE_INTRO_ZOOM,
   REGION_DOT_FULL_SIZE_ZOOM,
   regionDotMetricsForZoom,
+  planetZoomForContainer,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -166,5 +167,54 @@ describe("regionDotMetricsForZoom", () => {
   it("grows with the zoom between the two", () => {
     const mid = regionDotMetricsForZoom((GLOBE_INTRO_ZOOM + REGION_DOT_FULL_SIZE_ZOOM) / 2);
     expect(mid).toEqual({ size: 15.5, border: 2, hit: 34 });
+  });
+});
+
+describe("planetZoomForContainer", () => {
+  // Mapbox's globe below zoom 5: radius 512 * 2^z / (2 PI), camera at cos(45deg) of
+  // the flat distance, default 36.87deg field of view. Disc = the sphere's silhouette.
+  function discDiameter(zoom: number, height: number): number {
+    const focal = height / (2 * Math.tan(0.6435011087932844 / 2));
+    const radius = (512 * 2 ** zoom) / (2 * Math.PI);
+    const distance = focal * Math.cos(Math.PI / 4);
+    return 2 * focal * Math.tan(Math.asin(radius / (distance + radius)));
+  }
+
+  it.each([
+    [412, 600],
+    [412, 700],
+    [412, 800],
+    [360, 640],
+  ])("fills 92%% of a %i x %i phone map", (width, height) => {
+    const zoom = planetZoomForContainer(width, height);
+    expect(zoom).toBeLessThan(GLOBE_INTRO_ZOOM);
+    expect(discDiameter(zoom, height)).toBeCloseTo(0.92 * Math.min(width, height), 6);
+  });
+
+  it("gives about zoom 0.98 on a 412 x 700 map, below the flat formula's 1.22", () => {
+    expect(planetZoomForContainer(412, 700)).toBeCloseTo(0.98, 2);
+  });
+
+  it("uses the smaller side of a landscape map", () => {
+    expect(planetZoomForContainer(800, 412)).toBeLessThan(GLOBE_INTRO_ZOOM);
+    expect(discDiameter(planetZoomForContainer(800, 412), 412)).toBeCloseTo(0.92 * 412, 6);
+  });
+
+  it("never goes above GLOBE_INTRO_ZOOM, so a desktop window keeps 1.6", () => {
+    expect(planetZoomForContainer(1440, 900)).toBe(GLOBE_INTRO_ZOOM);
+    expect(planetZoomForContainer(4000, 3000)).toBe(GLOBE_INTRO_ZOOM);
+  });
+
+  it.each([
+    [0, 0],
+    [412, 0],
+    [Number.NaN, 700],
+    [Number.POSITIVE_INFINITY, 700],
+  ])("falls back to GLOBE_INTRO_ZOOM for a %p x %p container", (width, height) => {
+    expect(planetZoomForContainer(width, height)).toBe(GLOBE_INTRO_ZOOM);
+  });
+
+  it("keeps 11 px region dots at the smaller planet zoom", () => {
+    expect(regionDotMetricsForZoom(planetZoomForContainer(412, 700)).size).toBe(11);
   });
 });

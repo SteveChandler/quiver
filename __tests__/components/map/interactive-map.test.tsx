@@ -3689,6 +3689,26 @@ describe("InteractiveMap", () => {
       expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({ zoom: 1.6, duration: 3500 });
     });
 
+    it("fits the planet to a phone map at open and for the Globe view fly out", async () => {
+      const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(412);
+      const height = jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+      try {
+        const { planetZoomForContainer } = await import("@/components/map/map-globe-intro");
+        const phoneZoom = planetZoomForContainer(412, 700);
+        expect(phoneZoom).toBeLessThan(1.6);
+        mockMapZoom = 12;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap beaches={oneBeach} initialZoom={12} globeProjection globeIntro />);
+        expect(getMapOptions()).toMatchObject({ center: [-135, 28], zoom: phoneZoom });
+        const control = await screen.findByRole("button", { name: "Globe view" });
+        fireEvent.click(control);
+        expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({ zoom: phoneZoom, duration: 3500 });
+      } finally {
+        width.mockRestore();
+        height.mockRestore();
+      }
+    });
+
     it("shows and hides the Globe view control as soon as the camera rests", async () => {
       mockMapZoom = 1.6;
       const { InteractiveMap } = await import("@/components/map/interactive-map");

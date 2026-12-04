@@ -17,6 +17,12 @@ export type GlobeIntroPhase = "turning" | "still" | "done";
 
 export const GLOBE_INTRO_CENTER: [number, number] = [-135, 28]; // [lon, lat], east Pacific
 export const GLOBE_INTRO_ZOOM = 1.6;
+// Mapbox's default vertical field of view. Below zoom 5 its globe matches the
+// mercator scale at latitude 45, so the camera sits at cos(45deg) of the flat distance.
+const MAPBOX_FOV_RAD = 0.6435011087932844;
+const GLOBE_CAMERA_DISTANCE_SCALE = Math.cos(Math.PI / 4);
+// The planet disc fills this share of the smaller map side.
+const PLANET_FILL = 0.92;
 const GLOBE_INTRO_TURN_DEGREES_PER_SECOND = 2.5;
 // Long linear segments: each segment end fires one moveend, so keep them few.
 export const GLOBE_INTRO_TURN_SEGMENT_MS = 8000;
@@ -106,6 +112,24 @@ export function isGlobeSpaceZoom(zoom: number): boolean {
 
 export function showsRegionDots(zoom: number): boolean {
   return zoom < REGION_DOT_MAX_ZOOM;
+}
+
+/**
+ * The planet zoom for a map container: the globe disc on screen fills about 92%
+ * of the smaller side, and a large window keeps GLOBE_INTRO_ZOOM. The disc is
+ * the perspective silhouette of a sphere of radius 512 * 2^zoom / (2 PI) whose
+ * front sits at the camera distance, so `512 * 2^zoom / PI` alone under-sizes it.
+ */
+export function planetZoomForContainer(width: number, height: number): number {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return GLOBE_INTRO_ZOOM;
+  }
+  const focal = height / (2 * Math.tan(MAPBOX_FOV_RAD / 2));
+  const discRadius = (PLANET_FILL * Math.min(width, height)) / 2;
+  const sinAngle = discRadius / Math.hypot(discRadius, focal);
+  const globeRadius = (focal * GLOBE_CAMERA_DISTANCE_SCALE * sinAngle) / (1 - sinAngle);
+  const zoom = Math.log2((2 * Math.PI * globeRadius) / 512);
+  return Math.max(0, Math.min(GLOBE_INTRO_ZOOM, zoom));
 }
 
 /** [lon, lat] for the next turn segment; westward so the planet turns like the Earth. */

@@ -140,6 +140,7 @@ import {
   isMapKeyboardMove,
   nextGlobeTurnCenter,
   shouldDiveToBeach,
+  planetZoomForContainer,
   regionDotMetricsForZoom,
   showsRegionDots,
   type GlobeIntroPhase,
@@ -690,6 +691,7 @@ export function InteractiveMap({
   // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
   // stopped mid-air by another command still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
+  const planetZoomRef = useRef(GLOBE_INTRO_ZOOM);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
@@ -2760,13 +2762,18 @@ export function InteractiveMap({
     setMapLoadFailure(null);
 
     const opensAtPlanet = globeIntroPhaseRef.current !== "done";
+    // Fitted once at open; a later resize or rotation keeps this zoom.
+    planetZoomRef.current = planetZoomForContainer(
+      mapContainerRef.current.clientWidth,
+      mapContainerRef.current.clientHeight,
+    );
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: "mapbox://styles/mapbox/streets-v11",
       center: opensAtPlanet
         ? GLOBE_INTRO_CENTER
         : [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
-      zoom: opensAtPlanet ? GLOBE_INTRO_ZOOM : initialZoom,
+      zoom: opensAtPlanet ? planetZoomRef.current : initialZoom,
       ...(globeProjectionRef.current ? { projection: "globe" as const } : {}),
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
@@ -3959,7 +3966,7 @@ export function InteractiveMap({
             // A beach preview pinned to the coast means nothing from space.
             removeActiveCallout();
             closeBeachPreviewPopup();
-            map.flyTo({ zoom: GLOBE_INTRO_ZOOM, duration: GLOBE_INTRO_FLY_DURATION_MS });
+            map.flyTo({ zoom: planetZoomRef.current, duration: GLOBE_INTRO_FLY_DURATION_MS });
           }}
           className="pointer-events-auto absolute right-3 top-12 z-10 inline-flex h-11 w-11 items-center justify-center transition-colors hover:bg-[#F5EEDC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
           style={{
