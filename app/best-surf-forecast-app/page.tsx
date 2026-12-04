@@ -14,7 +14,10 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { SITE_URL } from "@/lib/constants/seo";
-import { IOS_APP_STORE_URL } from "@/lib/constants/app-store";
+import {
+  ANDROID_PLAY_STORE_LISTING_URL,
+  IOS_APP_STORE_URL,
+} from "@/lib/constants/app-store";
 import { IosAppStoreCta } from "@/components/app-store/ios-app-store-cta";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
@@ -27,7 +30,6 @@ export const revalidate = 604800;
 
 const PAGE_PATH = "/best-surf-forecast-app";
 const PAGE_URL = `${SITE_URL}${PAGE_PATH}`;
-const APP_STORE_URL = IOS_APP_STORE_URL;
 const SOURCE_LINK_CLASS =
   "inline-flex items-center gap-1 font-heading text-base font-black uppercase text-[#11100D] underline-offset-4 hover:text-[#9E5010] hover:underline";
 
@@ -239,7 +241,8 @@ function SoftwareApplicationStructuredData(): ReactElement {
     name: "Quiver Surf App",
     applicationCategory: "SportsApplication",
     operatingSystem: "iOS, Android",
-    url: APP_STORE_URL,
+    url: `${SITE_URL}/download`,
+    downloadUrl: [IOS_APP_STORE_URL, ANDROID_PLAY_STORE_LISTING_URL],
     description:
       "Surf forecast app for iPhone, Android and the web covering 280+ US, Hawaii, Puerto Rico, and Baja breaks, with free forecasts, tides, and session logging.",
     offers: {

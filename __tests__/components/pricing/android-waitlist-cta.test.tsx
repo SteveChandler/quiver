@@ -221,6 +221,28 @@ describe("AndroidWaitlistCta", () => {
       );
     });
 
+    it("reports the shown words as cta_text when the label has an icon", async () => {
+      process.env[FLAG] = "true";
+      const user = userEvent.setup();
+      render(
+        <AndroidWaitlistCta
+          source="plans-android-waitlist"
+          surface="plans-page"
+          placement="plans_compact"
+          publicPlayHandoff
+        >
+          Get Quiver for Android
+          <svg aria-hidden="true" />
+        </AndroidWaitlistCta>,
+      );
+      const link = screen.getByRole("link", { name: "Get Quiver for Android" });
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({ cta_text: "Get Quiver for Android" }),
+      );
+    });
+
     it("keeps invite, partner and tester CTAs on the beta path when on", () => {
       process.env[FLAG] = "true";
       renderCta();

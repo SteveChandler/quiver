@@ -90,6 +90,10 @@ describe("FoundingOfferSurface", () => {
     expect(screen.getAllByTestId("plans-pro-feature")).toHaveLength(6);
     expect(screen.queryByText("Offline maps")).not.toBeInTheDocument();
     expect(screen.getByText(/today:/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/start your 14-day free trial in the app store or on google play/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/apple-managed/i)).not.toBeInTheDocument();
     expect(screen.getByText(/day 12:/i)).toBeInTheDocument();
     expect(screen.getByText(/day 14:/i)).toBeInTheDocument();
     expect(

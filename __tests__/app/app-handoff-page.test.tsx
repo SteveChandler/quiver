@@ -301,6 +301,35 @@ describe("/app handoff page", () => {
     ).toBeInTheDocument();
   });
 
+  it("gives desktop noscript visitors direct store links, not the beta or a loop back", async () => {
+    setRequestHeaders({ "user-agent": DESKTOP_UA });
+    const tree = await AppHandoffPage({ searchParams: Promise.resolve({}) });
+
+    // React never mounts <noscript> children on the client, so read the tree.
+    const links: { href: string; text: string }[] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== "object" || !("props" in node)) return;
+      const element = node as { type: unknown; props: { href?: string; children?: unknown } };
+      if (element.type === "a" && element.props.href) {
+        links.push({ href: element.props.href, text: String(element.props.children) });
+      }
+      walk(element.props.children);
+    };
+    walk(tree);
+
+    expect(links).toEqual([
+      {
+        href: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+        text: "Download Quiver on the App Store",
+      },
+      {
+        href: "https://play.google.com/store/apps/details?id=app.quiversurf.surf",
+        text: "Get it on Google Play",
+      },
+    ]);
+  });
+
   it("still redirects a link-preview bot to the same App Store URL, flagged as non-human", async () => {
     setRequestHeaders({
       "user-agent": `facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php) ${IPHONE_UA}`,

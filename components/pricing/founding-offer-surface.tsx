@@ -31,7 +31,7 @@ const TRIAL_STEPS = [
   {
     icon: CheckCircle2,
     label: "Today",
-    body: "Start your free trial in the App Store or Google Play.",
+    body: "Start your 14-day free trial in the App Store or on Google Play.",
   },
   {
     icon: BellRing,

@@ -114,6 +114,11 @@ export function AndroidWaitlistCta({
 
   function handleClick(): void {
     onClickTrack?.();
+    // A label with an icon is not a string; report the words the visitor saw.
+    const shownText =
+      typeof label === "string"
+        ? label
+        : linkRef.current?.textContent?.trim() || undefined;
     trackAndroidWaitlistCtaClick({
       source,
       surface,
@@ -121,7 +126,7 @@ export function AndroidWaitlistCta({
       auth_state: user ? "authenticated" : "anonymous",
       ...handoffMetadata,
       // Flag off keeps the tracker's default cta_text byte-for-byte.
-      ...(viaAppHandoff && typeof label === "string" ? { cta_text: label } : {}),
+      ...(viaAppHandoff && shownText ? { cta_text: shownText } : {}),
       profile_flag_requested: false,
     });
   }

@@ -161,8 +161,9 @@ export const ANDROID_BETA_CONTACT_MAILTO = `mailto:${ANDROID_BETA_CONTACT_EMAIL}
 export const ANDROID_BETA_PLAY_URL: string | null =
   "https://play.google.com/apps/testing/app.quiversurf.surf";
 
-export const ANDROID_PLAY_STORE_LISTING_URL =
-  "https://play.google.com/store/apps/details?id=app.quiversurf.surf";
+export const ANDROID_APP_PACKAGE = "app.quiversurf.surf";
+
+export const ANDROID_PLAY_STORE_LISTING_URL = `https://play.google.com/store/apps/details?id=${ANDROID_APP_PACKAGE}`;
 
 /** Labels used only with NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED=true. */
 export const ANDROID_PLAY_STORE_CTA = "Get it on Google Play";

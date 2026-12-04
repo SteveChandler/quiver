@@ -10,11 +10,12 @@ import {
 } from "@/lib/analytics/app-handoff-traffic";
 import {
   APP_FIRST_CAMPAIGN,
-  buildAppHandoffUrl,
   iosAppStoreUrlWithCampaign,
 } from "@/lib/constants/app-handoff";
 import {
+  ANDROID_PLAY_STORE_CTA,
   ANDROID_PLAY_STORE_LISTING_URL,
+  IOS_APP_STORE_URL,
   type IosAppStoreCampaign,
   resolveIosAppStoreCampaign,
 } from "@/lib/constants/app-store";
@@ -224,26 +225,11 @@ export default async function AppHandoffPage({
       />
       <noscript>
         <p>
-          <a
-            href={buildAppHandoffUrl({
-              source: "app_handoff_route",
-              surface: "app_handoff",
-              placement: "noscript_ios",
-            })}
-          >
-            Download Quiver on the App Store
-          </a>
+          {/* Direct store links: a handoff link here would loop back to this
+              desktop page, and noscript cannot run a click tracker. */}
+          <a href={IOS_APP_STORE_URL}>Download Quiver on the App Store</a>
           {" · "}
-          <a
-            href={buildAppHandoffUrl({
-              source: "app_handoff_route",
-              surface: "app_handoff",
-              placement: "noscript_android",
-              target: "android_beta",
-            })}
-          >
-            Get the Android beta
-          </a>
+          <a href={ANDROID_PLAY_STORE_LISTING_URL}>{ANDROID_PLAY_STORE_CTA}</a>
         </p>
       </noscript>
     </>

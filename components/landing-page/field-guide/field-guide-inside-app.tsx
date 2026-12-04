@@ -44,7 +44,7 @@ export function FieldGuideInsideApp(): ReactElement {
           <div className="grid gap-5 md:grid-cols-[0.84fr_1.16fr] md:items-center">
             <div className="pt-8 md:pt-0">
               <p className="inline-flex rounded-full border border-[#06765F]/30 bg-[#E6EAD4] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#06765F]">
-                Live - App Store
+                App Store + Google Play
               </p>
               <h3 className="mt-6 font-[family-name:var(--font-zine-display)] text-3xl uppercase leading-tight text-[#11100D]">
                 Beach-level calls, filtered for how you surf.
