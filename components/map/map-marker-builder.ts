@@ -171,6 +171,114 @@ export interface MarkerBuilderDeps {
   onPreviewHold?: () => void;
   /** Requests preview close; caller decides whether to delay */
   onPreviewClose?: () => void;
+  /** map_globe_intro: a resolved "No read" is a small solid dot, not the dashed ring. */
+  plainNoReadDot?: boolean;
+}
+
+/** map_globe_intro: one dot per map region set below the beach-dot zoom. */
+export interface RegionDot {
+  id: string;
+  name: string;
+  center: { lat: number; lon: number };
+  zoom: number;
+  best: Exclude<RecommendationLabel, null> | null;
+}
+
+// The map container sets these from the zoom (regionDotMetricsForZoom); the fallbacks are the full size.
+const REGION_DOT_SIZE = "var(--region-dot-size, 20px)";
+const REGION_DOT_BORDER = "var(--region-dot-border, 2.5px)";
+const REGION_DOT_HIT = "var(--region-dot-hit, 44px)";
+const REGION_DOT_INK = "#11100D";
+const REGION_DOT_STICKER_SHADOW = "2px 3px 0 0 rgba(0,0,0,0.35)";
+const REGION_PING_COLOR = "#008F7A";
+
+const REGION_STACK_RANK: Record<string, number> = { "Worth it": 3, Maybe: 2, Skip: 1 };
+
+/** Draw order for overlapping region dots: a better verdict sits on top. */
+export function regionDotsInDrawOrder<T extends Pick<RegionDot, "best">>(regions: readonly T[]): T[] {
+  return [...regions].sort((left, right) =>
+    (REGION_STACK_RANK[left.best ?? ""] ?? 0) - (REGION_STACK_RANK[right.best ?? ""] ?? 0));
+}
+
+/**
+ * A region dot: the beach verdict dot one size up, ink border, sticker shadow,
+ * no text. A "Worth it" region gets one flat ring, never with reduced motion.
+ */
+export function createRegionVerdictDot(
+  region: RegionDot,
+  { onSelect, reducedMotion }: { onSelect: (region: RegionDot) => void; reducedMotion: boolean },
+): HTMLElement {
+  const label = getConditionMarkerCall({ recommendationLabel: region.best }).label;
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("role", "group");
+  wrapper.setAttribute("aria-label", region.name);
+  wrapper.setAttribute("data-testid", "region-marker");
+  wrapper.setAttribute("data-region-id", region.id);
+  wrapper.setAttribute("data-recommendation-label", label);
+  wrapper.style.cssText = "pointer-events: auto; display: flex; align-items: center; justify-content: center;";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.title = `${region.name}: ${label}`;
+  button.setAttribute("aria-label", button.title);
+  button.style.cssText = `
+    position: relative;
+    width: ${REGION_DOT_HIT};
+    height: ${REGION_DOT_HIT};
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  `;
+
+  if (region.best === "Worth it" && !reducedMotion) {
+    const ring = document.createElement("span");
+    ring.setAttribute("data-testid", "region-ping");
+    ring.setAttribute("aria-hidden", "true");
+    ring.className = "map-region-ping";
+    ring.style.cssText = `
+      position: absolute;
+      width: ${REGION_DOT_SIZE};
+      height: ${REGION_DOT_SIZE};
+      border-radius: 50%;
+      border: 2px solid ${REGION_PING_COLOR};
+      pointer-events: none;
+    `;
+    button.appendChild(ring);
+  }
+
+  const visual = document.createElement("span");
+  visual.setAttribute("data-marker-visual", "true");
+  visual.setAttribute("aria-hidden", "true");
+  visual.style.cssText = `
+    position: relative;
+    display: block;
+    width: ${REGION_DOT_SIZE};
+    height: ${REGION_DOT_SIZE};
+    border-radius: 50%;
+    border: ${REGION_DOT_BORDER} solid ${REGION_DOT_INK};
+    background: ${getConditionMarkerGradient(region.best)};
+    box-sizing: border-box;
+    box-shadow: ${REGION_DOT_STICKER_SHADOW};
+    pointer-events: none;
+  `;
+  button.appendChild(visual);
+
+  // The whole marker is the hit area: on the planet the dots of near regions overlap.
+  wrapper.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onSelect(region);
+  });
+  wrapper.addEventListener("mousedown", (event) => event.preventDefault());
+  wrapper.appendChild(button);
+  return wrapper;
 }
 
 /**
@@ -320,7 +428,16 @@ export function createWaveHeightBadge(
     if (recommendationLabel === null && !deps.waterQualityHold) {
       visual.style.background = "#F4ECD8";
       visual.style.borderColor = "#64748B";
-      visual.style.borderStyle = "dashed";
+      if (deps.plainNoReadDot) {
+        const noReadSize = 12 * visualScale;
+        visual.style.width = `${noReadSize}px`;
+        visual.style.height = `${noReadSize}px`;
+        visual.style.borderWidth = `${1.5 * visualScale}px`;
+        visual.style.borderStyle = "solid";
+        visual.style.boxShadow = "none";
+      } else {
+        visual.style.borderStyle = "dashed";
+      }
     }
     badge.title = `${location.name}: ${conditionMarkerCall.label}`;
     const evidence = (location as Partial<MapBeach>).waterQualityEvidence;
