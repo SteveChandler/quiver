@@ -4068,9 +4068,10 @@ export function InteractiveMap({
       )}
       {showMapChrome && !showLeashHint && regionDotsEnabled && regionDotZoom && regionDotsUseNextLight(regionDots) && (
         // One line for every dark dot: their label is the next daylight's best, not now.
+        // Below the Mapbox logo row, which a narrow screen would otherwise cover.
         <div
           data-testid="region-next-light-chip"
-          className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px] font-semibold"
+          className="pointer-events-none absolute left-1/2 top-12 z-10 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px] font-semibold"
           style={{
             background: SWELL_MAP_LEGEND_SURFACE.paper,
             border: `2px solid ${SWELL_MAP_LEGEND_SURFACE.border}`,
