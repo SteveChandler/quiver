@@ -273,7 +273,7 @@ test.describe('Guest Landing - Zine Field Guide', () => {
   test('shows coverage and comparison context', async ({ page }) => {
     const coverageSection = page.getByTestId('field-guide-coverage');
     await expect(coverageSection).toBeVisible({ timeout: 5000 });
-    await expect(coverageSection.getByText('279+')).toBeVisible();
+    await expect(coverageSection.getByText('570+')).toBeVisible();
     await expect(coverageSection.getByText(/US coasts, Hawaii/i)).toBeVisible();
     await expect(
       coverageSection.getByRole('link', { name: /vs surfline/i }),

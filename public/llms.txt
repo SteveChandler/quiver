@@ -12,7 +12,7 @@ Quiver is a free surf forecasting platform that applies per-beach XGBoost bias c
 - 7-Day Forecasts: ML-corrected wave height, period, direction, and wind forecasts updated every 3 hours
 - Tide Charts: NWS-sourced tide predictions for every beach
 - Live Conditions: real-time buoy observations from CDIP, NDBC, and IOOS stations
-- Surf Map: interactive map of 185+ beaches with live forecast overlays and filtering by break type and skill level
+- Surf Map: interactive map of 570+ beaches with live forecast overlays and filtering by break type and skill level
 - Session Tracking: log sessions with auto-prefilled conditions, equipment, and accuracy feedback
 - Surf Journal: personal history of sessions with progression analytics
 - Community: share sessions and photos, follow local surfers, post crowd and condition reports

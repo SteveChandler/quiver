@@ -32,6 +32,7 @@ import { buildPageMetadata } from "@/lib/seo/meta";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { isLiveCamBeach } from "@/lib/media/cam-directory";
@@ -54,7 +55,7 @@ const revalidate = 86400;
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surfline Alternative: Quiver",
   description:
-    "Quiver is a free Surfline alternative: check 280+ US, Hawaii, Puerto Rico and Baja breaks with forecasts, tides, and live cams, no subscription required.",
+    `Quiver is a free Surfline alternative: check ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico and Baja breaks with forecasts, tides, and live cams, no subscription required.`,
   path: "/vs/surfline/free",
   keywords: [
     "free surfline alternative",
@@ -83,7 +84,7 @@ const FAQ_ITEMS = [
   {
     question: "Is there a free alternative to Surfline?",
     answer:
-      "Yes. With Quiver you can browse forecasts, tide charts, and live cams for 280+ breaks across the US, Hawaii, Puerto Rico, and Baja without a subscription. A Pro tier adds session-based personalization.",
+      `Yes. With Quiver you can browse forecasts, tide charts, and live cams for ${PUBLIC_BREAK_COUNT_LABEL} breaks across the US, Hawaii, Puerto Rico, and Baja without a subscription. A Pro tier adds session-based personalization.`,
   },
   {
     question: "Do I need a subscription to check surf on Quiver?",
@@ -103,7 +104,7 @@ const FAQ_ITEMS = [
   {
     question: "What beaches does Quiver cover?",
     answer:
-      "Quiver covers 279+ beaches across California, Hawaii, Oregon, Washington, Puerto Rico, Florida, the East Coast, and Baja Mexico. Every beach gets a forecast model, tide charts, crowd data, and session logging with no subscription required.",
+      `Quiver covers ${PUBLIC_BREAK_COUNT_LABEL} beaches across California, Hawaii, Oregon, Washington, Puerto Rico, Florida, the East Coast, and Baja Mexico. Every beach gets a forecast model, tide charts, crowd data, and session logging with no subscription required.`,
   },
   {
     question: "Can I switch from Surfline to Quiver?",
@@ -429,7 +430,7 @@ export default async function VsSurflineFreePage() {
                 Looking for a free Surfline alternative?
               </h1>
               <p className="mt-5 max-w-2xl text-sm font-semibold leading-6 text-[#252D6B] md:mt-6 md:text-lg md:leading-7">
-                Quiver lets you check 280+ breaks across the US coasts, Hawaii,
+                Quiver lets you check {PUBLIC_BREAK_COUNT_LABEL} breaks across the US coasts, Hawaii,
                 Puerto Rico, and Baja — free, no subscription to read
                 conditions. A Pro tier adds session-based personalization.
                 Surfline is global but paywalls its forecasts.
@@ -455,7 +456,7 @@ export default async function VsSurflineFreePage() {
             <div className="grid grid-cols-3 gap-2 mt-5">
               {[
                 { n: "2.5M+", l: "forecasts crunched" }, // marketing constant — bump periodically
-                { n: "280+", l: "breaks dialed in" }, // marketing constant — keep in sync with coverage
+                { n: PUBLIC_BREAK_COUNT_LABEL, l: "breaks dialed in" },
                 { n: `${camCount}`, l: "live cams" }, // live: derived from getBeachesWithCameras()
               ].map((s, i) => (
                 <div
@@ -889,7 +890,7 @@ export default async function VsSurflineFreePage() {
               </Link>
             </div>
             <p className="mt-5 font-mono text-[10px] font-black uppercase tracking-[0.18em] text-[#F78E42]">
-              279 beaches. Forecasts included. Live cams where available. Works on any phone.
+              {PUBLIC_BREAK_COUNT_LABEL} beaches. Forecasts included. Live cams where available. Works on any phone.
             </p>
           </div>
 
@@ -915,7 +916,7 @@ export default async function VsSurflineFreePage() {
               </Link>
             ))}
             <div className="sm:col-span-2 flex flex-wrap gap-3 pt-2">
-              <QuickTextLink href="/forecast">All 279 beaches</QuickTextLink>
+              <QuickTextLink href="/forecast">All {PUBLIC_BREAK_COUNT_LABEL} beaches</QuickTextLink>
               <QuickTextLink href="/best-time-to-surf">Best surf windows</QuickTextLink>
               <QuickTextLink href="/features">Quiver features</QuickTextLink>
               <QuickTextLink href="/cams">Live cams</QuickTextLink>
