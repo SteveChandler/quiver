@@ -569,9 +569,9 @@ export const TERMS_CONTENT = {
   hero: {
     title: "Terms of Service",
     subtitle: "Rules and guidelines for using Quiver",
-    lastUpdated: "November 11, 2026",
+    lastUpdated: "December 4, 2026",
     effectiveDate:
-      "This policy is effective as of November 11, 2026. We will notify you of any material changes by email or through our app.",
+      "This policy is effective as of December 4, 2026. We will notify you of any material changes by email or through our app.",
   },
   overview: {
     title: "Welcome to Quiver",
@@ -604,12 +604,7 @@ export const TERMS_CONTENT = {
         {
           subtitle: "Google Play Install Attribution",
           details:
-            "After you complete the Android closed-test eligibility and opt-in guidance, Quiver may provide a Google Play install link containing an opaque, single-use install attribution token. The token expires after 30 days, carries no direct account or contact information, and is used only to measure the bounded web-to-app acquisition path. Invalid, expired, or already-consumed tokens do not prevent you from launching or using the Service.",
-        },
-        {
-          subtitle: "Android Closed-Test Eligibility",
-          details:
-            "Direct USER membership in Quiver's configured Google Group establishes Android closed-test eligibility. Google Play opt-in is a separate step and is not guaranteed, inferred, or recorded as complete without separate manual evidence. Providing an email on Quiver's Android beta page is optional and does not gate Group access, Play access, or the install handoff.",
+            "Quiver may provide a Google Play install link containing an opaque, single-use install attribution token. The token expires after 30 days, carries no direct account or contact information, and is used only to measure the bounded web-to-app acquisition path. Invalid, expired, or already-consumed tokens do not prevent you from launching or using the Service.",
         },
       ],
     },
