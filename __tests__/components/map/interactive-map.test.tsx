@@ -78,6 +78,7 @@ jest.mock("mapbox-gl", () => ({
     queryRenderedFeatures: mockQueryRenderedFeatures,
     areTilesLoaded: jest.fn(() => mockTilesLoaded),
     addLayer: jest.fn(),
+    setLayerZoomRange: jest.fn(),
     addControl: jest.fn(),
     removeLayer: jest.fn(),
     triggerRepaint: jest.fn(),
@@ -3388,6 +3389,40 @@ describe("InteractiveMap", () => {
         "space-color": "#0B0E24",
         "star-intensity": 0.55,
       });
+    });
+
+    const basemapLayers = [
+      { id: "water", type: "fill", source: "composite" },
+      { id: "country-label", type: "symbol", source: "composite", minzoom: 1, maxzoom: 10 },
+      { id: "settlement-major-label", type: "symbol", source: "composite", minzoom: 2 },
+      { id: "poi-label", type: "symbol", source: "composite", minzoom: 6 },
+      { id: "app-symbols", type: "symbol", source: "quiver-own" },
+    ];
+
+    it("starts the basemap labels at the region-dot zoom on the globe, again after a style load", async () => {
+      mockStyleLayers = basemapLayers;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={oneBeach} initialZoom={12} globeProjection globeIntro />);
+      const setLayerZoomRange = (getMapInstance() as unknown as { setLayerZoomRange: jest.Mock }).setLayerZoomRange;
+      await waitFor(() => expect(setLayerZoomRange).toHaveBeenCalledTimes(3));
+      expect(setLayerZoomRange.mock.calls).toEqual([
+        ["country-label", 5, 10],
+        ["settlement-major-label", 5, 24],
+        ["poi-label", 6, 24],
+      ]);
+      setLayerZoomRange.mockClear();
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      await waitFor(() => expect(setLayerZoomRange).toHaveBeenCalledTimes(3));
+    });
+
+    it("leaves the basemap labels alone with the flag off", async () => {
+      mockStyleLayers = basemapLayers;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={oneBeach} initialZoom={12} />);
+      await waitFor(() => expect(getMapInstance().getBounds).toHaveBeenCalled());
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      await act(async () => Promise.resolve());
+      expect((getMapInstance() as unknown as { setLayerZoomRange: jest.Mock }).setLayerZoomRange).not.toHaveBeenCalled();
     });
 
     function mapContainer(): HTMLElement {

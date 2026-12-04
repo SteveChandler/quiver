@@ -12,6 +12,7 @@ import {
   regionDotMetricsForZoom,
   planetZoomForContainer,
   autoRequestsLocationOnOpen,
+  planetLabelZoomRanges,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -226,5 +227,25 @@ describe("autoRequestsLocationOnOpen", () => {
     expect(autoRequestsLocationOnOpen("projection")).toBe(true);
     expect(autoRequestsLocationOnOpen("intro")).toBe(false);
     expect(autoRequestsLocationOnOpen("intro-still")).toBe(false);
+  });
+});
+
+describe("planetLabelZoomRanges", () => {
+  it("starts each basemap label layer at the region-dot zoom and keeps a higher minzoom", () => {
+    expect(planetLabelZoomRanges([
+      { id: "water", type: "fill", source: "composite" },
+      { id: "country-label", type: "symbol", source: "composite", minzoom: 1, maxzoom: 10 },
+      { id: "water-point-label", type: "symbol", source: "composite" },
+      { id: "poi-label", type: "symbol", source: "composite", minzoom: 6 },
+      { id: "app-symbols", type: "symbol", source: "quiver-own" },
+    ])).toEqual([
+      { id: "country-label", minzoom: 5, maxzoom: 10 },
+      { id: "water-point-label", minzoom: 5, maxzoom: 24 },
+      { id: "poi-label", minzoom: 6, maxzoom: 24 },
+    ]);
+  });
+
+  it("returns nothing for a style without basemap labels", () => {
+    expect(planetLabelZoomRanges([])).toEqual([]);
   });
 });

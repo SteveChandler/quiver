@@ -140,6 +140,7 @@ import {
   isMapKeyboardMove,
   nextGlobeTurnCenter,
   shouldDiveToBeach,
+  planetLabelZoomRanges,
   planetZoomForContainer,
   regionDotMetricsForZoom,
   showsRegionDots,
@@ -2613,6 +2614,15 @@ export function InteractiveMap({
     // No cleanup teardown: the layer persists across same-shape switches and is
     // removed on the next shape change (or with the map on unmount).
   }, [showSwellField, isMapReady, reducedMotion, swellLayerId, mapStyleRevision]);
+
+  // On the globe, basemap labels wait for the region-dot zoom; a style load resets them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeProjection) return;
+    for (const { id, minzoom, maxzoom } of planetLabelZoomRanges(map.getStyle()?.layers ?? [])) {
+      map.setLayerZoomRange(id, minzoom, maxzoom);
+    }
+  }, [isMapReady, globeProjection, mapStyleRevision]);
 
   // Auto-dismiss the one-time coastal-leash hint ~4s after it appears. With
   // motion, kick a CSS opacity fade ~500ms before unmount; under reduced motion

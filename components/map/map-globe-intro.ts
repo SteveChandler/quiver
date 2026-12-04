@@ -119,6 +119,33 @@ export function showsRegionDots(zoom: number): boolean {
   return zoom < REGION_DOT_MAX_ZOOM;
 }
 
+interface StyleLayerSummary {
+  id: string;
+  type?: string;
+  source?: unknown;
+  minzoom?: number;
+  maxzoom?: number;
+}
+
+// The style spec's top zoom: a layer without maxzoom draws up to here.
+const STYLE_MAX_ZOOM = 24;
+
+/**
+ * The basemap's label layers (country, city, ocean) start at the region-dot
+ * zoom, so the planet shows only the dots. A higher minzoom is kept.
+ */
+export function planetLabelZoomRanges(
+  layers: ReadonlyArray<StyleLayerSummary>,
+): Array<{ id: string; minzoom: number; maxzoom: number }> {
+  return layers
+    .filter((layer) => layer.type === "symbol" && layer.source === "composite")
+    .map((layer) => ({
+      id: layer.id,
+      minzoom: Math.max(layer.minzoom ?? 0, REGION_DOT_MAX_ZOOM),
+      maxzoom: layer.maxzoom ?? STYLE_MAX_ZOOM,
+    }));
+}
+
 /**
  * The planet zoom for a map container: the globe disc on screen fills about 92%
  * of the smaller side, and a large window keeps GLOBE_INTRO_ZOOM. The disc is
