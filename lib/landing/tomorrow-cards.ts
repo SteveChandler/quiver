@@ -77,9 +77,14 @@ export function buildTomorrowCards({
       city: beach?.city ?? null,
       href: hrefFor(beach),
       photoUrl: photoByBeachId.get(ranked.id) ?? null,
-      waveHeightLabel: ranked.waveHeight > 0 ? formatWaveHeightRange(ranked.waveHeight) : null,
+      waveHeightLabel: ranked.waveHeight > 0 ? spacedFeet(formatWaveHeightRange(ranked.waveHeight)) : null,
     };
   });
+}
+
+// Same band as the hub, written "4-5 ft" as the beach page shows it.
+function spacedFeet(label: string): string {
+  return label.replace(/ft$/, " ft");
 }
 
 /** Names and photos only: the state when the forecast did not load. */

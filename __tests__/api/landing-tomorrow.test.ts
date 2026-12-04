@@ -9,6 +9,7 @@ import { getFeaturedBeaches } from "@/lib/data/server/featured-beaches";
 import { getCachedRegionalForecastPageData } from "@/lib/utils/forecast-hub-utils";
 import { createEmptyRegionalSummary } from "@/lib/utils/forecast-hub-utils";
 import { FORECAST_REGIONS } from "@/lib/data/forecast-regions";
+import { withApprovedPhotos } from "@/lib/supabase/query-builders";
 
 jest.mock("@/lib/middleware/api-wrappers", () => {
   const actual = jest.requireActual("@/lib/middleware/api-wrappers");
@@ -116,7 +117,7 @@ describe("GET /api/landing/tomorrow", () => {
         city: "La Jolla",
         href: expect.stringContaining("la-jolla-shores"),
         photoUrl: "https://images.example.com/b1.jpg",
-        waveHeightLabel: "4-5ft",
+        waveHeightLabel: "4-5 ft",
       },
       {
         beachId: "b2",
@@ -124,7 +125,7 @@ describe("GET /api/landing/tomorrow", () => {
         city: "San Diego",
         href: expect.stringContaining("blacks-beach"),
         photoUrl: null,
-        waveHeightLabel: "6-7ft",
+        waveHeightLabel: "6-7 ft",
       },
     ]);
   });
@@ -165,6 +166,28 @@ describe("GET /api/landing/tomorrow", () => {
 
     expect(body.cards).toHaveLength(1);
     expect(body.cards[0]).toMatchObject({ name: "Blacks Beach", waveHeightLabel: null });
+  });
+
+  it("keeps the heights when only the photo read fails", async () => {
+    (withApprovedPhotos as jest.Mock).mockRejectedValueOnce(new Error("photos down"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const body = await (await GET(request("?region=san-diego"))).json();
+    warn.mockRestore();
+
+    expect(body.cards.map((card: { waveHeightLabel: string }) => card.waveHeightLabel)).toEqual(["4-5 ft", "6-7 ft"]);
+    expect(body.cards.every((card: { photoUrl: string | null }) => card.photoUrl === null)).toBe(true);
+  });
+
+  it("does not turn a bug in the card mapper into the names-only fallback", async () => {
+    // A summary with no days array is a contract bug, not a cache failure.
+    mockPageData.mockResolvedValue({ beaches, summary: { days: null } });
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    const response = await GET(request("?region=san-diego"));
+    errorLog.mockRestore();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
+    expect(mockFeatured).not.toHaveBeenCalled();
   });
 
   it("is CDN-cacheable per region and ignores coordinates", async () => {
