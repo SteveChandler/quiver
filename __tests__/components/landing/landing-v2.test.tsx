@@ -142,8 +142,15 @@ describe("LandingV2 sections", () => {
       expect(qr).toHaveAttribute("data-email", "false");
       expect(qr).toHaveAttribute("data-variant", "landing_v2");
     }
-    expect(screen.getAllByText("App Store")).toHaveLength(2);
-    expect(screen.getAllByText("Google Play")).toHaveLength(2);
+    const appStore = screen.getAllByAltText("Download on the App Store");
+    const googlePlay = screen.getAllByAltText("Get it on Google Play");
+    expect(appStore).toHaveLength(2);
+    expect(googlePlay).toHaveLength(2);
+    // The official artwork, not text drawn to look like it.
+    expect(appStore[0].getAttribute("src")).toContain("/images/store-badges/app-store-badge.svg");
+    expect(googlePlay[0].getAttribute("src")).toContain("/images/store-badges/google-play-badge.png");
+    expect(screen.queryByText("App Store")).toBeNull();
+    expect(screen.queryByText("Google Play")).toBeNull();
     const tour = screen.getByTestId("landing-v2-tour");
     expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-source", "landing_tour");
     expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-placement", "tour");
@@ -154,8 +161,8 @@ describe("LandingV2 sections", () => {
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByText("App Store")).toBeNull();
-    expect(screen.getAllByText("Google Play")).toHaveLength(3);
+    expect(screen.queryByAltText("Download on the App Store")).toBeNull();
+    expect(screen.getAllByAltText("Get it on Google Play")).toHaveLength(3);
     expect(screen.queryByRole("link", { name: "Surf near me" })).toBeNull();
     const sources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
     expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
@@ -166,8 +173,8 @@ describe("LandingV2 sections", () => {
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByText("Google Play")).toBeNull();
-    expect(screen.getAllByText("App Store")).toHaveLength(3);
+    expect(screen.queryByAltText("Get it on Google Play")).toBeNull();
+    expect(screen.getAllByAltText("Download on the App Store")).toHaveLength(3);
   });
 });
 
@@ -197,12 +204,12 @@ describe("LandingTour", () => {
     expect(next).not.toBeDisabled();
   });
 
-  it("marks slides 1 and 3 as Pro and slide 2 not", () => {
+  it("marks each slide as Pro", () => {
     render(<LandingTour platform="desktop" />);
     const slides = screen.getAllByRole("group").filter((group) => /^\d of 3$/.test(group.getAttribute("aria-label") ?? ""));
     expect(slides).toHaveLength(3);
     expect(within(slides[0]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
-    expect(within(slides[1]).queryByTestId("landing-v2-pro-mark")).toBeNull();
+    expect(within(slides[1]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
     expect(within(slides[2]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
   });
 });
