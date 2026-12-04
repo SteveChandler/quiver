@@ -11,7 +11,7 @@
 - Apple campaign labels are deliberately few: `email`, `partner_qr`, `share` (one label for every shared beach or forecast-window link; the share id rides in `utm_content`), and three web labels split by how the visitor reached the App Store: `web_banner` (Safari Smart App Banner, including its `affiliate-data`), `web_app_links` (App Links metadata opened from another app), and `web_page` (a button on one of our pages). `web` is the fallback when a link carries no page signal. App Store Connect only shows a campaign once it has five first-time downloads in the selected range, so splitting by page type would leave most buckets hidden; Quiver source/surface/placement/UTM fields retain their own higher-resolution attribution.
 - New installs cannot be joined to a web handoff in `growth_app_handoff_v1`: iOS drops the handoff URL across the App Store install, so `app_handoff_native_open` only fires when the app is already installed. Read new-install attribution per campaign in App Store Connect (Acquisition, Campaigns), not from that view.
 - Landing, forecast, final CTA, iPhone banner, and iOS CTA analytics read these constants instead of hardcoding destination copy.
-- Android beta remains a separate web landing path. Web pricing and founding access copy must not imply Android closed-beta access is the same as the public iOS install path.
+- With `NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED` on, public Android CTAs go through `/app`, which sends Android visitors in every country to the Google Play listing. Invite, partner, redeem and tester journeys keep `/android-beta`. With the flag off, every Android CTA falls back to `/android-beta`. Static public copy says iPhone and Android unconditionally; the flag only switches link targets and CTA labels.
 
 ## Install Tap Event Contract
 
@@ -47,7 +47,7 @@ Last checked: 2026-06-29 UTC from the 2026-06-28 SEO weekly report and live App 
 - Brand Vault now treats `Surf Forecast: Quiver` as the canonical iOS title. `Quiver: Personal Surf Forecast` is archived as a future ASO test candidate, not active listing copy.
 - App Store page metadata serves live app state (`offerType=app`, `isPreorder=false`, button title `Get`), so public web CTAs use `Open App Store` with `app_store_live` analytics status.
 - iOS is no longer routed through TestFlight prompts in web UX.
-- Android closed testing routes through `/android-beta`, which unlocks the ordered Google Group → Play opt-in → install handoff after capturing the visitor's Google account email. The contact path remains available for access problems.
+- Android closed testing (flag off, or an invite, partner, redeem or tester journey) routes through `/android-beta`, which unlocks the ordered Google Group → Play opt-in → install handoff after capturing the visitor's Google account email. The contact path remains available for access problems.
 
 ## Component Boundaries
 
@@ -68,7 +68,7 @@ Last checked: 2026-06-29 UTC from the 2026-06-28 SEO weekly report and live App 
 - Analytics: taps are `cta_click` via `trackIosAppCtaClick` (`surface=beach_detail`, `placement=cam_sheet`, `variant=a|b`); PostHog-only `cam_install_sheet_view` and `cam_install_sheet_dismiss` (`method=not_now|escape`).
 - Off switch: `NEXT_PUBLIC_CAM_INSTALL_SHEET=false` (build-time). It turns off the sheet only; the bar copy and reach changes have no flag.
 - `/[intent]/[city]` pages (tide, water-temp, sunset, dawn-patrol, beginner, longboard, least-crowded) carry exactly one ask: `IntentAppHandoffCta` (`components/intent/intent-app-handoff-cta.tsx`), placed right after the page's own data with `placement=after_intent_data`. Surface is `intent` with source `content-intent-<intent>-<city>`; water temp keeps `surface=water_temp` and source `content-water-temp-<city>`. The alert capture box, bottom `CTASection`, `StickySignupBar` and the log teaser were removed there on 2026-10-22: 90 days gave 8 signups (6 via Google One Tap) and 7 never returned. On water-temp, `StickyInstallAsk` mounts with `bar` only, so no signup bar comes back after the install bar is dismissed. Curated `/beginner/*` and `/longboard/*` funnel pages (`SeoLocationPage`) follow the same rule: the intent card after the decision block, a map link instead of the hero's sign-up button, no `QuiverSeoCta`, and no signup bar.
-- Every `/surf-cams/[region]` page mounts `StickyInstallAsk`, because the surface is matched by path and the iPhone banner gate steps aside on every match. Curated region pages (`SeoLocationPage`) also render `ContentPageAppHandoffCta` with `surface=surf_cams`, `placement=after_cam_grid` right after the cam grid; Android and desktop reach the same device-aware handoff (Android beta, desktop QR) from it.
+- Every `/surf-cams/[region]` page mounts `StickyInstallAsk`, because the surface is matched by path and the iPhone banner gate steps aside on every match. Curated region pages (`SeoLocationPage`) also render `ContentPageAppHandoffCta` with `surface=surf_cams`, `placement=after_cam_grid` right after the cam grid; Android and desktop reach the same device-aware handoff (Google Play with the Play flag on, else Android beta; desktop QR) from it.
 
 ### Install bar readout (before/after, not a split test)
 

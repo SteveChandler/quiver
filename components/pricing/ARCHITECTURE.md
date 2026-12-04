@@ -2,14 +2,15 @@
 
 ## Purpose
 
-Pricing components render the public `/plans` acquisition and purchase surface. They point iPhone surfers to Apple for install and subscription details, frame Android as an open Google Play closed beta, and expose verified RevenueCat web checkout only after the production configuration is verified.
+Pricing components render the public `/plans` acquisition and purchase surface. They point iPhone surfers to Apple and Android surfers to Google Play for install and subscription details, and expose verified RevenueCat web checkout only after the production configuration is verified.
 
 ## Current Rules
 
-- Runtime copy routes iOS to the App Store and every public Android CTA to the
-  canonical `/android-beta` guided handoff.
-- Trial copy can mention the current 14-day App Store trial when it stays
-  Apple-managed and does not hardcode plan amounts.
+- Runtime copy routes iOS to the App Store. Every public Android CTA goes
+  through `/app` (Google Play) when `NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED`
+  is on, and to the canonical `/android-beta` guided handoff when it is off.
+- Trial copy can mention the current 14-day trial on the App Store and Google
+  Play when it stays store-managed and does not hardcode plan amounts.
 - High-level Pro benefits can appear here, but `/features` remains the fuller
   product marketing page.
 - `NEXT_PUBLIC_REVENUECAT_WEB_CHECKOUT_URL` must be an HTTPS production
@@ -34,10 +35,13 @@ Pricing components render the public `/plans` acquisition and purchase surface. 
 ## Active Components
 
 - `founding-offer-surface.tsx` renders the `/plans` page content.
-- `founding-access-cta.tsx` chooses the signed-in vs anonymous Android beta wrapper.
+- `founding-access-cta.tsx` chooses the signed-in vs anonymous Android wrapper.
+  With the Play flag on it drops beta copy, except the line for a recorded
+  beta signup.
 - `android-waitlist-cta.tsx` preserves the shared acquisition CTA API while
-  routing anonymous and authenticated visitors to `/android-beta` with source,
-  surface, placement, auth-state, and destination analytics.
+  routing public (`publicPlayHandoff`) CTAs through `/app` when the Play flag is
+  on, and everything else to `/android-beta`, with source, surface, placement,
+  auth-state, and destination analytics.
 - `/android-beta` owns the ordered Google Group → Play opt-in → install
   instructions and required Google-account email capture. Canonical
   `android_waitlist_entries` records own enrollment state, while
