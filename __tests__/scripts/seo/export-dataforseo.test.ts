@@ -299,6 +299,73 @@ describe("export-dataforseo script", () => {
     }
   });
 
+  it("gives each store its own ASO time window, so Android is not cut by the time iOS used", async () => {
+    const requests: Array<{ path: string; body: unknown }> = [];
+    const inner = createDataForSeoServer(requests);
+    // Each task result takes 900 ms. With one shared 1500 ms window, iOS
+    // leaves Android about 600 ms, which is less than one result needs.
+    const server = http.createServer((request, response) => {
+      const delayMs = request.url?.includes("task_get") ? 900 : 0;
+      setTimeout(() => inner.emit("request", request, response), delayMs);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        throw new Error("Expected local test server address");
+      }
+      const cwd = makeTempWorkspace({
+        google: {
+          domain: "quiversurf.app",
+          device: "mobile",
+          depth: 100,
+          keywords: [],
+          locations: [{ name: "United States", code: 2840 }],
+        },
+        aso: {
+          depth: 100,
+          platforms: ["ios", "android"],
+          keywords: ["surf forecast"],
+          quiver: { iosAppId: "6759300320", androidAppId: "app.quiversurf.surf" },
+        },
+        competitors: [],
+      });
+      const outputPath = path.join(cwd, "DATAFORSEO-EXPORT.json");
+
+      await runExporter(cwd, outputPath, {
+        DATAFORSEO_API_BASE: `http://127.0.0.1:${address.port}`,
+        DATAFORSEO_ASO_PHASE_MS: "1500",
+        DATAFORSEO_ENABLED: "true",
+        DATAFORSEO_LOGIN: "login",
+        DATAFORSEO_PASSWORD: "password",
+        NODE_ENV: "test",
+      });
+
+      const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      expect(output.asoRankings.map((rank: { platform: string }) => rank.platform)).toEqual(["ios", "android"]);
+      expect(output.failedPhases).toEqual([]);
+      expect(output.missing).toEqual([]);
+      expect(requests.map((item) => item.path)).toEqual([
+        "/v3/app_data/apple/app_searches/task_post",
+        "/v3/app_data/apple/app_searches/task_get/advanced/task-1",
+        "/v3/app_data/google/app_searches/task_post",
+        "/v3/app_data/google/app_searches/task_get/advanced/task-1",
+      ]);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it("tracks both stores in the repository watchlist", () => {
+    const watchlist = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "docs/seo/dataforseo-watchlist.json"), "utf8"),
+    );
+
+    expect(watchlist.aso.platforms).toEqual(["ios", "android"]);
+    expect(watchlist.aso.quiver).toEqual({ iosAppId: "6759300320", androidAppId: "app.quiversurf.surf" });
+  });
+
   it("dispatches all ASO batches before waiting for any batch result", async () => {
     const requests: Array<{ path: string; body: unknown }> = [];
     let heldFirstPostResponse: http.ServerResponse | null = null;
