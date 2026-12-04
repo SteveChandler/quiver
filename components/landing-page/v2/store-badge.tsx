@@ -1,0 +1,112 @@
+import type { ReactElement } from "react";
+
+import { NativeAppFunnelCta } from "@/components/app-store/native-app-funnel-cta";
+import { IosAppStoreCta } from "@/components/app-store/ios-app-store-cta";
+import { SendToPhoneCta } from "@/components/app-store/send-to-phone-cta";
+import { AndroidWaitlistCta } from "@/components/pricing/android-waitlist-cta";
+import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
+import { cn } from "@/lib/utils";
+
+export const LANDING_V2_VARIANT = "landing_v2";
+
+type Store = "app_store" | "google_play";
+
+/*
+ * Text stand-ins for the official badges. The official App Store and Google
+ * Play artwork is not in the repo; when it is, replace the two lines below
+ * with it here and nowhere else.
+ */
+const BADGE_COPY: Record<Store, { small: string; big: string }> = {
+  app_store: { small: "Download on the", big: "App Store" },
+  google_play: { small: "GET IT ON", big: "Google Play" },
+};
+
+export const STORE_BADGE_CLASS =
+  "inline-flex h-11 min-w-[150px] flex-col justify-center rounded-[9px] bg-black px-4 text-left leading-[1.05] text-white no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
+
+/** The badge face. Passed as children into the tracked CTA links. */
+export function StoreBadge({ store }: { store: Store }): ReactElement {
+  const copy = BADGE_COPY[store];
+  return (
+    <span className="flex flex-col" data-store-badge={store}>
+      <small className="text-[9.5px] tracking-[0.04em] opacity-85">{copy.small}</small>{" "}
+      <b className="font-heading text-[17px] font-medium tracking-[-0.01em]">{copy.big}</b>
+    </span>
+  );
+}
+
+// SendToPhoneCta is a zine card; this trims it to the QR square only. The
+// "Open App Store anyway" text column is hidden because both badges sit
+// beside it.
+const QR_ONLY_CLASS =
+  "shrink-0 rounded-[10px] border-0 bg-[#FFFFFF] p-1.5 text-[#11100D] shadow-none ring-1 ring-[#11100D]/15 [&>div]:block [&>div>div:first-child]:m-0 [&>div>div:first-child]:rounded-none [&>div>div:first-child]:border-0 [&>div>div:first-child]:bg-[#FFFFFF] [&>div>div:first-child]:p-0 [&>div>div:first-child]:shadow-none [&>div>div:last-child]:hidden [&_svg]:h-[92px] [&_svg]:w-[92px] [&>div>div:first-child>div]:size-[92px]";
+
+interface LandingStoreButtonsProps {
+  platform: FirstTouchPlatform;
+  source: string;
+  surface: string;
+  placement: string;
+  className?: string;
+}
+
+/**
+ * Phone: one badge for that phone, through the shared device-aware CTA.
+ * Desktop: the QR handoff and both badges.
+ */
+export function LandingStoreButtons({
+  platform,
+  source,
+  surface,
+  placement,
+  className,
+}: LandingStoreButtonsProps): ReactElement {
+  if (platform !== "desktop") {
+    return (
+      <NativeAppFunnelCta
+        platform={platform}
+        source={source}
+        surface={surface}
+        placement={placement}
+        variant={LANDING_V2_VARIANT}
+        className={cn(STORE_BADGE_CLASS, className)}
+        iosLabel={<StoreBadge store="app_store" />}
+        androidLabel={<StoreBadge store="google_play" />}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={cn("flex flex-wrap items-center gap-3.5", className)}
+      data-testid="landing-v2-store-desktop"
+    >
+      <SendToPhoneCta
+        source={source}
+        surface={surface}
+        placement={placement}
+        variant={LANDING_V2_VARIANT}
+        showEmailForm={false}
+        className={QR_ONLY_CLASS}
+      />
+      <div className="grid gap-2">
+        <IosAppStoreCta
+          source={source}
+          surface={surface}
+          placement={placement}
+          className={STORE_BADGE_CLASS}
+        >
+          <StoreBadge store="app_store" />
+        </IosAppStoreCta>
+        <AndroidWaitlistCta
+          source={source}
+          surface={surface}
+          placement={placement}
+          className={STORE_BADGE_CLASS}
+          publicPlayHandoff
+        >
+          <StoreBadge store="google_play" />
+        </AndroidWaitlistCta>
+      </div>
+    </div>
+  );
+}

@@ -143,6 +143,7 @@ describe("install attribution contract", () => {
     ["download_platforms", "download", "android_card"],
     ["swell_share", "swell_share", "desktop_android"],
     ["app_links", "metadata", "android_app_link"],
+    ["landing_tour", "landing", "tour"],
   ])(
     "keeps the public Play handoff values %s / %s / %s for the click event",
     (source, surface, placement) => {

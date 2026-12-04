@@ -448,6 +448,18 @@ html.has-auth-cookie #ssr-beach-links {
   display: none !important;
 }
 
+/* Guest home page v2 footer (landing_refresh_v2): guests only. Signed-in
+   visitors on / keep the signed-in home without a footer, as before. */
+body.authenticated .guest-home-footer,
+html.has-auth-cookie .guest-home-footer {
+  display: none;
+}
+
+/* The footer's mt-12 shows a navy strip under the photo CTA; v2 ends flush. */
+.guest-home-footer > footer {
+  margin-top: 0;
+}
+
 /* =============================================================================
    RETRO SURF DARK THEME — Global
    The .theme-retro-dark class on <body> activates these override selectors.

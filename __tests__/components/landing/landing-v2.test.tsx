@@ -1,0 +1,407 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Component, type ReactNode } from "react";
+
+import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
+import { LandingFilmBand } from "@/components/landing-page/v2/landing-film-band";
+import { LANDING_FILM } from "@/components/landing-page/v2/landing-film";
+import { LandingQuotesCarousel } from "@/components/landing-page/v2/landing-quotes-carousel";
+import { LANDING_QUOTES } from "@/components/landing-page/v2/landing-quotes";
+import { LandingTomorrowCards } from "@/components/landing-page/v2/landing-tomorrow-cards";
+import { LandingTour } from "@/components/landing-page/v2/landing-tour";
+import { LandingNav } from "@/components/landing-page/v2/landing-nav";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
+import { track } from "@/lib/analytics";
+import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
+import type { LandingTomorrowPayload } from "@/lib/landing/tomorrow-cards-contract";
+
+jest.mock("@/components/app-store/ios-app-store-cta", () => ({
+  IosAppStoreCta: ({ children, source, placement }: { children: ReactNode; source: string; placement: string }) => (
+    <a data-testid="ios-cta" data-source={source} data-placement={placement}>
+      {children}
+    </a>
+  ),
+}));
+jest.mock("@/components/pricing/android-waitlist-cta", () => ({
+  AndroidWaitlistCta: ({ children, source, placement }: { children: ReactNode; source: string; placement: string }) => (
+    <a data-testid="android-cta" data-source={source} data-placement={placement}>
+      {children}
+    </a>
+  ),
+}));
+jest.mock("@/components/app-store/send-to-phone-cta", () => ({
+  SendToPhoneCta: ({ source, variant, showEmailForm }: { source: string; variant?: string; showEmailForm?: boolean }) => (
+    <div
+      data-testid="send-to-phone"
+      data-source={source}
+      data-variant={variant}
+      data-email={String(showEmailForm)}
+    />
+  ),
+}));
+jest.mock("@/components/beach/beach-search-autocomplete", () => ({
+  BeachSearchAutocomplete: ({ placeholder, emptyMessage, source }: { placeholder: string; emptyMessage: string; source: string }) => (
+    <input aria-label="search" placeholder={placeholder} data-empty={emptyMessage} data-source={source} />
+  ),
+}));
+jest.mock("@/components/auth/unified-auth-modal", () => ({
+  UnifiedAuthModal: ({ isOpen, source }: { isOpen: boolean; source: string }) =>
+    isOpen ? <div role="dialog" data-source={source}>login</div> : null,
+}));
+jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
+jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({ trackSigninCtaClick: jest.fn() }));
+jest.mock("@/lib/analytics/auth-events", () => ({ trackAuthModalOpened: jest.fn() }));
+
+const CARDS_PAYLOAD: LandingTomorrowPayload = {
+  region: { slug: "san-diego", name: "San Diego" },
+  cards: [
+    { beachId: "b1", name: "La Jolla Shores", city: "La Jolla", href: "/ca/la-jolla/la-jolla-shores", photoUrl: null, waveHeightLabel: "4-5 ft" },
+    { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7 ft" },
+  ],
+};
+
+function mockFetchOk(payload = CARDS_PAYLOAD): jest.Mock {
+  const fetchMock = jest.fn(async () => ({ ok: true, json: async () => payload }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+}
+
+function setCookie(value: string): void {
+  Object.defineProperty(document, "cookie", { configurable: true, get: () => value });
+}
+
+function mockMatchMedia(reduce: boolean): void {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: reduce && query.includes("reduce"),
+    media: query,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  }));
+}
+
+// jsdom does not lay out or scroll: make scrollTo move scrollLeft and fire scroll.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 300 });
+  Element.prototype.scrollTo = function scrollTo(this: Element, options?: ScrollToOptions | number) {
+    const left = typeof options === "object" ? options.left ?? 0 : 0;
+    (this as HTMLElement).scrollLeft = left;
+    this.dispatchEvent(new Event("scroll"));
+  } as Element["scrollTo"];
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  setCookie("");
+  mockMatchMedia(false);
+  mockFetchOk();
+});
+
+describe("LandingV2 sections", () => {
+  it("renders each section's copy and no 13-day claim", async () => {
+    render(<LandingV2 platform="desktop" />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Know where to paddle out." })).toBeInTheDocument();
+    expect(screen.getByLabelText("search")).toHaveAttribute("placeholder", "Search a beach or city");
+    expect(screen.getByLabelText("search")).toHaveAttribute("data-empty", "No beach by that name. Try a city.");
+    for (const chip of ["Surf near me", "Swell map", "Tides"]) {
+      expect(screen.getByRole("link", { name: chip })).toBeInTheDocument();
+    }
+    expect(screen.getByText("Know when to go.")).toBeInTheDocument();
+    expect(screen.getByText("Your week, scouted.")).toBeInTheDocument();
+    expect(screen.getByText("Your forecast, not everyone's.")).toBeInTheDocument();
+    expect(screen.getByText("Get Quiver on your phone.")).toBeInTheDocument();
+
+    const proof = screen.getByTestId("landing-v2-proof");
+    expect(proof).toHaveTextContent(
+      `${PUBLIC_BREAK_COUNT_LABEL} breaks. 10-day forecast. Updated every 3 hours.`,
+    );
+    expect(proof).toHaveTextContent("From NOAA buoys, tide stations and wave models. Free to start.");
+    expect(document.body.textContent).not.toMatch(/13-day/);
+    expect(document.querySelector("main")).toBeNull();
+
+    await screen.findByText("La Jolla Shores");
+  });
+
+  it("gives desktop the QR and both badges", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(2);
+    for (const qr of screen.getAllByTestId("send-to-phone")) {
+      expect(qr).toHaveAttribute("data-email", "false");
+      expect(qr).toHaveAttribute("data-variant", "landing_v2");
+    }
+    expect(screen.getAllByText("App Store")).toHaveLength(2);
+    expect(screen.getAllByText("Google Play")).toHaveLength(2);
+    const tour = screen.getByTestId("landing-v2-tour");
+    expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-source", "landing_tour");
+    expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-placement", "tour");
+  });
+
+  it("gives an Android phone one Google Play badge per slot, no QR and no App Store", async () => {
+    render(<LandingV2 platform="android" />);
+    await screen.findByText("La Jolla Shores");
+
+    expect(screen.queryByTestId("send-to-phone")).toBeNull();
+    expect(screen.queryByText("App Store")).toBeNull();
+    expect(screen.getAllByText("Google Play")).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: "Surf near me" })).toBeNull();
+    const sources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
+    expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
+  });
+
+  it("gives an iPhone one App Store badge per slot and no QR", async () => {
+    render(<LandingV2 platform="ios" />);
+    await screen.findByText("La Jolla Shores");
+
+    expect(screen.queryByTestId("send-to-phone")).toBeNull();
+    expect(screen.queryByText("Google Play")).toBeNull();
+    expect(screen.getAllByText("App Store")).toHaveLength(3);
+  });
+});
+
+describe("LandingTour", () => {
+  it("moves with tabs, arrows and arrow keys, and disables the arrows at the ends", async () => {
+    render(<LandingTour platform="desktop" />);
+    const count = screen.getByTestId("landing-v2-tour-count");
+    const previous = screen.getByRole("button", { name: "Previous" });
+    const next = screen.getByRole("button", { name: "Next" });
+
+    expect(count).toHaveTextContent("1 / 3");
+    expect(count).toHaveAttribute("aria-live", "polite");
+    expect(previous).toBeDisabled();
+    expect(screen.getByRole("button", { name: "When to go" })).toHaveAttribute("aria-current", "true");
+
+    fireEvent.click(next);
+    await waitFor(() => expect(count).toHaveTextContent("2 / 3"));
+    expect(screen.getByRole("button", { name: "Week Scout" })).toHaveAttribute("aria-current", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Your forecast" }));
+    await waitFor(() => expect(count).toHaveTextContent("3 / 3"));
+    expect(next).toBeDisabled();
+
+    fireEvent.keyDown(screen.getByTestId("landing-v2-tour-track"), { key: "ArrowLeft" });
+    await waitFor(() => expect(count).toHaveTextContent("2 / 3"));
+    expect(previous).not.toBeDisabled();
+    expect(next).not.toBeDisabled();
+  });
+
+  it("marks slides 1 and 3 as Pro and slide 2 not", () => {
+    render(<LandingTour platform="desktop" />);
+    const slides = screen.getAllByRole("group").filter((group) => /^\d of 3$/.test(group.getAttribute("aria-label") ?? ""));
+    expect(slides).toHaveLength(3);
+    expect(within(slides[0]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
+    expect(within(slides[1]).queryByTestId("landing-v2-pro-mark")).toBeNull();
+    expect(within(slides[2]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
+  });
+});
+
+describe("LandingQuotesCarousel", () => {
+  const originalObserver = window.IntersectionObserver;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // Without IntersectionObserver the carousel treats itself as visible.
+    delete (window as Partial<typeof window>).IntersectionObserver;
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    window.IntersectionObserver = originalObserver;
+  });
+
+  function current(): string | null {
+    return screen.getAllByRole("button", { name: /^Quote \d$/ }).find((dot) => dot.getAttribute("aria-current") === "true")?.getAttribute("aria-label") ?? null;
+  }
+
+  it("shows the five quotes and labels word for word", () => {
+    render(<LandingQuotesCarousel />);
+    expect(LANDING_QUOTES).toEqual([
+      { quote: "Your model has proven to give me accurate data on Topanga. Which is my daily spot.", label: "FJ, surfs Topanga each day" },
+      { quote: "…it gets right down to what I want to know, which of my spots is the best call.", label: "Kahner, tracks custom spots" },
+      { quote: "Quiver's forecast was perfect…", label: "Jessica, weekend sessions" },
+      { quote: "I liked how easy it was to find exactly what I was looking for.", label: "Max, Clam Beach regular" },
+      { quote: "…the experience of using quiver most definitely helped call whether I wanted to go surf or not.", label: "Andrew, Santa Cruz surfer" },
+    ]);
+    for (const item of LANDING_QUOTES) {
+      expect(screen.getByText(`“${item.quote}”`)).toBeInTheDocument();
+      expect(screen.getByText(item.label)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: /pause/i })).toBeNull();
+  });
+
+  it("advances every 6 seconds", () => {
+    render(<LandingQuotesCarousel />);
+    expect(current()).toBe("Quote 1");
+    act(() => jest.advanceTimersByTime(5999));
+    expect(current()).toBe("Quote 1");
+    act(() => jest.advanceTimersByTime(1));
+    expect(current()).toBe("Quote 2");
+  });
+
+  it("holds while the pointer is on it and resumes after", () => {
+    render(<LandingQuotesCarousel />);
+    const box = screen.getByTestId("landing-v2-quotes");
+    fireEvent.mouseEnter(box);
+    act(() => jest.advanceTimersByTime(12000));
+    expect(current()).toBe("Quote 1");
+    fireEvent.mouseLeave(box);
+    act(() => jest.advanceTimersByTime(6000));
+    expect(current()).toBe("Quote 2");
+  });
+
+  it("holds while keyboard focus is in it", () => {
+    render(<LandingQuotesCarousel />);
+    fireEvent.focus(screen.getByTestId("landing-v2-quotes-track"));
+    act(() => jest.advanceTimersByTime(12000));
+    expect(current()).toBe("Quote 1");
+  });
+
+  it("stops for good after a dot click", () => {
+    render(<LandingQuotesCarousel />);
+    fireEvent.click(screen.getByRole("button", { name: "Quote 3" }));
+    expect(current()).toBe("Quote 3");
+    fireEvent.mouseLeave(screen.getByTestId("landing-v2-quotes"));
+    act(() => jest.advanceTimersByTime(30000));
+    expect(current()).toBe("Quote 3");
+  });
+
+  it("stops for good after an arrow key", () => {
+    render(<LandingQuotesCarousel />);
+    const track = screen.getByTestId("landing-v2-quotes-track");
+    fireEvent.keyDown(track, { key: "ArrowRight" });
+    fireEvent.blur(track);
+    act(() => jest.advanceTimersByTime(30000));
+    expect(current()).toBe("Quote 2");
+  });
+
+  it("never changes by itself with reduced motion", () => {
+    mockMatchMedia(true);
+    render(<LandingQuotesCarousel />);
+    act(() => jest.advanceTimersByTime(30000));
+    expect(current()).toBe("Quote 1");
+  });
+});
+
+describe("LandingFilmBand", () => {
+  it("renders nothing while the film config is null", () => {
+    expect(LANDING_FILM).toBeNull();
+    const { container } = render(<LandingFilmBand />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("does not attach the video source before the click", () => {
+    render(<LandingFilmBand film={{ src: "/videos/film.mp4", poster: "/images/film.jpg" }} />);
+    const video = document.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video).toHaveAttribute("preload", "none");
+    expect(video).not.toHaveAttribute("src");
+    expect(screen.getByText("See Quiver in 30 seconds.")).toBeInTheDocument();
+
+    HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Play the 30-second film" }));
+    expect(document.querySelector("video")).toHaveAttribute("src", "/videos/film.mp4");
+  });
+});
+
+describe("LandingTomorrowCards", () => {
+  it("titles the row 'Popular breaks tomorrow' and asks for the default region when the location is not known", async () => {
+    const fetchMock = mockFetchOk({ ...CARDS_PAYLOAD, region: { slug: "southern-california", name: "Southern California" } });
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("La Jolla Shores");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Popular breaks tomorrow");
+    expect(fetchMock).toHaveBeenCalledWith("/api/landing/tomorrow?region=southern-california");
+  });
+
+  it("titles the row with the visitor's region from the IP cookie, by slug only", async () => {
+    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
+    const fetchMock = mockFetchOk();
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("La Jolla Shores");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Tomorrow near San Diego");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/landing/tomorrow?region=san-diego");
+    expect(screen.getByText("4-5 ft").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
+  });
+
+  it("shows names without numbers when the forecast did not load", async () => {
+    mockFetchOk({
+      ...CARDS_PAYLOAD,
+      cards: CARDS_PAYLOAD.cards.map((card) => ({ ...card, waveHeightLabel: null })),
+    });
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("Blacks Beach");
+    const section = screen.getByTestId("landing-v2-tomorrow");
+    expect(section.textContent).not.toMatch(/\d|—|ft/);
+  });
+
+  it("does not say 'Tomorrow near' a region over the popular names the route sends without a forecast", async () => {
+    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
+    mockFetchOk({
+      ...CARDS_PAYLOAD,
+      cards: CARDS_PAYLOAD.cards.map((card) => ({ ...card, waveHeightLabel: null })),
+    });
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("Blacks Beach");
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveTextContent("Popular breaks");
+    expect(heading.textContent).not.toMatch(/tomorrow|San Diego/i);
+  });
+
+  it("hides the row when the fetch fails, without placeholder numbers", async () => {
+    global.fetch = jest.fn(async () => ({ ok: false, status: 500 })) as unknown as typeof fetch;
+    render(<LandingTomorrowCards />);
+    await waitFor(() => expect(screen.queryByTestId("landing-v2-tomorrow")).toBeNull());
+  });
+
+  it("lets a bad response shape surface as an error instead of hiding it as a failed fetch", async () => {
+    class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+      state = { error: null as Error | null };
+      static getDerivedStateFromError(error: Error) {
+        return { error };
+      }
+      render() {
+        return this.state.error ? <p>caught</p> : this.props.children;
+      }
+    }
+    // A 200 with no cards array is a contract bug, not a network failure.
+    mockFetchOk({ region: { slug: "san-diego", name: "San Diego" } } as LandingTomorrowPayload);
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <Boundary>
+        <LandingTomorrowCards />
+      </Boundary>,
+    );
+    expect(await screen.findByText("caught")).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+});
+
+describe("LandingNav", () => {
+  it("sends a PostHog-only click event for each header link", () => {
+    render(<LandingNav platform="desktop" />);
+    for (const [label, key] of [["Forecasts", "forecasts"], ["Map", "map"], ["Tides", "tides"], ["Cams", "cams"]]) {
+      const link = screen.getAllByRole("link", { name: label })[0];
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+      expect(track).toHaveBeenLastCalledWith("landing_nav_click", { link: key, device: "desktop" });
+    }
+    expect(screen.getAllByRole("link", { name: "Forecasts" })[0]).toHaveAttribute("href", "/forecast");
+  });
+
+  it("opens the login modal from Log in", () => {
+    render(<LandingNav platform="desktop" />);
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("login")).toHaveAttribute("data-source", "landing-navbar");
+  });
+
+  it("gives the sign-in dialog the same origin as the phone menu click", () => {
+    render(<LandingNav platform="android" />);
+    fireEvent.click(screen.getByTestId("mobile-menu-button"));
+    fireEvent.click(screen.getByTestId("mobile-nav-login"));
+    expect(trackSigninCtaClick).toHaveBeenLastCalledWith({ source: "landing-navbar-mobile", cta_type: "nav_button" });
+    expect(screen.getByText("login")).toHaveAttribute("data-source", "landing-navbar-mobile");
+  });
+});

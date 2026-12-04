@@ -42,6 +42,20 @@ describe("home page landing shell", () => {
     expect(mockHeadersGet).not.toHaveBeenCalled();
   });
 
+  it("stays static with the landing_refresh_v2 flag on", () => {
+    const original = process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED;
+    process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED = "true";
+    mockHeadersGet.mockReturnValue(IPHONE_UA);
+    try {
+      render(Home());
+      expect(screen.getByTestId("auth-aware-wrapper")).toBeInTheDocument();
+      expect(mockHeadersGet).not.toHaveBeenCalled();
+    } finally {
+      if (original === undefined) delete process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED;
+      else process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED = original;
+    }
+  });
+
   it("names iPhone and Android in metadata and app links", () => {
     expect(metadata.title).toBe("Quiver | Surf Forecast App for iPhone and Android");
     expect(metadata.appLinks?.android).toEqual({
