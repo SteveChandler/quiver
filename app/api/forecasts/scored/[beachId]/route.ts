@@ -42,6 +42,9 @@ import { readEntitlementRow, UNKNOWN_PLAN_FEATURE_ACCESS } from "@/lib/subscript
 import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
 import { bridgeForecastsHourly } from "@/lib/services/forecast/hourly-bridge";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { aggregateOutlookDays } from "@/lib/utils/ecmwf-outlook-days";
+import { rateOutlookDays, type RatedOutlookDay } from "@/lib/utils/outlook-size-rating";
+import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import {
   loadTideSeriesByBeach,
   type TideSeriesClient,
@@ -613,16 +616,29 @@ const handleGet = withNoStore(withAuth(
       candidates,
       profileExperience: userSkillLevel,
     });
-    return createSuccessResponse(
-      sanitizeScoredForecastForMajorEventHold(
-        response,
-        validBeachId,
-        slotBindings,
-        goldenBindings,
-        candidates,
-        decisions
-      )
+    const sanitized = sanitizeScoredForecastForMajorEventHold(
+      response,
+      validBeachId,
+      slotBindings,
+      goldenBindings,
+      candidates,
+      decisions
     );
+    if (!extended) return createSuccessResponse(sanitized);
+
+    // Days past the model forecast, from the FALLBACK rows scoring leaves out.
+    // A hold that clears any slot score clears these ratings too.
+    const holdClearedScores =
+      sanitized.recommendationAvailability.state === "none" ||
+      sanitized.timeSlots.some((slot) => slot.compositeScore === null);
+    const outlookDays: RatedOutlookDay[] = rateOutlookDays(
+      aggregateOutlookDays(
+        (forecasts ?? []) as EnhancedForecastEntity[],
+        beach.timezone || DEFAULT_TIMEZONE
+      ),
+      holdClearedScores ? null : userSkillLevel
+    );
+    return createSuccessResponse({ ...sanitized, outlookDays });
   },
   { optional: true, rejectInvalidCredentials: true, errorMessage: "Failed to fetch scored forecast" }
 ));
