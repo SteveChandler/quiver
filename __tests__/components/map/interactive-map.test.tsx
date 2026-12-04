@@ -4507,6 +4507,133 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("beach-marker")).toHaveLength(1));
     });
 
+    describe("next-light region dots", () => {
+      const timelineStart = Date.parse("2026-07-10T20:00:00.000Z");
+      const timelineHour = (index: number): string => new Date(timelineStart + index * 60 * 60 * 1000).toISOString();
+      const dark = { ...regions[1], basis: "next-light" as const, hour: timelineHour(3), best: "Maybe" as const };
+      const withDark = [regions[0], dark, regions[2]];
+      const timelineFetch = jest.fn(async (input: RequestInfo | URL) => {
+        const ids = (new URL(String(input), "https://example.test").searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        const timestamps = Array.from({ length: 8 }, (_, index) => timelineHour(index));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              forecasts: {},
+              recommendationLabels: {},
+              swellPartitions: {},
+              hourlySwellTimeline: {
+                timestamps,
+                partitionsByBeach: Object.fromEntries(ids.map((id) => [id, timestamps.map(() => null)])),
+                hasMore: false,
+                nextStart: null,
+              },
+            },
+          }),
+        } as Response;
+      });
+      function timelineProps(dots: Array<Record<string, unknown>>, onRegionSelect = jest.fn()) {
+        return {
+          ...mapProps(dots as typeof regions, onRegionSelect),
+          showSwellField: true,
+          swellTimelineMode: "expandable-hourly" as const,
+        };
+      }
+      const slider = (): HTMLInputElement => screen.getByRole("slider", { name: "Forecast time" }) as HTMLInputElement;
+      const tapRegion = (id: string): void => {
+        const marker = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === id)!;
+        fireEvent.click(marker.querySelector("button")!);
+      };
+
+      it("names the basis in a dark dot's label and shows one chip on the planet", async () => {
+        mockMapZoom = 1.6;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...mapProps(withDark as typeof regions)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+        expect(oregon.querySelector("button")).toHaveAttribute("aria-label", "Oregon: Maybe next daylight (dark now)");
+        expect(oregon).toHaveAttribute("data-region-basis", "next-light");
+        expect(screen.getAllByTestId("region-next-light-chip")).toHaveLength(1);
+        expect(screen.getByTestId("region-next-light-chip")).toHaveTextContent("Dark coasts show tomorrow's best");
+        zoomTo(6);
+        await waitFor(() => expect(screen.queryByTestId("region-next-light-chip")).not.toBeInTheDocument());
+      });
+
+      it("shows no chip when every dot reads now", async () => {
+        mockMapZoom = 1.6;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...mapProps(regions)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        expect(screen.queryByTestId("region-next-light-chip")).not.toBeInTheDocument();
+      });
+
+      it("moves the timeline to the hour behind a dark region's dot on the dive", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const onRegionSelect = jest.fn();
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark, onRegionSelect)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        expect(onRegionSelect).toHaveBeenCalledWith(dark);
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+      });
+
+      it("leaves the timeline alone for a now region, or an hour it has not loaded", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        const unloaded = { ...dark, hour: timelineHour(30) };
+        render(<InteractiveMap {...timelineProps([regions[0], unloaded, regions[2]])} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("san-diego");
+        tapRegion("oregon");
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("0");
+      });
+
+      it("keeps the timeline on a group step; only the dive moves it", async () => {
+        mockMapZoom = 1.6;
+        mockMapCenter = { lat: 40, lng: -120 };
+        // Oregon and Tofino 6 px apart; San Diego far away.
+        mockProject.mockImplementation(([lon]: [number, number]) =>
+          lon < -124 ? (lon < -125 ? { x: 100, y: 100 } : { x: 106, y: 100 }) : { x: 300, y: 300 });
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const onRegionSelect = jest.fn();
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark, onRegionSelect)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        expect(onRegionSelect).not.toHaveBeenCalled();
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("0");
+      });
+
+      it("lets a scrub after the dive win over the dive hour", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+        fireEvent.change(slider(), { target: { value: "5" } });
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("5");
+      });
+    });
+
     it("draws no region dots with the flag off, and the beach dots as today", async () => {
       mockMapZoom = 1.6;
       const { InteractiveMap } = await import("@/components/map/interactive-map");

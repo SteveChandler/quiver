@@ -273,3 +273,21 @@ export function regionDotMetricsForZoom(zoom: number): RegionDotMetrics {
     hit: Math.round(lerp(24, 44, t)),
   };
 }
+
+/** The planet view names its basis once when any region dot shows its next daylight. */
+export function regionDotsUseNextLight(dots: ReadonlyArray<{ basis?: "now" | "next-light" }> | null | undefined): boolean {
+  return !!dots?.some((dot) => dot.basis === "next-light");
+}
+
+/** The hour a dive moves the timeline to: a "next-light" region's hour, else none (the timeline stays). */
+export function regionDiveTimelineHour(region: { basis?: "now" | "next-light"; hour?: string }): string | null {
+  return region.basis === "next-light" && region.hour ? region.hour : null;
+}
+
+/** The timeline frame for an hour, or null when the loaded timestamps do not hold it. */
+export function timelineIndexForHour(timestamps: readonly string[], hour: string): number | null {
+  const target = Date.parse(hour);
+  if (!Number.isFinite(target)) return null;
+  const index = timestamps.findIndex((timestamp) => Date.parse(timestamp) === target);
+  return index >= 0 ? index : null;
+}

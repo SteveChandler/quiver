@@ -122,14 +122,28 @@ async function resolveLastViewedCenter(): Promise<{
 const REGION_VERDICTS = new Set(["Worth it", "Maybe", "Skip"]);
 const REGION_DOTS_RETRY_MS = 3000;
 
-function parseRegionDots(payload: unknown): RegionDot[] | null {
+// An older cache or deploy sends no basis; a missing or bad basis or hour reads as "now".
+function parseRegionBasis(basis: unknown, hour: unknown): Pick<RegionDot, "basis" | "hour"> {
+  if ((basis !== "now" && basis !== "next-light") || typeof hour !== "string") return {};
+  if (!Number.isFinite(Date.parse(hour))) return {};
+  return { basis, hour };
+}
+
+export function parseRegionDots(payload: unknown): RegionDot[] | null {
   const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
   if (!Array.isArray(regions) || regions.length === 0) return null;
   const dots = regions.flatMap((region): RegionDot[] => {
-    const { id, name, center, zoom, best } = (region ?? {}) as Partial<RegionDot>;
+    const { id, name, center, zoom, best, basis, hour } = (region ?? {}) as Partial<RegionDot>;
     if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
     if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
-    return [{ id, name, center, zoom, best: best && REGION_VERDICTS.has(best) ? best : null }];
+    return [{
+      id,
+      name,
+      center,
+      zoom,
+      best: best && REGION_VERDICTS.has(best) ? best : null,
+      ...parseRegionBasis(basis, hour),
+    }];
   });
   return dots.length > 0 ? dots : null;
 }
