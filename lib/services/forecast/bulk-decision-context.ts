@@ -214,7 +214,7 @@ function rowOutsideLight(context: BulkDecisionContext, beach: Beach, at: Date, e
   return !isDaylightInterval(at, end, timezone, context.sunTimes.get(beach.id));
 }
 
-export interface BulkRowLight {
+interface BulkRowLight {
   /** The daylightOnly gate for this row: true when its label is gated to Skip. */
   outsideLight: boolean;
   /** The next usable-light interval after `at`; set only when the row is outside light. */

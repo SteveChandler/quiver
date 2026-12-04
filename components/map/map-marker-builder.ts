@@ -190,7 +190,7 @@ export interface RegionDot {
 }
 
 /** The dot's name and label, with the basis when it is not the current hour. */
-export function regionDotTitle(region: Pick<RegionDot, "name" | "best" | "basis">): string {
+function regionDotTitle(region: Pick<RegionDot, "name" | "best" | "basis">): string {
   const label = getConditionMarkerCall({ recommendationLabel: region.best }).label;
   return region.basis === "next-light" ? `${region.name}: ${label} next daylight (dark now)` : `${region.name}: ${label}`;
 }

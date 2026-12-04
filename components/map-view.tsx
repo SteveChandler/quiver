@@ -129,7 +129,7 @@ function parseRegionBasis(basis: unknown, hour: unknown): Pick<RegionDot, "basis
   return { basis, hour };
 }
 
-export function parseRegionDots(payload: unknown): RegionDot[] | null {
+function parseRegionDots(payload: unknown): RegionDot[] | null {
   const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
   if (!Array.isArray(regions) || regions.length === 0) return null;
   const dots = regions.flatMap((region): RegionDot[] => {

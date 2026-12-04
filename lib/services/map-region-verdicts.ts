@@ -20,7 +20,7 @@ import type { Beach } from "@/types/database";
 type RegionVerdict = Exclude<RecommendationLabel, null>;
 type BeachLabel = RecommendationLabel | null;
 
-export type MapRegionVerdictBasis = "now" | "next-light";
+type MapRegionVerdictBasis = "now" | "next-light";
 
 export interface MapRegionVerdict extends MapRegionSet {
   best: RegionVerdict | null;
@@ -205,7 +205,7 @@ export function nextLightSpans(
  * The best label over each beach's own next light, and the earliest hour that
  * shows it; counts are that hour's labels, the frame the dive opens on.
  */
-export function bestOverNextLight(
+function bestOverNextLight(
   window: WindowLabels,
   byBeach: ReadonlyMap<string, { start: number; end: number }>,
   beachIds: readonly string[],
