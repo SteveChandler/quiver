@@ -11,6 +11,7 @@ import {
   REGION_DOT_FULL_SIZE_ZOOM,
   regionDotMetricsForZoom,
   planetZoomForContainer,
+  autoRequestsLocationOnOpen,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -216,5 +217,14 @@ describe("planetZoomForContainer", () => {
 
   it("keeps 11 px region dots at the smaller planet zoom", () => {
     expect(regionDotMetricsForZoom(planetZoomForContainer(412, 700)).size).toBe(11);
+  });
+});
+
+describe("autoRequestsLocationOnOpen", () => {
+  it("asks on the flat map and on a deep link, never on a planet open", () => {
+    expect(autoRequestsLocationOnOpen("off")).toBe(true);
+    expect(autoRequestsLocationOnOpen("projection")).toBe(true);
+    expect(autoRequestsLocationOnOpen("intro")).toBe(false);
+    expect(autoRequestsLocationOnOpen("intro-still")).toBe(false);
   });
 });

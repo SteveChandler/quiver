@@ -62,6 +62,11 @@ export function resolveMapGlobeMode(input: {
   return input.reducedMotion ? "intro-still" : "intro";
 }
 
+/** A plain planet open asks for no location by itself; "Near Me" still asks. */
+export function autoRequestsLocationOnOpen(mode: MapGlobeMode): boolean {
+  return mode === "off" || mode === "projection";
+}
+
 /** The first phase of a planet open. */
 export function initialGlobeIntroPhase(mode: { planet: boolean; turn: boolean }): GlobeIntroPhase {
   if (!mode.planet) return "done";
