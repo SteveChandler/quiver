@@ -52,8 +52,8 @@ jest.mock("@/lib/analytics/auth-events", () => ({ trackAuthModalOpened: jest.fn(
 const CARDS_PAYLOAD: LandingTomorrowPayload = {
   region: { slug: "san-diego", name: "San Diego" },
   cards: [
-    { beachId: "b1", name: "La Jolla Shores", city: "La Jolla", href: "/ca/la-jolla/la-jolla-shores", photoUrl: null, waveHeightLabel: "4-5ft" },
-    { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7ft" },
+    { beachId: "b1", name: "La Jolla Shores", city: "La Jolla", href: "/ca/la-jolla/la-jolla-shores", photoUrl: null, waveHeightLabel: "4-5 ft" },
+    { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7 ft" },
   ],
 };
 
@@ -318,7 +318,7 @@ describe("LandingTomorrowCards", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Tomorrow near San Diego");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/landing/tomorrow?region=san-diego");
-    expect(screen.getByText("4-5ft").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
+    expect(screen.getByText("4-5 ft").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
   });
 
   it("shows names without numbers when the forecast did not load", async () => {
@@ -339,28 +339,26 @@ describe("LandingTomorrowCards", () => {
     await waitFor(() => expect(screen.queryByTestId("landing-v2-tomorrow")).toBeNull());
   });
 
-  it("does not swallow a render error from another section", async () => {
+  it("lets a bad response shape surface as an error instead of hiding it as a failed fetch", async () => {
     class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
       state = { error: null as Error | null };
       static getDerivedStateFromError(error: Error) {
         return { error };
       }
       render() {
-        return this.state.error ? <p>caught: {this.state.error.message}</p> : this.props.children;
+        return this.state.error ? <p>caught</p> : this.props.children;
       }
     }
-    function Broken(): ReactNode {
-      throw new Error("tour broke");
-    }
+    // A 200 with no cards array is a contract bug, not a network failure.
+    mockFetchOk({ region: { slug: "san-diego", name: "San Diego" } } as LandingTomorrowPayload);
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
     render(
       <Boundary>
         <LandingTomorrowCards />
-        <Broken />
       </Boundary>,
     );
+    expect(await screen.findByText("caught")).toBeInTheDocument();
     consoleError.mockRestore();
-    expect(screen.getByText("caught: tour broke")).toBeInTheDocument();
   });
 });
 
@@ -380,10 +378,5 @@ describe("LandingNav", () => {
     render(<LandingNav platform="desktop" />);
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  it("opens the login modal by itself for returning visitors", async () => {
-    render(<LandingNav platform="desktop" autoOpenLogin />);
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });

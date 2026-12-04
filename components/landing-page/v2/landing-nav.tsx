@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -15,7 +15,6 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { track } from "@/lib/analytics";
-import { trackAuthModalOpened } from "@/lib/analytics/auth-events";
 import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 
@@ -36,29 +35,14 @@ function trackNavClick(link: NavLinkKey, device: FirstTouchPlatform): void {
 const PILL_CLASS =
   "inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-full bg-[#F78E42] px-[18px] py-2 text-[14.5px] font-bold text-[#11100D] transition hover:bg-[#FDB84B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11100D] focus-visible:ring-offset-2";
 
-export function LandingNav({
-  platform,
-  autoOpenLogin = false,
-}: {
-  platform: FirstTouchPlatform;
-  autoOpenLogin?: boolean;
-}): ReactElement {
+export function LandingNav({ platform }: { platform: FirstTouchPlatform }): ReactElement {
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const hasAutoOpened = useRef(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  // Same once-per-mount auto-open as the zine Navbar.
-  useEffect(() => {
-    if (!autoOpenLogin || !mounted || hasAutoOpened.current) return;
-    hasAutoOpened.current = true;
-    setAuthModalOpen(true);
-    trackAuthModalOpened({ mode: "login", source: "returning-user-auto" });
-  }, [autoOpenLogin, mounted]);
 
   function openLogin(source: "landing-navbar" | "landing-navbar-mobile"): void {
     trackSigninCtaClick({ source, cta_type: "nav_button" });

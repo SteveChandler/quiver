@@ -455,6 +455,11 @@ html.has-auth-cookie .guest-home-footer {
   display: none;
 }
 
+/* The footer's mt-12 shows a navy strip under the photo CTA; v2 ends flush. */
+.guest-home-footer > footer {
+  margin-top: 0;
+}
+
 /* =============================================================================
    RETRO SURF DARK THEME — Global
    The .theme-retro-dark class on <body> activates these override selectors.
