@@ -70,7 +70,7 @@ describe("FeaturesPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: /every session you log dials in the next call/i,
+        name: /log sessions free\. pro uses them to personalize your forecast/i,
       }),
     ).toBeInTheDocument();
     expect(

@@ -230,7 +230,7 @@ export default function FeaturesPage(): ReactElement {
                 id="loop-heading"
                 className="max-w-3xl font-display text-3xl font-black uppercase leading-none text-[#11100D] sm:text-4xl"
               >
-                Every session you log dials in the next call.
+                Log sessions free. Pro uses them to personalize your forecast.
               </h2>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#11100D]/74 sm:text-lg">
                 Every surf app can show the ocean model. Quiver closes the loop:

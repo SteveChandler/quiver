@@ -475,7 +475,7 @@ export function Navbar({
         mode={authMode}
         source="landing-navbar"
         returnTo="/"
-        contextMessage={authMode === "signup" ? { title: "Get Free Alerts", description: "Know when conditions match your level and spots." } : undefined}
+        contextMessage={authMode === "signup" ? { title: "Get Free Alerts", description: "Watch one beach and get alerts when it turns on." } : undefined}
       />
     </nav>
   );
