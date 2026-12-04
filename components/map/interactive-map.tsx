@@ -40,6 +40,7 @@ import {
   type MarkerBuilderDeps,
   type MapDisplayMode,
   type MapMarkerDisplay,
+  compareBeachDotKeepOrder,
   createRegionVerdictDot,
   regionDotsInDrawOrder,
   type RegionDot,
@@ -3882,9 +3883,15 @@ export function InteractiveMap({
       const occupied: Array<{ x: number; y: number }> = [];
       const markers = Object.entries(markersRef.current)
         .filter(([id]) => id.startsWith("location-"))
-        .sort(([a], [b]) => Number(b === `location-${selectedBeachId}`) - Number(a === `location-${selectedBeachId}`) || a.localeCompare(b));
+        .map(([id, marker]) => ({
+          id,
+          marker,
+          label: marker.getElement().dataset.recommendationLabel,
+          selected: id === `location-${selectedBeachId}`,
+        }))
+        .sort(compareBeachDotKeepOrder);
       // ponytail: pairwise checks are bounded by the direct-marker cap of 150.
-      for (const [, marker] of markers) {
+      for (const { marker } of markers) {
         const element = marker.getElement();
         element.style.visibility = "visible";
         if (map.getZoom() >= 11) continue;
@@ -3899,7 +3906,7 @@ export function InteractiveMap({
     declutter();
     map.on("move", declutter);
     return () => { map.off("move", declutter); };
-  }, [clusters, selectedBeachId, isMapReady, disableBeachClustering]);
+  }, [clusters, selectedBeachId, isMapReady, disableBeachClustering, recommendationLabelMap]);
 
   const swellTimeline =
     showMapChrome &&

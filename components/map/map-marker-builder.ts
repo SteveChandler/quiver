@@ -210,6 +210,20 @@ const REGION_STACK_RANK: Record<string, number> = { "Worth it": 3, Maybe: 2, Ski
 // On the planet: Worth it 13 px, Maybe and No read 11 px, Skip 7 px.
 const REGION_DOT_SCALE: Record<string, number> = { "Worth it": 13 / 11, Skip: 7 / 11 };
 
+/**
+ * Order for the overlap pass on beach dots: the first of two overlapping dots
+ * stays. The selected beach leads, then the better verdict, so a region's best
+ * beach is never the one hidden; the id keeps the order stable.
+ */
+export function compareBeachDotKeepOrder(
+  left: { id: string; label?: string | null; selected: boolean },
+  right: { id: string; label?: string | null; selected: boolean },
+): number {
+  return Number(right.selected) - Number(left.selected)
+    || (REGION_STACK_RANK[right.label ?? ""] ?? 0) - (REGION_STACK_RANK[left.label ?? ""] ?? 0)
+    || left.id.localeCompare(right.id);
+}
+
 /** Size of a region dot relative to the zoom's base size: a better verdict is bigger. */
 export function regionDotScale(best: RegionDot["best"]): number {
   return REGION_DOT_SCALE[best ?? ""] ?? 1;
