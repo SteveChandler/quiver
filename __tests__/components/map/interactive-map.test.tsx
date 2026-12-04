@@ -734,7 +734,10 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(map.addLayer).toHaveBeenCalledWith(
         expect.objectContaining({
           id: "quiver-swell-field-stage-dim",
-          paint: { "background-color": "#252D6B", "background-opacity": 0.4 },
+          paint: {
+            "background-color": "#252D6B",
+            "background-opacity": ["interpolate", ["linear"], ["zoom"], 7.5, 0, 8.5, 0.4],
+          },
         }),
         "road-oneway-arrow",
       ));
@@ -2114,6 +2117,31 @@ describe("InteractiveMap", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(screen.queryByTestId("swell-field-empty-note")).not.toBeInTheDocument();
+  });
+
+  it("at region zoom, where the field is hidden, hides the no-swell note", async () => {
+    await renderGlobeSwellFieldAtZoom(6.5);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByTestId("swell-field-empty-note")).not.toBeInTheDocument();
+  });
+
+  it("at region zoom, where the field is hidden, hides the loading note", async () => {
+    mockMapZoom = 6.5;
+    const { InteractiveMap } = await import("@/components/map/interactive-map");
+    global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+    render(
+      <InteractiveMap
+        beaches={[{ id: "beach-1", name: "Mission Beach", lat: 32.77, lon: -117.25 } as import("@/types/database").Beach]}
+        showSwellField
+        swellTimelineMode="expandable-hourly"
+        globeProjection
+        initialZoom={6.5}
+      />,
+    );
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("swell-field-loading-note")).not.toBeInTheDocument();
   });
 
   it("on the globe at zoom 8, still shows the no-swell note", async () => {

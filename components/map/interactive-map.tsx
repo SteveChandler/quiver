@@ -111,7 +111,10 @@ import {
   COMBINED_PARTICLE_COUNT,
   PARTICLE_DASH_LENGTH_SCALE,
   PARTICLE_MOTION_SCALE,
+  SWELL_FIELD_FADE_OUT_ZOOM,
+  SWELL_FIELD_FULL_ZOOM,
   WIND_PARTICLE_SCALE,
+  swellFieldZoomOpacity,
 } from "@/components/map/swell-field/particle-style";
 import { swellFieldLayerIds } from "@/components/map/swell-field/layer-plan";
 import { SwellLayerSelector } from "@/components/map/swell-field/swell-layer-selector";
@@ -2547,7 +2550,16 @@ export function InteractiveMap({
         type: "background",
         paint: {
           "background-color": SWELL_FIELD_DARK_STAGE_DIM.color,
-          "background-opacity": SWELL_FIELD_DARK_STAGE_DIM.opacity,
+          // The dim exists for the field, so it fades with the field by zoom.
+          "background-opacity": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            SWELL_FIELD_FADE_OUT_ZOOM,
+            0,
+            SWELL_FIELD_FULL_ZOOM,
+            SWELL_FIELD_DARK_STAGE_DIM.opacity,
+          ],
         },
       },
       firstSymbolLayerId,
@@ -3993,7 +4005,8 @@ export function InteractiveMap({
       {showMapChrome &&
         showSwellField &&
         isMapReady &&
-        swellFieldLoadStatus === "loading" && (
+        swellFieldLoadStatus === "loading" &&
+        swellFieldZoomOpacity(currentZoom) > 0 && (
           <div
             data-testid="swell-field-loading-note"
             className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 px-3 py-1.5 text-[11px] text-white/90"
@@ -4014,7 +4027,8 @@ export function InteractiveMap({
         showSwellField &&
         swellFieldLoadStatus === "empty" &&
         // From space there is never field data; the note would only read as broken.
-        !(globeProjection && isGlobeSpaceZoom(currentZoom)) && (
+        !(globeProjection && isGlobeSpaceZoom(currentZoom)) &&
+        swellFieldZoomOpacity(currentZoom) > 0 && (
         <div
           data-testid="swell-field-empty-note"
           className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 px-3 py-1.5 text-[11px] text-white/80"
