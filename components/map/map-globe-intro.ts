@@ -17,6 +17,12 @@ export type GlobeIntroPhase = "turning" | "still" | "done";
 
 export const GLOBE_INTRO_CENTER: [number, number] = [-135, 28]; // [lon, lat], east Pacific
 export const GLOBE_INTRO_ZOOM = 1.6;
+// Mapbox's default vertical field of view. Below zoom 5 its globe matches the
+// mercator scale at latitude 45, so the camera sits at cos(45deg) of the flat distance.
+const MAPBOX_FOV_RAD = 0.6435011087932844;
+const GLOBE_CAMERA_DISTANCE_SCALE = Math.cos(Math.PI / 4);
+// The planet disc fills this share of the smaller map side.
+const PLANET_FILL = 0.92;
 const GLOBE_INTRO_TURN_DEGREES_PER_SECOND = 2.5;
 // Long linear segments: each segment end fires one moveend, so keep them few.
 export const GLOBE_INTRO_TURN_SEGMENT_MS = 8000;
@@ -54,6 +60,11 @@ export function resolveMapGlobeMode(input: {
   if (!input.isPlainOpen) return "projection";
   // Every plain open starts at the planet; reduced motion keeps it still.
   return input.reducedMotion ? "intro-still" : "intro";
+}
+
+/** A plain planet open asks for no location by itself; "Near Me" still asks. */
+export function autoRequestsLocationOnOpen(mode: MapGlobeMode): boolean {
+  return mode === "off" || mode === "projection";
 }
 
 /** The first phase of a planet open. */
@@ -106,6 +117,130 @@ export function isGlobeSpaceZoom(zoom: number): boolean {
 
 export function showsRegionDots(zoom: number): boolean {
   return zoom < REGION_DOT_MAX_ZOOM;
+}
+
+// Region dots closer than this on screen touch, so a tap can land on the wrong one.
+const REGION_DOT_TOUCH_PX = 24;
+// A group step zooms until the closest two dots of the group are this far apart.
+const REGION_DOT_APART_PX = 44;
+// The group step stops below the region-dot zoom, so the dots still show.
+const REGION_GROUP_STEP_MAX_ZOOM = REGION_DOT_MAX_ZOOM - 0.3;
+const REGION_GROUP_STEP_ZOOM_TOLERANCE = 0.05;
+// map.project() also places dots on the far side of the planet; those are hidden.
+const NEAR_SIDE_MAX_DEGREES = 90;
+
+export interface ProjectedRegionDot {
+  id: string;
+  x: number;
+  y: number;
+  center: { lat: number; lon: number };
+}
+
+export type RegionDotTapPlan =
+  | { kind: "region-dive" }
+  | { kind: "group-step"; center: { lat: number; lon: number }; zoom: number };
+
+function degreesBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const toRad = Math.PI / 180;
+  const cos =
+    Math.sin(a.lat * toRad) * Math.sin(b.lat * toRad) +
+    Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.cos((a.lon - b.lon) * toRad);
+  return Math.acos(Math.min(1, Math.max(-1, cos))) / toRad;
+}
+
+/**
+ * A tap on a region dot that touches other dots on screen first flies to the
+ * tapped dot, at the lowest zoom where the touching group's closest two dots
+ * are 44 px apart. A lone dot, or a group still touching at the step cap, dives.
+ */
+export function planRegionDotTap(input: {
+  tappedId: string;
+  dots: ReadonlyArray<ProjectedRegionDot>;
+  zoom: number;
+  viewCenter: { lat: number; lon: number };
+}): RegionDotTapPlan {
+  const visible = input.dots.filter(
+    (dot) => degreesBetween(dot.center, input.viewCenter) < NEAR_SIDE_MAX_DEGREES,
+  );
+  const tapped = visible.find((dot) => dot.id === input.tappedId);
+  if (!tapped) return { kind: "region-dive" };
+
+  const group: ProjectedRegionDot[] = [tapped];
+  const rest = visible.filter((dot) => dot !== tapped);
+  for (let index = 0; index < group.length; index += 1) {
+    const member = group[index];
+    for (let other = rest.length - 1; other >= 0; other -= 1) {
+      if (Math.hypot(rest[other].x - member.x, rest[other].y - member.y) > REGION_DOT_TOUCH_PX) continue;
+      group.push(rest[other]);
+      rest.splice(other, 1);
+    }
+  }
+  if (group.length < 2) return { kind: "region-dive" };
+  if (input.zoom >= REGION_GROUP_STEP_MAX_ZOOM - REGION_GROUP_STEP_ZOOM_TOLERANCE) {
+    return { kind: "region-dive" };
+  }
+
+  let closest = Number.POSITIVE_INFINITY;
+  for (let left = 0; left < group.length; left += 1) {
+    for (let right = left + 1; right < group.length; right += 1) {
+      closest = Math.min(closest, Math.hypot(group[left].x - group[right].x, group[left].y - group[right].y));
+    }
+  }
+  // Screen distances double with each zoom step.
+  const apartZoom = closest > 0
+    ? input.zoom + Math.log2(REGION_DOT_APART_PX / closest)
+    : REGION_GROUP_STEP_MAX_ZOOM;
+  return {
+    kind: "group-step",
+    // A chain can run the length of a coast; its mean would put the tapped dot off screen.
+    center: { lat: tapped.center.lat, lon: tapped.center.lon },
+    zoom: Math.min(apartZoom, REGION_GROUP_STEP_MAX_ZOOM),
+  };
+}
+
+interface StyleLayerSummary {
+  id: string;
+  type?: string;
+  source?: unknown;
+  minzoom?: number;
+  maxzoom?: number;
+}
+
+// The style spec's top zoom: a layer without maxzoom draws up to here.
+const STYLE_MAX_ZOOM = 24;
+
+/**
+ * The basemap's label layers (country, city, ocean) start at the region-dot
+ * zoom, so the planet shows only the dots. A higher minzoom is kept.
+ */
+export function planetLabelZoomRanges(
+  layers: ReadonlyArray<StyleLayerSummary>,
+): Array<{ id: string; minzoom: number; maxzoom: number }> {
+  return layers
+    .filter((layer) => layer.type === "symbol" && layer.source === "composite")
+    .map((layer) => ({
+      id: layer.id,
+      minzoom: Math.max(layer.minzoom ?? 0, REGION_DOT_MAX_ZOOM),
+      maxzoom: layer.maxzoom ?? STYLE_MAX_ZOOM,
+    }));
+}
+
+/**
+ * The planet zoom for a map container: the globe disc on screen fills about 92%
+ * of the smaller side, and a large window keeps GLOBE_INTRO_ZOOM. The disc is
+ * the perspective silhouette of a sphere of radius 512 * 2^zoom / (2 PI) whose
+ * front sits at the camera distance, so `512 * 2^zoom / PI` alone under-sizes it.
+ */
+export function planetZoomForContainer(width: number, height: number): number {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return GLOBE_INTRO_ZOOM;
+  }
+  const focal = height / (2 * Math.tan(MAPBOX_FOV_RAD / 2));
+  const discRadius = (PLANET_FILL * Math.min(width, height)) / 2;
+  const sinAngle = discRadius / Math.hypot(discRadius, focal);
+  const globeRadius = (focal * GLOBE_CAMERA_DISTANCE_SCALE * sinAngle) / (1 - sinAngle);
+  const zoom = Math.log2((2 * Math.PI * globeRadius) / 512);
+  return Math.max(0, Math.min(GLOBE_INTRO_ZOOM, zoom));
 }
 
 /** [lon, lat] for the next turn segment; westward so the planet turns like the Earth. */

@@ -111,8 +111,6 @@ import {
   COMBINED_PARTICLE_COUNT,
   PARTICLE_DASH_LENGTH_SCALE,
   PARTICLE_MOTION_SCALE,
-  SWELL_FIELD_FADE_OUT_ZOOM,
-  SWELL_FIELD_FULL_ZOOM,
   WIND_PARTICLE_SCALE,
   swellFieldZoomOpacity,
 } from "@/components/map/swell-field/particle-style";
@@ -142,6 +140,9 @@ import {
   isMapKeyboardMove,
   nextGlobeTurnCenter,
   shouldDiveToBeach,
+  planetLabelZoomRanges,
+  planetZoomForContainer,
+  planRegionDotTap,
   regionDotMetricsForZoom,
   showsRegionDots,
   type GlobeIntroPhase,
@@ -692,6 +693,7 @@ export function InteractiveMap({
   // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
   // stopped mid-air by another command still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
+  const planetZoomRef = useRef(GLOBE_INTRO_ZOOM);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
   const markersRef = useRef<Record<string, mapboxgl.Marker>>({});
@@ -2550,16 +2552,8 @@ export function InteractiveMap({
         type: "background",
         paint: {
           "background-color": SWELL_FIELD_DARK_STAGE_DIM.color,
-          // The dim exists for the field, so it fades with the field by zoom.
-          "background-opacity": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            SWELL_FIELD_FADE_OUT_ZOOM,
-            0,
-            SWELL_FIELD_FULL_ZOOM,
-            SWELL_FIELD_DARK_STAGE_DIM.opacity,
-          ],
+          // Full at every zoom: the planet and region views stay on the dark stage.
+          "background-opacity": SWELL_FIELD_DARK_STAGE_DIM.opacity,
         },
       },
       firstSymbolLayerId,
@@ -2621,6 +2615,15 @@ export function InteractiveMap({
     // No cleanup teardown: the layer persists across same-shape switches and is
     // removed on the next shape change (or with the map on unmount).
   }, [showSwellField, isMapReady, reducedMotion, swellLayerId, mapStyleRevision]);
+
+  // On the globe, basemap labels wait for the region-dot zoom; a style load resets them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isMapReady || !map || !globeProjection) return;
+    for (const { id, minzoom, maxzoom } of planetLabelZoomRanges(map.getStyle()?.layers ?? [])) {
+      map.setLayerZoomRange(id, minzoom, maxzoom);
+    }
+  }, [isMapReady, globeProjection, mapStyleRevision]);
 
   // Auto-dismiss the one-time coastal-leash hint ~4s after it appears. With
   // motion, kick a CSS opacity fade ~500ms before unmount; under reduced motion
@@ -2770,13 +2773,18 @@ export function InteractiveMap({
     setMapLoadFailure(null);
 
     const opensAtPlanet = globeIntroPhaseRef.current !== "done";
+    // Fitted once at open; a later resize or rotation keeps this zoom.
+    planetZoomRef.current = planetZoomForContainer(
+      mapContainerRef.current.clientWidth,
+      mapContainerRef.current.clientHeight,
+    );
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: "mapbox://styles/mapbox/streets-v11",
       center: opensAtPlanet
         ? GLOBE_INTRO_CENTER
         : [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
-      zoom: opensAtPlanet ? GLOBE_INTRO_ZOOM : initialZoom,
+      zoom: opensAtPlanet ? planetZoomRef.current : initialZoom,
       ...(globeProjectionRef.current ? { projection: "globe" as const } : {}),
       attributionControl: false,
       logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
@@ -3783,11 +3791,49 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
+    const selectRegion = (selected: RegionDot): void => {
+      const zoom = map.getZoom();
+      const { lat, lng } = map.getCenter();
+      const plan = planRegionDotTap({
+        tappedId: selected.id,
+        dots: regionDots.map((region) => {
+          const point = map.project([region.center.lon, region.center.lat]);
+          return { id: region.id, x: point.x, y: point.y, center: region.center };
+        }),
+        zoom,
+        viewCenter: { lat, lon: lng },
+      });
+      track("map_interaction", {
+        metadata: {
+          action: "region_dot_tap",
+          region_id: selected.id,
+          verdict: selected.best ?? "No read",
+          zoom_level: Math.round(zoom * 100) / 100,
+          outcome: plan.kind === "group-step" ? "group_step" : "region_dive",
+        },
+        debounceMs: 0,
+      });
+      if (plan.kind === "region-dive") {
+        onRegionSelect?.(selected);
+        return;
+      }
+      // A keyboard tap has no pointerdown, so end the idle turn here too.
+      if (globeIntroPhaseRef.current !== "done") {
+        globeUserTookCameraRef.current = true;
+        appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
+        setGlobeIntroPhase("done");
+      }
+      map.flyTo({
+        center: [plan.center.lon, plan.center.lat],
+        zoom: plan.zoom,
+        duration: GLOBE_INTRO_FLY_DURATION_MS,
+      });
+    };
     regionMarkersRef.current = regionDotsInDrawOrder(regionDots).map((region) =>
       new mapboxgl.Marker({
         element: createRegionVerdictDot(region, {
           reducedMotion,
-          onSelect: (selected) => onRegionSelect?.(selected),
+          onSelect: selectRegion,
         }),
         anchor: "center",
       })
@@ -3798,7 +3844,7 @@ export function InteractiveMap({
       regionMarkersRef.current.forEach((marker) => marker.remove());
       regionMarkersRef.current = [];
     };
-  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect]);
+  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect, track, setGlobeIntroPhase]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -3969,7 +4015,7 @@ export function InteractiveMap({
             // A beach preview pinned to the coast means nothing from space.
             removeActiveCallout();
             closeBeachPreviewPopup();
-            map.flyTo({ zoom: GLOBE_INTRO_ZOOM, duration: GLOBE_INTRO_FLY_DURATION_MS });
+            map.flyTo({ zoom: planetZoomRef.current, duration: GLOBE_INTRO_FLY_DURATION_MS });
           }}
           className="pointer-events-auto absolute right-3 top-12 z-10 inline-flex h-11 w-11 items-center justify-center transition-colors hover:bg-[#F5EEDC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
           style={{

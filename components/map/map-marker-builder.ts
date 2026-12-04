@@ -5,6 +5,7 @@ import { track } from "@/lib/analytics";
 import { slugify } from "@/lib/utils/text-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import type { RecommendationLabel } from "@/components/map/map-beach-loader";
+import { SWELL_MAP_LEGEND_SURFACE } from "@/components/map/swell-map-theme";
 import type {
   MapBeach,
   WaterQualityHoldKind,
@@ -185,14 +186,24 @@ export interface RegionDot {
 }
 
 // The map container sets these from the zoom (regionDotMetricsForZoom); the fallbacks are the full size.
-const REGION_DOT_SIZE = "var(--region-dot-size, 20px)";
+// Each dot scales the zoom size by its verdict (--region-dot-scale on the marker).
+const REGION_DOT_SIZE = "calc(var(--region-dot-size, 20px) * var(--region-dot-scale, 1))";
 const REGION_DOT_BORDER = "var(--region-dot-border, 2.5px)";
 const REGION_DOT_HIT = "var(--region-dot-hit, 44px)";
-const REGION_DOT_INK = "#11100D";
-const REGION_DOT_STICKER_SHADOW = "2px 3px 0 0 rgba(0,0,0,0.35)";
+// A paper ring inside a thin ink outline reads on navy water and on land.
+const REGION_DOT_RING = SWELL_MAP_LEGEND_SURFACE.paper;
+const REGION_DOT_SHADOW = `0 0 0 1px ${SWELL_MAP_LEGEND_SURFACE.ink}, 2px 3px 0 0 rgba(0,0,0,0.35)`;
 const REGION_PING_COLOR = "#008F7A";
 
 const REGION_STACK_RANK: Record<string, number> = { "Worth it": 3, Maybe: 2, Skip: 1 };
+
+// On the planet: Worth it 13 px, Maybe and No read 11 px, Skip 7 px.
+const REGION_DOT_SCALE: Record<string, number> = { "Worth it": 13 / 11, Skip: 7 / 11 };
+
+/** Size of a region dot relative to the zoom's base size: a better verdict is bigger. */
+export function regionDotScale(best: RegionDot["best"]): number {
+  return REGION_DOT_SCALE[best ?? ""] ?? 1;
+}
 
 /** Draw order for overlapping region dots: a better verdict sits on top. */
 export function regionDotsInDrawOrder<T extends Pick<RegionDot, "best">>(regions: readonly T[]): T[] {
@@ -201,8 +212,8 @@ export function regionDotsInDrawOrder<T extends Pick<RegionDot, "best">>(regions
 }
 
 /**
- * A region dot: the beach verdict dot one size up, ink border, sticker shadow,
- * no text. A "Worth it" region gets one flat ring, never with reduced motion.
+ * A region dot: the beach verdict dot colour, a paper ring in a thin ink
+ * outline, sticker shadow, no text; sized by verdict. A "Worth it" region gets one flat ring, never with reduced motion.
  */
 export function createRegionVerdictDot(
   region: RegionDot,
@@ -216,6 +227,7 @@ export function createRegionVerdictDot(
   wrapper.setAttribute("data-region-id", region.id);
   wrapper.setAttribute("data-recommendation-label", label);
   wrapper.style.cssText = "pointer-events: auto; display: flex; align-items: center; justify-content: center;";
+  wrapper.style.setProperty("--region-dot-scale", String(regionDotScale(region.best)));
 
   const button = document.createElement("button");
   button.type = "button";
@@ -262,10 +274,12 @@ export function createRegionVerdictDot(
     width: ${REGION_DOT_SIZE};
     height: ${REGION_DOT_SIZE};
     border-radius: 50%;
-    border: ${REGION_DOT_BORDER} solid ${REGION_DOT_INK};
+    border-style: solid;
+    border-width: ${REGION_DOT_BORDER};
+    border-color: ${REGION_DOT_RING};
     background: ${getConditionMarkerGradient(region.best)};
     box-sizing: border-box;
-    box-shadow: ${REGION_DOT_STICKER_SHADOW};
+    box-shadow: ${REGION_DOT_SHADOW};
     pointer-events: none;
   `;
   button.appendChild(visual);

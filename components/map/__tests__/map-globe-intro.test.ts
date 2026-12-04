@@ -10,6 +10,10 @@ import {
   GLOBE_INTRO_ZOOM,
   REGION_DOT_FULL_SIZE_ZOOM,
   regionDotMetricsForZoom,
+  planetZoomForContainer,
+  autoRequestsLocationOnOpen,
+  planetLabelZoomRanges,
+  planRegionDotTap,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -166,5 +170,144 @@ describe("regionDotMetricsForZoom", () => {
   it("grows with the zoom between the two", () => {
     const mid = regionDotMetricsForZoom((GLOBE_INTRO_ZOOM + REGION_DOT_FULL_SIZE_ZOOM) / 2);
     expect(mid).toEqual({ size: 15.5, border: 2, hit: 34 });
+  });
+});
+
+describe("planetZoomForContainer", () => {
+  // Mapbox's globe below zoom 5: radius 512 * 2^z / (2 PI), camera at cos(45deg) of
+  // the flat distance, default 36.87deg field of view. Disc = the sphere's silhouette.
+  function discDiameter(zoom: number, height: number): number {
+    const focal = height / (2 * Math.tan(0.6435011087932844 / 2));
+    const radius = (512 * 2 ** zoom) / (2 * Math.PI);
+    const distance = focal * Math.cos(Math.PI / 4);
+    return 2 * focal * Math.tan(Math.asin(radius / (distance + radius)));
+  }
+
+  it.each([
+    [412, 600],
+    [412, 700],
+    [412, 800],
+    [360, 640],
+  ])("fills 92%% of a %i x %i phone map", (width, height) => {
+    const zoom = planetZoomForContainer(width, height);
+    expect(zoom).toBeLessThan(GLOBE_INTRO_ZOOM);
+    expect(discDiameter(zoom, height)).toBeCloseTo(0.92 * Math.min(width, height), 6);
+  });
+
+  it("gives about zoom 0.98 on a 412 x 700 map, below the flat formula's 1.22", () => {
+    expect(planetZoomForContainer(412, 700)).toBeCloseTo(0.98, 2);
+  });
+
+  it("uses the smaller side of a landscape map", () => {
+    expect(planetZoomForContainer(800, 412)).toBeLessThan(GLOBE_INTRO_ZOOM);
+    expect(discDiameter(planetZoomForContainer(800, 412), 412)).toBeCloseTo(0.92 * 412, 6);
+  });
+
+  it("never goes above GLOBE_INTRO_ZOOM, so a desktop window keeps 1.6", () => {
+    expect(planetZoomForContainer(1440, 900)).toBe(GLOBE_INTRO_ZOOM);
+    expect(planetZoomForContainer(4000, 3000)).toBe(GLOBE_INTRO_ZOOM);
+  });
+
+  it.each([
+    [0, 0],
+    [412, 0],
+    [Number.NaN, 700],
+    [Number.POSITIVE_INFINITY, 700],
+  ])("falls back to GLOBE_INTRO_ZOOM for a %p x %p container", (width, height) => {
+    expect(planetZoomForContainer(width, height)).toBe(GLOBE_INTRO_ZOOM);
+  });
+
+  it("keeps 11 px region dots at the smaller planet zoom", () => {
+    expect(regionDotMetricsForZoom(planetZoomForContainer(412, 700)).size).toBe(11);
+  });
+});
+
+describe("autoRequestsLocationOnOpen", () => {
+  it("asks on the flat map and on a deep link, never on a planet open", () => {
+    expect(autoRequestsLocationOnOpen("off")).toBe(true);
+    expect(autoRequestsLocationOnOpen("projection")).toBe(true);
+    expect(autoRequestsLocationOnOpen("intro")).toBe(false);
+    expect(autoRequestsLocationOnOpen("intro-still")).toBe(false);
+  });
+});
+
+describe("planetLabelZoomRanges", () => {
+  it("starts each basemap label layer at the region-dot zoom and keeps a higher minzoom", () => {
+    expect(planetLabelZoomRanges([
+      { id: "water", type: "fill", source: "composite" },
+      { id: "country-label", type: "symbol", source: "composite", minzoom: 1, maxzoom: 10 },
+      { id: "water-point-label", type: "symbol", source: "composite" },
+      { id: "poi-label", type: "symbol", source: "composite", minzoom: 6 },
+      { id: "app-symbols", type: "symbol", source: "quiver-own" },
+    ])).toEqual([
+      { id: "country-label", minzoom: 5, maxzoom: 10 },
+      { id: "water-point-label", minzoom: 5, maxzoom: 24 },
+      { id: "poi-label", minzoom: 6, maxzoom: 24 },
+    ]);
+  });
+
+  it("returns nothing for a style without basemap labels", () => {
+    expect(planetLabelZoomRanges([])).toEqual([]);
+  });
+});
+
+describe("planRegionDotTap", () => {
+  const viewCenter = { lat: 30, lon: -125 };
+  const dot = (id: string, x: number, y: number, lat = 33, lon = -118) => ({ id, x, y, center: { lat, lon } });
+  // Southern California on the Pixel: dots 3 to 6 px apart at the planet zoom.
+  const losAngeles = dot("los-angeles", 200, 300, 33.9, -118.4);
+  const santaBarbara = dot("santa-barbara", 196, 297, 34.4, -119.7);
+  const orangeCounty = dot("orange-county", 206, 300, 33.6, -117.9);
+  const sanDiego = dot("san-diego", 215, 306, 32.8, -117.3);
+  const hawaii = dot("hawaii", 20, 330, 20.9, -157.7);
+
+  it("dives at once from a lone dot", () => {
+    expect(planRegionDotTap({ tappedId: "hawaii", dots: [hawaii, losAngeles, santaBarbara], zoom: 1, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+  });
+
+  it("steps to the tapped dot until the closest dots of its touching group, chained within 24 px, are 44 px apart", () => {
+    const plan = planRegionDotTap({
+      tappedId: "los-angeles",
+      dots: [hawaii, losAngeles, santaBarbara, orangeCounty, sanDiego],
+      zoom: 1,
+      viewCenter,
+    });
+    expect(plan.kind).toBe("group-step");
+    if (plan.kind !== "group-step") return;
+    expect(plan.center.lat).toBeCloseTo(33.9, 6);
+    expect(plan.center.lon).toBeCloseTo(-118.4, 6);
+    // San Diego touches Orange County (10.8 px), not Los Angeles; the chain takes it in.
+    // Closest pair: Los Angeles to Santa Barbara, 5 px. 5 * 2^(z - 1) = 44.
+    expect(plan.zoom).toBeCloseTo(1 + Math.log2(44 / 5), 6);
+  });
+
+  it("caps the step below the region-dot zoom, so region dots still show", () => {
+    const plan = planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 3, viewCenter });
+    expect(plan).toEqual({ kind: "group-step", center: expect.any(Object), zoom: 4.7 });
+  });
+
+  it("caps two dots on the same pixel", () => {
+    const plan = planRegionDotTap({ tappedId: "a", dots: [dot("a", 10, 10), dot("b", 10, 10)], zoom: 1, viewCenter });
+    expect(plan).toMatchObject({ kind: "group-step", zoom: 4.7 });
+  });
+
+  it("dives to the tapped region when the camera is at the cap and the dots still touch", () => {
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 4.7, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 4.66, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+  });
+
+  it("counts a dot exactly 24 px away as touching, and 25 px as apart", () => {
+    const a = dot("a", 0, 0);
+    expect(planRegionDotTap({ tappedId: "a", dots: [a, dot("b", 24, 0)], zoom: 1, viewCenter }).kind).toBe("group-step");
+    expect(planRegionDotTap({ tappedId: "a", dots: [a, dot("b", 25, 0)], zoom: 1, viewCenter }).kind).toBe("region-dive");
+  });
+
+  it("ignores a dot on the far side of the planet that projects under the tapped one", () => {
+    const farSide = dot("far-side", 201, 300, -30, 60);
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, farSide], zoom: 1, viewCenter }))
+      .toEqual({ kind: "region-dive" });
   });
 });

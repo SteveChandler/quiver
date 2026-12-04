@@ -822,6 +822,58 @@ describe("MapView", () => {
     });
   });
 
+  describe("location prompt on a globe open (map_globe_intro)", () => {
+    const FLAG = "NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED";
+    const original = process.env[FLAG];
+    let originalFetch: typeof fetch;
+    beforeEach(() => {
+      originalFetch = global.fetch;
+      // Region dots never answer here; the test is only about the location prompt.
+      global.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+      process.env[FLAG] = "true";
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+
+    it("does not ask for the location on a plain planet open", async () => {
+      mockProfileLoading = false;
+      render(<MapView />);
+
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+      });
+      expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "fallback" });
+      expect(mockGetUserLocation).not.toHaveBeenCalled();
+    });
+
+    it("still asks when the visitor taps Use Near Me", async () => {
+      mockProfileLoading = false;
+      const user = userEvent.setup();
+      render(<MapView />);
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+      });
+
+      await user.click(screen.getByRole("button", { name: "Use Near Me" }));
+
+      expect(mockGetUserLocation).toHaveBeenCalledWith(true);
+    });
+
+    it("keeps the GPS fallback for a deep link", async () => {
+      mockProfileLoading = false;
+      mockSearchParams = new URLSearchParams("type=reef");
+      render(<MapView />);
+
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+        expect(mockGetUserLocation).toHaveBeenCalled();
+      });
+    });
+  });
+
   it("does not restore GPS ownership after pin or map interaction", async () => {
     mockProfileLoading = false;
     const alaMoana = {

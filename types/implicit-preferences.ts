@@ -622,9 +622,15 @@ export interface TabViewMetadata {
 /** Metadata for map_interaction events */
 export interface MapInteractionMetadata {
   /** Type of map interaction */
-  action: 'pin_click' | 'zoom' | 'filter_change' | 'pan';
+  action: 'pin_click' | 'zoom' | 'filter_change' | 'pan' | 'region_dot_tap';
   /** Beach ID if interacting with a specific beach */
   beach_id?: string;
+  /** region_dot_tap: the map region set id */
+  region_id?: string;
+  /** region_dot_tap: the verdict the dot showed */
+  verdict?: 'Worth it' | 'Maybe' | 'Skip' | 'No read';
+  /** region_dot_tap: a step toward a touching group, or the dive to the region */
+  outcome?: 'group_step' | 'region_dive';
   /** Current zoom level */
   zoom_level?: number;
   /** Filter value if changing filters */

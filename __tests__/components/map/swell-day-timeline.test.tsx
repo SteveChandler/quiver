@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
   getPlaybackVisualFrameMs,
   PLAYBACK_TARGET_DURATION_MS,
@@ -352,6 +352,18 @@ describe("SwellDayTimeline", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "2-day forecast · ends Sat 11 — 1 PM HST",
     );
+  });
+
+  it("shows a short end label below sm and keeps the full label for wide screens and screen readers", () => {
+    render(<SwellDayTimeline {...createProps({ isExhausted: true })} />);
+
+    const inline = screen.getByTestId("timeline-status-inline");
+    const narrow = within(inline).getByText("ends Sat 11");
+    expect(narrow).toHaveClass("sm:hidden");
+    expect(narrow).toHaveAttribute("aria-hidden", "true");
+    const full = within(inline).getByText("2-day forecast · ends Sat 11 — 1 PM HST");
+    expect(full).toHaveClass("sr-only", "sm:not-sr-only");
+    expect(full).not.toHaveAttribute("aria-hidden");
   });
 
   it("keeps a 44px safe-area-contained control and disables it without a second frame", () => {
