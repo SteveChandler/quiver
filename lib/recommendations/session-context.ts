@@ -30,6 +30,7 @@ export const RecommendationSessionContextSchema = z.object({
   ]),
   rankingPosition: z.number().int().min(1).max(100),
   fallbackHorizonHours: z.number().int().min(1).max(168).nullable().optional(),
+  linkMethod: z.enum(['explicit', 'inferred']).optional(),
 });
 
 type RecommendationSessionContextPayload = z.infer<
@@ -40,7 +41,7 @@ export function toRecommendationSessionContextRow(
   payload: RecommendationSessionContextPayload,
   userId: string,
 ): Record<string, unknown> {
-  return {
+  const row: Record<string, unknown> = {
     user_id: userId,
     session_id: payload.sessionId,
     recommendation_id: payload.recommendationId,
@@ -58,4 +59,7 @@ export function toRecommendationSessionContextRow(
     ranking_position: payload.rankingPosition,
     fallback_horizon_hours: payload.fallbackHorizonHours ?? null,
   };
+  // Only send the column when needed: the DB default covers explicit, and old apps must keep writing before the migration lands.
+  if (payload.linkMethod === 'inferred') row.link_method = 'inferred';
+  return row;
 }
