@@ -1,15 +1,16 @@
-import { classifyGateEvent, isDevBuildEvent, type GateScopeRule } from "@/scripts/signup-intel-gate-scope";
+import {
+  AUTH_FAILURE_OUT_OF_SCOPE,
+  AUTH_MODAL_OUT_OF_SCOPE,
+  classifyGateEvent,
+  isDevBuildEvent,
+} from "@/scripts/signup-intel-gate-scope";
 
-const authScreens: GateScopeRule = {
-  key: "source",
-  values: ["auth-page", "redirect", "email-confirmed", "welcome_gate"],
-  label: "full-page auth screens and the native welcome gate",
-};
+const authScreens = AUTH_MODAL_OUT_OF_SCOPE;
 
 const event = (metadata: unknown) => ({ metadata });
 
 describe("signup intel gate scope", () => {
-  it.each(["auth-page", "redirect", "email-confirmed", "welcome_gate"])(
+  it.each(["auth-page", "redirect", "email-confirmed", "welcome_gate", "custom-spot-marker"])(
     "keeps %s out of the prompted-modal gate",
     (source) => {
       expect(classifyGateEvent(event({ source, mode: "signup" }), authScreens)).toBe("out-of-scope");
@@ -20,6 +21,19 @@ describe("signup intel gate scope", () => {
     "counts the prompted modal source %s",
     (source) => {
       expect(classifyGateEvent(event({ source }), authScreens)).toBe("counted");
+    }
+  );
+
+  it("keeps a sign-in that went to the confirm-email screen out of the auth-failure gate", () => {
+    expect(
+      classifyGateEvent(event({ reason: "verification_required", mode: "login" }), AUTH_FAILURE_OUT_OF_SCOPE)
+    ).toBe("out-of-scope");
+  });
+
+  it.each(["invalid_credentials", "network", "provider_error", "unknown"])(
+    "counts the auth failure reason %s",
+    (reason) => {
+      expect(classifyGateEvent(event({ reason, mode: "login" }), AUTH_FAILURE_OUT_OF_SCOPE)).toBe("counted");
     }
   );
 
