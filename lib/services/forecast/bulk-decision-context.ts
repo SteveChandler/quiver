@@ -1,4 +1,4 @@
-import { isDaylightInterval } from "@/lib/services/discovery/daylight-eligibility";
+import { isDaylightInterval, nextUsableLight } from "@/lib/services/discovery/daylight-eligibility";
 import {
   scoreWindowConditionDetails,
   scoreWindowWithComposite,
@@ -197,6 +197,45 @@ export async function fetchBulkDecisionContext(
   };
 }
 
+function bulkRowSpan(
+  context: BulkDecisionContext,
+  beach: Beach,
+  forecast: EnhancedForecastEntity,
+  at: Date,
+): { timezone: string; end: Date } {
+  const timezone = beach.timezone || getTimezoneFromCoords(beach.lat || 0, beach.lon || 0);
+  const rowDuration = context.rowDurationsMs.get(
+    `${beach.id}:${forecast.forecast_at}`,
+  ) ?? 60 * 60_000;
+  return { timezone, end: new Date(at.getTime() + rowDuration) };
+}
+
+function rowOutsideLight(context: BulkDecisionContext, beach: Beach, at: Date, end: Date, timezone: string): boolean {
+  return !isDaylightInterval(at, end, timezone, context.sunTimes.get(beach.id));
+}
+
+interface BulkRowLight {
+  /** The daylightOnly gate for this row: true when its label is gated to Skip. */
+  outsideLight: boolean;
+  /** The next usable-light interval after `at`; set only when the row is outside light. */
+  nextLight: { start: Date; end: Date } | null;
+}
+
+/** The light the daylightOnly gate sees for one row, with the next light when it is dark. */
+export function bulkRowLight(
+  context: BulkDecisionContext,
+  beach: Beach,
+  forecast: EnhancedForecastEntity,
+  at: Date,
+): BulkRowLight {
+  const { timezone, end } = bulkRowSpan(context, beach, forecast, at);
+  const outsideLight = rowOutsideLight(context, beach, at, end, timezone);
+  return {
+    outsideLight,
+    nextLight: outsideLight ? nextUsableLight(at, timezone, context.sunTimes.get(beach.id)) : null,
+  };
+}
+
 export function bulkSessionDecision(
   context: BulkDecisionContext,
   beach: Beach,
@@ -205,15 +244,11 @@ export function bulkSessionDecision(
   at: Date,
   options: { daylightOnly?: boolean } = {},
 ): ReturnType<typeof buildCanonicalSessionDecision> {
-  const timezone = beach.timezone || getTimezoneFromCoords(beach.lat || 0, beach.lon || 0);
-  const rowDuration = context.rowDurationsMs.get(
-    `${beach.id}:${forecast.forecast_at}`,
-  ) ?? 60 * 60_000;
-  const end = new Date(at.getTime() + rowDuration).toISOString();
+  const { timezone, end: rowEnd } = bulkRowSpan(context, beach, forecast, at);
+  const end = rowEnd.toISOString();
   // Future timeline hours are "when to go", so they need usable light; the
   // current hour (NOW) is never gated by the clock.
-  const outsideLight = options.daylightOnly === true
-    && !isDaylightInterval(at, new Date(end), timezone, context.sunTimes.get(beach.id));
+  const outsideLight = options.daylightOnly === true && rowOutsideLight(context, beach, at, rowEnd, timezone);
   // One resolution per row: the label and the character come from the same
   // forecast row and score, so the condition label cannot disagree with them.
   const skill = context.skillAware ? getSkillLevelOrDefault(context.skillLevel) : null;

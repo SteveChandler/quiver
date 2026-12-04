@@ -7,6 +7,7 @@ import {
   computeMapRegionVerdicts,
   currentForecastHour,
   membersOfMapRegionSet,
+  regionVerdictsCacheKey,
   type MapRegionVerdictsResult,
 } from "@/lib/services/map-region-verdicts";
 
@@ -43,7 +44,7 @@ function cachedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult>
       if (result.failedRegionIds.length > 0) throw new DegradedRegionVerdicts(result);
       return result;
     },
-    ["map-region-verdicts", hourIso],
+    regionVerdictsCacheKey(hourIso),
     { revalidate: CACHE_SECONDS },
   )();
 }
@@ -62,7 +63,8 @@ function sharedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult>
 /**
  * GET /api/map/region-verdicts
  * Public, read-only. One entry per map region set: centre, dive zoom and the
- * best verdict now among its beaches (the label each beach dot shows).
+ * best verdict now among its beaches (the label each beach dot shows). A dark
+ * region gives its best over the next usable light: basis "next-light" and the hour.
  *
  * GET /api/map/region-verdicts?set=<id>
  * The set's beaches with the nearby list's fields, nearest the centre first.

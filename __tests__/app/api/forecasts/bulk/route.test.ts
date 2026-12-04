@@ -2902,4 +2902,62 @@ describe("/api/forecasts/bulk", () => {
       }
     });
   });
+
+  describe("timelineLight (map region dots)", () => {
+    const night = "2026-07-07T06:00:00.000Z"; // 23:00 in San Diego
+    const nightRows = [
+      hourlyTimelineRow(BOUND_BEACH_ID, "2", "2026-07-07T06:00:00.000Z"),
+      hourlyTimelineRow(BOUND_BEACH_ID, "3", "2026-07-07T09:00:00.000Z"),
+    ];
+    const lightUrl = (extra: string): string =>
+      `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timeline=hourly&timelineOnly=true&includeConditions=true&timelineStart=${night}&timelineHours=1${extra}`;
+
+    it("adds no light without the param", async () => {
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: nightRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(lightUrl("")));
+      expect(response.status).toBe(200);
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      expect(timeline).not.toHaveProperty("lightByBeach");
+    });
+
+    it("gives the daylight gate at the first hour and the next usable light", async () => {
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: nightRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(lightUrl("&timelineLight=true")));
+      expect(response.status).toBe(200);
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      // No sun rows: the daylight module's 06:00-18:00 local fallback, as the label gate uses.
+      expect(timeline.lightByBeach).toEqual({
+        [BOUND_BEACH_ID]: {
+          outsideLight: true,
+          nextLightStart: "2026-07-07T13:00:00.000Z",
+          nextLightEnd: "2026-07-08T01:00:00.000Z",
+        },
+      });
+      expect(timeline.partitionsByBeach[BOUND_BEACH_ID][0].recommendationLabel).toBe("Skip");
+    });
+
+    it("reports a lit first hour with no next light", async () => {
+      const dayRows = [hourlyTimelineRow(BOUND_BEACH_ID, "2", "2026-07-07T18:00:00.000Z")];
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: dayRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(
+        `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timeline=hourly&timelineOnly=true&includeConditions=true&timelineStart=2026-07-07T18:00:00.000Z&timelineHours=1&timelineLight=true`,
+      ));
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      expect(timeline.lightByBeach).toEqual({
+        [BOUND_BEACH_ID]: { outsideLight: false, nextLightStart: null, nextLightEnd: null },
+      });
+    });
+
+    it("rejects a bad timelineLight value and timelineLight without the hourly timeline", async () => {
+      const bad = await GET(createHourlyTimelineRequest(lightUrl("&timelineLight=yes")));
+      expect(bad.status).toBe(400);
+      await expect(bad.json()).resolves.toMatchObject({ error: "timelineLight must be true or false" });
+      const noTimeline = await GET(createMockRequest(
+        "GET",
+        `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timelineLight=true`,
+      ));
+      expect(noTimeline.status).toBe(400);
+      await expect(noTimeline.json()).resolves.toMatchObject({ error: "timelineLight requires timeline=hourly" });
+    });
+  });
 });
