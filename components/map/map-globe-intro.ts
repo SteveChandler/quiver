@@ -119,6 +119,87 @@ export function showsRegionDots(zoom: number): boolean {
   return zoom < REGION_DOT_MAX_ZOOM;
 }
 
+// Region dots closer than this on screen touch, so a tap can land on the wrong one.
+const REGION_DOT_TOUCH_PX = 24;
+// A group step zooms until the closest two dots of the group are this far apart.
+const REGION_DOT_APART_PX = 44;
+// The group step stops below the region-dot zoom, so the dots still show.
+const REGION_GROUP_STEP_MAX_ZOOM = REGION_DOT_MAX_ZOOM - 0.3;
+const REGION_GROUP_STEP_ZOOM_TOLERANCE = 0.05;
+// map.project() also places dots on the far side of the planet; those are hidden.
+const NEAR_SIDE_MAX_DEGREES = 90;
+
+export interface ProjectedRegionDot {
+  id: string;
+  x: number;
+  y: number;
+  center: { lat: number; lon: number };
+}
+
+export type RegionDotTapPlan =
+  | { kind: "region-dive" }
+  | { kind: "group-step"; center: { lat: number; lon: number }; zoom: number };
+
+function degreesBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const toRad = Math.PI / 180;
+  const cos =
+    Math.sin(a.lat * toRad) * Math.sin(b.lat * toRad) +
+    Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.cos((a.lon - b.lon) * toRad);
+  return Math.acos(Math.min(1, Math.max(-1, cos))) / toRad;
+}
+
+/**
+ * A tap on a region dot that touches other dots on screen first flies to the
+ * centre of that touching group, at the lowest zoom where its closest two dots
+ * are 44 px apart. A lone dot, or a group still touching at the step cap, dives.
+ */
+export function planRegionDotTap(input: {
+  tappedId: string;
+  dots: ReadonlyArray<ProjectedRegionDot>;
+  zoom: number;
+  viewCenter: { lat: number; lon: number };
+}): RegionDotTapPlan {
+  const visible = input.dots.filter(
+    (dot) => degreesBetween(dot.center, input.viewCenter) < NEAR_SIDE_MAX_DEGREES,
+  );
+  const tapped = visible.find((dot) => dot.id === input.tappedId);
+  if (!tapped) return { kind: "region-dive" };
+
+  const group: ProjectedRegionDot[] = [tapped];
+  const rest = visible.filter((dot) => dot !== tapped);
+  for (let index = 0; index < group.length; index += 1) {
+    const member = group[index];
+    for (let other = rest.length - 1; other >= 0; other -= 1) {
+      if (Math.hypot(rest[other].x - member.x, rest[other].y - member.y) > REGION_DOT_TOUCH_PX) continue;
+      group.push(rest[other]);
+      rest.splice(other, 1);
+    }
+  }
+  if (group.length < 2) return { kind: "region-dive" };
+  if (input.zoom >= REGION_GROUP_STEP_MAX_ZOOM - REGION_GROUP_STEP_ZOOM_TOLERANCE) {
+    return { kind: "region-dive" };
+  }
+
+  let closest = Number.POSITIVE_INFINITY;
+  for (let left = 0; left < group.length; left += 1) {
+    for (let right = left + 1; right < group.length; right += 1) {
+      closest = Math.min(closest, Math.hypot(group[left].x - group[right].x, group[left].y - group[right].y));
+    }
+  }
+  // Screen distances double with each zoom step.
+  const apartZoom = closest > 0
+    ? input.zoom + Math.log2(REGION_DOT_APART_PX / closest)
+    : REGION_GROUP_STEP_MAX_ZOOM;
+  return {
+    kind: "group-step",
+    center: {
+      lat: group.reduce((sum, dot) => sum + dot.center.lat, 0) / group.length,
+      lon: group.reduce((sum, dot) => sum + dot.center.lon, 0) / group.length,
+    },
+    zoom: Math.min(apartZoom, REGION_GROUP_STEP_MAX_ZOOM),
+  };
+}
+
 interface StyleLayerSummary {
   id: string;
   type?: string;

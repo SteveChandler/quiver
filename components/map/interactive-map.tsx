@@ -142,6 +142,7 @@ import {
   shouldDiveToBeach,
   planetLabelZoomRanges,
   planetZoomForContainer,
+  planRegionDotTap,
   regionDotMetricsForZoom,
   showsRegionDots,
   type GlobeIntroPhase,
@@ -3790,11 +3791,49 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
+    const selectRegion = (selected: RegionDot): void => {
+      const zoom = map.getZoom();
+      const { lat, lng } = map.getCenter();
+      const plan = planRegionDotTap({
+        tappedId: selected.id,
+        dots: regionDots.map((region) => {
+          const point = map.project([region.center.lon, region.center.lat]);
+          return { id: region.id, x: point.x, y: point.y, center: region.center };
+        }),
+        zoom,
+        viewCenter: { lat, lon: lng },
+      });
+      track("map_interaction", {
+        metadata: {
+          action: "region_dot_tap",
+          region_id: selected.id,
+          verdict: selected.best ?? "No read",
+          zoom_level: Math.round(zoom * 100) / 100,
+          outcome: plan.kind === "group-step" ? "group_step" : "region_dive",
+        },
+        debounceMs: 0,
+      });
+      if (plan.kind === "region-dive") {
+        onRegionSelect?.(selected);
+        return;
+      }
+      // A keyboard tap has no pointerdown, so end the idle turn here too.
+      if (globeIntroPhaseRef.current !== "done") {
+        globeUserTookCameraRef.current = true;
+        appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
+        setGlobeIntroPhase("done");
+      }
+      map.flyTo({
+        center: [plan.center.lon, plan.center.lat],
+        zoom: plan.zoom,
+        duration: GLOBE_INTRO_FLY_DURATION_MS,
+      });
+    };
     regionMarkersRef.current = regionDotsInDrawOrder(regionDots).map((region) =>
       new mapboxgl.Marker({
         element: createRegionVerdictDot(region, {
           reducedMotion,
-          onSelect: (selected) => onRegionSelect?.(selected),
+          onSelect: selectRegion,
         }),
         anchor: "center",
       })
@@ -3805,7 +3844,7 @@ export function InteractiveMap({
       regionMarkersRef.current.forEach((marker) => marker.remove());
       regionMarkersRef.current = [];
     };
-  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect]);
+  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect, track, setGlobeIntroPhase]);
 
   useEffect(() => {
     const map = mapRef.current;

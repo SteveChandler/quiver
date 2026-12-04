@@ -13,6 +13,7 @@ import {
   planetZoomForContainer,
   autoRequestsLocationOnOpen,
   planetLabelZoomRanges,
+  planRegionDotTap,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -247,5 +248,66 @@ describe("planetLabelZoomRanges", () => {
 
   it("returns nothing for a style without basemap labels", () => {
     expect(planetLabelZoomRanges([])).toEqual([]);
+  });
+});
+
+describe("planRegionDotTap", () => {
+  const viewCenter = { lat: 30, lon: -125 };
+  const dot = (id: string, x: number, y: number, lat = 33, lon = -118) => ({ id, x, y, center: { lat, lon } });
+  // Southern California on the Pixel: dots 3 to 6 px apart at the planet zoom.
+  const losAngeles = dot("los-angeles", 200, 300, 33.9, -118.4);
+  const santaBarbara = dot("santa-barbara", 196, 297, 34.4, -119.7);
+  const orangeCounty = dot("orange-county", 206, 300, 33.6, -117.9);
+  const sanDiego = dot("san-diego", 215, 306, 32.8, -117.3);
+  const hawaii = dot("hawaii", 20, 330, 20.9, -157.7);
+
+  it("dives at once from a lone dot", () => {
+    expect(planRegionDotTap({ tappedId: "hawaii", dots: [hawaii, losAngeles, santaBarbara], zoom: 1, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+  });
+
+  it("steps to the centre of the touching group, chained within 24 px, until its closest dots are 44 px apart", () => {
+    const plan = planRegionDotTap({
+      tappedId: "los-angeles",
+      dots: [hawaii, losAngeles, santaBarbara, orangeCounty, sanDiego],
+      zoom: 1,
+      viewCenter,
+    });
+    expect(plan.kind).toBe("group-step");
+    if (plan.kind !== "group-step") return;
+    // San Diego touches Orange County (10.8 px), not Los Angeles; the chain takes it in.
+    expect(plan.center.lat).toBeCloseTo((33.9 + 34.4 + 33.6 + 32.8) / 4, 6);
+    expect(plan.center.lon).toBeCloseTo((-118.4 - 119.7 - 117.9 - 117.3) / 4, 6);
+    // Closest pair: Los Angeles to Santa Barbara, 5 px. 5 * 2^(z - 1) = 44.
+    expect(plan.zoom).toBeCloseTo(1 + Math.log2(44 / 5), 6);
+  });
+
+  it("caps the step below the region-dot zoom, so region dots still show", () => {
+    const plan = planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 3, viewCenter });
+    expect(plan).toEqual({ kind: "group-step", center: expect.any(Object), zoom: 4.7 });
+  });
+
+  it("caps two dots on the same pixel", () => {
+    const plan = planRegionDotTap({ tappedId: "a", dots: [dot("a", 10, 10), dot("b", 10, 10)], zoom: 1, viewCenter });
+    expect(plan).toMatchObject({ kind: "group-step", zoom: 4.7 });
+  });
+
+  it("dives to the tapped region when the camera is at the cap and the dots still touch", () => {
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 4.7, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, santaBarbara], zoom: 4.66, viewCenter }))
+      .toEqual({ kind: "region-dive" });
+  });
+
+  it("counts a dot exactly 24 px away as touching, and 25 px as apart", () => {
+    const a = dot("a", 0, 0);
+    expect(planRegionDotTap({ tappedId: "a", dots: [a, dot("b", 24, 0)], zoom: 1, viewCenter }).kind).toBe("group-step");
+    expect(planRegionDotTap({ tappedId: "a", dots: [a, dot("b", 25, 0)], zoom: 1, viewCenter }).kind).toBe("region-dive");
+  });
+
+  it("ignores a dot on the far side of the planet that projects under the tapped one", () => {
+    const farSide = dot("far-side", 201, 300, -30, 60);
+    expect(planRegionDotTap({ tappedId: "los-angeles", dots: [losAngeles, farSide], zoom: 1, viewCenter }))
+      .toEqual({ kind: "region-dive" });
   });
 });

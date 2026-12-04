@@ -3419,7 +3419,7 @@ describe("InteractiveMap", () => {
       mockStyleLayers = basemapLayers;
       const { InteractiveMap } = await import("@/components/map/interactive-map");
       render(<InteractiveMap beaches={oneBeach} initialZoom={12} />);
-      await waitFor(() => expect(getMapInstance().getBounds).toHaveBeenCalled());
+      await waitFor(() => expect((getMapInstance() as unknown as { getBounds: jest.Mock }).getBounds).toHaveBeenCalled());
       act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
       await act(async () => Promise.resolve());
       expect((getMapInstance() as unknown as { setLayerZoomRange: jest.Mock }).setLayerZoomRange).not.toHaveBeenCalled();
@@ -4298,6 +4298,8 @@ describe("InteractiveMap", () => {
       originalFetch = global.fetch;
       originalMatchMedia = window.matchMedia;
       global.fetch = jest.fn(async () => labelled) as unknown as typeof fetch;
+      // Region dots far apart on screen by default: a tap dives, as before the group step.
+      mockProject.mockImplementation(([lon, lat]: [number, number]) => ({ x: (lon + 180) * 10, y: (90 - lat) * 10 }));
     });
     afterEach(() => {
       global.fetch = originalFetch;
@@ -4402,6 +4404,68 @@ describe("InteractiveMap", () => {
       // The marker's edge, outside the dot, is part of the hit area too.
       fireEvent.click(oregon);
       expect(onRegionSelect).toHaveBeenCalledTimes(2);
+    });
+
+    const regionTapEvents = (): unknown[] =>
+      mockTrackEvent.mock.calls
+        .filter(([event, options]) => event === "map_interaction" && options?.metadata?.action === "region_dot_tap")
+        .map(([, options]) => options.metadata);
+
+    it("reports a lone region dot tap as a dive", async () => {
+      mockMapZoom = 1.6;
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+      fireEvent.click(oregon.querySelector("button")!);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "region_dive" },
+      ]);
+    });
+
+    it("steps toward a group of touching region dots before any dive", async () => {
+      mockMapZoom = 1.6;
+      mockMapCenter = { lat: 40, lng: -120 };
+      // Oregon and Tofino 6 px apart; San Diego far away.
+      mockProject.mockImplementation(([lon]: [number, number]) =>
+        lon < -124 ? (lon < -125 ? { x: 100, y: 100 } : { x: 106, y: 100 }) : { x: 300, y: 300 });
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const flyTo = getMapInstance().flyTo as jest.Mock;
+      flyTo.mockClear();
+      const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+      fireEvent.click(oregon.querySelector("button")!);
+
+      expect(onRegionSelect).not.toHaveBeenCalled();
+      expect(flyTo).toHaveBeenCalledTimes(1);
+      const [{ center, zoom, duration }] = flyTo.mock.calls[0];
+      expect(center[0]).toBeCloseTo((-124.211 - 125.826) / 2, 6);
+      expect(center[1]).toBeCloseTo((44.023 + 49.094) / 2, 6);
+      expect(zoom).toBeCloseTo(1.6 + Math.log2(44 / 6), 6);
+      expect(duration).toBe(3500);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "group_step" },
+      ]);
+    });
+
+    it("dives to the tapped region when touching dots still touch at the step cap", async () => {
+      mockMapZoom = 4.7;
+      mockMapCenter = { lat: 40, lng: -120 };
+      mockProject.mockImplementation(() => ({ x: 100, y: 100 }));
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const tofino = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "tofino")!;
+      fireEvent.click(tofino.querySelector("button")!);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[2]);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "tofino", verdict: "No read", zoom_level: 4.7, outcome: "region_dive" },
+      ]);
     });
 
     it("stacks a better verdict on top where region dots overlap", async () => {
