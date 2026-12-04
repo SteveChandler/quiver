@@ -749,4 +749,36 @@ describe("loadBeachesAndWaveHeights — batches", () => {
     expect(partials[1].timelineIds).toHaveLength(25);
     expect(Object.keys(result.hourlySwellTimeline!.partitionsByBeach)).toHaveLength(25);
   });
+
+  it("keeps a landed batch when the batch callback throws", async () => {
+    global.fetch = jest.fn(async (url: string) => {
+      const ids = (new URL(url, "https://example.test").searchParams.get("beachIds") ?? "").split(",");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ data: {
+          hourlySwellTimeline: {
+            timestamps: ["2026-07-10T20:00:00.000Z"],
+            partitionsByBeach: Object.fromEntries(ids.map((id) => [id, [partition()]])),
+            hasMore: false,
+            nextStart: null,
+          },
+        } }),
+      } as Response;
+    }) as unknown as typeof fetch;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await loadBeachesAndWaveHeights(
+      32.7, -117.2, [beach("a", 32.7, -117.2)],
+      { fetchNearbyBeaches: async () => ({ data: [] }) },
+      {
+        timeline: "hourly",
+        timelineOnly: true,
+        onBatchLoaded: () => { throw new Error("consumer bug"); },
+      },
+    );
+    expect(result.forecastStatus).toBe("ready");
+    expect(Object.keys(result.hourlySwellTimeline!.partitionsByBeach)).toEqual(["a"]);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("Wave height batch"), expect.anything());
+    warn.mockRestore();
+  });
 });

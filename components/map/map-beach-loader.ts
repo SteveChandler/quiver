@@ -564,21 +564,27 @@ export async function loadBeachesAndWaveHeights(
           const batch = await fetchForecastBatch(batchIds);
           assertNotAborted(options.signal);
           absorb(batch);
-          options.onBatchLoaded?.({
-            locations,
-            waveHeightMap: new Map(waveHeightMap),
-            displayForecastMap: new Map(displayForecastMap),
-            waterTempMap: new Map(waterTempMap),
-            conditionScoreMap: new Map(conditionScoreMap),
-            recommendationLabelMap: new Map(recommendationLabelMap),
-            displaySwellMap: new Map(displaySwellMap),
-            isCalibratedMap: new Map(isCalibratedMap),
-            partitionsMap: new Map(partitionsMap),
-            partitionsTimelineMap: new Map(partitionsTimelineMap),
-            hourlySwellTimeline,
-            hourlyTimelineBeachIds,
-            forecastStatus: statusSoFar(),
-          });
+          // The batch is already absorbed: a consumer bug must not drop it as a failed batch.
+          try {
+            options.onBatchLoaded?.({
+              locations,
+              waveHeightMap: new Map(waveHeightMap),
+              displayForecastMap: new Map(displayForecastMap),
+              waterTempMap: new Map(waterTempMap),
+              conditionScoreMap: new Map(conditionScoreMap),
+              recommendationLabelMap: new Map(recommendationLabelMap),
+              displaySwellMap: new Map(displaySwellMap),
+              isCalibratedMap: new Map(isCalibratedMap),
+              partitionsMap: new Map(partitionsMap),
+              partitionsTimelineMap: new Map(partitionsTimelineMap),
+              hourlySwellTimeline,
+              hourlyTimelineBeachIds,
+              forecastStatus: statusSoFar(),
+            });
+          } catch (error) {
+            if (options.signal?.aborted) throw error;
+            console.warn("Map batch callback failed:", error);
+          }
           return batch;
         },
         onBatchError: (error, batchIndex) => {
