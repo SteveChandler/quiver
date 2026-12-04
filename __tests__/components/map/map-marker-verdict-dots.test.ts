@@ -1,5 +1,12 @@
 import type { Beach } from "@/types/database";
-import { createWaveHeightBadge, type MarkerBuilderDeps } from "@/components/map/map-marker-builder";
+import {
+  createRegionVerdictDot,
+  createWaveHeightBadge,
+  regionDotScale,
+  regionDotsInDrawOrder,
+  type MarkerBuilderDeps,
+  type RegionDot,
+} from "@/components/map/map-marker-builder";
 
 const beach = { id: "no-read-beach", name: "Quiet Cove", lat: 32.75, lon: -117.25 } as Beach;
 
@@ -53,5 +60,44 @@ describe("verdict-dot markers (map_globe_intro)", () => {
     );
     expect(visual.style.borderStyle).toBe("solid");
     expect(visual.style.borderWidth).not.toBe("1.5px");
+  });
+});
+
+describe("region verdict dots (map_globe_intro)", () => {
+  const region = (best: RegionDot["best"]): RegionDot => ({
+    id: `region-${best ?? "none"}`,
+    name: "Somewhere",
+    center: { lat: 33, lon: -118 },
+    zoom: 6,
+    best,
+  });
+  const dot = (best: RegionDot["best"]): HTMLElement =>
+    createRegionVerdictDot(region(best), { onSelect: jest.fn(), reducedMotion: true });
+
+  it("sizes Skip 7, Maybe 11 and Worth it 13 at the 11 px planet size", () => {
+    expect(11 * regionDotScale("Skip")).toBeCloseTo(7, 6);
+    expect(11 * regionDotScale("Maybe")).toBe(11);
+    expect(11 * regionDotScale(null)).toBe(11);
+    expect(11 * regionDotScale("Worth it")).toBeCloseTo(13, 6);
+  });
+
+  it("sets each dot's verdict scale on the marker, so the ratio holds at every zoom", () => {
+    expect(Number(dot("Skip").style.getPropertyValue("--region-dot-scale"))).toBeCloseTo(7 / 11, 6);
+    expect(dot("Maybe").style.getPropertyValue("--region-dot-scale")).toBe("1");
+    expect(Number(dot("Worth it").style.getPropertyValue("--region-dot-scale"))).toBeCloseTo(13 / 11, 6);
+  });
+
+  it("draws a paper ring in a thin ink outline", () => {
+    for (const best of ["Worth it", "Maybe", "Skip", null] as const) {
+      const visual = visualOf(dot(best));
+      expect(visual.style.borderStyle).toBe("solid");
+      expect(visual.style.borderColor.toLowerCase()).toBe("#f4ebd8");
+      expect(visual.style.boxShadow).toBe("0 0 0 1px #11100D, 2px 3px 0 0 rgba(0,0,0,0.35)");
+    }
+  });
+
+  it("draws Skip below Maybe and Worth it", () => {
+    const ordered = regionDotsInDrawOrder([region("Worth it"), region("Skip"), region("Maybe")]);
+    expect(ordered.map((item) => item.best)).toEqual(["Skip", "Maybe", "Worth it"]);
   });
 });
