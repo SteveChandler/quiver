@@ -3,6 +3,9 @@
  * cards can read it without pulling forecast code into the bundle.
  */
 
+/** Same keys as `ConditionTier`; written out so this file stays import-free. */
+export type LandingTomorrowTier = "epic" | "good" | "fair" | "rideable" | "meh";
+
 /** One card in the guest home page row "Tomorrow near {region}". */
 export interface LandingTomorrowCard {
   beachId: string;
@@ -12,6 +15,12 @@ export interface LandingTomorrowCard {
   photoUrl: string | null;
   /** Tomorrow's height as the beach page's day strip shows it; null when there is none. */
   waveHeightLabel: string | null;
+  /** The strip's tier for tomorrow, the key of its colour; null when there is none. */
+  tier: LandingTomorrowTier | null;
+  /** The strip's tier word in sentence case ("Fair"); null with `tier`. */
+  tierLabel: string | null;
+  /** The beach page's best time slot for tomorrow ("Morning"); null when there is none. */
+  bestWindowLabel: string | null;
 }
 
 export interface LandingTomorrowPayload {
