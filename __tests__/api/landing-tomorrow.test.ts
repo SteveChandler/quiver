@@ -15,6 +15,19 @@ import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { getFreshForecastFromCache } from "@/lib/utils/forecast-service-utils";
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
 
+// The label read goes through the Next data cache. Here it is a memo by
+// arguments, cleared for each test, so a test can count the reads behind it.
+const mockDataCache = new Map<string, unknown>();
+jest.mock("next/cache", () => ({
+  unstable_cache:
+    (fn: (...args: unknown[]) => Promise<unknown>) =>
+    async (...args: unknown[]) => {
+      const key = JSON.stringify(args);
+      if (!mockDataCache.has(key)) mockDataCache.set(key, await fn(...args));
+      return mockDataCache.get(key);
+    },
+}));
+
 jest.mock("@/lib/middleware/api-wrappers", () => {
   const actual = jest.requireActual("@/lib/middleware/api-wrappers");
   return { ...actual, withRateLimit: jest.fn((handler) => handler) };
@@ -140,6 +153,7 @@ function request(query = ""): NextRequest {
 describe("GET /api/landing/tomorrow", () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: NOW, doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    mockDataCache.clear();
     mockPageData.mockReset();
     mockFeatured.mockReset();
     mockPageData.mockImplementation(async (region: { slug: string }) => ({
@@ -273,6 +287,8 @@ describe("GET /api/landing/tomorrow", () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const beachRowFailed = await (await GET(request("?region=san-diego"))).json();
 
+    // A second failure in a later cache window.
+    mockDataCache.clear();
     mockBeachRow.mockImplementation(async (id: string) => ({ success: true, data: beaches.find((b) => b.id === id) }));
     mockDisplayOverride.mockImplementation(async (rows: Array<{ beach_id: string }>) => {
       if (rows[0]?.beach_id === "b1") throw new Error("calibration read failed");
@@ -336,6 +352,15 @@ describe("GET /api/landing/tomorrow", () => {
     expect(body.region.slug).toBe("southern-california");
     const prototypeKey = await (await GET(request("?region=toString"))).json();
     expect(prototypeKey.region.slug).toBe("southern-california");
+  });
+
+  it("reads the beach rows one time for a region, whatever the query string says", async () => {
+    await GET(request("?region=atlantis"));
+    await GET(request("?region=atlantis-2&x=1"));
+    await GET(request());
+
+    // Two ranked beaches, one read each, for three requests.
+    expect(mockRows).toHaveBeenCalledTimes(2);
   });
 
   it("returns names and photos without numbers when the summary is empty", async () => {

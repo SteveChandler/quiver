@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import { stripDayLabel } from "@/lib/landing/tomorrow-cards";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
@@ -5,6 +7,9 @@ import { getFreshForecastFromCache } from "@/lib/utils/forecast-service-utils";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
 import type { Beach } from "@/types/database";
 import { FORECAST_CONSTANTS, type EnhancedForecastEntity } from "@/types/forecast";
+
+// Shorter than the CDN window, so a card is not two windows behind its beach page.
+const LABEL_CACHE_SECONDS = 300;
 
 interface BeachPageInputs {
   beach: Beach;
@@ -44,7 +49,7 @@ function beachPageTimezone(beach: Beach): string | undefined {
  * Tomorrow's strip label per beach. A beach whose rows fail to load gets no
  * entry, so its card shows no height; the other cards are not affected.
  */
-export async function loadTomorrowStripLabels(
+async function loadTomorrowStripLabels(
   beachIds: readonly string[],
   tomorrow: string,
 ): Promise<Map<string, string>> {
@@ -69,4 +74,20 @@ export async function loadTomorrowStripLabels(
     if (label) labels.set(beachIds[index], label);
   });
   return labels;
+}
+
+// The CDN keys on the raw query string, so each junk ?region= value reaches
+// the origin. This keeps the row reads to one per region and day in a window.
+const loadCachedLabelEntries = unstable_cache(
+  async (beachIdsKey: string, tomorrow: string): Promise<Array<[string, string]>> =>
+    Array.from(await loadTomorrowStripLabels(beachIdsKey.split(","), tomorrow)),
+  ["landing-tomorrow-strip-labels"],
+  { revalidate: LABEL_CACHE_SECONDS },
+);
+
+export async function getCachedTomorrowStripLabels(
+  beachIds: readonly string[],
+  tomorrow: string,
+): Promise<Map<string, string>> {
+  return new Map(await loadCachedLabelEntries(beachIds.join(","), tomorrow));
 }
