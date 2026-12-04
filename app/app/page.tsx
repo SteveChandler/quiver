@@ -182,7 +182,6 @@ export default async function AppHandoffPage({
   if (
     platform === "android" &&
     isAndroidPlayHandoffEligible({
-      country: requestHeaders.get("x-vercel-ip-country"),
       target: readFirstParam(sp, "target"),
       surface: readFirstParam(sp, "surface"),
       campaign: campaignFromParams(sp),

@@ -30,8 +30,8 @@ interface AndroidWaitlistCtaProps {
   onClickTrack?: () => void;
   /**
    * Public journeys only. With NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED on, the
-   * link goes through /app, which picks Google Play (US) or the beta page on
-   * the server. Invite, partner and tester CTAs leave this off.
+   * link goes through /app, which sends Android visitors in every country to
+   * Google Play. Invite, partner and tester CTAs leave this off.
    */
   publicPlayHandoff?: boolean;
 }
@@ -62,6 +62,8 @@ export function AndroidWaitlistCta({
         destination_type: viaAppHandoff
           ? "app_handoff"
           : "android_beta_handoff",
+        // Legacy value from the US-only rollout; kept so existing analytics
+        // filters still match. /app now picks Google Play in every country.
         destination_status: viaAppHandoff
           ? "store_or_beta_by_country"
           : "guided_closed_test",
@@ -69,7 +71,7 @@ export function AndroidWaitlistCta({
       }) as const,
     [handoffPath, viaAppHandoff],
   );
-  // US visitors can land on the public listing, so the default label drops "beta".
+  // Public visitors land on the Play listing, so the default label drops "beta".
   const label =
     viaAppHandoff &&
     (children === undefined || children === ANDROID_WAITLIST_CTA)
