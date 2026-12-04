@@ -505,7 +505,7 @@ describe("createSwellParticleLayer — particle count", () => {
     }
   });
 
-  it("draws native's crest chip: depth = length / 1.6, solid crest leading, wake fading behind", () => {
+  it("draws a thin crest chip: depth = length / 3.2, solid crest leading, wake fading behind", () => {
     const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0.25);
     const eastField: FlowField = {
       cols: 1,
@@ -521,7 +521,7 @@ describe("createSwellParticleLayer — particle count", () => {
       const ys = pos.filter((_, i) => i % 2 === 1);
       const length = Math.max(...ys) - Math.min(...ys);
       const depth = Math.max(...xs) - Math.min(...xs);
-      expect(length / depth).toBeCloseTo(1.6, 3);
+      expect(length / depth).toBeCloseTo(3.2, 3);
       // East travel: the solid crest quad (first six vertices) is the leading (east) band.
       const crestXs = xs.slice(0, 6);
       const wakeXs = xs.slice(6);

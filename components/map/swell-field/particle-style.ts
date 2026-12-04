@@ -74,6 +74,8 @@ export function crestSizeScale(cssWidthPx: number): number {
 // 0.85 to clear behind it. Depth scales with length, so the mark keeps one shape
 // at every size.
 export const CREST_DEPTH_ASPECT = 1.6;
+// The map draws a thinner mark than the hero: at 1.6 a crest read as a block on a phone.
+export const MAP_CREST_DEPTH_ASPECT = 3.2;
 export const CREST_SOLID_PORTION = 17 / 40;
 export const CREST_WAKE_START_ALPHA = 0.85;
 // The field is sized and sampled for coast zoom. At region zoom (the globe's

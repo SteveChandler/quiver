@@ -7,7 +7,7 @@ import type {
 import {
   BIRTH_FADE_PORTION,
   DASH_FRACTION,
-  CREST_DEPTH_ASPECT,
+  MAP_CREST_DEPTH_ASPECT,
   CREST_SOLID_PORTION,
   CREST_WAKE_START_ALPHA,
   crestSizeScale,
@@ -783,14 +783,14 @@ export function createSwellParticleLayer(
 
       // Native's crest chip, centred on the particle: a crest PERPENDICULAR to the
       // flow (its length is independent of drift speed), a solid band at the leading
-      // edge and a wake fading behind it. Depth is length / 1.6, so strength grows
+      // edge and a wake fading behind it. Depth is length / 3.2, so strength grows
       // the whole mark.
       const vlen = Math.hypot(flowVx, flowVy) || 1;
       const ux = flowVx / vlen;
       const uy = flowVy / vlen;
       const dashHalf =
         span * crestScale * DASH_FRACTION * dashLengthScale * (0.45 + strength) * 0.5;
-      const depth = (dashHalf * 2) / CREST_DEPTH_ASPECT;
+      const depth = (dashHalf * 2) / MAP_CREST_DEPTH_ASPECT;
       const solid = Math.max(depth * CREST_SOLID_PORTION, mercPerPx);
       // Crest direction (perpendicular to flow) gives the dash its length.
       const cx = -uy * dashHalf;
