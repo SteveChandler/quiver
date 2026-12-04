@@ -333,6 +333,20 @@ describe("LandingTomorrowCards", () => {
     expect(section.textContent).not.toMatch(/\d|—|ft/);
   });
 
+  it("does not say 'Tomorrow near' a region over the popular names the route sends without a forecast", async () => {
+    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
+    mockFetchOk({
+      ...CARDS_PAYLOAD,
+      cards: CARDS_PAYLOAD.cards.map((card) => ({ ...card, waveHeightLabel: null })),
+    });
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("Blacks Beach");
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveTextContent("Popular breaks");
+    expect(heading.textContent).not.toMatch(/tomorrow|San Diego/i);
+  });
+
   it("hides the row when the fetch fails, without placeholder numbers", async () => {
     global.fetch = jest.fn(async () => ({ ok: false, status: 500 })) as unknown as typeof fetch;
     render(<LandingTomorrowCards />);

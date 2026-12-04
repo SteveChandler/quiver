@@ -103,6 +103,10 @@ export function LandingTomorrowCards(): ReactElement | null {
 
   const regionSlug = state ? state.regionSlug : null;
   const regionName = regionSlug ? FORECAST_REGIONS[regionSlug]?.name : null;
+  // Without a forecast the route sends popular names from any region, so the
+  // title must not claim a day or a place.
+  const namesOnly =
+    state?.status === "ready" && state.payload.cards.every((card) => !card.waveHeightLabel);
 
   return (
     <section
@@ -111,7 +115,9 @@ export function LandingTomorrowCards(): ReactElement | null {
       aria-busy={state?.status !== "ready"}
     >
       <h2 className="min-h-[1.08em] font-heading text-[clamp(24px,3.6vw,34px)] leading-[1.08] text-[#11100D]">
-        {state === null ? null : regionName ? (
+        {state === null ? null : namesOnly ? (
+          "Popular breaks"
+        ) : regionName ? (
           <>
             Tomorrow near{" "}
             <span className="underline decoration-[#F78E42] decoration-[3px] underline-offset-[5px]">
