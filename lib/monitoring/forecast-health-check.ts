@@ -517,6 +517,17 @@ export async function checkForecastHealth(
     if (sunAvailable && sunCritical > 0) issues.push(`${sunCritical} beaches have critically stale sun times data (>${SUN_THRESHOLDS.criticalHours}h)`);
     if (ioosAvailable && ioosCritical > 0) issues.push(`${ioosCritical} beaches have critically stale IOOS data (>${IOOS_THRESHOLDS.criticalHours}h)`);
 
+    for (const [label, count, { warningHours }] of [
+      ['marine', marineWarning, MARINE_THRESHOLDS],
+      ['tide', tideWarning, TIDE_THRESHOLDS],
+      ['sun times', sunWarning, SUN_THRESHOLDS],
+      ['IOOS', ioosWarning, IOOS_THRESHOLDS],
+    ] as const) {
+      if (count === 0) continue;
+      const beaches = count === 1 ? 'beach has' : 'beaches have';
+      issues.push(`${count} ${beaches} warning-level ${label} data staleness (>${warningHours}h)`);
+    }
+
     // Sort stale beaches for reporting (enhanced only for now, keeps contract stable).
     enhancedStaleBeaches.sort((a, b) => b.ageHours - a.ageHours);
 
