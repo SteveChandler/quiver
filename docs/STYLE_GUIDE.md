@@ -335,6 +335,7 @@ The guest home page at `/` with `NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED=true` (`
 | Orange ink | `#AA4918` | Orange text on white (the break count in the proof line), for contrast |
 | Navy | `#0D1020` | Hero fallback when the photo fails; the site footer |
 | Deep Twilight | `#252D6B` | Phone-screen backing in the tour |
+| Bezel | `#101114` | Phone frame around the tour screens (from the mock) |
 
 - **Type:** Space Grotesk for headings, DM Sans for body. The global theme forces h1 to h3 to the display font with 0.01em tracking.
 - **Photos:** real beach photos only (hero `hero-3-windansea.webp`, final CTA `blacks.webp`, approved `beach_photos` on cards). No illustrations, stickers, grain or scan lines.
