@@ -385,6 +385,22 @@ describe("Sitemap Generation", () => {
       expect(route).not.toBeUndefined();
     });
 
+    it("leaves /download out when the v2 home page is on, and nothing else", async () => {
+      const flag = "NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED";
+      const before = process.env[flag];
+      const withFlagOff = (await sitemap()).map((route) => route.url);
+      process.env[flag] = "true";
+      try {
+        const withFlagOn = (await sitemap()).map((route) => route.url);
+        expect(withFlagOff).toContain(`${baseUrl}/download`);
+        expect(withFlagOn).not.toContain(`${baseUrl}/download`);
+        expect(withFlagOn).toEqual(withFlagOff.filter((url) => url !== `${baseUrl}/download`));
+      } finally {
+        if (before === undefined) delete process.env[flag];
+        else process.env[flag] = before;
+      }
+    });
+
     it("includes indexable public routes and keeps campaign routes out", async () => {
       const result = await sitemap();
       const routesByUrl = new Map(
