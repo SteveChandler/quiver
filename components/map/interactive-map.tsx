@@ -143,8 +143,11 @@ import {
   planetLabelZoomRanges,
   planetZoomForContainer,
   planRegionDotTap,
+  regionDiveTimelineHour,
   regionDotMetricsForZoom,
+  regionDotsUseNextLight,
   showsRegionDots,
+  timelineIndexForHour,
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
@@ -803,6 +806,10 @@ export function InteractiveMap({
     useState<SwellFieldLoadStatus>("loading");
   // Flipped on the zoom event as the camera crosses the region zoom, not at moveend.
   const [regionDotZoom, setRegionDotZoom] = useState(() => globeIntro);
+  // A dive into a dark region opens the timeline on the hour behind its dot, so the beach
+  // dots show what the region dot showed. Kept until the user scrubs, plays or dives again,
+  // because a later timeline reload maps the index to the nearest loaded hour.
+  const [diveTimelineHour, setDiveTimelineHour] = useState<string | null>(null);
   const regionMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const regionDotsEnabled = regionDots !== undefined;
   const [expandableTimelineHeight, setExpandableTimelineHeight] = useState(0);
@@ -1256,8 +1263,28 @@ export function InteractiveMap({
     trackTimelineAction,
   ]);
 
+  const { timestamps: expandableTimestamps, index: expandableIndex, setIndex: setExpandableIndex } = expandableTimeline;
+  useEffect(() => {
+    if (!diveTimelineHour) return;
+    const index = timelineIndexForHour(expandableTimestamps, diveTimelineHour);
+    if (index === null || index === expandableIndex) return;
+    setExpandableIndex(index);
+  }, [diveTimelineHour, expandableTimestamps, expandableIndex, setExpandableIndex]);
+
+  // Back on the planet, lit dots read "now": a timeline left on a dive's hour would
+  // make the next "now" dive open on beach dots that disagree with its region dot.
+  const wasRegionDotZoomRef = useRef(regionDotZoom);
+  useEffect(() => {
+    const returned = regionDotZoom && !wasRegionDotZoomRef.current;
+    wasRegionDotZoomRef.current = regionDotZoom;
+    if (!returned || !diveTimelineHour) return;
+    setDiveTimelineHour(null);
+    setExpandableIndex(0);
+  }, [regionDotZoom, diveTimelineHour, setExpandableIndex]);
+
   const handleExpandableTimelineIndexChange = useCallback(
     (index: number): void => {
+      setDiveTimelineHour(null);
       expandableTimeline.setIndex(index);
       trackTimelineAction("timeline_scrub", expandableTimeline.timestamps[index], 250);
     },
@@ -1265,6 +1292,7 @@ export function InteractiveMap({
   );
   const handleExpandableTimelinePlayingChange = useCallback(
     (playing: boolean): void => {
+      setDiveTimelineHour(null);
       expandableTimeline.setPlaying(playing);
       trackTimelineAction(
         playing ? "timeline_play" : "timeline_pause",
@@ -3814,6 +3842,7 @@ export function InteractiveMap({
         debounceMs: 0,
       });
       if (plan.kind === "region-dive") {
+        setDiveTimelineHour(regionDiveTimelineHour(selected));
         onRegionSelect?.(selected);
         return;
       }
@@ -4046,6 +4075,23 @@ export function InteractiveMap({
           }}
         >
           Zoomed to your coast for swell detail
+        </div>
+      )}
+      {showMapChrome && !showLeashHint && regionDotsEnabled && regionDotZoom && regionDotsUseNextLight(regionDots) && (
+        // One line for every dark dot: their label is the next daylight's best, not now.
+        // Below the Mapbox logo row, which a narrow screen would otherwise cover.
+        <div
+          data-testid="region-next-light-chip"
+          className="pointer-events-none absolute left-1/2 top-12 z-10 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px] font-semibold"
+          style={{
+            background: SWELL_MAP_LEGEND_SURFACE.paper,
+            border: `2px solid ${SWELL_MAP_LEGEND_SURFACE.border}`,
+            borderRadius: SWELL_MAP_STICKER_RADIUS,
+            boxShadow: SWELL_MAP_STICKER_SHADOW,
+            color: SWELL_MAP_LEGEND_SURFACE.ink,
+          }}
+        >
+          Dark coasts show their next daylight
         </div>
       )}
       {showMapChrome &&

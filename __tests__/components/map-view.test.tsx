@@ -1012,6 +1012,31 @@ describe("MapView", () => {
       expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(20.902, -157.738, { background: true, regionSetId: "hawaii" });
     });
 
+    it("keeps a region's basis and hour, and reads a missing or bad one as now", async () => {
+      process.env[FLAG] = "true";
+      const hour = "2026-12-04T17:00:00.000Z";
+      respond(200, {
+        data: {
+          regions: [
+            { ...hawaii, basis: "next-light", hour },
+            { ...hawaii, id: "now", basis: "now", hour },
+            { ...hawaii, id: "old" },
+            { ...hawaii, id: "bad-basis", basis: "tomorrow", hour },
+            { ...hawaii, id: "bad-hour", basis: "next-light", hour: "soon" },
+          ],
+        },
+      });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toHaveLength(5));
+      const dots = lastMapContentProps.regionDots as Array<Record<string, unknown>>;
+      expect(dots[0]).toEqual({ ...hawaii, basis: "next-light", hour });
+      expect(dots[1]).toEqual({ ...hawaii, id: "now", basis: "now", hour });
+      for (const dot of dots.slice(2)) {
+        expect(dot).not.toHaveProperty("basis");
+        expect(dot).not.toHaveProperty("hour");
+      }
+    });
+
     it("goes back to the nearby list after a pan by hand", async () => {
       process.env[FLAG] = "true";
       respond(200, { data: { regions: [hawaii] } });

@@ -183,6 +183,16 @@ export interface RegionDot {
   center: { lat: number; lon: number };
   zoom: number;
   best: Exclude<RecommendationLabel, null> | null;
+  /** "next-light": the region is dark now, and best is its best over the next usable light. Missing = "now". */
+  basis?: "now" | "next-light";
+  /** The hour behind best (ISO); the dive moves the timeline here when basis is "next-light". */
+  hour?: string;
+}
+
+/** The dot's name and label, with the basis when it is not the current hour. */
+function regionDotTitle(region: Pick<RegionDot, "name" | "best" | "basis">): string {
+  const label = getConditionMarkerCall({ recommendationLabel: region.best }).label;
+  return region.basis === "next-light" ? `${region.name}: ${label} next daylight (dark now)` : `${region.name}: ${label}`;
 }
 
 // The map container sets these from the zoom (regionDotMetricsForZoom); the fallbacks are the full size.
@@ -226,12 +236,13 @@ export function createRegionVerdictDot(
   wrapper.setAttribute("data-testid", "region-marker");
   wrapper.setAttribute("data-region-id", region.id);
   wrapper.setAttribute("data-recommendation-label", label);
+  wrapper.setAttribute("data-region-basis", region.basis ?? "now");
   wrapper.style.cssText = "pointer-events: auto; display: flex; align-items: center; justify-content: center;";
   wrapper.style.setProperty("--region-dot-scale", String(regionDotScale(region.best)));
 
   const button = document.createElement("button");
   button.type = "button";
-  button.title = `${region.name}: ${label}`;
+  button.title = regionDotTitle(region);
   button.setAttribute("aria-label", button.title);
   button.style.cssText = `
     position: relative;
