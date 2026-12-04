@@ -86,6 +86,8 @@ const READ_ONLY_RPCS = new Set([
   "get_weekend_scout_candidates",
   // SELECT-only wrapper (20260923041000); nested compute_user_match_scores is STABLE (20261002200000).
   "get_week_scout_personalization",
+  // STABLE runtime flag read in 20261104160000_founding_surfer_access.sql.
+  "founding_access_enabled",
 ]);
 
 class ReadOnlyViolation extends Error {
@@ -156,6 +158,7 @@ async function main(): Promise<void> {
       ["HEAD", `${restPath}profiles`, true],
       ["POST", `${restPath}rpc/get_weekend_scout_candidates`, true],
       ["POST", `${restPath}rpc/get_week_scout_personalization`, true],
+      ["POST", `${restPath}rpc/founding_access_enabled`, true],
       ["POST", `${restPath}profiles`, false],
       ["POST", `${restPath}rpc/unlisted`, false],
       ["POST", `${restPath}rpc/get_week_scout_personalization/extra`, false],
