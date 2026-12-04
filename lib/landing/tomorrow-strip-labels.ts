@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 
-import { stripDayLabel } from "@/lib/landing/tomorrow-cards";
+import { stripDayValues, type StripDayValues } from "@/lib/landing/tomorrow-cards";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
 import { getFreshForecastFromCache } from "@/lib/utils/forecast-service-utils";
@@ -46,13 +46,13 @@ function beachPageTimezone(beach: Beach): string | undefined {
 }
 
 /**
- * Tomorrow's strip label per beach. A beach whose rows fail to load gets no
- * entry, so its card shows no height; the other cards are not affected.
+ * Tomorrow's strip values per beach. A beach whose rows fail to load gets no
+ * entry, so its card shows name and photo only; the other cards are not affected.
  */
-async function loadTomorrowStripLabels(
+async function loadTomorrowStripDays(
   beachIds: readonly string[],
   tomorrow: string,
-): Promise<Map<string, string>> {
+): Promise<Map<string, StripDayValues>> {
   const inputs = await Promise.all(
     beachIds.map(async (beachId): Promise<BeachPageInputs | null> => {
       try {
@@ -67,27 +67,28 @@ async function loadTomorrowStripLabels(
     }),
   );
 
-  const labels = new Map<string, string>();
+  const days = new Map<string, StripDayValues>();
   inputs.forEach((input, index) => {
     if (!input) return;
-    const label = stripDayLabel(input.rows, input.beach, beachPageTimezone(input.beach), tomorrow);
-    if (label) labels.set(beachIds[index], label);
+    const day = stripDayValues(input.rows, input.beach, beachPageTimezone(input.beach), tomorrow);
+    if (day) days.set(beachIds[index], day);
   });
-  return labels;
+  return days;
 }
 
 // The CDN keys on the raw query string, so each junk ?region= value reaches
 // the origin. This keeps the row reads to one per region and day in a window.
-const loadCachedLabelEntries = unstable_cache(
-  async (beachIdsKey: string, tomorrow: string): Promise<Array<[string, string]>> =>
-    Array.from(await loadTomorrowStripLabels(beachIdsKey.split(","), tomorrow)),
-  ["landing-tomorrow-strip-labels"],
+// The key names the cached shape: change it when the shape changes.
+const loadCachedStripDayEntries = unstable_cache(
+  async (beachIdsKey: string, tomorrow: string): Promise<Array<[string, StripDayValues]>> =>
+    Array.from(await loadTomorrowStripDays(beachIdsKey.split(","), tomorrow)),
+  ["landing-tomorrow-strip-days-v2"],
   { revalidate: LABEL_CACHE_SECONDS },
 );
 
-export async function getCachedTomorrowStripLabels(
+export async function getCachedTomorrowStripDays(
   beachIds: readonly string[],
   tomorrow: string,
-): Promise<Map<string, string>> {
-  return new Map(await loadCachedLabelEntries(beachIds.join(","), tomorrow));
+): Promise<Map<string, StripDayValues>> {
+  return new Map(await loadCachedStripDayEntries(beachIds.join(","), tomorrow));
 }

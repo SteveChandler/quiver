@@ -11,6 +11,7 @@ import { createEmptyRegionalSummary } from "@/lib/utils/forecast-hub-utils";
 import { FORECAST_REGIONS } from "@/lib/data/forecast-regions";
 import { withApprovedPhotos } from "@/lib/supabase/query-builders";
 import { aggregateDayForecasts, formatWaveRange } from "@/lib/utils/horizon-strip-utils";
+import { enrichDaySummaries } from "@/lib/utils/enriched-day-summary";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { getFreshForecastFromCache } from "@/lib/utils/forecast-service-utils";
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
@@ -88,16 +89,24 @@ const beaches = [
 
 // Rows as the beach page reads them. 17:00Z and 19:00Z are 9 and 11 AM in
 // Los Angeles on 2026-12-04, inside one ±3 h strip window.
-function row(beachId: string, forecastAt: string, waveHeight: string, dataSource = "NOAA_NWS") {
+// forecast_time is the UTC clock time, as the ingest writes it.
+function row(
+  beachId: string,
+  forecastAt: string,
+  waveHeight: string,
+  dataSource = "NOAA_NWS",
+  wind: { speed: string; direction: string } = { speed: "5 mph", direction: "E" },
+) {
   return {
     id: `${beachId}-${forecastAt}`,
     beach_id: beachId,
     forecast_at: forecastAt,
+    forecast_time: forecastAt.slice(11, 19),
     wave_height: waveHeight,
     wave_period: "12s",
     wave_direction: "W",
-    wind_speed: "5 mph",
-    wind_direction: "E",
+    wind_speed: wind.speed,
+    wind_direction: wind.direction,
     data_source: dataSource,
   };
 }
@@ -116,6 +125,20 @@ const rowsByBeachId: Record<string, ReturnType<typeof row>[]> = {
     row("b2", "2026-12-04T19:00:00Z", "6.2"),
   ],
 };
+
+// La Jolla with an onshore 8 AM and a clean 2-3 PM: the strip's best hour is
+// in the afternoon, so the slot cannot pass as the beach page's "morning" default.
+const afternoonRowsB1 = [
+  row("b1", "2026-12-04T16:00:00Z", "3.0", "NOAA_NWS", { speed: "18 mph", direction: "W" }),
+  row("b1", "2026-12-04T22:00:00Z", "3.5"),
+  row("b1", "2026-12-04T23:00:00Z", "3.8"),
+];
+
+// Blacks at 4-5 ft in light wind: Rideable on the strip.
+const lightWindRowsB2 = [
+  row("b2", "2026-12-04T17:00:00Z", "4.0", "NOAA_NWS", { speed: "2 mph", direction: "E" }),
+  row("b2", "2026-12-04T19:00:00Z", "4.5", "NOAA_NWS", { speed: "2 mph", direction: "E" }),
+];
 
 function rowsResult(forecasts: unknown[]) {
   return { forecasts, metadata: { cached: true, stale: false, missing: false, reason: null } };
@@ -197,6 +220,9 @@ describe("GET /api/landing/tomorrow", () => {
         href: expect.stringContaining("la-jolla-shores"),
         photoUrl: "https://images.example.com/b1.jpg",
         waveHeightLabel: "3-5 ft",
+        tier: "fair",
+        tierLabel: "Fair",
+        bestWindowLabel: "Morning",
       },
       {
         beachId: "b2",
@@ -205,6 +231,9 @@ describe("GET /api/landing/tomorrow", () => {
         href: expect.stringContaining("blacks-beach"),
         photoUrl: null,
         waveHeightLabel: "5-7 ft",
+        tier: "meh",
+        tierLabel: "Meh",
+        bestWindowLabel: "Morning",
       },
     ]);
   });
@@ -238,9 +267,12 @@ describe("GET /api/landing/tomorrow", () => {
     );
     const body = await (await GET(request("?region=san-diego"))).json();
 
-    expect(body.cards.map((card: { waveHeightLabel: string | null }) => card.waveHeightLabel)).toEqual([
-      null,
-      "5-7 ft",
+    // A card with no strip day goes after the cards that have one.
+    expect(
+      body.cards.map((card: { name: string; waveHeightLabel: string | null }) => [card.name, card.waveHeightLabel]),
+    ).toEqual([
+      ["Blacks Beach", "5-7 ft"],
+      ["La Jolla Shores", null],
     ]);
   });
 
@@ -254,8 +286,9 @@ describe("GET /api/landing/tomorrow", () => {
     );
     const body = await (await GET(request("?region=san-diego"))).json();
 
-    expect(body.cards[0]).toMatchObject({ name: "La Jolla Shores", waveHeightLabel: null });
-    expect(body.cards[1].waveHeightLabel).toBe("5-7 ft");
+    // The Flat day scores below Blacks, so it is second.
+    expect(body.cards[1]).toMatchObject({ name: "La Jolla Shores", waveHeightLabel: null });
+    expect(body.cards[0].waveHeightLabel).toBe("5-7 ft");
   });
 
   it("keeps the route and the other cards when one beach's rows fail to load", async () => {
@@ -273,8 +306,8 @@ describe("GET /api/landing/tomorrow", () => {
     expect(
       body.cards.map((card: { name: string; waveHeightLabel: string | null }) => [card.name, card.waveHeightLabel]),
     ).toEqual([
-      ["La Jolla Shores", null],
       ["Blacks Beach", "5-7 ft"],
+      ["La Jolla Shores", null],
     ]);
     expect(mockFeatured).not.toHaveBeenCalled();
     expect(warned.some((line) => line.includes("beach page rows unavailable for b1"))).toBe(true);
@@ -300,7 +333,7 @@ describe("GET /api/landing/tomorrow", () => {
     const labels = (body: { cards: Array<{ waveHeightLabel: string | null }> }) =>
       body.cards.map((card) => card.waveHeightLabel);
     expect(labels(beachRowFailed)).toEqual(["3-5 ft", null]);
-    expect(labels(overrideFailed)).toEqual([null, "5-7 ft"]);
+    expect(labels(overrideFailed)).toEqual(["5-7 ft", null]);
   });
 
   it("does not hide a bug in the strip label step behind the row-load fallback", async () => {
@@ -340,11 +373,6 @@ describe("GET /api/landing/tomorrow", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
-  });
-
-  it("never sends a rating label or a window, which the beach page computes differently", async () => {
-    const body = JSON.stringify(await (await GET(request("?region=san-diego"))).json());
-    expect(body).not.toMatch(/FAIR|MEH|ratingLabel|windowLabel|8:30-11:00 AM/);
   });
 
   it("falls back to the default region for an unknown slug", async () => {
@@ -409,6 +437,112 @@ describe("GET /api/landing/tomorrow", () => {
     expect(response.status).toBe(500);
     expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
     expect(mockFeatured).not.toHaveBeenCalled();
+  });
+
+  it("gives each card the tier and best slot of the same strip day the beach page shows", async () => {
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(id === "b1" ? afternoonRowsB1 : rowsByBeachId[id]),
+    );
+    const day = aggregateDayForecasts(afternoonRowsB1 as never, beaches[0] as never, {
+      maxDays: 12,
+      timezone: "America/Los_Angeles",
+      skillLevel: null,
+    }).find((summary) => summary.fullDate === "2026-12-04");
+    const [enriched] = enrichDaySummaries([day!], afternoonRowsB1 as never, beaches[0] as never, "America/Los_Angeles");
+
+    const body = await (await GET(request("?region=san-diego"))).json();
+    const card = body.cards.find((candidate: { beachId: string }) => candidate.beachId === "b1");
+
+    // The beach page: HorizonStrip colour + "RIDEABLE conditions"; BestDayHero "Best: Afternoon".
+    expect([day?.tier, enriched.bestTimeSlot]).toEqual(["rideable", "afternoon"]);
+    expect(card).toMatchObject({
+      waveHeightLabel: "3-4 ft",
+      tier: "rideable",
+      tierLabel: "Rideable",
+      bestWindowLabel: "Afternoon",
+    });
+  });
+
+  it("leaves out the window, not writes the beach page's 'Morning' default, when the strip day has no best hour", async () => {
+    // Rows without forecast_time give the strip day no bestTime.
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(rowsByBeachId[id].map(({ forecast_time: _unused, ...rest }) => rest)),
+    );
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(body.cards.map((card: { tier: string; bestWindowLabel: string | null }) => [card.tier, card.bestWindowLabel])).toEqual([
+      ["fair", null],
+      ["meh", null],
+    ]);
+  });
+
+  it("orders the cards by tomorrow's strip score, highest first", async () => {
+    // The hub ranks La Jolla first; its strip day scores below Blacks.
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(
+        id === "b1"
+          ? [row("b1", "2026-12-04T17:00:00Z", "5.5"), row("b1", "2026-12-04T19:00:00Z", "6.2")]
+          : lightWindRowsB2,
+      ),
+    );
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(
+      body.cards.map((card: { name: string; tier: string | null }) => [card.name, card.tier]),
+    ).toEqual([
+      ["Blacks Beach", "rideable"],
+      ["La Jolla Shores", "meh"],
+    ]);
+  });
+
+  it("shows name and photo only for a beach whose rows fail to load", async () => {
+    mockRows.mockImplementation(async (id: string) => {
+      if (id === "b1") throw new Error("forecast read failed");
+      return rowsResult(rowsByBeachId[id]);
+    });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const body = await (await GET(request("?region=san-diego"))).json();
+    warn.mockRestore();
+
+    expect(body.cards.find((card: { beachId: string }) => card.beachId === "b1")).toEqual({
+      beachId: "b1",
+      name: "La Jolla Shores",
+      city: "La Jolla",
+      href: expect.stringContaining("la-jolla-shores"),
+      photoUrl: "https://images.example.com/b1.jpg",
+      waveHeightLabel: null,
+      tier: null,
+      tierLabel: null,
+      bestWindowLabel: null,
+    });
+  });
+
+  it("never sends the hub summary's own rating or window, which the beach page computes differently", async () => {
+    // The hub calls La Jolla a 90 (GOOD) with an evening window; its rows say Rideable, afternoon.
+    mockPageData.mockImplementation(async (region: { slug: string }) => {
+      const summary = summaryWithTomorrow(region.slug);
+      summary.days[1].topBeaches = [
+        { id: "b1", name: "La Jolla Shores", slug: "la-jolla-shores", score: 90, waveHeight: 4.3, windowStart: "2026-12-05T01:00:00Z", windowEnd: "2026-12-05T02:00:00Z" },
+        { id: "b2", name: "Blacks Beach", slug: "blacks-beach", score: 85, waveHeight: 6.4 },
+      ] as never;
+      return { beaches, summary };
+    });
+    mockRows.mockImplementation(async (id: string) =>
+      rowsResult(id === "b1" ? afternoonRowsB1 : rowsByBeachId[id]),
+    );
+    const body = await (await GET(request("?region=san-diego"))).json();
+
+    expect(
+      body.cards.map((card: { tier: string; tierLabel: string; bestWindowLabel: string }) => [
+        card.tier,
+        card.tierLabel,
+        card.bestWindowLabel,
+      ]),
+    ).toEqual([
+      ["rideable", "Rideable", "Afternoon"],
+      ["meh", "Meh", "Morning"],
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/GOOD|Good|good|EPIC|Epic|Evening|8:30-11:00 AM/);
   });
 
   it("is CDN-cacheable per region and ignores coordinates", async () => {

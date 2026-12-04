@@ -1,17 +1,25 @@
 import { formatInTimeZone } from "date-fns-tz";
 
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
-import { aggregateDayForecasts, formatWaveRange } from "@/lib/utils/horizon-strip-utils";
+import type { ConditionTier } from "@/lib/utils/condition-tier-utils";
+import { enrichDaySummaries } from "@/lib/utils/enriched-day-summary";
+import {
+  aggregateDayForecasts,
+  formatWaveRange,
+  getTierLabel,
+} from "@/lib/utils/horizon-strip-utils";
 import {
   resolveRegionTimezone,
   type RegionalForecastSummary,
 } from "@/lib/utils/regional-forecast-utils";
+import { capitalize } from "@/lib/utils/text-utils";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 
 import {
   LANDING_TOMORROW_CARD_LIMIT,
   type LandingTomorrowCard,
+  type LandingTomorrowTier,
 } from "@/lib/landing/tomorrow-cards-contract";
 
 export * from "@/lib/landing/tomorrow-cards-contract";
@@ -66,59 +74,104 @@ export function rankTomorrowBeaches(
   return { tomorrow: ranked.tomorrow, beachIds: ranked.top.map((beach) => beach.id) };
 }
 
+/** One strip day's values for a card, all from the same `DaySummary`. */
+export interface StripDayValues {
+  waveHeightLabel: string | null;
+  tier: LandingTomorrowTier;
+  tierLabel: string;
+  bestWindowLabel: string | null;
+  /** The strip's score, used only to order the cards. */
+  score: number;
+}
+
+// getTierLabel gives "FAIR conditions"; the card writes "Fair".
+function tierWord(tier: ConditionTier): string {
+  const word = getTierLabel(tier).split(" ")[0];
+  return word.charAt(0) + word.slice(1).toLowerCase();
+}
+
 /**
- * The height the beach page's day strip shows for `date`: the same function,
- * options and label rule as `HorizonStrip` for a signed-out visitor. Null when
- * the strip has no such day or reads Flat.
+ * The values the beach page shows a signed-out visitor for `date`: the strip's
+ * height and tier (`HorizonStrip`) and the "Best:" slot (`BestDayHero`), from
+ * one `aggregateDayForecasts` call with the strip's options. Null when the
+ * strip has no such day. A Flat height and a day with no best hour give null
+ * for that field only. The beach page writes "Best: Morning" when a day has no
+ * best hour; the card leaves the window out in place of that default.
  */
-export function stripDayLabel(
+export function stripDayValues(
   rows: EnhancedForecastEntity[],
   beach: Beach,
   timezone: string | undefined,
   date: string,
-): string | null {
+): StripDayValues | null {
   const day = aggregateDayForecasts(rows, beach, { maxDays: 12, timezone, skillLevel: null })
     .find((candidate) => candidate.fullDate === date);
   if (!day) return null;
-  const label = day.headlineLabel ?? formatWaveRange(day.minHeight, day.maxHeight);
-  return label === "Flat" ? null : spacedFeet(label);
+  const height = day.headlineLabel ?? formatWaveRange(day.minHeight, day.maxHeight);
+  const [enriched] = enrichDaySummaries([day], rows, beach, timezone ?? beach.timezone);
+  const slot = day.bestTime ? enriched.bestTimeSlot : null;
+  return {
+    waveHeightLabel: height === "Flat" ? null : spacedFeet(height),
+    tier: day.tier,
+    tierLabel: tierWord(day.tier),
+    bestWindowLabel: slot ? capitalize(slot) : null,
+    score: day.score,
+  };
 }
 
 /**
  * Tomorrow's ranked beaches for one region, from the cached /forecast summary.
  *
- * The summary only picks and orders the beaches. Its heights are a day
- * average, which disagreed with the beach page's strip on 7 of 32 cards
- * (measured 2026-12-03), so each height comes in through
- * `heightLabelByBeachId` from that beach's own rows. No rating label and no
- * best window, for the same reason. A beach with no label shows none.
+ * The summary only picks the beaches. Its heights are a day average, which
+ * disagreed with the beach page's strip on 7 of 32 cards (measured
+ * 2026-12-03), so every value on a card comes in through `stripDayByBeachId`
+ * from that beach's own rows, never from the summary. The cards are ordered by
+ * the strip's score, so the chip colours follow the order; a beach with no
+ * strip day shows name and photo only and goes last.
  */
 export function buildTomorrowCards({
   summary,
   beaches,
   photoByBeachId,
-  heightLabelByBeachId,
+  stripDayByBeachId,
   now,
 }: TomorrowInputs & {
   photoByBeachId: ReadonlyMap<string, string>;
-  heightLabelByBeachId: ReadonlyMap<string, string>;
+  stripDayByBeachId: ReadonlyMap<string, StripDayValues>;
 }): LandingTomorrowCard[] {
   const ranked = tomorrowTopBeaches({ summary, beaches, now });
   if (!ranked) return [];
 
   const beachById = new Map(beaches.map((beach) => [beach.id, beach]));
 
-  return ranked.top.map((rankedBeach) => {
+  const cards = ranked.top.map((rankedBeach) => {
     const beach = beachById.get(rankedBeach.id);
+    const day = stripDayByBeachId.get(rankedBeach.id);
     return {
-      beachId: rankedBeach.id,
-      name: rankedBeach.name,
-      city: beach?.city ?? null,
-      href: hrefFor(beach),
-      photoUrl: photoByBeachId.get(rankedBeach.id) ?? null,
-      waveHeightLabel: heightLabelByBeachId.get(rankedBeach.id) ?? null,
+      score: day?.score ?? null,
+      card: {
+        beachId: rankedBeach.id,
+        name: rankedBeach.name,
+        city: beach?.city ?? null,
+        href: hrefFor(beach),
+        photoUrl: photoByBeachId.get(rankedBeach.id) ?? null,
+        waveHeightLabel: day?.waveHeightLabel ?? null,
+        tier: day?.tier ?? null,
+        tierLabel: day?.tierLabel ?? null,
+        bestWindowLabel: day?.bestWindowLabel ?? null,
+      },
     };
   });
+
+  // Array.prototype.sort is stable.
+  return cards
+    .sort((a, b) => {
+      if (a.score === null || b.score === null) {
+        return (a.score === null ? 1 : 0) - (b.score === null ? 1 : 0);
+      }
+      return b.score - a.score;
+    })
+    .map(({ card }) => card);
 }
 
 // The strip writes "4-5ft"; the card writes "4-5 ft".
@@ -137,5 +190,8 @@ export function buildNameOnlyCards(
     href: hrefFor(beach),
     photoUrl: beach.photo_url ?? null,
     waveHeightLabel: null,
+    tier: null,
+    tierLabel: null,
+    bestWindowLabel: null,
   }));
 }

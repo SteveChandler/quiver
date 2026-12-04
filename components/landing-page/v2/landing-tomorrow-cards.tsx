@@ -9,6 +9,7 @@ import {
   LANDING_TOMORROW_DEFAULT_REGION,
   type LandingTomorrowCard,
   type LandingTomorrowPayload,
+  type LandingTomorrowTier,
 } from "@/lib/landing/tomorrow-cards-contract";
 import { readVisitorRegionSlug } from "@/lib/landing/visitor-region";
 
@@ -23,8 +24,23 @@ export async function fetchTomorrowCards(regionSlug: string): Promise<LandingTom
   return (await response.json()) as LandingTomorrowPayload;
 }
 
+/**
+ * The beach page strip's fill per tier (`TIER_COLORS[tier].bg`), written out
+ * here because Tailwind does not scan lib/. Text is ink or white, whichever
+ * passes WCAG AA on that fill: ink is 8.8:1 on amber, 7.5:1 on emerald and
+ * 7.4:1 on blue; white is 10.9:1 on #2D357D and 7.6:1 on slate.
+ */
+export const TIER_CHIP_CLASSES: Record<LandingTomorrowTier, { bg: string; text: string }> = {
+  epic: { bg: "bg-amber-500", text: "text-[#11100D]" },
+  good: { bg: "bg-emerald-500", text: "text-[#11100D]" },
+  fair: { bg: "bg-blue-400", text: "text-[#11100D]" },
+  rideable: { bg: "bg-[#2D357D]", text: "text-[#FFFFFF]" },
+  meh: { bg: "bg-slate-600", text: "text-[#FFFFFF]" },
+};
+
 function CardPhoto({ card }: { card: LandingTomorrowCard }): ReactElement {
   const [failed, setFailed] = useState(false);
+  const chip = card.tier && card.tierLabel ? TIER_CHIP_CLASSES[card.tier] : null;
   return (
     <div className="relative aspect-[4/3] overflow-hidden rounded-[14px] bg-[#F6F1E6]">
       {card.photoUrl && !failed ? (
@@ -37,11 +53,31 @@ function CardPhoto({ card }: { card: LandingTomorrowCard }): ReactElement {
           onError={() => setFailed(true)}
         />
       ) : null}
+      {chip ? (
+        <span
+          className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[12px] font-bold tracking-[0.06em] ${chip.bg} ${chip.text}`}
+          data-testid="landing-v2-card-tier"
+        >
+          {card.tierLabel}
+        </span>
+      ) : null}
     </div>
   );
 }
 
+function windowText(card: LandingTomorrowCard): string | null {
+  return card.bestWindowLabel ? `Best: ${card.bestWindowLabel}` : null;
+}
+
+/** Name first, then what the card shows, so a screen reader hears the rating and window. */
+function cardAccessibleName(card: LandingTomorrowCard): string {
+  return [card.name, card.city, card.waveHeightLabel, card.tierLabel, windowText(card)]
+    .filter((part): part is string => Boolean(part))
+    .join(", ");
+}
+
 function TomorrowCard({ card }: { card: LandingTomorrowCard }): ReactElement {
+  const subline = [card.city, windowText(card)].filter(Boolean).join(" · ");
   const body = (
     <>
       <CardPhoto card={card} />
@@ -53,7 +89,7 @@ function TomorrowCard({ card }: { card: LandingTomorrowCard }): ReactElement {
       <div className={card.waveHeightLabel ? "text-[15px] font-bold" : "mt-2.5 text-[15px] font-bold"}>
         {card.name}
       </div>
-      {card.city ? <div className="text-[13.5px] text-[#11100D]/70">{card.city}</div> : null}
+      {subline ? <div className="text-[13.5px] text-[#11100D]/70">{subline}</div> : null}
     </>
   );
   const className =
@@ -66,7 +102,12 @@ function TomorrowCard({ card }: { card: LandingTomorrowCard }): ReactElement {
     );
   }
   return (
-    <Link href={card.href} className={className} data-testid="landing-v2-card">
+    <Link
+      href={card.href}
+      className={className}
+      aria-label={cardAccessibleName(card)}
+      data-testid="landing-v2-card"
+    >
       {body}
     </Link>
   );
@@ -106,7 +147,8 @@ export function LandingTomorrowCards(): ReactElement | null {
   // Without a forecast the route sends popular names from any region, so the
   // title must not claim a day or a place.
   const namesOnly =
-    state?.status === "ready" && state.payload.cards.every((card) => !card.waveHeightLabel);
+    state?.status === "ready" &&
+    state.payload.cards.every((card) => !card.waveHeightLabel && !card.tier && !card.bestWindowLabel);
 
   return (
     <section
