@@ -84,7 +84,7 @@ interface MapContentProps {
   globeMode?: MapGlobeMode;
   /** map_globe_intro region dots; undefined when the flag is off. */
   regionDots?: RegionDot[] | null;
-  onRegionSelect?: (region: RegionDot) => void;
+  onRegionSelect?: (region: RegionDot, diveCenter: { lat: number; lon: number }) => void;
 }
 
 const InteractiveMap = dynamic(

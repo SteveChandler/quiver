@@ -4400,7 +4400,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
       // The marker's edge, outside the dot, is part of the hit area too.
       fireEvent.click(oregon);
       expect(onRegionSelect).toHaveBeenCalledTimes(2);
@@ -4419,7 +4419,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
       expect(regionTapEvents()).toEqual([
         { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "region_dive" },
       ]);
@@ -4463,7 +4463,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const tofino = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "tofino")!;
       fireEvent.click(tofino.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[2]);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[2], regions[2].center);
       expect(regionTapEvents()).toEqual([
         { action: "region_dot_tap", region_id: "tofino", verdict: "No read", zoom_level: 4.7, outcome: "region_dive" },
       ]);
@@ -4577,7 +4577,7 @@ describe("InteractiveMap", () => {
         await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
         await waitFor(() => expect(slider()).toHaveValue("0"));
         tapRegion("oregon");
-        expect(onRegionSelect).toHaveBeenCalledWith(dark);
+        expect(onRegionSelect).toHaveBeenCalledWith(dark, dark.center);
         await waitFor(() => expect(slider()).toHaveValue("3"));
       });
 
