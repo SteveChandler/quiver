@@ -17,7 +17,7 @@ export function FieldGuideInsideApp(): ReactElement {
           Inside the app
         </p>
         <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#11100D]/55">
-          Live on iPhone
+          On iPhone and Android
         </p>
       </div>
 

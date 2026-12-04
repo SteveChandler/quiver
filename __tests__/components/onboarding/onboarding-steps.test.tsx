@@ -986,19 +986,29 @@ describe("Onboarding Step Components - New 3-Step Flow", () => {
     });
 
     it("Android: offers the beta handoff and does not refresh over its in-app link", async () => {
-      setDevice(ANDROID_UA);
-      const user = await finish();
+      // This case covers the flag-off fallback; a local .env with the Play
+      // flag on must not change it.
+      const playFlag = process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+      delete process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+      try {
+        setDevice(ANDROID_UA);
+        const user = await finish();
 
-      const panel = await screen.findByTestId("post-signup-handoff");
-      expect(panel).toHaveAttribute("data-platform", "android");
-      const cta = screen.getByTestId("android-waitlist-cta");
-      expect(cta).toHaveTextContent("Get the Android beta");
-      expect(cta.getAttribute("href")).toContain("/android-beta");
-      expect(screen.getByText("Google Play beta · free")).toBeInTheDocument();
+        const panel = await screen.findByTestId("post-signup-handoff");
+        expect(panel).toHaveAttribute("data-platform", "android");
+        const cta = screen.getByTestId("android-waitlist-cta");
+        expect(cta).toHaveTextContent("Get the Android beta");
+        expect(cta.getAttribute("href")).toContain("/android-beta");
+        expect(screen.getByText("Google Play beta · free")).toBeInTheDocument();
 
-      await user.click(cta);
-      expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
-      expect(mockRefresh).not.toHaveBeenCalled();
+        await user.click(cta);
+        expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
+        expect(mockRefresh).not.toHaveBeenCalled();
+      } finally {
+        if (playFlag !== undefined) {
+          process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED = playFlag;
+        }
+      }
     });
 
     it("desktop: shows the send-to-phone QR code", async () => {

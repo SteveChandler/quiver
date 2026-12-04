@@ -31,7 +31,7 @@ const TRIAL_STEPS = [
   {
     icon: CheckCircle2,
     label: "Today",
-    body: "Start your free trial in the App Store.",
+    body: "Start your free trial in the App Store or Google Play.",
   },
   {
     icon: BellRing,
@@ -41,7 +41,7 @@ const TRIAL_STEPS = [
   {
     icon: CalendarClock,
     label: "Day 14",
-    body: "Your Apple-managed plan begins unless you cancel.",
+    body: "Your plan begins unless you cancel in the store.",
   },
 ] as const satisfies ReadonlyArray<{
   icon: LucideIcon;
@@ -115,7 +115,7 @@ export function FoundingOfferSurface() {
   return (
     <ZineSurface
       sectionLabel="Get the app"
-      editionLabel="14 days free on iPhone"
+      editionLabel="14 days free"
       data-testid="founding-offer-zine-surface"
     >
       <section>
@@ -142,8 +142,7 @@ export function FoundingOfferSurface() {
                 Get Quiver
               </h1>
               <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#11100D]/75 sm:mt-6 sm:text-2xl">
-                Start the iPhone app with 14 days free. Android beta is open
-                through Google Play closed testing.
+                Start with 14 days free, on iPhone and Android.
               </p>
               <IosAppStoreCta
                 source="plans"
@@ -186,8 +185,8 @@ export function FoundingOfferSurface() {
                 Get surf essentials that keep learning from your sessions
               </h2>
               <p className="mt-4 text-base leading-relaxed text-[#11100D]/74">
-                14 days free. After that, the App Store shows the current plan
-                before you subscribe.
+                14 days free. After that, the App Store or Google Play shows
+                the current plan before you subscribe.
               </p>
 
               <div
@@ -252,7 +251,7 @@ export function FoundingOfferSurface() {
                       Android
                     </div>
                     <p className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#252D6B]">
-                      Beta open
+                      Available
                     </p>
                   </div>
                 </div>

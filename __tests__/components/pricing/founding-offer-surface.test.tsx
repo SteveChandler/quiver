@@ -34,12 +34,12 @@ describe("FoundingOfferSurface", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText(/14 days free/i).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/app store shows the current plan/i),
+      screen.getByText(/app store or google play shows the current plan/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/android beta is open through google play/i),
+      screen.getByText(/start with 14 days free, on iphone and android/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/beta open/i)).toBeInTheDocument();
+    expect(screen.queryByText(/beta open|closed testing/i)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/android is coming soon|coming soon/i),
     ).not.toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("FoundingOfferSurface", () => {
       expect(link).toHaveClass("focus-visible:ring-2");
     });
     expect(screen.getByText("iPhone")).toBeInTheDocument();
-    expect(screen.getByText("Available")).toBeInTheDocument();
+    expect(screen.getAllByText("Available")).toHaveLength(2);
     expect(screen.queryByText(/app store live/i)).not.toBeInTheDocument();
     const trialCard = screen
       .getByRole("heading", {

@@ -67,7 +67,7 @@ const FREE_FAQ_ITEMS = [
   {
     question: "What is the best free surf forecast app?",
     answer:
-      "For iPhone surfers who want forecasts, conditions, tides, session logging, and a small alert setup without paying, Quiver is our pick. If live cams matter most, a cam-first app is the better fit, and if you like reading raw wind and swell maps yourself, a map app is.",
+      "For surfers who want forecasts, conditions, tides, session logging, and a small alert setup without paying, Quiver is our pick. If live cams matter most, a cam-first app is the better fit, and if you like reading raw wind and swell maps yourself, a map app is.",
   },
   {
     question: "Can I use Quiver without paying?",
@@ -100,7 +100,7 @@ const SURF_APP_FAQ_ITEMS = [
   {
     question: "Is Quiver on Android?",
     answer:
-      "Not publicly yet. Quiver's Android app is in closed testing. On Android you can use quiversurf.app in any browser for the same free forecasts, tides, and water temperature.",
+      "Yes. Quiver is on Google Play and the App Store. You can also use quiversurf.app in any browser for the same free forecasts, tides, and water temperature.",
   },
   {
     question: "Do surf apps have live cams?",
@@ -116,7 +116,7 @@ const SURF_APP_NEEDS: SurfAppNeedRow[] = [
     need: "Know if it's worth going today",
     lookFor: "A call for your actual beach and the best window to go, not a regional wave height.",
     quiver:
-      "Per-beach forecast and best window for 280+ US, Hawaii, Puerto Rico, and Baja breaks, free on the web and iPhone.",
+      "Per-beach forecast and best window for 280+ US, Hawaii, Puerto Rico, and Baja breaks, free on the web, iPhone and Android.",
   },
   {
     need: "Learn to surf",
@@ -158,7 +158,7 @@ const SURF_APP_NEEDS: SurfAppNeedRow[] = [
   {
     need: "Use it on your phone",
     lookFor: "An app on your phone's platform.",
-    quiver: "Web and iPhone today; Android is in closed testing.",
+    quiver: "Web, iPhone and Android.",
   },
 ];
 
@@ -185,7 +185,7 @@ const BEST_FOR_CARDS: BestForCard[] = [
     id: "best-surf-app-west-coast",
     heading: "Best surf app for California and the West Coast",
     body:
-      "If cams matter most, a cam-first app covers more of the coast. Quiver covers California breaks with a per-beach best window, tides, and water temperature, free on the web and iPhone, and shows public cams where they exist.",
+      "If cams matter most, a cam-first app covers more of the coast. Quiver covers California breaks with a per-beach best window, tides, and water temperature, free on the web, iPhone and Android, and shows public cams where they exist.",
     links: [
       { href: "/surf-cams/san-diego", label: "San Diego surf cams" },
       { href: "/beginner/santa-cruz", label: "Santa Cruz learner verdict" },
@@ -238,10 +238,10 @@ function SoftwareApplicationStructuredData(): ReactElement {
     "@type": "SoftwareApplication",
     name: "Quiver Surf App",
     applicationCategory: "SportsApplication",
-    operatingSystem: "iOS",
+    operatingSystem: "iOS, Android",
     url: APP_STORE_URL,
     description:
-      "Surf forecast app for iPhone and the web covering 280+ US, Hawaii, Puerto Rico, and Baja breaks, with free forecasts, tides, and session logging.",
+      "Surf forecast app for iPhone, Android and the web covering 280+ US, Hawaii, Puerto Rico, and Baja breaks, with free forecasts, tides, and session logging.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -436,7 +436,7 @@ export default function BestSurfForecastAppPage(): ReactElement {
               </h2>
               <div className="mt-5 grid gap-4 text-base font-semibold leading-7 text-[#252D6B] md:text-lg md:leading-8">
                 <p>
-                  For iPhone surfers who want forecast basics and session
+                  For surfers who want forecast basics and session
                   logging without paying, Quiver is our pick. The free tier
                   includes forecasts, conditions, and tides for 280+ breaks;
                   session logging with a free account; and one watched beach
@@ -496,9 +496,7 @@ export default function BestSurfForecastAppPage(): ReactElement {
                 </h3>
                 <p className="mt-3 font-semibold leading-7">
                   You mostly surf outside the US, Hawaii, Puerto Rico, and
-                  Baja. You want the biggest live-cam network. Or you need an
-                  Android app today: Quiver for Android is in closed testing,
-                  though quiversurf.app works in any browser.
+                  Baja. Or you want the biggest live-cam network.
                 </p>
               </article>
             </div>
