@@ -590,7 +590,7 @@ export default async function VsSurflineFreePage() {
                 Get it on your phone
               </div>
               <span className="font-sans text-[11.5px] text-[#6b6557]">
-                iOS live now · Android beta open
+                On iPhone and Android
               </span>
             </div>
             <IosAppStoreCta

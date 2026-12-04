@@ -122,7 +122,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "Is Quiver free to use?",
     answer:
-      "Quiver's iPhone app is live on the App Store, and the Android beta is open through Google Play closed testing. Open the App Store listing for the current iPhone app flow, or get Android beta access from the app handoff page.",
+      "Yes. Quiver is free to start on the web, the App Store and Google Play. Forecasts, tides and session logging are free. Quiver Pro adds personal forecasting, with 14 days free.",
   },
   {
     question: "How accurate are the surf forecasts?",

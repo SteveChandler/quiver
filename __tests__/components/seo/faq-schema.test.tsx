@@ -26,7 +26,7 @@ describe("QuiverFAQSchema", () => {
         items={[{
           question: "Is Quiver free to use?",
           answer:
-            "Quiver's iPhone app is live on the App Store, and the Android beta is open through Google Play closed testing.",
+            "Yes. Quiver is free to start on the web, the App Store and Google Play.",
         }]}
       />,
     );
@@ -40,8 +40,8 @@ describe("QuiverFAQSchema", () => {
     );
     const faqCopy = freeUseQuestion?.answer ?? "";
 
-    expect(faqCopy).toContain("iPhone app is live on the App Store");
-    expect(faqCopy).toContain("Android beta is open");
+    expect(faqCopy).toContain("the App Store and Google Play");
+    expect(faqCopy).not.toMatch(/beta|closed test/i);
     expect(faqCopy).not.toContain("Android is coming soon");
     expect(faqCopy).not.toContain("Android waitlist");
     expect(faqCopy).not.toContain("$4.99");

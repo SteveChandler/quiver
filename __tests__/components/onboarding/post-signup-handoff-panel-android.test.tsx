@@ -79,7 +79,7 @@ describe("PostSignupHandoffPanel Android CTA", () => {
       "/app/handoff?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff",
     );
     expect(cta).toHaveTextContent("Get Quiver for Android");
-    expect(screen.getByText("Quiver for Android")).toBeInTheDocument();
+    expect(screen.getByText("Quiver for Android · free")).toBeInTheDocument();
     expect(screen.getByText("Google Play · free")).toBeInTheDocument();
     expect(screen.queryByText(/beta/i)).not.toBeInTheDocument();
     expect(mockView).toHaveBeenCalledWith(

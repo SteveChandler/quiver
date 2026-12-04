@@ -85,12 +85,22 @@ export const INSTALL_ATTRIBUTION_CAMPAIGNS = [
  * constraints and the native allowlist do not accept them yet, so they live on
  * web links and click events but map to the defaults before a token is stored.
  */
-export const WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES = ["web_onboarding"] as const;
+export const WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES = [
+  "web_onboarding",
+  "download_platforms",
+  "swell_share",
+  "app_links",
+] as const;
 export const WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES = [
   "post_signup_handoff",
+  "swell_share",
+  "metadata",
 ] as const;
 export const WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS = [
   "onboarding_payoff",
+  "android_card",
+  "desktop_android",
+  "android_app_link",
 ] as const;
 
 const WEB_INSTALL_ATTRIBUTION_SOURCES = [

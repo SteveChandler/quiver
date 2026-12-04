@@ -139,6 +139,24 @@ describe("install attribution contract", () => {
     });
   });
 
+  it.each([
+    ["download_platforms", "download", "android_card"],
+    ["swell_share", "swell_share", "desktop_android"],
+    ["app_links", "metadata", "android_app_link"],
+  ])(
+    "keeps the public Play handoff values %s / %s / %s for the click event",
+    (source, surface, placement) => {
+      expect(
+        normalizeInstallAttribution({
+          source,
+          surface,
+          placement,
+          campaign: "app_first_v1",
+        }),
+      ).toEqual({ source, surface, placement, campaign: "app_first_v1" });
+    },
+  );
+
   it("keeps the post-signup payoff values on the Android handoff URL", () => {
     expect(
       buildAndroidBetaHandoffPath({
@@ -162,6 +180,19 @@ describe("install attribution contract", () => {
     ).toEqual({
       source: "android_beta_page",
       surface: "android_beta",
+      placement: "direct",
+      campaign: "app_first_v1",
+    });
+    expect(
+      normalizeStorableInstallAttribution({
+        source: "download_platforms",
+        surface: "download",
+        placement: "android_card",
+        campaign: "app_first_v1",
+      }),
+    ).toEqual({
+      source: "android_beta_page",
+      surface: "download",
       placement: "direct",
       campaign: "app_first_v1",
     });

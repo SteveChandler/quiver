@@ -154,16 +154,38 @@ describe("/app/swell/[eventKey]", () => {
     expect(posted[1].metadata).toMatchObject({ surface: "swell_share", kind: "arrived", event_key: SWELL_EVENT_KEY });
   });
 
-  it("on desktop shows a QR code and both store links", async () => {
-    requestAs(DESKTOP_UA);
-    await renderPage();
+  describe("desktop Android link", () => {
+    const PLAY_FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+    const originalPlayFlag = process.env[PLAY_FLAG];
 
-    expect(screen.queryByRole("link", { name: "Open in Quiver" })).not.toBeInTheDocument();
-    expect(screen.getByTitle("Scan to open this swell on your phone")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Get Quiver for iPhone" }).getAttribute("href")).toMatch(
-      /^https:\/\/apps\.apple\.com\/.*ct=share/,
-    );
-    expect(screen.getByRole("link", { name: "Get Quiver for Android" })).toHaveAttribute("href", "/android-beta");
+    afterEach(() => {
+      if (originalPlayFlag === undefined) delete process.env[PLAY_FLAG];
+      else process.env[PLAY_FLAG] = originalPlayFlag;
+    });
+
+    it("on desktop shows a QR code and both store links (Play flag off)", async () => {
+      delete process.env[PLAY_FLAG];
+      requestAs(DESKTOP_UA);
+      await renderPage();
+
+      expect(screen.queryByRole("link", { name: "Open in Quiver" })).not.toBeInTheDocument();
+      expect(screen.getByTitle("Scan to open this swell on your phone")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Get Quiver for iPhone" }).getAttribute("href")).toMatch(
+        /^https:\/\/apps\.apple\.com\/.*ct=share/,
+      );
+      expect(screen.getByRole("link", { name: "Get Quiver for Android" })).toHaveAttribute("href", "/android-beta");
+    });
+
+    it("routes the desktop Android link through the public /app handoff when the Play flag is on", async () => {
+      process.env[PLAY_FLAG] = "true";
+      requestAs(DESKTOP_UA);
+      await renderPage();
+
+      expect(screen.getByRole("link", { name: "Get Quiver for Android" })).toHaveAttribute(
+        "href",
+        "/app/handoff?source=swell_share&surface=swell_share&placement=desktop_android",
+      );
+    });
   });
 
   it.each([

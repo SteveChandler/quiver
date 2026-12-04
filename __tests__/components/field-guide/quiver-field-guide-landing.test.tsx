@@ -171,6 +171,9 @@ describe("QuiverFieldGuideLanding", () => {
 
     const insideApp = screen.getByTestId("field-guide-inside-app");
     expect(insideApp).toHaveTextContent("Inside the app");
+    expect(insideApp).toHaveTextContent("On iPhone and Android");
+    expect(insideApp).toHaveTextContent("App Store + Google Play");
+    expect(insideApp).not.toHaveTextContent(/live on iphone|live - app store/i);
     expect(
       screen.getByRole("heading", {
         name: /built for the board you paddle out on/i,
