@@ -288,9 +288,13 @@ async function fetchAsoRankings(
   state: ExportState,
   deadline: ExportDeadline,
 ): Promise<void> {
-  const phaseEndAt = Math.min(deadline.endAt, Date.now() + asoPhaseBudgetMs);
-  const phaseDeadline = new ExportDeadline(phaseEndAt - Date.now(), phaseEndAt);
   const platforms = activeAsoPlatforms(watchlist);
+  // Each store gets its own window. With one shared window Android, which
+  // runs second, got only the time that iOS left.
+  const storeDeadline = (): ExportDeadline => {
+    const endAt = Math.min(deadline.endAt, Date.now() + asoPhaseBudgetMs);
+    return new ExportDeadline(endAt - Date.now(), endAt);
+  };
 
   if (platforms.includes("ios")) {
     const contexts = buildAsoContexts(watchlist, "ios");
@@ -300,7 +304,7 @@ async function fetchAsoRankings(
       contexts,
       watchlist.aso.quiver.iosAppId,
       state,
-      phaseDeadline,
+      storeDeadline(),
     );
   }
 
@@ -317,7 +321,7 @@ async function fetchAsoRankings(
       contexts,
       androidAppId,
       state,
-      phaseDeadline,
+      storeDeadline(),
     );
   }
 }

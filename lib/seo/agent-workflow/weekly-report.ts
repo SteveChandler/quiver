@@ -840,18 +840,26 @@ function renderDataForSeoAsoRanks(dataforseo?: DataForSeoExportInput): string[] 
   if (!dataforseo || dataforseo.asoRankings.length === 0) return [];
   const ambiguousRanks = dataforseo.asoRankings.filter((rank) => isAmbiguousAsoBrandKeyword(rank.keyword));
   const cleanRanks = dataforseo.asoRankings.filter((rank) => !isAmbiguousAsoBrandKeyword(rank.keyword));
-  const found = cleanRanks.filter((rank) => rank.quiverRank !== null);
+  // One block for each store. A new listing ranks low, so one shared list of
+  // the best eight rows would show only the older store.
+  const platforms = [...new Set(cleanRanks.map((rank) => rank.platform))];
   return [
-    `- DataForSEO ASO rank checks: ${found.length}/${cleanRanks.length} clean tracked store searches found Quiver in the top ${cleanRanks[0]?.depth ?? dataforseo.asoRankings[0]?.depth ?? 100}.`,
-    ...cleanRanks
-      .slice()
-      .sort((a, b) => (a.quiverRank ?? 999) - (b.quiverRank ?? 999))
-      .slice(0, 8)
-      .map((rank) => {
-        const quiver = rank.quiverRank === null ? "not top 100" : `rank ${rank.quiverRank}`;
-        const leader = rank.topCompetitors[0]?.app ? `; leader=${rank.topCompetitors[0]?.app}` : "";
-        return `- DataForSEO ${rank.platform}: "${rank.keyword}" - Quiver ${quiver}${leader}.`;
-      }),
+    ...platforms.flatMap((platform) => {
+      const ranks = cleanRanks.filter((rank) => rank.platform === platform);
+      const found = ranks.filter((rank) => rank.quiverRank !== null);
+      return [
+        `- DataForSEO ASO rank checks: ${found.length}/${ranks.length} clean tracked store searches found Quiver in the top ${ranks[0]?.depth ?? 100} (${platform}).`,
+        ...ranks
+          .slice()
+          .sort((a, b) => (a.quiverRank ?? 999) - (b.quiverRank ?? 999))
+          .slice(0, 8)
+          .map((rank) => {
+            const quiver = rank.quiverRank === null ? "not top 100" : `rank ${rank.quiverRank}`;
+            const leader = rank.topCompetitors[0]?.app ? `; leader=${rank.topCompetitors[0]?.app}` : "";
+            return `- DataForSEO ${rank.platform}: "${rank.keyword}" - Quiver ${quiver}${leader}.`;
+          }),
+      ];
+    }),
     ...ambiguousRanks.map((rank) => {
       const leader = rank.topCompetitors[0]?.app ?? "unknown";
       return `- Ambiguous ASO keyword excluded: "${rank.keyword}"; top result=${leader}.`;

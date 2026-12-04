@@ -825,6 +825,42 @@ describe("SEO workflow weekly report", () => {
     expect(report).toContain('DataForSEO ios: "quiver surf app" - Quiver rank 2');
   });
 
+  it("reports ASO ranks for each store, so a low-ranked Android row is not cut by iOS rows", () => {
+    const iosRanks = Array.from({ length: 9 }, (_, index) => ({
+      keyword: `surf keyword ${index + 1}`,
+      platform: "ios" as const,
+      location: "United States",
+      depth: 100,
+      quiverRank: index + 1,
+      topCompetitors: [],
+    }));
+    const report = renderWeeklySeoReport({
+      generatedAt: "2026-12-09T12:00:00Z",
+      recommendations: [],
+      missing: [],
+      dataforseo: {
+        generatedAt: "2026-12-09T12:00:00Z",
+        googleRankings: [],
+        asoRankings: [...iosRanks, {
+          keyword: "surf forecast",
+          platform: "android",
+          location: "United States",
+          depth: 100,
+          quiverRank: null,
+          topCompetitors: [],
+        }],
+        competitorKeywords: [],
+        missing: [],
+      },
+    });
+
+    expect(report).toContain("DataForSEO ASO rank checks: 9/9 clean tracked store searches found Quiver in the top 100 (ios).");
+    expect(report).toContain("DataForSEO ASO rank checks: 0/1 clean tracked store searches found Quiver in the top 100 (android).");
+    expect(report).toContain('DataForSEO android: "surf forecast" - Quiver not top 100.');
+    expect(report).toContain('DataForSEO ios: "surf keyword 8" - Quiver rank 8.');
+    expect(report).not.toContain('DataForSEO ios: "surf keyword 9"');
+  });
+
   it("does not label low-fit-only competitor keywords as product-fit", () => {
     const report = renderWeeklySeoReport({
       generatedAt: "2026-05-20T12:00:00Z",
