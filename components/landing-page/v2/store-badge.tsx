@@ -32,6 +32,10 @@ const BADGES: Record<Store, { src: string; alt: string; width: number; height: n
   },
 };
 
+/** Apple asks for a credit line on a site that shows its badge; Google's line sits with it. */
+export const STORE_TRADEMARK_CREDIT =
+  "App Store and the Apple logo are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.";
+
 export const STORE_BADGE_CLASS =
   "inline-flex h-11 items-center rounded-[8px] no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
 
@@ -105,7 +109,8 @@ export function LandingStoreButtons({
         showEmailForm={false}
         className={QR_ONLY_CLASS}
       />
-      <div className="grid gap-2">
+      {/* Both vendors ask for clear space of a quarter of the badge height: 11 px here. */}
+      <div className="grid gap-3">
         <IosAppStoreCta
           source={source}
           surface={surface}

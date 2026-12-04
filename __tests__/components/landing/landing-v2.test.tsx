@@ -135,6 +135,16 @@ describe("LandingV2 sections", () => {
     await screen.findByText("La Jolla Shores");
   });
 
+  it("credits the Apple and Google trademarks once, where the badges show", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    expect(screen.getAllByTestId("landing-v2-store-credit")).toHaveLength(1);
+    expect(screen.getByTestId("landing-v2-store-credit")).toHaveTextContent(
+      "App Store and the Apple logo are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.",
+    );
+  });
+
   it("gives desktop the QR and both badges", async () => {
     render(<LandingV2 platform="desktop" />);
     await screen.findByText("La Jolla Shores");
