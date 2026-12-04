@@ -406,4 +406,11 @@ describe("regionDiveCenter", () => {
     expect(REGION_DIVE_NARROW_PADDING).toEqual({ top: 100, right: 28, bottom: 120, left: 28 });
     expect(regionDivePadding(1280)).toBe(REGION_DIVE_WIDE_PADDING);
   });
+
+  it("keeps a wide map's dive clear of the measured controls", () => {
+    // Globe view control: to 92 px down. Timeline: bottom 118 px. Legend: 84 px wide, bottom left.
+    expect(REGION_DIVE_WIDE_PADDING.top).toBeGreaterThanOrEqual(92);
+    expect(REGION_DIVE_WIDE_PADDING.bottom).toBeGreaterThanOrEqual(118);
+    expect(REGION_DIVE_WIDE_PADDING.left).toBeGreaterThanOrEqual(84 + 6);
+  });
 });
