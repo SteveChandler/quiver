@@ -187,6 +187,8 @@ export interface RegionDot {
   basis?: "now" | "next-light";
   /** The hour behind best (ISO); the dive moves the timeline here when basis is "next-light". */
   hour?: string;
+  /** A beach that shows best at that hour; the dive keeps it on screen. Missing = dive to the centre. */
+  bestBeach?: { lat: number; lon: number };
 }
 
 /** The dot's name and label, with the basis when it is not the current hour. */

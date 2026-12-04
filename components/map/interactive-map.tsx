@@ -144,6 +144,8 @@ import {
   planetLabelZoomRanges,
   planetZoomForContainer,
   planRegionDotTap,
+  regionDiveCenter,
+  regionDivePadding,
   regionDiveTimelineHour,
   regionDotMetricsForZoom,
   regionDotsUseNextLight,
@@ -499,7 +501,8 @@ interface InteractiveMapProps {
    */
   regionDots?: RegionDot[] | null;
   /** A click on a region dot; the parent dives there and loads its beaches. */
-  onRegionSelect?: (region: RegionDot) => void;
+  /** diveCenter: where the dive flies, so the region's best beach stays clear of the chips and timeline. */
+  onRegionSelect?: (region: RegionDot, diveCenter: { lat: number; lon: number }) => void;
 }
 
 const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
@@ -3844,7 +3847,15 @@ export function InteractiveMap({
       });
       if (plan.kind === "region-dive") {
         setDiveTimelineHour(regionDiveTimelineHour(selected));
-        onRegionSelect?.(selected);
+        const { clientWidth: width, clientHeight: height } = map.getContainer();
+        onRegionSelect?.(selected, regionDiveCenter({
+          center: selected.center,
+          zoom: selected.zoom,
+          bestBeach: selected.bestBeach,
+          width,
+          height,
+          padding: regionDivePadding(width),
+        }));
         return;
       }
       // A keyboard tap has no pointerdown, so end the idle turn here too.

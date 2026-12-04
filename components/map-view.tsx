@@ -129,11 +129,18 @@ function parseRegionBasis(basis: unknown, hour: unknown): Pick<RegionDot, "basis
   return { basis, hour };
 }
 
+// An older cache or deploy sends no bestBeach; a bad one is left out, and the region still shows.
+function parseRegionBestBeach(bestBeach: unknown): Pick<RegionDot, "bestBeach"> {
+  const { lat, lon } = (bestBeach ?? {}) as { lat?: unknown; lon?: unknown };
+  if (!isFiniteCoord(lat) || !isFiniteCoord(lon)) return {};
+  return { bestBeach: { lat, lon } };
+}
+
 function parseRegionDots(payload: unknown): RegionDot[] | null {
   const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
   if (!Array.isArray(regions) || regions.length === 0) return null;
   const dots = regions.flatMap((region): RegionDot[] => {
-    const { id, name, center, zoom, best, basis, hour } = (region ?? {}) as Partial<RegionDot>;
+    const { id, name, center, zoom, best, basis, hour, bestBeach } = (region ?? {}) as Partial<RegionDot>;
     if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
     if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
     return [{
@@ -143,6 +150,7 @@ function parseRegionDots(payload: unknown): RegionDot[] | null {
       zoom,
       best: best && REGION_VERDICTS.has(best) ? best : null,
       ...parseRegionBasis(basis, hour),
+      ...parseRegionBestBeach(bestBeach),
     }];
   });
   return dots.length > 0 ? dots : null;
@@ -543,11 +551,13 @@ export function MapView() {
   // A region dot dives to the region and loads its own beaches, not a radius.
   // A later pan or zoom by hand goes back to the nearby list.
   const handleRegionSelect = useCallback(
-    (region: RegionDot) => {
+    (region: RegionDot, diveCenter?: { lat: number; lon: number }) => {
       setSelectedBeach(null);
       setLocationDeniedPromptDismissed(true);
+      // The map may move the camera off the centre to keep the region's best beach on screen;
+      // the region's own beaches still load around its centre.
       issueCameraCommand(
-        { source: "region", center: region.center, zoom: region.zoom },
+        { source: "region", center: diveCenter ?? region.center, zoom: region.zoom },
         "explicit-command",
       );
       lastLocationRef.current = { ...region.center };
