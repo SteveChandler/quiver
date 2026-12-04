@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactElement } from "react";
 import { SendToPhoneCta } from "@/components/app-store/send-to-phone-cta";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { trackAppHandoffView } from "@/lib/analytics/app-handoff-tracking";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 
 interface DesktopHandoffProps {
   source?: string;
@@ -68,7 +69,7 @@ export function DesktopHandoff({
           <div className="mt-6 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[#11100D]/65">
             <span>iOS + Android</span>
             <span aria-hidden>/</span>
-            <span>279+ beaches</span>
+            <span>{PUBLIC_BREAK_COUNT_LABEL} beaches</span>
             <span aria-hidden>/</span>
             <span className="text-[#B56A2B]">free to start</span>
           </div>

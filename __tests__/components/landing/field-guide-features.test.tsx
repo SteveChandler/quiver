@@ -25,10 +25,10 @@ describe("FieldGuideFeatures badged grid", () => {
   const escapeRegExp = (value: string): string =>
     value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  it("shows 2 FREE and 4 PRO feature cards", () => {
+  it("shows 3 FREE and 3 PRO feature cards", () => {
     render(<FieldGuideFeatures />);
-    expect(screen.getAllByText("Free")).toHaveLength(2);
-    expect(screen.getAllByText("Pro")).toHaveLength(4);
+    expect(screen.getAllByText("Free")).toHaveLength(3);
+    expect(screen.getAllByText("Pro")).toHaveLength(3);
   });
 
   it("badges pro feature cards", () => {
@@ -36,7 +36,6 @@ describe("FieldGuideFeatures badged grid", () => {
     for (const title of [
       "Personal forecasting",
       "Best spot + paddle window",
-      "Custom spots",
     ]) {
       const heading = screen.getByRole("heading", {
         name: new RegExp(escapeRegExp(title), "i"),
@@ -44,6 +43,14 @@ describe("FieldGuideFeatures badged grid", () => {
       const card = heading.closest("div");
       expect(within(card as HTMLElement).getByText("Pro")).toBeInTheDocument();
     }
+  });
+
+  it("badges custom spots as free", () => {
+    render(<FieldGuideFeatures />);
+    const heading = screen.getByRole("heading", { name: /custom spots/i });
+    const card = heading.closest("div");
+    expect(within(card as HTMLElement).getByText("Free")).toBeInTheDocument();
+    expect(within(card as HTMLElement).queryByText("Pro")).toBeNull();
   });
 
   it("places forecast basics after personalized and pro cards", () => {

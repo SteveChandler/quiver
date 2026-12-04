@@ -159,7 +159,7 @@ describe("QuiverFieldGuideLanding", () => {
     render(<QuiverFieldGuideLanding platform="ios" />);
 
     const coverage = screen.getByTestId("field-guide-coverage");
-    expect(coverage).toHaveTextContent("279+");
+    expect(coverage).toHaveTextContent("570+");
     expect(coverage).toHaveTextContent("US coasts, Hawaii, Puerto Rico, Baja");
     expect(
       screen.getByRole("link", { name: /vs surfline/i }),

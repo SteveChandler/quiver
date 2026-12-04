@@ -1,7 +1,10 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
 
-import { COVERED_REGIONS } from "@/lib/constants/coverage-areas";
+import {
+  COVERED_REGIONS,
+  PUBLIC_BREAK_COUNT,
+} from "@/lib/constants/coverage-areas";
 
 interface CoverageStat {
   label: string;
@@ -13,7 +16,7 @@ interface CoverageStat {
 const COVERAGE_STATS: CoverageStat[] = [
   {
     label: "Surf spots",
-    value: "279",
+    value: String(PUBLIC_BREAK_COUNT),
     suffix: "+",
     note: "Beach-level forecast pages",
   },

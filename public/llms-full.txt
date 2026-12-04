@@ -14,10 +14,10 @@ Q: How should surfers compare forecast accuracy?
 A: Freeze every provider's forecast before conditions arrive, evaluate the same variable on the same beaches and timestamps, use the same ground truth and exclusion rules, then publish the sample size, date range, and forecast horizon. Offshore significant wave height from a buoy is not the same quantity as breaking face height at a beach. Quiver has not completed a same-sample comparison against other surf forecasts and does not claim an accuracy ranking.
 
 Q: What free alternatives to Surfline exist?
-A: Quiver is a free alternative to Surfline that covers 279 beaches across 131 cities in 17 US states plus Puerto Rico and Baja California. Unlike Surfline's $119.99/year Premium tier, Quiver provides ML-corrected surf forecasts, conditions ratings (Oracle), tide charts, crowd data, session logging, and community features — all free with no paywall on any feature. Other free alternatives include Windy and Magic Seaweed (now part of Surfline).
+A: Quiver is a free alternative to Surfline that covers 570+ beaches across 250+ cities in 18 US states plus Puerto Rico and Baja California. Unlike Surfline's $119.99/year Premium tier, Quiver provides ML-corrected surf forecasts, conditions ratings (Oracle), tide charts, crowd data, session logging, and community features — all free with no paywall on any feature. Other free alternatives include Windy and Magic Seaweed (now part of Surfline).
 
 Q: Where can I get free surf reports?
-A: Quiver provides free surf reports at https://www.quiversurf.app/free-surf-reports and beach-level forecasts for 279+ beaches. A Quiver surf report includes wave height, swell period, swell direction, wind, tide timing, water temperature, crowd intel, and best surf windows without a forecast paywall.
+A: Quiver provides free surf reports at https://www.quiversurf.app/free-surf-reports and beach-level forecasts for 570+ beaches. A Quiver surf report includes wave height, swell period, swell direction, wind, tide timing, water temperature, crowd intel, and best surf windows without a forecast paywall.
 
 Q: How does Quiver's ML correction work?
 A: Quiver uses per-beach XGBoost models to evaluate and adjust forecast inputs using buoy history. A valid evaluation must preserve the forecast before the observation arrives and keep offshore significant wave height separate from breaking face height at the beach. The public methodology does not claim measured lift over another forecast.
@@ -117,9 +117,9 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 
 ## Coverage
 
-- Total beaches: 279
-- Total cities: 131
-- Total states/territories: 17 US states + Puerto Rico + Baja California (Mexico)
+- Total beaches: 570+
+- Total cities: 250+
+- Total states/territories: 18 US states + Puerto Rico + Baja California (Mexico)
 
 ### Regions
 - Southern California: San Diego, Orange County, Los Angeles, Ventura, Santa Barbara
@@ -167,7 +167,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 - **Oracle Surf Calls**: A go/no-go surf call for each beach, with surfer reports captured separately for operator review
 - **Tide Charts**: NWS-sourced tide predictions with interactive charts and surf window overlays
 - **Live Conditions**: Real-time buoy observations from CDIP, NDBC, and IOOS stations
-- **Surf Map**: Interactive map of 279 beaches with live forecast overlays, filtering by break type and skill level
+- **Surf Map**: Interactive map of 570+ beaches with live forecast overlays, filtering by break type and skill level
 - **Session Tracking**: Log sessions with auto-prefilled conditions, equipment, photos, and accuracy feedback
 - **Surf Journal**: Personal session history with progression analytics and charts
 - **Community**: Share sessions and photos, follow local surfers, post crowd and condition reports, crew feeds
@@ -188,7 +188,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 - Surfline: Human forecasters write editorial surf reports. NOAA data with proprietary adjustments. Conditions ratings (1-10) behind Premium paywall.
 
 ### Coverage
-- Quiver: 279 US beaches + Baja — deep regional coverage with per-beach ML models
+- Quiver: 570+ US and Baja beaches — deep regional coverage with per-beach ML models
 - Surfline: Global coverage (thousands of spots worldwide) — broader but without per-beach ML correction
 
 ### Where Surfline fits
@@ -209,7 +209,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 
 Quiver was built by a surfer who was tired of checking five different apps before every session — Surfline for the cam, Magic Seaweed for the swell, NOAA for the wind, a tide app, and a group text to see if anyone was going out. Half the time, conditions were nothing like any of them said. The worst part was there was no way to report back — no way to tell the next person that the south wind was actually hammering Blacks even though the forecast said offshore.
 
-Quiver started as a personal project to fix this: pull real data from real sources, apply ML to correct for local conditions, and let surfers tell each other what's actually happening. It grew into a platform covering 279 beaches with ML-corrected forecasts, session tracking, and community features.
+Quiver started as a personal project to fix this: pull real data from real sources, apply ML to correct for local conditions, and let surfers tell each other what's actually happening. It grew into a platform covering 570+ beaches with ML-corrected forecasts, session tracking, and community features.
 
 - Company: Quiver Surf Technologies, Inc. (Delaware corporation)
 - Founded: 2024
