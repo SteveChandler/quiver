@@ -14,6 +14,7 @@ import {
 import Image from "next/image";
 import type { LucideIcon } from "lucide-react";
 
+import { AndroidWaitlistCta } from "@/components/pricing/android-waitlist-cta";
 import { FoundingAccessCta } from "@/components/pricing/founding-access-cta";
 import { IosAppStoreCta } from "@/components/app-store/ios-app-store-cta";
 import { RevenueCatWebCheckoutCta } from "@/components/pricing/revenuecat-web-checkout-cta";
@@ -153,6 +154,14 @@ export function FoundingOfferSurface() {
                 {IOS_APP_STORE_CTA}
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </IosAppStoreCta>
+              {/* Static page: it cannot read the device, so a phone sees both stores. */}
+              <AndroidWaitlistCta
+                source="plans-android-waitlist"
+                surface="plans-page"
+                placement="hero_secondary"
+                publicPlayHandoff
+                className="mt-3 inline-flex min-h-12 w-full max-w-2xl items-center justify-center rounded-full border-2 border-[#11100D] bg-[#FBF6E8] px-6 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)] motion-safe:transition-transform motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11100D] sm:hidden"
+              />
               <div className="mt-5 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[#11100D]/65 sm:mt-7">
                 <span>14 days free</span>
                 <span aria-hidden>/</span>

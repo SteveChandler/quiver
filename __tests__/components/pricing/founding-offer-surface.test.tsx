@@ -8,6 +8,31 @@ jest.mock("@/components/pricing/founding-access-cta", () => ({
   ),
 }));
 
+jest.mock("@/components/pricing/android-waitlist-cta", () => ({
+  AndroidWaitlistCta: ({
+    source,
+    surface,
+    placement,
+    publicPlayHandoff,
+  }: {
+    source: string;
+    surface: string;
+    placement: string;
+    publicPlayHandoff?: boolean;
+  }) => (
+    <a
+      href="/app/handoff"
+      data-testid="android-cta"
+      data-source={source}
+      data-surface={surface}
+      data-placement={placement}
+      data-public-play={String(Boolean(publicPlayHandoff))}
+    >
+      Android store button
+    </a>
+  ),
+}));
+
 jest.mock("@/components/pricing/revenuecat-web-checkout-cta", () => ({
   RevenueCatWebCheckoutCta: () => null,
 }));
@@ -75,6 +100,16 @@ describe("FoundingOfferSurface", () => {
     for (const blockedCopy of BLOCKED_PUBLIC_COPY) {
       expect(pageText).not.toMatch(blockedCopy);
     }
+  });
+
+  it("puts a public Android store button in the hero beside the App Store button", () => {
+    render(<FoundingOfferSurface />);
+
+    const androidCta = screen.getByTestId("android-cta");
+    expect(androidCta).toHaveAttribute("data-source", "plans-android-waitlist");
+    expect(androidCta).toHaveAttribute("data-surface", "plans-page");
+    expect(androidCta).toHaveAttribute("data-placement", "hero_secondary");
+    expect(androidCta).toHaveAttribute("data-public-play", "true");
   });
 
   it("shows Pro benefits in the AllTrails-style membership layout", () => {
