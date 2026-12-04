@@ -18,7 +18,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { classifyGateEvent, type GateScopeRule } from "./signup-intel-gate-scope";
+import {
+  AUTH_FAILURE_OUT_OF_SCOPE,
+  AUTH_MODAL_OUT_OF_SCOPE,
+  classifyGateEvent,
+  type GateScopeRule,
+} from "./signup-intel-gate-scope";
 
 config({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -106,14 +111,7 @@ const FRICTION_GATES: FrictionGate[] = [
     minCount: 5,
     owner: "components/auth/ (web) + quiver-native auth modal",
     fix: "Check whether the modal is opening unprompted. An unprompted modal is a bounce, not a decision.",
-    // /auth/sign-in, /auth/sign-up and the native welcome gate are screens the
-    // visitor navigates to or launches into. Leaving one is not a dismissed
-    // prompt, and they made 25 of the 37 "failures" in the 2026-11-27 report.
-    outOfScope: {
-      key: "source",
-      values: ["auth-page", "redirect", "email-confirmed", "welcome_gate"],
-      label: "full-page auth screens and the native welcome gate",
-    },
+    outOfScope: AUTH_MODAL_OUT_OF_SCOPE,
     reasonKeys: ["source", "entry_point"],
     // These events fire before sign-in, so the client session is the only actor id.
     flowKeys: ["launch_primer_session_id", "browser_session_id"],
@@ -129,6 +127,7 @@ const FRICTION_GATES: FrictionGate[] = [
     owner: "auth callback + Supabase auth config",
     fix: "Check the concentration line first: failures in one or two sessions are one person locked out, not an outage. Only a reason spread across many sessions is a bug.",
     excludeWhen: { key: "reason", values: ["cancelled", "canceled", "user_cancelled"] },
+    outOfScope: AUTH_FAILURE_OUT_OF_SCOPE,
     reasonKeys: ["reason", "provider", "mode"],
     flowKeys: ["launch_primer_session_id", "browser_session_id"],
   },
@@ -609,7 +608,7 @@ async function main(): Promise<void> {
   lines.push("");
   for (const row of firedGates.filter((r) => r.gate.outOfScope && r.outOfScopeFails + r.outOfScopeBase > 0)) {
     lines.push(
-      `${row.gate.label}: not counted, ${row.outOfScopeFails} failures against ${row.outOfScopeBase} baseline events on ${row.gate.outOfScope?.label}. These are screens, not prompted modals.`
+      `${row.gate.label}: not counted, ${row.outOfScopeFails} failures against ${row.outOfScopeBase} baseline events on ${row.gate.outOfScope?.label}. ${row.gate.outOfScope?.note}`
     );
     lines.push("");
   }
