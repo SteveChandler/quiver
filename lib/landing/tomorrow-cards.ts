@@ -8,36 +8,21 @@ import {
 } from "@/lib/utils/regional-forecast-utils";
 import type { Beach } from "@/types/database";
 
-/** One card in the guest home page row "Tomorrow near {region}". */
-export interface LandingTomorrowCard {
-  beachId: string;
+import {
+  LANDING_TOMORROW_CARD_LIMIT,
+  type LandingTomorrowCard,
+} from "@/lib/landing/tomorrow-cards-contract";
+
+export * from "@/lib/landing/tomorrow-cards-contract";
+
+interface BeachIdentity {
+  id: string;
   name: string;
-  city: string | null;
-  href: string | null;
-  photoUrl: string | null;
-  /** Same formatter as the /forecast outlook; null when there is no height. */
-  waveHeightLabel: string | null;
+  slug?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
 }
-
-export interface LandingTomorrowPayload {
-  region: { slug: string; name: string };
-  cards: LandingTomorrowCard[];
-}
-
-export const LANDING_TOMORROW_CARD_LIMIT = 4;
-
-/** The /forecast hub's default region, used when the visitor's is not known. */
-export const LANDING_TOMORROW_DEFAULT_REGION = "southern-california";
-
-// Keyed on the region slug only (never coordinates), so the CDN keeps one copy
-// per region. 900 s matches the regional forecast cache.
-export const LANDING_TOMORROW_CACHE_CONTROL =
-  "public, max-age=300, s-maxage=900, stale-while-revalidate=900";
-
-type BeachIdentity = Pick<
-  Beach,
-  "id" | "name" | "slug" | "city" | "state" | "country"
->;
 
 /** The calendar day after `now` in `timeZone`, as YYYY-MM-DD. */
 export function tomorrowDateString(now: Date, timeZone: string): string {
@@ -73,12 +58,12 @@ export function buildTomorrowCards({
   now,
 }: {
   summary: RegionalForecastSummary;
-  beaches: BeachIdentity[];
+  beaches: Beach[];
   photoByBeachId: ReadonlyMap<string, string>;
   now: Date;
 }): LandingTomorrowCard[] {
   if (beaches.length === 0) return [];
-  const tomorrow = tomorrowDateString(now, resolveRegionTimezone(beaches as Beach[]));
+  const tomorrow = tomorrowDateString(now, resolveRegionTimezone(beaches));
   const day = summary.days.find((candidate) => candidate.dateString === tomorrow);
   if (!day || day.topBeaches.length === 0) return [];
 

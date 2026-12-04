@@ -892,6 +892,8 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'ios_app_cta_view',
   'iphone_app_banner_click',
   'iphone_app_banner_dismiss',
+  // Guest home page v2 header links. PostHog only; never a user_events row.
+  'landing_nav_click',
   'login_started',
   'magic_link_sent',
   'post_beach_intel',
