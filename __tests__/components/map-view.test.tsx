@@ -987,6 +987,82 @@ describe("MapView", () => {
       warn.mockRestore();
     });
 
+    // First answer for the region route, then every later one.
+    const respondTwice = (first: { status: number; body: unknown }, later: { status: number; body: unknown }): jest.Mock => {
+      let regionCalls = 0;
+      const mock = jest.fn(async (input: RequestInfo | URL) => {
+        const answer = String(input) === "/api/map/region-verdicts" && regionCalls++ === 0 ? first : later;
+        return { ok: answer.status < 400, status: answer.status, json: async () => answer.body } as Response;
+      });
+      global.fetch = mock as unknown as typeof fetch;
+      return mock;
+    };
+    const regionCallCount = (mock: jest.Mock): number =>
+      mock.mock.calls.filter(([input]) => String(input) === "/api/map/region-verdicts").length;
+
+    it("tries the region dots once more after 3 s", async () => {
+      process.env[FLAG] = "true";
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.useFakeTimers();
+      try {
+        const fetchMock = respondTwice({ status: 500, body: {} }, { status: 200, body: { data: { regions: [hawaii] } } });
+        render(<MapView />);
+        await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+        expect(lastMapContentProps.regionDots).toBeNull();
+        await act(async () => {
+          jest.advanceTimersByTime(3000);
+        });
+        await waitFor(() => expect(lastMapContentProps.regionDots).toEqual([hawaii]));
+        expect(regionCallCount(fetchMock)).toBe(2);
+      } finally {
+        jest.useRealTimers();
+        warn.mockRestore();
+      }
+    });
+
+    it("falls back to beach dots at every zoom when the second try also fails", async () => {
+      process.env[FLAG] = "true";
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.useFakeTimers();
+      try {
+        const fetchMock = respondTwice({ status: 429, body: {} }, { status: 200, body: { data: { regions: [] } } });
+        const { unmount } = render(<MapView />);
+        await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+        await act(async () => {
+          jest.advanceTimersByTime(3000);
+        });
+        await waitFor(() => expect(lastMapContentProps.regionDots).toBeUndefined());
+        expect(regionCallCount(fetchMock)).toBe(2);
+        unmount();
+        await act(async () => {
+          jest.advanceTimersByTime(10_000);
+        });
+        expect(regionCallCount(fetchMock)).toBe(2);
+      } finally {
+        jest.useRealTimers();
+        warn.mockRestore();
+      }
+    });
+
+    it("drops the region dot retry on unmount", async () => {
+      process.env[FLAG] = "true";
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.useFakeTimers();
+      try {
+        const fetchMock = respondTwice({ status: 500, body: {} }, { status: 200, body: { data: { regions: [hawaii] } } });
+        const { unmount } = render(<MapView />);
+        await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+        unmount();
+        await act(async () => {
+          jest.advanceTimersByTime(10_000);
+        });
+        expect(regionCallCount(fetchMock)).toBe(1);
+      } finally {
+        jest.useRealTimers();
+        warn.mockRestore();
+      }
+    });
+
     it("draws no region dots for an empty answer", async () => {
       process.env[FLAG] = "true";
       const fetchMock = respond(200, { data: { regions: [] } });

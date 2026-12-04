@@ -119,6 +119,7 @@ async function resolveLastViewedCenter(): Promise<{
 }
 
 const REGION_VERDICTS = new Set(["Worth it", "Maybe", "Skip"]);
+const REGION_DOTS_RETRY_MS = 3000;
 
 function parseRegionDots(payload: unknown): RegionDot[] | null {
   const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
@@ -155,8 +156,9 @@ export function MapView() {
     }),
   );
   const [showFieldGuide, setShowFieldGuide] = useState(false);
-  // Loading, error and empty all draw no region dots; search still works.
-  const [regionDots, setRegionDots] = useState<RegionDot[] | null>(null);
+  // Null while loading draws no region dots; undefined (both tries failed) turns them
+  // off, so the map shows beach dots at every zoom. Search still works.
+  const [regionDots, setRegionDots] = useState<RegionDot[] | null | undefined>(null);
   const [cameraOwner, setCameraOwner] = useState<MapCameraOwner>("initial");
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraOwnerRef = useRef<MapCameraOwner>("initial");
@@ -489,20 +491,37 @@ export function MapView() {
   useEffect(() => {
     if (globeMode === "off") return;
     const controller = new AbortController();
-    void (async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (retriesLeft: number): Promise<void> => {
+      let dots: RegionDot[] | null = null;
       try {
         const response = await fetch("/api/map/region-verdicts", {
           headers: { Accept: "application/json" },
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`region verdicts returned ${response.status}`);
-        setRegionDots(parseRegionDots(await response.json()));
+        dots = parseRegionDots(await response.json());
       } catch (error) {
         if (controller.signal.aborted) return;
         console.warn("[map] region dots unavailable", error);
       }
-    })();
-    return () => controller.abort();
+      if (controller.signal.aborted) return;
+      if (dots) {
+        setRegionDots(dots);
+        return;
+      }
+      // Beach dots hide below the region zoom, so without region dots the planet is bare.
+      if (retriesLeft === 0) {
+        setRegionDots(undefined);
+        return;
+      }
+      retryTimer = setTimeout(() => void load(retriesLeft - 1), REGION_DOTS_RETRY_MS);
+    };
+    void load(1);
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+    };
   }, [globeMode]);
 
   // A region dot dives to the region and loads its own beaches, not a radius.
