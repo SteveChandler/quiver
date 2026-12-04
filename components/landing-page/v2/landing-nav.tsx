@@ -26,6 +26,7 @@ export const LANDING_NAV_LINKS = [
 ] as const;
 
 type NavLinkKey = (typeof LANDING_NAV_LINKS)[number]["key"];
+type LoginSource = "landing-navbar" | "landing-navbar-mobile";
 
 function trackNavClick(link: NavLinkKey, device: FirstTouchPlatform): void {
   // PostHog only: listed in EXTERNAL_ANALYTICS_ONLY_EVENTS, never user_events.
@@ -38,16 +39,16 @@ const PILL_CLASS =
 export function LandingNav({ platform }: { platform: FirstTouchPlatform }): ReactElement {
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [loginSource, setLoginSource] = useState<LoginSource | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  function openLogin(source: "landing-navbar" | "landing-navbar-mobile"): void {
+  function openLogin(source: LoginSource): void {
     trackSigninCtaClick({ source, cta_type: "nav_button" });
     setMenuOpen(false);
-    setAuthModalOpen(true);
+    setLoginSource(source);
   }
 
   return (
@@ -152,10 +153,11 @@ export function LandingNav({ platform }: { platform: FirstTouchPlatform }): Reac
       </div>
 
       <UnifiedAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        isOpen={loginSource !== null}
+        onClose={() => setLoginSource(null)}
         mode="login"
-        source="landing-navbar"
+        // The same origin as the click event, so the two join in a funnel.
+        source={loginSource ?? "landing-navbar"}
         returnTo="/"
       />
     </nav>

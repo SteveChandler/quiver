@@ -11,6 +11,7 @@ import { LandingTour } from "@/components/landing-page/v2/landing-tour";
 import { LandingNav } from "@/components/landing-page/v2/landing-nav";
 import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { track } from "@/lib/analytics";
+import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import type { LandingTomorrowPayload } from "@/lib/landing/tomorrow-cards-contract";
 
 jest.mock("@/components/app-store/ios-app-store-cta", () => ({
@@ -43,7 +44,8 @@ jest.mock("@/components/beach/beach-search-autocomplete", () => ({
   ),
 }));
 jest.mock("@/components/auth/unified-auth-modal", () => ({
-  UnifiedAuthModal: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div role="dialog">login</div> : null),
+  UnifiedAuthModal: ({ isOpen, source }: { isOpen: boolean; source: string }) =>
+    isOpen ? <div role="dialog" data-source={source}>login</div> : null,
 }));
 jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
 jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({ trackSigninCtaClick: jest.fn() }));
@@ -392,5 +394,14 @@ describe("LandingNav", () => {
     render(<LandingNav platform="desktop" />);
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("login")).toHaveAttribute("data-source", "landing-navbar");
+  });
+
+  it("gives the sign-in dialog the same origin as the phone menu click", () => {
+    render(<LandingNav platform="android" />);
+    fireEvent.click(screen.getByTestId("mobile-menu-button"));
+    fireEvent.click(screen.getByTestId("mobile-nav-login"));
+    expect(trackSigninCtaClick).toHaveBeenLastCalledWith({ source: "landing-navbar-mobile", cta_type: "nav_button" });
+    expect(screen.getByText("login")).toHaveAttribute("data-source", "landing-navbar-mobile");
   });
 });
