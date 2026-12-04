@@ -4443,8 +4443,9 @@ describe("InteractiveMap", () => {
       expect(onRegionSelect).not.toHaveBeenCalled();
       expect(flyTo).toHaveBeenCalledTimes(1);
       const [{ center, zoom, duration }] = flyTo.mock.calls[0];
-      expect(center[0]).toBeCloseTo((-124.211 - 125.826) / 2, 6);
-      expect(center[1]).toBeCloseTo((44.023 + 49.094) / 2, 6);
+      // The step centres on the tapped dot, not the group's mean.
+      expect(center[0]).toBeCloseTo(-124.211, 6);
+      expect(center[1]).toBeCloseTo(44.023, 6);
       expect(zoom).toBeCloseTo(1.6 + Math.log2(44 / 6), 6);
       expect(duration).toBe(3500);
       expect(regionTapEvents()).toEqual([
