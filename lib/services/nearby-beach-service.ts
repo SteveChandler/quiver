@@ -80,6 +80,37 @@ function validCoordinates(
   );
 }
 
+const PUBLIC_MAP_BEACH_COLUMNS = "id, name, lat, lon, slug, city, state, country, timezone";
+
+/** Every public, located beach with the nearby list's columns (map region sets). */
+export async function getPublicMapBeaches(): Promise<Beach[]> {
+  const supabase = createPublicReadClient();
+  const rows: Beach[] = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("beaches")
+      .select(PUBLIC_MAP_BEACH_COLUMNS)
+      .or("is_private.is.null,is_private.eq.false")
+      .is("deleted_at", null)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    const page = (data ?? []) as Beach[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows.map(applyBeachCoordinateCorrection).filter(validCoordinates);
+}
+
+/** A map beach list with the same water-quality fields the nearby list carries. */
+export function withMapBeachWaterQuality<T extends Beach>(
+  beaches: readonly T[],
+  compare: (left: T, right: T) => number,
+): Promise<MapBeach[]> {
+  return rankNearbyBeachesForMap(beaches, compare, beaches.length);
+}
+
 async function boundedFallback(
   latitude: number,
   longitude: number,
@@ -95,7 +126,7 @@ async function boundedFallback(
   const lonDelta = radiusMiles / (69 * longitudeScale);
   const { data, error } = await supabase
     .from("beaches")
-    .select("id, name, lat, lon, slug, city, state, country, timezone")
+    .select(PUBLIC_MAP_BEACH_COLUMNS)
     .or("is_private.is.null,is_private.eq.false")
     .is("deleted_at", null)
     .gte("lat", latitude - latDelta)

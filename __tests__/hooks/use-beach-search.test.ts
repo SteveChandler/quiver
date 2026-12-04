@@ -1,6 +1,6 @@
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useBeachSearch } from "@/hooks/use-beach-search";
-import { getBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
+import { getBeaches, getMapRegionSetBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
 import { createMockBeaches } from "@/__tests__/setup/test-utils";
 import type { Beach } from "@/types/database";
 
@@ -8,6 +8,7 @@ import type { Beach } from "@/types/database";
 jest.mock("@/lib/map-beach-client", () => ({
   getBeaches: jest.fn(),
   getNearbyBeaches: jest.fn(),
+  getMapRegionSetBeaches: jest.fn(),
 }));
 
 const mockGetBeaches = getBeaches as jest.MockedFunction<typeof getBeaches>;
@@ -1097,5 +1098,17 @@ describe("useBeachSearch", () => {
       // Should call the API (implementation may handle duplicates differently)
       expect(mockGetBeaches).toHaveBeenCalled();
     });
+  });
+
+  it("loads a map region's own beaches for a region dive (map_globe_intro)", async () => {
+    const members = mockBeaches.slice(0, 2);
+    (getMapRegionSetBeaches as jest.Mock).mockResolvedValue({ success: true, data: members });
+    const { result } = renderHook(() => useBeachSearch());
+    await act(async () => {
+      await result.current.loadNearbyBeaches(20.9, -157.7, { background: true, regionSetId: "hawaii" });
+    });
+    expect(getMapRegionSetBeaches).toHaveBeenCalledWith("hawaii", expect.any(AbortSignal));
+    expect(mockGetNearbyBeaches).not.toHaveBeenCalled();
+    expect(result.current.filteredBeaches).toEqual(members);
   });
 });

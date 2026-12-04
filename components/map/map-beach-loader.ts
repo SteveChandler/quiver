@@ -86,6 +86,11 @@ interface BeachLoaderOptions {
   initialForecastResponsePromise?: Promise<unknown> | null;
   /** Expose resolved beach geometry before forecast enrichment completes. */
   onLocationsResolved?: (locations: Beach[]) => void;
+  /**
+   * Called as each forecast batch lands, with everything loaded so far, so
+   * markers can show batch by batch instead of after the slowest batch.
+   */
+  onBatchLoaded?: (partial: BeachLoaderResult) => void;
 }
 
 async function waitForForecastRetry(ms: number, signal?: AbortSignal): Promise<void> {
@@ -379,75 +384,60 @@ export async function loadBeachesAndWaveHeights(
           : undefined
       );
 
-      const results = await fetchInBatches({
-        items: allBeachIds,
-        batchSize: options.timeline === "hourly" ? MAX_TIMELINE_FIELD_BEACHES : API_BATCH_CONFIG.BEACH_ID_BATCH_SIZE,
-        fetchBatch: async (batchIds) => {
-          if (
-            initialForecastResponsePromise &&
-            options.timeline === undefined &&
-            batchIds.length === allBeachIds.length
-          ) {
-            const preloaded = initialForecastResponsePromise;
-            initialForecastResponsePromise = null;
-            const data = await preloaded;
-            assertNotAborted(options.signal);
-            if (data && typeof data === "object") {
-              return { data, expectedBeachIds: batchIds };
-            }
+      const fetchForecastBatch = async (batchIds: string[]): Promise<{ data: any; expectedBeachIds: string[] }> => {
+        if (
+          initialForecastResponsePromise &&
+          options.timeline === undefined &&
+          batchIds.length === allBeachIds.length
+        ) {
+          const preloaded = initialForecastResponsePromise;
+          initialForecastResponsePromise = null;
+          const data = await preloaded;
+          assertNotAborted(options.signal);
+          if (data && typeof data === "object") {
+            return { data, expectedBeachIds: batchIds };
           }
-          const batchTimelineBeachIds = hourlyTimelineBeachIds.filter((id) => batchIds.includes(id));
-          const searchParams = new URLSearchParams({ beachIds: batchIds.join(",") });
-          if (options.skillLevel !== undefined) {
-            searchParams.set("skillLevel", options.skillLevel);
+        }
+        const batchTimelineBeachIds = hourlyTimelineBeachIds.filter((id) => batchIds.includes(id));
+        const searchParams = new URLSearchParams({ beachIds: batchIds.join(",") });
+        if (options.skillLevel !== undefined) {
+          searchParams.set("skillLevel", options.skillLevel);
+        }
+        if (options.timeline === "hourly" && batchTimelineBeachIds.length > 0) {
+          searchParams.set("timeline", "hourly");
+          searchParams.set("includeConditions", "true");
+          if (options.timelineOnly) searchParams.set("timelineOnly", "true");
+          else if (timelineStart) searchParams.set("timelineOnly", "false");
+          searchParams.set("timelineBeachIds", batchTimelineBeachIds.join(","));
+          if (timelineStart) searchParams.set("timelineStart", timelineStart);
+          if (options.timelineHours !== undefined) {
+            searchParams.set("timelineHours", String(options.timelineHours));
           }
-          if (options.timeline === "hourly" && batchTimelineBeachIds.length > 0) {
-            searchParams.set("timeline", "hourly");
-            searchParams.set("includeConditions", "true");
-            if (options.timelineOnly) searchParams.set("timelineOnly", "true");
-            else if (timelineStart) searchParams.set("timelineOnly", "false");
-            searchParams.set("timelineBeachIds", batchTimelineBeachIds.join(","));
-            if (timelineStart) searchParams.set("timelineStart", timelineStart);
-            if (options.timelineHours !== undefined) {
-              searchParams.set("timelineHours", String(options.timelineHours));
-            }
+        }
+        const response = await fetchBulkForecast(
+          `/api/forecasts/bulk?${searchParams.toString()}`,
+          options.signal,
+          options.getAccessToken,
+          options.onAuthTokenExpired,
+        );
+        if (!response.ok) {
+          if (response.status !== 400) {
+            throw new Error(
+              `Bulk forecast API returned ${response.status}`
+            );
           }
-          const response = await fetchBulkForecast(
-            `/api/forecasts/bulk?${searchParams.toString()}`,
-            options.signal,
-            options.getAccessToken,
-            options.onAuthTokenExpired,
-          );
-          if (!response.ok) {
-            if (response.status !== 400) {
-              throw new Error(
-                `Bulk forecast API returned ${response.status}`
-              );
-            }
-            return { data: null, expectedBeachIds: batchIds };
-          }
-          return {
-            data: await response.json(),
-            expectedBeachIds: options.timeline === "hourly"
-              ? hourlyTimelineBeachIds.filter((beachId) => batchIds.includes(beachId))
-              : batchIds,
-          };
-        },
-        onBatchError: (error, batchIndex) => {
-          if (options.signal?.aborted) return;
-          console.warn(`Wave height batch ${batchIndex} failed:`, error);
-        },
-      });
-      assertNotAborted(options.signal);
-
-      if (results.length === 0 && allBeachIds.length > 0) {
-        forecastStatus = "unavailable";
-      }
-
+          return { data: null, expectedBeachIds: batchIds };
+        }
+        return {
+          data: await response.json(),
+          expectedBeachIds: options.timeline === "hourly"
+            ? hourlyTimelineBeachIds.filter((beachId) => batchIds.includes(beachId))
+            : batchIds,
+        };
+      };
       let invalidPartitionData = false;
       let invalidHourlyTimeline = false;
-
-      results.forEach(({ data, expectedBeachIds }) => {
+      const absorb = ({ data, expectedBeachIds }: { data: any; expectedBeachIds: string[] }): void => {
         const forecasts = data?.data?.forecasts || {};
         Object.entries(forecasts).forEach(([beachId, waveHeight]) => {
           const parsed =
@@ -557,8 +547,56 @@ export async function loadBeachesAndWaveHeights(
               }
             : parsedHourlyTimeline;
         }
-      });
+      };
+      const statusSoFar = (): ForecastLoadStatus => {
+        if (invalidPartitionData || invalidHourlyTimeline) return "unavailable";
+        return partitionsMap.size > 0 ||
+          partitionsTimelineMap.size > 0 ||
+          hourlySwellTimelineHasData(hourlySwellTimeline)
+          ? "ready"
+          : "empty";
+      };
 
+      const results = await fetchInBatches({
+        items: allBeachIds,
+        batchSize: options.timeline === "hourly" ? MAX_TIMELINE_FIELD_BEACHES : API_BATCH_CONFIG.BEACH_ID_BATCH_SIZE,
+        fetchBatch: async (batchIds) => {
+          const batch = await fetchForecastBatch(batchIds);
+          assertNotAborted(options.signal);
+          absorb(batch);
+          // The batch is already absorbed: a consumer bug must not drop it as a failed batch.
+          try {
+            options.onBatchLoaded?.({
+              locations,
+              waveHeightMap: new Map(waveHeightMap),
+              displayForecastMap: new Map(displayForecastMap),
+              waterTempMap: new Map(waterTempMap),
+              conditionScoreMap: new Map(conditionScoreMap),
+              recommendationLabelMap: new Map(recommendationLabelMap),
+              displaySwellMap: new Map(displaySwellMap),
+              isCalibratedMap: new Map(isCalibratedMap),
+              partitionsMap: new Map(partitionsMap),
+              partitionsTimelineMap: new Map(partitionsTimelineMap),
+              hourlySwellTimeline,
+              hourlyTimelineBeachIds,
+              forecastStatus: statusSoFar(),
+            });
+          } catch (error) {
+            if (options.signal?.aborted) throw error;
+            console.warn("Map batch callback failed:", error);
+          }
+          return batch;
+        },
+        onBatchError: (error, batchIndex) => {
+          if (options.signal?.aborted) return;
+          console.warn(`Wave height batch ${batchIndex} failed:`, error);
+        },
+      });
+      assertNotAborted(options.signal);
+
+      if (results.length === 0 && allBeachIds.length > 0) {
+        forecastStatus = "unavailable";
+      }
       if (invalidPartitionData || invalidHourlyTimeline) {
         forecastStatus = "unavailable";
       } else if (forecastStatus !== "unavailable") {

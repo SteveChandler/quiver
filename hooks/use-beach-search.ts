@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { getBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
+import { getBeaches, getMapRegionSetBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import type { Beach } from "@/types/database";
 import { normalizeSearchText, expandSearchWithAliases } from "@/lib/utils/text-normalization";
@@ -294,7 +294,11 @@ export function useBeachSearch() {
   }, [state.searchQuery, hasLoadedAllBeaches, loadBeaches]);
 
   const loadNearbyBeaches = useCallback(
-    async (latitude: number, longitude: number, options?: { background?: boolean }) => {
+    async (
+      latitude: number,
+      longitude: number,
+      options?: { background?: boolean; regionSetId?: string },
+    ) => {
       const requestId = nearbyRequestIdRef.current + 1;
       nearbyRequestIdRef.current = requestId;
       nearbyAbortControllerRef.current?.abort();
@@ -326,12 +330,15 @@ export function useBeachSearch() {
       }
  
       try {
-        const result = await getNearbyBeaches(
-          latitude,
-          longitude,
-          MAX_DISTANCE_MILES,
-          abortController.signal,
-        );
+        // A region dive loads that region's beaches, not a radius around its centre.
+        const result = options?.regionSetId
+          ? await getMapRegionSetBeaches(options.regionSetId, abortController.signal)
+          : await getNearbyBeaches(
+              latitude,
+              longitude,
+              MAX_DISTANCE_MILES,
+              abortController.signal,
+            );
 
         if (requestId !== nearbyRequestIdRef.current) return;
         if (!result.success) {
