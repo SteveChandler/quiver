@@ -3858,6 +3858,21 @@ describe("InteractiveMap", () => {
       expect(callout?.remove).toHaveBeenCalled();
     });
 
+    it("closes the open beach preview popup when the Globe view flies out", async () => {
+      mockMapZoom = 12;
+      global.fetch = respondWith((ids) => labelledTimeline(ids));
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={[beachA]} {...globeTimelineProps(true)} />);
+      await waitFor(() => expect(liveBeachMarker(beachA.id)).toBeInstanceOf(HTMLElement));
+      const Popup = require("mapbox-gl").Popup as jest.Mock;
+      Popup.mockClear();
+      fireEvent.click(liveBeachMarker(beachA.id)?.querySelector<HTMLElement>('[data-marker-badge="true"]') as HTMLElement);
+      const popup = Popup.mock.results.at(-1)?.value as { remove: jest.Mock };
+      expect(popup.remove).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByRole("button", { name: "Globe view" }));
+      expect(popup.remove).toHaveBeenCalled();
+    });
+
     function calloutCount(): number {
       return mockMarkerInstances.filter((marker) =>
         (marker as unknown as { getElement: () => HTMLElement }).getElement().getAttribute("data-conditions-callout") === "true").length;

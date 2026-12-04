@@ -3924,6 +3924,7 @@ export function InteractiveMap({
             globeLandingPendingRef.current = true;
             // A beach preview pinned to the coast means nothing from space.
             removeActiveCallout();
+            closeBeachPreviewPopup();
             map.flyTo({ zoom: GLOBE_INTRO_ZOOM, duration: GLOBE_INTRO_FLY_DURATION_MS });
           }}
           className="pointer-events-auto absolute right-3 top-12 z-10 inline-flex h-11 w-11 items-center justify-center transition-colors hover:bg-[#F5EEDC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
