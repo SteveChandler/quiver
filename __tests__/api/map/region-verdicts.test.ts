@@ -153,6 +153,16 @@ describe("map region verdicts (map_globe_intro)", () => {
       warn.mockRestore();
     });
 
+    it("runs one pass for concurrent requests on a cold hour", async () => {
+      bulkAnswers(() => "Maybe");
+      await get("/api/map/region-verdicts");
+      const onePass = mockBulk.mock.calls.length;
+      mockBulk.mockClear();
+      const responses = await Promise.all([get("/api/map/region-verdicts"), get("/api/map/region-verdicts")]);
+      expect(responses.map((response) => response.status)).toEqual([200, 200]);
+      expect(mockBulk.mock.calls.length).toBe(onePass);
+    });
+
     it("reads the water-quality holds and drops held beaches from the region verdict", async () => {
       const [heldId] = [...hawaiiIds];
       (withMapBeachWaterQuality as jest.Mock).mockImplementationOnce(async (rows: Beach[]) =>

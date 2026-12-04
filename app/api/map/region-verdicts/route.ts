@@ -44,6 +44,17 @@ function cachedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult>
   )();
 }
 
+// unstable_cache does not join concurrent misses: callers on a cold hour share one pass.
+const passesInFlight = new Map<string, Promise<MapRegionVerdictsResult>>();
+
+function sharedRegionVerdicts(hourIso: string): Promise<MapRegionVerdictsResult> {
+  const inFlight = passesInFlight.get(hourIso);
+  if (inFlight) return inFlight;
+  const pass = cachedRegionVerdicts(hourIso).finally(() => passesInFlight.delete(hourIso));
+  passesInFlight.set(hourIso, pass);
+  return pass;
+}
+
 /**
  * GET /api/map/region-verdicts
  * Public, read-only. One entry per map region set: centre, dive zoom and the
@@ -63,7 +74,7 @@ async function regionVerdictsHandler(request: NextRequest): Promise<NextResponse
 
   const hourIso = currentForecastHour(new Date()).toISOString();
   try {
-    const result = await cachedRegionVerdicts(hourIso);
+    const result = await sharedRegionVerdicts(hourIso);
     return NextResponse.json({ data: result }, { headers: { "Cache-Control": CACHE_CONTROL } });
   } catch (error) {
     if (!(error instanceof DegradedRegionVerdicts)) throw error;
