@@ -73,10 +73,14 @@ import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 // so it must not depend on the request (cookies, user agent).
 export const dynamic = "force-dynamic";
 
-const getCachedBeachCandidates = cache(async (slug: string) => {
+const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> => {
   const { getBeachesBySlug } =
     await import("@/actions/beach/beach-query-actions");
-  return getBeachesBySlug(slug);
+  const result = await getBeachesBySlug(slug);
+  if (!result.success) {
+    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+  }
+  return result.data ?? [];
 });
 
 const baseUrl =
@@ -137,12 +141,11 @@ export default async function GenericBeachDetailPage(props: PageProps) {
   }
 
   // Fetch candidate beach rows by slug; disambiguate by state+city from URL
-  const candidatesResult = await getCachedBeachCandidates(beachSlug);
-
+  const candidates = await getCachedBeachCandidates(beachSlug);
   const beach = pickBestUsaBeachMatch({
     stateParam,
     cityParam: city,
-    beaches: candidatesResult.success ? (candidatesResult.data ?? []) : [],
+    beaches: candidates,
   });
 
   if (!beach) notFound();
@@ -522,12 +525,12 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     };
   }
 
+  const candidates = await getCachedBeachCandidates(beachSlug);
   try {
-    const candidatesResult = await getCachedBeachCandidates(beachSlug);
     const beach = pickBestUsaBeachMatch({
       stateParam,
       cityParam: params.city,
-      beaches: candidatesResult.success ? (candidatesResult.data ?? []) : [],
+      beaches: candidates,
     });
 
     // Beach not found — return noindex metadata immediately so no canonical or

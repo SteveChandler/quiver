@@ -56,10 +56,9 @@ interface PageProps {
  */
 export default async function MexicoBeachDetailPage(props: PageProps) {
   const params = await props.params;
+  const beach = await getBeachBySlugOrId(params.beachSlug);
 
   try {
-    const beach = await getBeachBySlugOrId(params.beachSlug);
-
     if (!beach) {
       notFound();
     }
