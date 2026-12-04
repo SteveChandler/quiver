@@ -31,6 +31,8 @@ export const GLOBE_LIST_RELOAD_MILES = 10;
 export const GLOBE_SPACE_ZOOM = 6;
 // Below this zoom the globe draws one dot per region, and no beach dots.
 export const REGION_DOT_MAX_ZOOM = 5;
+/** Region dots are full size from this zoom up; below it they shrink so near regions stay apart. */
+export const REGION_DOT_FULL_SIZE_ZOOM = 4;
 
 // Campaign and click-id params are not deep links.
 const NON_DEEP_LINK_PARAM = /^(utm_[a-z_]+|gclid|fbclid|msclkid|ttclid)$/i;
@@ -112,4 +114,27 @@ export function nextGlobeTurnCenter(
   segmentMs: number = GLOBE_INTRO_TURN_SEGMENT_MS,
 ): [number, number] {
   return [center.lon - (GLOBE_INTRO_TURN_DEGREES_PER_SECOND * segmentMs) / 1000, center.lat];
+}
+
+export interface RegionDotMetrics {
+  size: number;
+  border: number;
+  hit: number;
+}
+
+const lerp = (from: number, to: number, t: number): number => from + (to - from) * t;
+
+/**
+ * Region dot size for a zoom: small on the planet, where near regions would
+ * stack, and full size at REGION_DOT_FULL_SIZE_ZOOM. The hit area shrinks with
+ * the dot so a click goes to the dot under the pointer.
+ */
+export function regionDotMetricsForZoom(zoom: number): RegionDotMetrics {
+  const span = REGION_DOT_FULL_SIZE_ZOOM - GLOBE_INTRO_ZOOM;
+  const t = Math.min(1, Math.max(0, (zoom - GLOBE_INTRO_ZOOM) / span));
+  return {
+    size: Math.round(lerp(11, 20, t) * 10) / 10,
+    border: Math.round(lerp(1.5, 2.5, t) * 10) / 10,
+    hit: Math.round(lerp(24, 44, t)),
+  };
 }

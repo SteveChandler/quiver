@@ -4089,6 +4089,21 @@ describe("InteractiveMap", () => {
       expect(liveElements("beach-marker")).toHaveLength(0);
     });
 
+    it("sets small region dot sizes on the planet and full sizes from zoom 4", async () => {
+      mockMapZoom = 1.6;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      // jsdom drops var() declarations, so the marker's own width is checked in the browser, not here.
+      const container = (getMapInstance() as unknown as { getContainer: () => HTMLElement }).getContainer();
+      expect(container.style.getPropertyValue("--region-dot-size")).toBe("11px");
+      expect(container.style.getPropertyValue("--region-dot-hit")).toBe("24px");
+      zoomTo(4);
+      expect(container.style.getPropertyValue("--region-dot-size")).toBe("20px");
+      expect(container.style.getPropertyValue("--region-dot-border")).toBe("2.5px");
+      expect(container.style.getPropertyValue("--region-dot-hit")).toBe("44px");
+    });
+
     it("pings only a Worth it region", async () => {
       mockMapZoom = 1.6;
       const { InteractiveMap } = await import("@/components/map/interactive-map");

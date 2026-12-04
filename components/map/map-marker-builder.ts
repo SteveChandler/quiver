@@ -184,7 +184,10 @@ export interface RegionDot {
   best: Exclude<RecommendationLabel, null> | null;
 }
 
-const REGION_DOT_SIZE = 20;
+// The map container sets these from the zoom (regionDotMetricsForZoom); the fallbacks are the full size.
+const REGION_DOT_SIZE = "var(--region-dot-size, 20px)";
+const REGION_DOT_BORDER = "var(--region-dot-border, 2.5px)";
+const REGION_DOT_HIT = "var(--region-dot-hit, 44px)";
 const REGION_DOT_INK = "#11100D";
 const REGION_DOT_STICKER_SHADOW = "2px 3px 0 0 rgba(0,0,0,0.35)";
 const REGION_PING_COLOR = "#008F7A";
@@ -220,8 +223,8 @@ export function createRegionVerdictDot(
   button.setAttribute("aria-label", button.title);
   button.style.cssText = `
     position: relative;
-    width: 44px;
-    height: 44px;
+    width: ${REGION_DOT_HIT};
+    height: ${REGION_DOT_HIT};
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -241,8 +244,8 @@ export function createRegionVerdictDot(
     ring.className = "map-region-ping";
     ring.style.cssText = `
       position: absolute;
-      width: ${REGION_DOT_SIZE}px;
-      height: ${REGION_DOT_SIZE}px;
+      width: ${REGION_DOT_SIZE};
+      height: ${REGION_DOT_SIZE};
       border-radius: 50%;
       border: 2px solid ${REGION_PING_COLOR};
       pointer-events: none;
@@ -256,11 +259,12 @@ export function createRegionVerdictDot(
   visual.style.cssText = `
     position: relative;
     display: block;
-    width: ${REGION_DOT_SIZE}px;
-    height: ${REGION_DOT_SIZE}px;
+    width: ${REGION_DOT_SIZE};
+    height: ${REGION_DOT_SIZE};
     border-radius: 50%;
-    border: 2.5px solid ${REGION_DOT_INK};
+    border: ${REGION_DOT_BORDER} solid ${REGION_DOT_INK};
     background: ${getConditionMarkerGradient(region.best)};
+    box-sizing: border-box;
     box-shadow: ${REGION_DOT_STICKER_SHADOW};
     pointer-events: none;
   `;

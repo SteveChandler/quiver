@@ -139,6 +139,7 @@ import {
   isMapKeyboardMove,
   nextGlobeTurnCenter,
   shouldDiveToBeach,
+  regionDotMetricsForZoom,
   showsRegionDots,
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
@@ -3719,7 +3720,15 @@ export function InteractiveMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!isMapReady || !map || !regionDotsEnabled) return;
-    const sync = (): void => setRegionDotZoom(showsRegionDots(map.getZoom()));
+    const container = map.getContainer();
+    const sync = (): void => {
+      const zoom = map.getZoom();
+      setRegionDotZoom(showsRegionDots(zoom));
+      const { size, border, hit } = regionDotMetricsForZoom(zoom);
+      container.style.setProperty("--region-dot-size", `${size}px`);
+      container.style.setProperty("--region-dot-border", `${border}px`);
+      container.style.setProperty("--region-dot-hit", `${hit}px`);
+    };
     sync();
     map.on("zoom", sync);
     return () => {

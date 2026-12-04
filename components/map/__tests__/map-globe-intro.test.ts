@@ -7,6 +7,9 @@ import {
   resolveMapGlobeMode,
   shouldDiveToBeach,
   shouldReloadBeachListAfterZoom,
+  GLOBE_INTRO_ZOOM,
+  REGION_DOT_FULL_SIZE_ZOOM,
+  regionDotMetricsForZoom,
 } from "@/components/map/map-globe-intro";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
@@ -146,5 +149,22 @@ describe("SWELL_MAP_GLOBE_FOG", () => {
       "space-color": "#0B0E24",
       "star-intensity": 0.55,
     });
+  });
+});
+
+describe("regionDotMetricsForZoom", () => {
+  it("is small at the planet zoom and below it", () => {
+    expect(regionDotMetricsForZoom(GLOBE_INTRO_ZOOM)).toEqual({ size: 11, border: 1.5, hit: 24 });
+    expect(regionDotMetricsForZoom(0)).toEqual({ size: 11, border: 1.5, hit: 24 });
+  });
+
+  it("is full size from REGION_DOT_FULL_SIZE_ZOOM up", () => {
+    expect(regionDotMetricsForZoom(REGION_DOT_FULL_SIZE_ZOOM)).toEqual({ size: 20, border: 2.5, hit: 44 });
+    expect(regionDotMetricsForZoom(4.9)).toEqual({ size: 20, border: 2.5, hit: 44 });
+  });
+
+  it("grows with the zoom between the two", () => {
+    const mid = regionDotMetricsForZoom((GLOBE_INTRO_ZOOM + REGION_DOT_FULL_SIZE_ZOOM) / 2);
+    expect(mid).toEqual({ size: 15.5, border: 2, hit: 34 });
   });
 });
