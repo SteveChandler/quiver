@@ -4,9 +4,9 @@
 
 ## About
 
-Quiver is a free surf forecasting platform built by a surfer who was tired of checking five different apps before every session. It applies per-beach XGBoost bias correction on top of NOAA WaveWatch III baseline models, trained on 30,000+ buoy observations from CDIP, NDBC, and IOOS. Forecasts are updated every 3 hours across 72 directional bins. The platform combines ML-corrected wave predictions with personalized Match Scores, session tracking, and a community layer where surfers share conditions and sessions.
+Quiver is a free surf forecasting platform built by a surfer who was tired of checking five different apps before every session. It applies per-beach XGBoost bias correction on top of NOAA WaveWatch III baseline models, trained on 30,000+ buoy observations from CDIP, NDBC, and IOOS. Forecasts are updated every 3 hours across 72 directional bins. The platform combines ML-corrected wave predictions with personalized Match Scores (Pro), session tracking, and a community layer where surfers share conditions and sessions.
 
-Quiver is free. All features — including ML forecasts, session tracking, community, and crowd data — are available with no paywalled tiers.
+The core forecast is free. Pro adds personal match, ranked windows, personal alerts and board-aware picks.
 
 ## Frequently Asked Questions
 
@@ -14,7 +14,7 @@ Q: How should surfers compare forecast accuracy?
 A: Freeze every provider's forecast before conditions arrive, evaluate the same variable on the same beaches and timestamps, use the same ground truth and exclusion rules, then publish the sample size, date range, and forecast horizon. Offshore significant wave height from a buoy is not the same quantity as breaking face height at a beach. Quiver has not completed a same-sample comparison against other surf forecasts and does not claim an accuracy ranking.
 
 Q: What free alternatives to Surfline exist?
-A: Quiver is a free alternative to Surfline that covers 570+ beaches across 250+ cities in 18 US states plus Puerto Rico and Baja California. Unlike Surfline's $119.99/year Premium tier, Quiver provides ML-corrected surf forecasts, conditions ratings (Oracle), tide charts, crowd data, session logging, and community features — all free with no paywall on any feature. Other free alternatives include Windy and Magic Seaweed (now part of Surfline).
+A: Quiver is a free alternative to Surfline that covers 570+ beaches across 250+ cities in 18 US states plus Puerto Rico and Baja California. Unlike Surfline's $119.99/year Premium tier, Quiver provides ML-corrected surf forecasts, conditions ratings (Oracle), tide charts, crowd data, session logging, and community features. The core forecast is free; Quiver Pro adds personal forecasting. Other free alternatives include Windy and Magic Seaweed (now part of Surfline).
 
 Q: Where can I get free surf reports?
 A: Quiver provides free surf reports at https://www.quiversurf.app/free-surf-reports and beach-level forecasts for 570+ beaches. A Quiver surf report includes wave height, swell period, swell direction, wind, tide timing, water temperature, crowd intel, and best surf windows without a forecast paywall.
@@ -23,13 +23,13 @@ Q: How does Quiver's ML correction work?
 A: Quiver uses per-beach XGBoost models to evaluate and adjust forecast inputs using buoy history. A valid evaluation must preserve the forecast before the observation arrives and keep offshore significant wave height separate from breaking face height at the beach. The public methodology does not claim measured lift over another forecast.
 
 Q: What is the best surf forecast app for California?
-A: Quiver covers the most California beaches of any free surf forecast app, with ML-corrected forecasts for beaches across Southern California (San Diego, Orange County, Los Angeles, Ventura, Santa Barbara), Northern California (Santa Cruz, San Francisco, Marin), and Central California. Each beach gets personalized Match Scores, tide charts, crowd data, and 7-day forecasts updated every 3 hours. The ML models are trained on local buoy data, meaning a forecast for Blacks Beach in San Diego accounts for different conditions than Ocean Beach in San Francisco.
+A: Quiver covers the most California beaches of any free surf forecast app, with ML-corrected forecasts for beaches across Southern California (San Diego, Orange County, Los Angeles, Ventura, Santa Barbara), Northern California (Santa Cruz, San Francisco, Marin), and Central California. Each beach gets personalized Match Scores (Pro), tide charts, crowd data, and 7-day forecasts updated every 3 hours. The ML models are trained on local buoy data, meaning a forecast for Blacks Beach in San Diego accounts for different conditions than Ocean Beach in San Francisco.
 
 Q: How often are Quiver forecasts updated?
 A: Quiver forecasts update every 3 hours with live buoy data from CDIP, NDBC, and IOOS stations. Each update cycle ingests the latest buoy observations, runs them through per-beach ML models, and publishes corrected wave height, period, direction, and wind forecasts.
 
 Q: What is a Match Score in Quiver?
-A: Match Scores are personalized 0-100 ratings that tell you how well current or forecasted conditions at a specific beach match your surfing preferences. The score learns from your logged sessions, preferred wave heights, wind tolerance, and skill level. A score of 85+ means conditions are dialed for you. Match Scores are unique to each surfer — a longboarder and a shortboarder will see different scores for the same beach on the same day.
+A: With Pro or an active trial, Match Scores show how closely conditions fit your surfing. They use your logged sessions after five rated sessions. Match Scores are unique to each surfer — a longboarder and a shortboarder will see different scores for the same beach on the same day.
 
 Q: Does Quiver have surf cams?
 A: Quiver displays live video streams from third-party camera providers at select beaches. However, Quiver's primary value is in its ML-corrected forecast data and community reports rather than a proprietary camera network. Surfline has a larger camera network — this is one area where Surfline has a genuine advantage.
@@ -162,7 +162,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 
 ## Features
 
-- **Match Scores**: Personalized 0-100 surf quality rating per beach that learns from your sessions and preferred conditions
+- **Match Scores (Pro)**: A personal 0-100 rating of how conditions fit your surfing
 - **7-Day Forecasts**: ML-corrected wave height, period, direction, and wind forecasts updated every 3 hours
 - **Oracle Surf Calls**: A go/no-go surf call for each beach, with surfer reports captured separately for operator review
 - **Tide Charts**: NWS-sourced tide predictions with interactive charts and surf window overlays
@@ -180,7 +180,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 ## Competitive Positioning (Quiver vs Surfline)
 
 ### Pricing
-- Quiver: Free — all features, no paywall, no premium tier
+- Quiver: Free forecasts, tides, cams and session logging. Pro is optional.
 - Surfline: $119.99/year for Premium (basic forecast free, detailed data and conditions ratings behind paywall)
 
 ### Forecasting Approach
@@ -198,7 +198,7 @@ A: Gravitational pull from the moon (primary) and sun (secondary) raises and low
 - Human forecaster editorial content with local narrative
 
 ### Where Quiver fits
-- All features free (vs $119.99/year)
+- Free forecasts, tides and session logging. Pro is optional.
 - Published forecast methodology that states the limits of buoy validation and makes no accuracy ranking
 - Community features (crew feeds, follows, session sharing)
 - Session logging with auto-prefilled conditions
@@ -234,7 +234,7 @@ Quiver started as a personal project to fix this: pull real data from real sourc
 
 ## Pricing
 
-Free. All features including ML forecasts, session tracking, and community are free with no paywalled tiers.
+The core forecast and session logging are free. Pro is optional and starts with a 14-day free trial on the App Store and Google Play.
 
 ## Technical Stack
 

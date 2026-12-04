@@ -55,7 +55,7 @@ const revalidate = 86400;
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surfline Alternative: Quiver",
   description:
-    `Quiver is a free Surfline alternative: check ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico and Baja breaks with forecasts, tides, and live cams, no subscription required.`,
+    `Quiver is a free Surfline alternative: check ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico and Baja breaks with forecasts, tides, and live cams at select breaks, no subscription required.`,
   path: "/vs/surfline/free",
   keywords: [
     "free surfline alternative",
@@ -94,7 +94,7 @@ const FAQ_ITEMS = [
   {
     question: "What replaced Magic Seaweed?",
     answer:
-      "Magic Seaweed was merged into Surfline. If you want a data-first replacement you can read without paying, Quiver covers US, Hawaii, Puerto Rico, and Baja breaks with forecasts, tides, and cams.",
+      "Magic Seaweed was merged into Surfline. If you want a data-first replacement you can read without paying, Quiver covers US, Hawaii, Puerto Rico, and Baja breaks with forecasts and tides, plus cams at select breaks.",
   },
   {
     question: "Is Quiver more personal than Surfline?",
@@ -546,9 +546,9 @@ export default async function VsSurflineFreePage() {
             </div>
             <p className="font-heading text-2xl font-black leading-tight md:text-4xl">
               Yes — Quiver is a free Surfline alternative for the US,
-              Hawaii, Puerto Rico, and Baja. You read any beach&apos;s forecast,
-              tide, and cams without paying. The personalization that learns your
-              sessions is the optional Pro layer.
+              Hawaii, Puerto Rico, and Baja. You read any beach&apos;s forecast
+              and tide free, and cams where a beach has one. The personalization
+              that learns your sessions is the optional Pro layer.
             </p>
           </div>
         </div>
