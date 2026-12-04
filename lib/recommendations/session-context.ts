@@ -30,7 +30,7 @@ export const RecommendationSessionContextSchema = z.object({
   ]),
   rankingPosition: z.number().int().min(1).max(100),
   fallbackHorizonHours: z.number().int().min(1).max(168).nullable().optional(),
-  linkMethod: z.enum(['explicit', 'inferred']).optional(),
+  linkMethod: z.enum(['explicit', 'inferred']).nullable().optional(),
 });
 
 type RecommendationSessionContextPayload = z.infer<

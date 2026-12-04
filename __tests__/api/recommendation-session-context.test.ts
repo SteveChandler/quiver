@@ -201,9 +201,10 @@ describe('/api/recommendations/session-context', () => {
     const response = await POST(request({ ...payload, linkMethod: 'inferred' }));
 
     expect(response.status).toBe(200);
+    // An inferred link never rewrites a row that is already there (it can be explicit).
     expect(upsertSpy).toHaveBeenCalledWith(
       expect.objectContaining({ link_method: 'inferred' }),
-      { onConflict: 'user_id,session_id,recommendation_id' },
+      { onConflict: 'user_id,session_id,recommendation_id', ignoreDuplicates: true },
     );
     expect(sessionUpdateSpy).toHaveBeenCalledWith(
       { recommendation_id: 'rec-1' },
@@ -218,12 +219,16 @@ describe('/api/recommendations/session-context', () => {
   it.each([
     ['explicit', { ...payload, linkMethod: 'explicit' }],
     ['absent', payload],
-  ])('sends no link_method key when linkMethod is %s', async (_label, body) => {
+    ['null', { ...payload, linkMethod: null }],
+  ])('sends no link_method key and updates on conflict when linkMethod is %s', async (_label, body) => {
     const response = await POST(request(body));
 
     expect(response.status).toBe(200);
     expect(upsertSpy).toHaveBeenCalledTimes(1);
     expect(upsertSpy.mock.calls[0][0]).not.toHaveProperty('link_method');
+    expect(upsertSpy.mock.calls[0][1]).toEqual({
+      onConflict: 'user_id,session_id,recommendation_id',
+    });
   });
 
   it('rejects an unknown linkMethod', async () => {
