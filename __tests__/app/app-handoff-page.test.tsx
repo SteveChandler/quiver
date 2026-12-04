@@ -68,9 +68,20 @@ function redirectedCampaign(): string | null {
 }
 
 describe("/app handoff page", () => {
+  const FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+  const original = process.env[FLAG];
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockClassifyOverride = null;
+    // Android tests outside the flag block assume the beta path; a local
+    // .env with the flag on must not change them.
+    delete process.env[FLAG];
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = original;
   });
 
   it("is noindex", () => {
@@ -290,6 +301,35 @@ describe("/app handoff page", () => {
     ).toBeInTheDocument();
   });
 
+  it("gives desktop noscript visitors direct store links, not the beta or a loop back", async () => {
+    setRequestHeaders({ "user-agent": DESKTOP_UA });
+    const tree = await AppHandoffPage({ searchParams: Promise.resolve({}) });
+
+    // React never mounts <noscript> children on the client, so read the tree.
+    const links: { href: string; text: string }[] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== "object" || !("props" in node)) return;
+      const element = node as { type: unknown; props: { href?: string; children?: unknown } };
+      if (element.type === "a" && element.props.href) {
+        links.push({ href: element.props.href, text: String(element.props.children) });
+      }
+      walk(element.props.children);
+    };
+    walk(tree);
+
+    expect(links).toEqual([
+      {
+        href: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+        text: "Download Quiver on the App Store",
+      },
+      {
+        href: "https://play.google.com/store/apps/details?id=app.quiversurf.surf",
+        text: "Get it on Google Play",
+      },
+    ]);
+  });
+
   it("still redirects a link-preview bot to the same App Store URL, flagged as non-human", async () => {
     setRequestHeaders({
       "user-agent": `facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php) ${IPHONE_UA}`,
@@ -375,8 +415,6 @@ describe("/app handoff page", () => {
   });
 
   describe("public Google Play handoff flag", () => {
-    const FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
-    const original = process.env[FLAG];
     const TOKEN = "C".repeat(43);
     const POST_SIGNUP = {
       source: "web_onboarding",
@@ -396,11 +434,6 @@ describe("/app handoff page", () => {
           ),
         ),
       );
-    });
-
-    afterEach(() => {
-      if (original === undefined) delete process.env[FLAG];
-      else process.env[FLAG] = original;
     });
 
     function qrParams(): Record<string, string> {
@@ -520,17 +553,18 @@ describe("/app handoff page", () => {
       ["Mexico", { "x-vercel-ip-country": "MX" }],
       ["another country", { "x-vercel-ip-country": "GB" }],
       ["an unknown country", {}],
-    ])("keeps %s on the beta path with the flag on", async (_label, geo) => {
+    ])("sends %s to the Play listing with the flag on", async (_label, geo) => {
       process.env[FLAG] = "true";
       setRequestHeaders({ "user-agent": ANDROID_UA, ...geo });
 
-      await expect(
-        AppHandoffPage({ searchParams: Promise.resolve({ ...POST_SIGNUP }) }),
-      ).rejects.toThrow("NEXT_REDIRECT");
-
-      expect(mockRedirect).toHaveBeenCalledWith(
-        "/android-beta?source=web_onboarding&surface=post_signup_handoff&placement=onboarding_payoff&campaign=app_first_v1",
+      render(
+        await AppHandoffPage({
+          searchParams: Promise.resolve({ ...POST_SIGNUP }),
+        }),
       );
+
+      expect(screen.queryByText(/beta/i)).not.toBeInTheDocument();
+      await expectPlayHandoff({ ...POST_SIGNUP, campaign: "app_first_v1" });
     });
 
     it.each([
@@ -566,18 +600,21 @@ describe("/app handoff page", () => {
         },
         "/android-beta?source=partner_landing&surface=partner_landing&placement=desktop_partner_qr&campaign=app_first_v1",
       ],
-    ])("keeps %s on the beta path for US Android with the flag on", async (_label, params, expected) => {
+    ])("keeps %s on the beta path for US and non-US Android with the flag on", async (_label, params, expected) => {
       process.env[FLAG] = "true";
-      setRequestHeaders({
-        "user-agent": ANDROID_UA,
-        "x-vercel-ip-country": "US",
-      });
+      for (const country of ["US", "MX", "GB"]) {
+        mockRedirect.mockClear();
+        setRequestHeaders({
+          "user-agent": ANDROID_UA,
+          "x-vercel-ip-country": country,
+        });
 
-      await expect(
-        AppHandoffPage({ searchParams: Promise.resolve(params) }),
-      ).rejects.toThrow("NEXT_REDIRECT");
+        await expect(
+          AppHandoffPage({ searchParams: Promise.resolve(params) }),
+        ).rejects.toThrow("NEXT_REDIRECT");
 
-      expect(mockRedirect).toHaveBeenCalledWith(expected);
+        expect(mockRedirect).toHaveBeenCalledWith(expected);
+      }
     });
 
     it("leaves iPhone visitors on the App Store with the flag on", async () => {

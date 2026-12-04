@@ -6,10 +6,10 @@ import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
 const PLANS_DESCRIPTION =
-  "Quiver Pro: 14 days free on iPhone. Custom spots stay free; Pro adds personal forecasting, board-aware picks, similarity alerts, and offline session saving.";
+  "Quiver Pro: 14 days free on iPhone and Android. Custom spots stay free; Pro adds personal forecasting, board-aware picks, similarity alerts, and offline session saving.";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Quiver Pro Plans | 14 Days Free on iPhone",
+  title: "Quiver Pro Plans | 14 Days Free on iPhone and Android",
   description: PLANS_DESCRIPTION,
   path: "/plans",
   image: "/images/hero/quiver-landing-hero-social.jpg",
@@ -17,7 +17,7 @@ export const metadata: Metadata = buildPageMetadata({
     "Quiver Pro",
     "Quiver free trial",
     "Quiver App Store",
-    "Quiver Android beta",
+    "Quiver Android app",
     "similarity surf alerts",
     "surf board recommendations",
     "custom surf spots",

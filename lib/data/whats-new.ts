@@ -47,6 +47,42 @@ export interface Release {
  */
 const releases: Release[] = [
   {
+    slug: "2026-12-google-play",
+    date: "2026-12-03",
+    title: "Quiver is on Google Play",
+    summary:
+      "Quiver for Android is out of testing and free on Google Play, with the same forecasts, tides, and session logging as the iPhone app.",
+    intro: [
+      "Quiver for Android is now on Google Play. Thanks to everyone who ran the closed test with us.",
+      "It is the same app as on iPhone, on the same account. If something looks off on your phone, tell us at quiversurf.app/support.",
+    ],
+    sections: [
+      {
+        id: "android",
+        label: "Android",
+        heading: "Quiver for Android, free on Google Play",
+        paragraphs: [
+          "Forecasts, tides, best windows, and session logging for every beach we cover, free to start. Quiver Pro starts with 14 days free on Android, the same as on iPhone.",
+        ],
+        howTo: {
+          title: "How to get it",
+          steps: [
+            "Open quiversurf.app/app on your Android phone",
+            "Install Quiver from Google Play",
+            "Sign in with the account you already use on the web or iPhone",
+          ],
+        },
+        preview: {
+          src: "/images/whats-new/home-poster.jpg",
+          alt: "Quiver Home showing today's conditions and the Looking Ahead card with the next best windows.",
+          label: "Home",
+          video: "/videos/whats-new/home.mp4",
+        },
+        availability: "Live now on Google Play and the App Store.",
+      },
+    ],
+  },
+  {
     slug: "2026-09-looking-ahead",
     date: "2026-09-02",
     title: "Plan the whole week, not just the morning",

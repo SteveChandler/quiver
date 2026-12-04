@@ -8,6 +8,31 @@ jest.mock("@/components/pricing/founding-access-cta", () => ({
   ),
 }));
 
+jest.mock("@/components/pricing/android-waitlist-cta", () => ({
+  AndroidWaitlistCta: ({
+    source,
+    surface,
+    placement,
+    publicPlayHandoff,
+  }: {
+    source: string;
+    surface: string;
+    placement: string;
+    publicPlayHandoff?: boolean;
+  }) => (
+    <a
+      href="/app/handoff"
+      data-testid="android-cta"
+      data-source={source}
+      data-surface={surface}
+      data-placement={placement}
+      data-public-play={String(Boolean(publicPlayHandoff))}
+    >
+      Android store button
+    </a>
+  ),
+}));
+
 jest.mock("@/components/pricing/revenuecat-web-checkout-cta", () => ({
   RevenueCatWebCheckoutCta: () => null,
 }));
@@ -34,12 +59,12 @@ describe("FoundingOfferSurface", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText(/14 days free/i).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/app store shows the current plan/i),
+      screen.getByText(/app store or google play shows the current plan/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/android beta is open through google play/i),
+      screen.getByText(/start with 14 days free, on iphone and android/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/beta open/i)).toBeInTheDocument();
+    expect(screen.queryByText(/beta open|closed testing/i)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/android is coming soon|coming soon/i),
     ).not.toBeInTheDocument();
@@ -55,7 +80,7 @@ describe("FoundingOfferSurface", () => {
       expect(link).toHaveClass("focus-visible:ring-2");
     });
     expect(screen.getByText("iPhone")).toBeInTheDocument();
-    expect(screen.getByText("Available")).toBeInTheDocument();
+    expect(screen.getAllByText("Available")).toHaveLength(2);
     expect(screen.queryByText(/app store live/i)).not.toBeInTheDocument();
     const trialCard = screen
       .getByRole("heading", {
@@ -77,6 +102,16 @@ describe("FoundingOfferSurface", () => {
     }
   });
 
+  it("puts a public Android store button in the hero beside the App Store button", () => {
+    render(<FoundingOfferSurface />);
+
+    const androidCta = screen.getByTestId("android-cta");
+    expect(androidCta).toHaveAttribute("data-source", "plans-android-waitlist");
+    expect(androidCta).toHaveAttribute("data-surface", "plans-page");
+    expect(androidCta).toHaveAttribute("data-placement", "hero_secondary");
+    expect(androidCta).toHaveAttribute("data-public-play", "true");
+  });
+
   it("shows Pro benefits in the AllTrails-style membership layout", () => {
     render(<FoundingOfferSurface />);
 
@@ -90,6 +125,10 @@ describe("FoundingOfferSurface", () => {
     expect(screen.getAllByTestId("plans-pro-feature")).toHaveLength(6);
     expect(screen.queryByText("Offline maps")).not.toBeInTheDocument();
     expect(screen.getByText(/today:/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/start your 14-day free trial in the app store or on google play/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/apple-managed/i)).not.toBeInTheDocument();
     expect(screen.getByText(/day 12:/i)).toBeInTheDocument();
     expect(screen.getByText(/day 14:/i)).toBeInTheDocument();
     expect(

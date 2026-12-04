@@ -1,12 +1,11 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { SaltyEyebrow, TornDivider } from "@/components/beach-detail/zine/atoms";
 import { StoreDownloadButtons } from "@/components/landing-page/store-download-buttons";
+import { AndroidWaitlistCta } from "@/components/pricing/android-waitlist-cta";
 import { QuiverSticker, ZineSurface, type QuiverStickerProps } from "@/components/zine";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
-import { ANDROID_BETA_LANDING_PATH } from "@/lib/constants/app-store";
 
 interface DownloadViewProps {
   platform: FirstTouchPlatform;
@@ -92,8 +91,7 @@ export function DownloadView({ platform }: DownloadViewProps): ReactElement {
               Get Quiver for your phone.
             </h1>
             <p className="mt-4 max-w-2xl font-sans text-[15px] leading-relaxed text-[#11100D]/80 sm:text-base">
-              Free to start. Live on iPhone now — and the Android beta is open
-              through Google Play closed testing.
+              Free to start. On the App Store and Google Play.
             </p>
             <div className="mt-6 max-w-xl">
               <StoreDownloadButtons
@@ -113,7 +111,7 @@ export function DownloadView({ platform }: DownloadViewProps): ReactElement {
             />
             <PhoneShot
               src="/images/app-screenshots/surf-call.png"
-              alt="Quiver iPhone surf forecast app"
+              alt="Quiver surf forecast app"
               priority
             />
           </div>
@@ -176,17 +174,15 @@ export function DownloadView({ platform }: DownloadViewProps): ReactElement {
               Android
             </h2>
             <p className="mt-2 font-sans text-[15px] leading-relaxed text-[#11100D]/80">
-              The Android beta is open through Google Play closed testing. Join
-              the tester group, opt in, then install for personalized surf
-              decisions, saved spots, alerts, and session logging.
+              On Google Play with forecasts, favorites, and session logging.
             </p>
-            <Link
-              href={ANDROID_BETA_LANDING_PATH}
-              data-testid="download-android-beta-link"
+            <AndroidWaitlistCta
+              source="download_platforms"
+              surface="download"
+              placement="android_card"
+              publicPlayHandoff
               className="mt-4 inline-flex min-h-11 items-center rounded-full border-2 border-[#11100D] bg-[#F78E42] px-5 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.35)] transition-transform hover:-translate-y-0.5"
-            >
-              Join the Android beta
-            </Link>
+            />
           </div>
         </div>
         <TornDivider />

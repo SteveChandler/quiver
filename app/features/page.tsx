@@ -170,6 +170,7 @@ export default function FeaturesPage(): ReactElement {
                   source="features-hero-android-waitlist"
                   surface="features-page"
                   placement="hero_secondary"
+                  publicPlayHandoff
                   className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-[#11100D] bg-[#FBF6E8] px-5 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5"
                 >
                   Get the Android beta
@@ -371,6 +372,7 @@ export default function FeaturesPage(): ReactElement {
                   source="features-final-android-waitlist"
                   surface="features-page"
                   placement="final_secondary"
+                  publicPlayHandoff
                   className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-[#11100D] bg-[#FBF6E8] px-5 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5"
                 >
                   Get the Android beta

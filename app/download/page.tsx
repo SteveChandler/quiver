@@ -10,12 +10,12 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: "Download Quiver | Surf Forecast App for iPhone & Android",
   description:
-    "Download Quiver for honest surf forecasts, board-aware picks, and one-tap session logging. Free on iPhone, with Android beta access open.",
+    "Download Quiver for honest surf forecasts, board-aware picks, and one-tap session logging. Free on iPhone and Android.",
   alternates: { canonical: "/download" },
   openGraph: {
     title: "Download Quiver",
     description:
-      "Honest surf forecasts, board-aware picks, and session logging. Free on iPhone, with Android beta access open.",
+      "Honest surf forecasts, board-aware picks, and session logging. Free on iPhone and Android.",
     url: "/download",
     siteName: "Quiver",
     type: "website",

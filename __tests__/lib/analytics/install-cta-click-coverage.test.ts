@@ -26,8 +26,7 @@ const CLICK_SIGNALS =
 const EXEMPT: Readonly<Record<string, string>> = {
   "app/api/app-link-email/route.ts": "email link, not an anchor click",
   "app/app-store/route.ts": "307 alias route; mints an id and redirects",
-  "app/app/page.tsx": "the handoff route itself plus noscript links",
-  "app/page.tsx": "al:ios:url metadata for link-preview fetchers, never a tap",
+  "app/page.tsx": "al:ios:url and al:android:url metadata for link-preview fetchers, never a tap",
 };
 
 function listSourceFiles(dir: string): string[] {

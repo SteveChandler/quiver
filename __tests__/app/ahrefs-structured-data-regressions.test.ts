@@ -33,4 +33,17 @@ describe("Ahrefs structured-data regressions", () => {
     );
     expect(source).not.toContain('"@type": "AggregateOffer"');
   });
+
+  it("describes the app for both stores with a platform-neutral url", () => {
+    const source = readFileSync(
+      join(process.cwd(), "app/best-surf-forecast-app/page.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain('operatingSystem: "iOS, Android"');
+    expect(source).toContain("url: `${SITE_URL}/download`");
+    expect(source).toContain(
+      "downloadUrl: [IOS_APP_STORE_URL, ANDROID_PLAY_STORE_LISTING_URL]",
+    );
+  });
 });
