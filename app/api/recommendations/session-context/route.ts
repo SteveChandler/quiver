@@ -31,7 +31,7 @@ export const POST = withAuth(async (
 
   const { data: session, error: sessionError } = await supabase
     .from('sessions')
-    .select('id,user_id')
+    .select('id,user_id,recommendation_id')
     .eq('id', parsed.data.sessionId)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -56,6 +56,15 @@ export const POST = withAuth(async (
         payload: Record<string, unknown>,
         options: Record<string, unknown>,
       ) => Promise<{ error: { message: string } | null }>;
+      update: (payload: Record<string, unknown>) => {
+        eq: (column: string, value: string) => {
+          eq: (column: string, value: string) => {
+            is: (column: string, value: null) => PromiseLike<{
+              error: { message: string } | null;
+            }>;
+          };
+        };
+      };
     };
   };
 
@@ -70,6 +79,24 @@ export const POST = withAuth(async (
       { success: false, error: error.message },
       { status: 500 },
     );
+  }
+
+  const existingRecommendationId =
+    (session as { recommendation_id?: string | null }).recommendation_id ?? null;
+  if (existingRecommendationId === null) {
+    const { error: updateError } = await untypedSupabase
+      .from('sessions')
+      .update({ recommendation_id: parsed.data.recommendationId })
+      .eq('id', parsed.data.sessionId)
+      .eq('user_id', user.id)
+      .is('recommendation_id', null);
+
+    if (updateError) {
+      return NextResponse.json(
+        { success: false, error: updateError.message },
+        { status: 500 },
+      );
+    }
   }
 
   return NextResponse.json({ success: true });
