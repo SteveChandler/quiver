@@ -29,3 +29,14 @@ export const DAILY_CALL_BODY_V2_ENABLED_FLAG = "DAILY_CALL_BODY_V2_ENABLED";
 export function isDailyCallBodyV2Enabled(): boolean {
   return process.env[DAILY_CALL_BODY_V2_ENABLED_FLAG] === "true";
 }
+
+/**
+ * Server env, off unless exactly "true": on a day with no go pick, the Daily Call may send a fair
+ * push for the home break or a favorite (score 55–69). It also needs DAILY_CALL_BODY_V2_ENABLED;
+ * with either off the run sends what it sends today.
+ */
+export const DAILY_CALL_FAIR_DAY_ENABLED_FLAG = "DAILY_CALL_FAIR_DAY_ENABLED";
+
+export function isDailyCallFairDayEnabled(): boolean {
+  return process.env[DAILY_CALL_FAIR_DAY_ENABLED_FLAG] === "true";
+}
