@@ -65,7 +65,7 @@ describe("legacy state/city URLs", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (findCityBySlug as jest.Mock).mockResolvedValue({
-      success: false,
+      success: true,
       data: null,
     });
     (findCitiesMatchingPattern as jest.Mock).mockResolvedValue({
@@ -123,7 +123,7 @@ describe("legacy state/city URLs", () => {
 
   test("returns explicit not-found metadata for missing intent cities", async () => {
     (findCityBySlug as jest.Mock).mockResolvedValue({
-      success: false,
+      success: true,
       data: null,
     });
     (findCitiesMatchingPattern as jest.Mock).mockResolvedValue({
