@@ -1,10 +1,14 @@
 import { median } from "@/lib/utils/median";
+import { WATCH_CONTRACT } from "@/lib/watch/contract";
 import { haversineM } from "./track-geometry";
 import type { NormalizedTrack, TrackSample } from "./types";
 import { TrackFileError } from "./types";
 
 type Fix = TrackSample & { lat: number; lon: number };
 type Window = { start: string; end: string };
+
+// The watch records from the moment the surfer starts it; a long GPS silence is a missing lock, not dry land.
+const WATCH_GPS_SILENCE_MS = 300_000;
 
 export type TrackSummary = {
   inWaterStart: string;
@@ -89,10 +93,27 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   const first = fixes[0];
   const last = fixes[fixes.length - 1];
   const waterFixes = fixes.filter((fix) => haversineM(fix, first) > 40 && haversineM(fix, last) > 40);
-  const start = waterFixes[0] ?? first;
-  const end = waterFixes[waterFixes.length - 1] ?? last;
-  const startMs = Date.parse(start.t);
-  const endMs = Date.parse(end.t);
+  const fixStart = (waterFixes[0] ?? first).t;
+  const fixEnd = (waterFixes[waterFixes.length - 1] ?? last).t;
+  let inWaterStart = fixStart;
+  let inWaterEnd = fixEnd;
+  if (track.meta.format === "quiver_watch") {
+    const samples = [...track.samples].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+    const sampleStart = samples[0].t;
+    const sampleEnd = samples[samples.length - 1].t;
+    if (Date.parse(first.t) - Date.parse(sampleStart) > WATCH_GPS_SILENCE_MS) inWaterStart = sampleStart;
+    if (Date.parse(sampleEnd) - Date.parse(last.t) > WATCH_GPS_SILENCE_MS) inWaterEnd = sampleEnd;
+    // The watch drops recordings under the minimum, so a shorter span here is the 40 m trim misfiring.
+    const minimumMs = WATCH_CONTRACT.minInWaterSeconds * 1000;
+    if (Date.parse(inWaterEnd) - Date.parse(inWaterStart) < minimumMs
+      && Date.parse(sampleEnd) - Date.parse(sampleStart) >= minimumMs) {
+      inWaterStart = sampleStart;
+      inWaterEnd = sampleEnd;
+    }
+  }
+  const spanFromSamples = inWaterStart !== fixStart || inWaterEnd !== fixEnd;
+  const startMs = Date.parse(inWaterStart);
+  const endMs = Date.parse(inWaterEnd);
   const spanFixes = fixes.filter((fix) => {
     const time = Date.parse(fix.t);
     return time >= startMs && time <= endMs;
@@ -104,15 +125,22 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   });
   const centroidFixes = interiorFixes.length ? interiorFixes : spanFixes;
   const midpoint = startMs + (endMs - startMs) / 2;
-  const temperatures = spanFixes
+  const fixTemperatures = spanFixes
     .filter((fix) => Date.parse(fix.t) >= midpoint && fix.tempC !== null)
     .map((fix) => fix.tempC as number);
+  const temperatures = fixTemperatures.length || !spanFromSamples ? fixTemperatures
+    : track.samples.filter(sample => {
+      const time = Date.parse(sample.t);
+      return time >= midpoint && time <= endMs && sample.tempC !== null;
+    }).map(sample => sample.tempC as number);
 
   // Full-track fix-to-fix gaps include dropouts outside the in-water span (OB: 110 s vs 77 s).
   let maxGapS = 0;
   for (let index = 1; index < fixes.length; index += 1) {
     maxGapS = Math.max(maxGapS, (Date.parse(fixes[index].t) - Date.parse(fixes[index - 1].t)) / 1000);
   }
+  // A span that starts or ends on a sample has a GPS silence between that end and the nearest fix.
+  maxGapS = Math.max(maxGapS, (Date.parse(first.t) - startMs) / 1000, (endMs - Date.parse(last.t)) / 1000);
 
   const coveredSeconds = new Set(spanFixes.map((fix) => Math.floor(Date.parse(fix.t) / 1000)));
   const totalSeconds = Math.floor(endMs / 1000) - Math.floor(startMs / 1000) + 1;
@@ -130,8 +158,8 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   }
 
   return {
-    inWaterStart: start.t,
-    inWaterEnd: end.t,
+    inWaterStart,
+    inWaterEnd,
     centroid: {
       lat: median(centroidFixes.map((fix) => fix.lat)),
       lon: median(centroidFixes.map((fix) => fix.lon)),
