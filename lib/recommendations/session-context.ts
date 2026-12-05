@@ -20,7 +20,8 @@ export const RecommendationSessionContextSchema = z.object({
   windowEnd: z.string().datetime(),
   forecastAt: z.string().datetime().nullable().optional(),
   conditionScore: z.number().min(0).max(100),
-  personalMatchScore: z.number().min(0).max(10),
+  // null = no personal match score; it must not be stored as 0, which is a real score.
+  personalMatchScore: z.number().min(0).max(10).nullable(),
   overallScore: z.number().min(0).max(100),
   reasonType: z.string().min(1).max(80),
   recommendationState: z.enum([
