@@ -265,7 +265,7 @@ test.describe('Guest Landing - Zine Field Guide', () => {
   test('shows defensible proof stats', async ({ page }) => {
     const proofSection = page.getByTestId('field-guide-proof');
     await expect(proofSection).toBeVisible({ timeout: 5000 });
-    await expect(proofSection.getByText('10-day')).toBeVisible();
+    await expect(proofSection.getByText('14-day')).toBeVisible();
     await expect(proofSection.getByText('Every 3 hours')).toBeVisible();
     await expect(proofSection.getByText('Sharper calls')).toBeVisible();
   });
