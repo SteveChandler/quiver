@@ -1,36 +1,44 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { FORECAST_REGIONS } from "@/lib/data/forecast-regions";
-import { getFeaturedBeaches } from "@/lib/data/server/featured-beaches";
 import {
-  buildNameOnlyCards,
-  buildTomorrowCards,
+  buildBreakCards,
+  LANDING_BREAK_PHOTO_CHUNK,
   LANDING_TOMORROW_CACHE_CONTROL,
   LANDING_TOMORROW_DEFAULT_REGION,
-  rankTomorrowBeaches,
+  orderPopularBreaks,
   type LandingTomorrowPayload,
 } from "@/lib/landing/tomorrow-cards";
-import { getCachedTomorrowStripDays } from "@/lib/landing/tomorrow-strip-labels";
 import { methodNotAllowed, withRateLimit } from "@/lib/middleware/api-wrappers";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { getBeachesFromDb } from "@/lib/services/beach-query-service";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { withApprovedPhotos } from "@/lib/supabase/query-builders";
-import { getCachedRegionalForecastPageData } from "@/lib/utils/forecast-hub-utils";
+import { chunk } from "@/lib/utils/chunk";
+import { getBeachesForRegion } from "@/lib/utils/regional-forecast-utils";
+import type { Beach } from "@/types/database";
 
 async function loadApprovedPhotos(beachIds: string[]): Promise<Map<string, string>> {
   const photoByBeachId = new Map<string, string>();
   if (beachIds.length === 0) return photoByBeachId;
   try {
     const supabase = createSupabaseServiceRoleClient();
-    const baseQuery = supabase
-      .from("beach_photos")
-      .select("beach_id, image_url")
-      .in("beach_id", beachIds)
-      .order("fetched_at", { ascending: false });
-    const { data: photos } = await withApprovedPhotos(baseQuery);
-    for (const photo of photos ?? []) {
-      if (!photoByBeachId.has(photo.beach_id)) {
-        photoByBeachId.set(photo.beach_id, photo.image_url);
+    const results = await Promise.all(
+      chunk(beachIds, LANDING_BREAK_PHOTO_CHUNK).map((ids) =>
+        withApprovedPhotos(
+          supabase
+            .from("beach_photos")
+            .select("beach_id, image_url")
+            .in("beach_id", ids)
+            .order("fetched_at", { ascending: false }),
+        ),
+      ),
+    );
+    for (const { data: photos } of results) {
+      for (const photo of photos ?? []) {
+        if (!photoByBeachId.has(photo.beach_id)) {
+          photoByBeachId.set(photo.beach_id, photo.image_url);
+        }
       }
     }
   } catch (error) {
@@ -39,33 +47,14 @@ async function loadApprovedPhotos(beachIds: string[]): Promise<Map<string, strin
   return photoByBeachId;
 }
 
-async function loadRegionCards(regionSlug: string): Promise<LandingTomorrowPayload["cards"]> {
+async function loadRegionCards(regionSlug: string, beaches: Beach[]): Promise<LandingTomorrowPayload> {
   const region = FORECAST_REGIONS[regionSlug];
-  let pageData: Awaited<ReturnType<typeof getCachedRegionalForecastPageData>> | null = null;
-  try {
-    pageData = await getCachedRegionalForecastPageData(region);
-  } catch (error) {
-    // Same fallback as the /forecast hub: an empty summary, never a failed page.
-    console.warn(
-      `[landing tomorrow] regional summary unavailable for ${regionSlug}:`,
-      error instanceof Error ? error.message : error,
-    );
-  }
-
-  if (pageData) {
-    const inputs = { summary: pageData.summary, beaches: pageData.beaches, now: new Date() };
-    const ranking = rankTomorrowBeaches(inputs);
-    if (ranking) {
-      const [photoByBeachId, stripDayByBeachId] = await Promise.all([
-        loadApprovedPhotos(ranking.beachIds),
-        getCachedTomorrowStripDays(ranking.beachIds, ranking.tomorrow),
-      ]);
-      return buildTomorrowCards({ ...inputs, photoByBeachId, stripDayByBeachId });
-    }
-  }
-
-  const { beaches } = await getFeaturedBeaches();
-  return buildNameOnlyCards(beaches);
+  const candidates = orderPopularBreaks(getBeachesForRegion(region, beaches));
+  const photoByBeachId = await loadApprovedPhotos(candidates.map((beach) => beach.id));
+  return {
+    region: { slug: region.slug, name: region.name },
+    cards: buildBreakCards(candidates, photoByBeachId),
+  };
 }
 
 async function landingTomorrowHandler(request: NextRequest): Promise<NextResponse> {
@@ -74,12 +63,17 @@ async function landingTomorrowHandler(request: NextRequest): Promise<NextRespons
     requested && Object.prototype.hasOwnProperty.call(FORECAST_REGIONS, requested)
       ? requested
       : LANDING_TOMORROW_DEFAULT_REGION;
-  const region = FORECAST_REGIONS[regionSlug];
 
-  const payload: LandingTomorrowPayload = {
-    region: { slug: region.slug, name: region.name },
-    cards: await loadRegionCards(regionSlug),
-  };
+  const beachesResult = await getBeachesFromDb();
+  if (!beachesResult.success || !beachesResult.data) {
+    throw new Error(`[landing tomorrow] beaches unavailable: ${beachesResult.error ?? "no data"}`);
+  }
+
+  let payload = await loadRegionCards(regionSlug, beachesResult.data);
+  // `payload.region` is the region the cards come from, so the heading can never name one region over another's breaks.
+  if (payload.cards.length === 0 && regionSlug !== LANDING_TOMORROW_DEFAULT_REGION) {
+    payload = await loadRegionCards(LANDING_TOMORROW_DEFAULT_REGION, beachesResult.data);
+  }
 
   return NextResponse.json(payload, {
     headers: { "Cache-Control": LANDING_TOMORROW_CACHE_CONTROL },
