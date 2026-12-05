@@ -18,3 +18,14 @@ export function isDailyCallUserAllowed(userId: string): boolean {
   const allowlist = getDailyCallAllowlist();
   return allowlist.size === 0 || allowlist.has(userId);
 }
+
+/**
+ * Server env, off unless exactly "true": the Daily Call body uses the v2 writer
+ * (lib/notifications/copy/daily-call-body.ts) and tags the payload `body_version: "v2"`.
+ * Off sends today's template text, byte for byte.
+ */
+export const DAILY_CALL_BODY_V2_ENABLED_FLAG = "DAILY_CALL_BODY_V2_ENABLED";
+
+export function isDailyCallBodyV2Enabled(): boolean {
+  return process.env[DAILY_CALL_BODY_V2_ENABLED_FLAG] === "true";
+}
