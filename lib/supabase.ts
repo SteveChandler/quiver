@@ -223,7 +223,12 @@ async function fetchPublicRead(
  *
  * Important:
  * - Use only for public read-only queries (no authenticated operations).
- * - Its fetch preserves Next.js cache settings and retries transient GET/HEAD failures once.
+ * - Its fetch is uncached. A route that uses it without
+ *   `dynamic = "force-static"` is opted into dynamic rendering by that one
+ *   uncached fetch: on 2026-09-01 /surf-report/*, /surf-cams/*, the US Open
+ *   page, and the city hub all answered private/no-store on every request
+ *   (x-vercel-cache MISS, TTFB 1.2-4.9s) until force-static was added.
+ * - Its fetch retries transient GET/HEAD failures once; writes and RPCs (POST) get one attempt.
  * - A fresh client is created per call (no singleton) — anon key clients are stateless.
  */
 export const createPublicReadClient = () => {
