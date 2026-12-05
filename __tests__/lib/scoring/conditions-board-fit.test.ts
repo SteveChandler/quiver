@@ -69,3 +69,38 @@ describe('known wind behaviour is unchanged', () => {
     expect(reason({ wind_speed: '20 mph', wind_direction_deg: 270 }, aspectOnly)).toMatch(/choppy wind/);
   });
 });
+
+describe('fish length', () => {
+  const reef = { wind_offshore_deg: 70, preferred_tide_ft_min: 0, preferred_tide_ft_max: 4, break_type: 'reef' };
+  const fishFit = (waveFt: number, lengthIn: number | null, skill: 'beginner' | 'intermediate' | 'advanced' | 'expert', row: Record<string, unknown> = {}) =>
+    classFitScore(fitConditions({ wave_height: `${waveFt} ft`, wave_period: '10s', wind_speed: '0 mph', ...row }, reef, null)!, skill, 'fish', lengthIn)!;
+
+  it('never scores a fish below the same fish with no length', () => {
+    for (const skill of ['beginner', 'intermediate', 'advanced', 'expert'] as const) {
+      for (const lengthIn of [60, 66, 68, 72, 76, 80, 90]) {
+        for (let waveFt = 1; waveFt <= 10; waveFt += 0.5) {
+          expect(fishFit(waveFt, lengthIn, skill)).toBeGreaterThanOrEqual(fishFit(waveFt, null, skill));
+        }
+      }
+    }
+  });
+
+  it('scores a 6\'4 fish as its class in small soft surf', () => {
+    // 3.2 ft on a full, rising tide: the wave acts smaller than the fish centre.
+    const softHour = { tide_height: '5.2 ft', tide_status: 'Rising' };
+    expect(fishFit(3.2, 76, 'advanced', softHour)).toBe(fishFit(3.2, null, 'advanced', softHour));
+    expect(fishFit(3.2, 76, 'advanced', softHour)).toBeGreaterThan(60);
+  });
+
+  it('still sizes a long fish up for larger waves', () => {
+    expect(fishFit(5, 76, 'advanced')).toBeGreaterThan(fishFit(5, null, 'advanced') + 15);
+    // Between the class centre (3.3 ft) and the sized-up centre (about 4.1 ft) the fit is full and flat.
+    expect(fishFit(3.8, 76, 'advanced')).toBe(fishFit(3.5, 76, 'advanced'));
+    expect(fishFit(3.8, 76, 'advanced')).toBeGreaterThan(fishFit(3.8, null, 'advanced'));
+  });
+
+  it('gives no length credit to other classes', () => {
+    const c = fitConditions({ wave_height: '5 ft', wave_period: '10s', wind_speed: '0 mph' }, reef, null)!;
+    expect(classFitScore(c, 'advanced', 'mid-length', 96)).toBe(classFitScore(c, 'advanced', 'mid-length'));
+  });
+});
