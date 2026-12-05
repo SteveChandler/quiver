@@ -34,20 +34,18 @@ export const MONITORING_CONFIG = {
    * - MONITORING_SUN_WARNING_HOURS / MONITORING_SUN_CRITICAL_HOURS
    */
   get MARINE_WARNING_HOURS() {
-    // Marine cron runs hourly with 130 beaches; 3h window in selection
-    return envNumber("MONITORING_MARINE_WARNING_HOURS", 3);
+    // At 130 beaches per hour, 575 beaches need five runs. Allow one hour of margin.
+    return envNumber("MONITORING_MARINE_WARNING_HOURS", 6);
   },
   get MARINE_CRITICAL_HOURS() {
-    return envNumber("MONITORING_MARINE_CRITICAL_HOURS", 6);
+    return envNumber("MONITORING_MARINE_CRITICAL_HOURS", 7);
   },
   get TIDE_WARNING_HOURS() {
-    // Tide cron runs twice weekly (Sun/Wed 4 AM UTC) fetching 30 days of
-    // deterministic predictions. Warning after 8 days leaves room for one
-    // missed run plus the bounded per-run beach batch.
-    return envNumber("MONITORING_TIDE_WARNING_HOURS", 192);
+    // At 261 beaches per Sun/Wed run, 575 beaches need three runs.
+    // The longest three gaps total 11 days. Allow one day of margin.
+    return envNumber("MONITORING_TIDE_WARNING_HOURS", 288);
   },
   get TIDE_CRITICAL_HOURS() {
-    // Critical after 14 days = two missed weekly runs
     return envNumber("MONITORING_TIDE_CRITICAL_HOURS", 336);
   },
   get SUN_WARNING_HOURS() {
