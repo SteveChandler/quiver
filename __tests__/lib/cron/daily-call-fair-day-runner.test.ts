@@ -425,6 +425,20 @@ describe("fair-day Daily Call", () => {
       expect(mocked.loadBeachDay).not.toHaveBeenCalled();
     });
 
+    it("reads a go window's end as selectDayCall does when its display pair is not valid", async () => {
+      // The display end is before the display start, so the raw end (still open) is the window's end.
+      const mocked = deps(scoutDay([
+        scoutWindow(ospreyId),
+        scoutWindow(scrippsId, {
+          id: "raw-go", personalVerdict: "go", personalLabel: "GOOD", conditionScore: 80,
+          displayWindowStart: END, displayWindowEnd: START,
+        }),
+      ], [], `window-${ospreyId}`));
+      const { payloads, summary } = await run(mocked);
+      expect(payloads).toEqual([]);
+      expect(summary.skippedCounts.fair_go_window_open).toBe(1);
+    });
+
     it("does not let a go window that is inside the close buffer block the fair push", async () => {
       const mocked = deps(scoutDay([
         scoutWindow(ospreyId),
@@ -519,7 +533,8 @@ describe("fair-day Daily Call", () => {
       });
       const { payloads, summary } = await run(mocked);
       expect(payloads).toEqual([]);
-      expect(summary.skippedCounts.fair_below_floor).toBe(1);
+      expect(summary.skippedCounts).toMatchObject({ fair_learner_gate: 1, no_go_window: 1 });
+      expect(summary.skippedCounts.fair_below_floor).toBeUndefined();
     });
 
     it("sends a character-gated Maybe with the short-swell clause at 9 s", async () => {
@@ -570,11 +585,35 @@ describe("fair-day Daily Call", () => {
       expect(summary.skippedCounts.fair_below_floor).toBe(1);
     });
 
-    it("stays silent when the row nearest the peak is a no", async () => {
+    it("stays silent when the row nearest the peak is a no, and counts fair_peak_no", async () => {
       rowScores = { [`${blacksId}-23`]: 20 };
       const { payloads, summary } = await run(deps());
       expect(payloads).toEqual([]);
-      expect(summary.skippedCounts.fair_below_floor).toBe(1);
+      expect(summary.skippedCounts).toMatchObject({ fair_peak_no: 1, no_go_window: 1 });
+      expect(summary.skippedCounts.fair_below_floor).toBeUndefined();
+    });
+
+    it("counts fair_no_rows when the beach has no forecast rows", async () => {
+      const { payloads, summary } = await run(deps(undefined, { loadBeachDay: jest.fn(async () => ({ forecasts: [], tideSamples: null })) }));
+      expect(payloads).toEqual([]);
+      expect(summary.skippedCounts).toMatchObject({ fair_no_rows: 1, no_go_window: 1 });
+      expect(summary.skippedCounts.fair_below_floor).toBeUndefined();
+    });
+
+    it("takes the row nearest the peak as the source when it is fair or better", async () => {
+      // The 4 PM row scores higher, but the 3 PM row is nearest the peak: the reason describes it.
+      rowScores = { [`${blacksId}-23`]: 60, [`${blacksId}-24`]: 90 };
+      const mocked = deps();
+      const { payloads } = await run(mocked);
+      expect(jest.mocked(mocked.fairRowFacts!).mock.calls[0][0]).toMatchObject({ forecast: { id: `${blacksId}-23` }, score: 60 });
+      expect(payloads[0]).toMatchObject({ call_kind: "fair" });
+    });
+
+    it("takes the best serving row as the source when the peak row is under the floor", async () => {
+      rowScores = { [`${blacksId}-23`]: 50, [`${blacksId}-24`]: 90 };
+      const mocked = deps();
+      await run(mocked);
+      expect(jest.mocked(mocked.fairRowFacts!).mock.calls[0][0]).toMatchObject({ forecast: { id: `${blacksId}-24` }, score: 90 });
     });
   });
 
@@ -697,22 +736,67 @@ describe("fair-day Daily Call", () => {
       expect(summary.skippedCounts.fair_no_body).toBe(1);
     });
 
-    it("does not swallow an unrelated failure in the fair catches", async () => {
+    it("still counts an enqueue failure as an error", async () => {
       const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         const enqueueFails = await run(deps(undefined, { enqueue: jest.fn(async () => { throw new Error("queue down"); }) }));
         expect(enqueueFails.summary).toMatchObject({ sent: 0, errors: 1 });
         expect(enqueueFails.summary.skippedCounts.fair_no_body).toBeUndefined();
-
-        const readFails = await run(deps(undefined, { loadBeachDay: jest.fn(async () => { throw new Error("db down"); }) }));
-        expect(readFails.summary).toMatchObject({ sent: 0, errors: 1 });
-        expect(readFails.summary.skippedCounts.fair_below_floor).toBeUndefined();
-
-        const historyFails = await run(deps(undefined, { loadRecentCalls: jest.fn(async () => { throw new Error("db down"); }) }));
-        expect(historyFails.summary).toMatchObject({ sent: 0, errors: 1 });
+        expect(enqueueFails.summary.skippedCounts.fair_failed).toBeUndefined();
       } finally {
         error.mockRestore();
       }
+    });
+
+    it.each([
+      { read: "history", override: { loadRecentCalls: jest.fn(async () => { throw new Error("db down"); }) } },
+      { read: "holds", override: { resolveHeldBeaches: jest.fn(async () => { throw new Error("db down"); }) } },
+      { read: "forecast", override: { loadBeachDay: jest.fn(async () => { throw new Error("db down"); }) } },
+    ])("keeps today's silent day, not an error, when the $read read fails", async ({ override }) => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        const { payloads, summary } = await run(deps(undefined, override as Deps));
+        expect(payloads).toEqual([]);
+        expect(summary).toMatchObject({ sent: 0, silent: 1, errors: 0 });
+        expect(summary.skippedCounts).toMatchObject({ fair_failed: 1, no_go_window: 1 });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("moves on to the next window when one window's forecast read fails", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        const mocked = deps(scoutDay([scoutWindow(blacksId), scoutWindow(ospreyId)]), {
+          loadBeachDay: jest.fn(async ({ beach }) => {
+            if (beach.id === blacksId) throw new Error("db down");
+            return { forecasts: dayRows(beach.id), tideSamples: null };
+          }),
+        });
+        const { payloads, summary } = await run(mocked);
+        expect(payloads[0]?.beach_id).toBe(ospreyId);
+        expect(summary).toMatchObject({ errors: 0, skippedCounts: expect.objectContaining({ fair_failed: 1, fair_sent: 1 }) });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("moves on to the next window when the first has no fair body (no tide)", async () => {
+      const mocked = deps(scoutDay([scoutWindow(blacksId), scoutWindow(ospreyId)]), {
+        loadStationTideTurns: jest.fn(async ({ beachId }) => beachId === blacksId ? null : [
+          { at: "2026-12-07T19:30:00.000Z", type: "low" as const },
+          { at: "2026-12-08T03:21:00.000Z", type: "high" as const },
+        ]),
+        loadBeachDay: jest.fn(async ({ beach }) => ({
+          forecasts: beach.id === blacksId
+            ? dayRows(beach.id).map((row, index) => ({ ...row, tide_status: index % 2 ? "Falling" : "Rising" }))
+            : dayRows(beach.id),
+          tideSamples: null,
+        })),
+      });
+      const { payloads, summary } = await run(mocked);
+      expect(payloads[0]?.beach_id).toBe(ospreyId);
+      expect(summary.skippedCounts).toMatchObject({ fair_no_body: 1, fair_sent: 1 });
     });
 
     it("counts an enqueue duplicate as already sent, not as a fair send", async () => {
@@ -790,7 +874,7 @@ describe("createDailyCallHistoryLoader", () => {
     return { client: { from: jest.fn(() => query) } as unknown as SupabaseClient<Database>, calls, query };
   }
 
-  it("reads one payload history per surfer and run, newest first, with the fair fields", async () => {
+  it("reads the payload history newest first, with the fair fields, and keeps no copy between reads", async () => {
     const { client, calls } = fakeSupabase([
       { payload: { title_id: "d29" }, created_at: "2026-12-01T15:00:00.000Z" },
       { payload: { title_id: "f02", call_kind: "fair", fair_parts: ["s-verdict", "v-fun", 3] }, created_at: "2026-12-05T15:00:00.000Z" },
@@ -799,8 +883,9 @@ describe("createDailyCallHistoryLoader", () => {
     const load = createDailyCallHistoryLoader(client);
     const since = new Date("2026-11-07T15:00:00.000Z");
     const [first, second] = await Promise.all([load(userId, since), load(userId, since)]);
-    expect(first).toBe(second);
-    expect(calls).toEqual(["payload, created_at"]);
+    expect(first).not.toBe(second);
+    expect(second).toEqual(first);
+    expect(calls).toEqual(["payload, created_at", "payload, created_at"]);
     expect(first).toEqual([
       { titleId: "f02", createdAt: "2026-12-05T15:00:00.000Z", callKind: "fair", fairParts: ["s-verdict", "v-fun"] },
       { titleId: "d29", createdAt: "2026-12-01T15:00:00.000Z", callKind: "go", fairParts: [] },
