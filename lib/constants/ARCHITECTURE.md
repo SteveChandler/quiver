@@ -182,7 +182,7 @@ export const ABOUT_CONTENT = {
   solution: {
     intro: "So I started building...",
     stats: [
-      { value: "279", label: "beaches" },
+      { value: PUBLIC_BREAK_COUNT_LABEL, label: "beaches" }, // "570+", from coverage-areas.ts
       // ... more stats
     ],
     closer: "Every forecast is built from NOAA buoy data...",

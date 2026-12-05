@@ -60,7 +60,7 @@ describe("AndroidBetaPage", () => {
     expect(
       screen.getByText(/personalized surf decisions/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/279\+ beaches/i)).toBeInTheDocument();
+    expect(screen.getByText(/across 570\+ beaches/i)).toBeInTheDocument();
     expect(screen.getByText(/session logging/i)).toBeInTheDocument();
     expect(screen.getByText(/saved spots.*alerts/i)).toBeInTheDocument();
     expect(screen.getByText(/shape android quality/i)).toBeInTheDocument();

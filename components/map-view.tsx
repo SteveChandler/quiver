@@ -17,6 +17,7 @@ import {
 } from "@/components/map/map-camera-command";
 import { type SwellLayerId } from "@/components/map/swell-map-theme";
 import {
+  autoRequestsLocationOnOpen,
   isGlobeSpaceZoom,
   isPlainMapOpen,
   resolveMapGlobeMode,
@@ -121,14 +122,36 @@ async function resolveLastViewedCenter(): Promise<{
 const REGION_VERDICTS = new Set(["Worth it", "Maybe", "Skip"]);
 const REGION_DOTS_RETRY_MS = 3000;
 
+// An older cache or deploy sends no basis; a missing or bad basis or hour reads as "now".
+function parseRegionBasis(basis: unknown, hour: unknown): Pick<RegionDot, "basis" | "hour"> {
+  if ((basis !== "now" && basis !== "next-light") || typeof hour !== "string") return {};
+  if (!Number.isFinite(Date.parse(hour))) return {};
+  return { basis, hour };
+}
+
+// An older cache or deploy sends no bestBeach; a bad one is left out, and the region still shows.
+function parseRegionBestBeach(bestBeach: unknown): Pick<RegionDot, "bestBeach"> {
+  const { lat, lon } = (bestBeach ?? {}) as { lat?: unknown; lon?: unknown };
+  if (!isFiniteCoord(lat) || !isFiniteCoord(lon)) return {};
+  return { bestBeach: { lat, lon } };
+}
+
 function parseRegionDots(payload: unknown): RegionDot[] | null {
   const regions = (payload as { data?: { regions?: unknown } } | null)?.data?.regions;
   if (!Array.isArray(regions) || regions.length === 0) return null;
   const dots = regions.flatMap((region): RegionDot[] => {
-    const { id, name, center, zoom, best } = (region ?? {}) as Partial<RegionDot>;
+    const { id, name, center, zoom, best, basis, hour, bestBeach } = (region ?? {}) as Partial<RegionDot>;
     if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
     if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
-    return [{ id, name, center, zoom, best: best && REGION_VERDICTS.has(best) ? best : null }];
+    return [{
+      id,
+      name,
+      center,
+      zoom,
+      best: best && REGION_VERDICTS.has(best) ? best : null,
+      ...parseRegionBasis(basis, hour),
+      ...parseRegionBestBeach(bestBeach),
+    }];
   });
   return dots.length > 0 ? dots : null;
 }
@@ -356,7 +379,7 @@ export function MapView() {
       );
       lastLocationRef.current = { ...MISSION_BEACH_COORDS };
       void loadNearbyBeaches(MISSION_BEACH_COORDS.lat, MISSION_BEACH_COORDS.lon);
-      getUserLocation();
+      if (autoRequestsLocationOnOpen(globeMode)) getUserLocation();
     })();
 
     return () => {
@@ -365,6 +388,7 @@ export function MapView() {
   }, [
     cameraOwner,
     getUserLocation,
+    globeMode,
     homeBeach,
     issueCameraCommand,
     loadNearbyBeaches,
@@ -527,11 +551,13 @@ export function MapView() {
   // A region dot dives to the region and loads its own beaches, not a radius.
   // A later pan or zoom by hand goes back to the nearby list.
   const handleRegionSelect = useCallback(
-    (region: RegionDot) => {
+    (region: RegionDot, diveCenter?: { lat: number; lon: number }) => {
       setSelectedBeach(null);
       setLocationDeniedPromptDismissed(true);
+      // The map may move the camera off the centre to keep the region's best beach on screen;
+      // the region's own beaches still load around its centre.
       issueCameraCommand(
-        { source: "region", center: region.center, zoom: region.zoom },
+        { source: "region", center: diveCenter ?? region.center, zoom: region.zoom },
         "explicit-command",
       );
       lastLocationRef.current = { ...region.center };

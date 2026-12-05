@@ -14,7 +14,6 @@ describe("install attribution legal disclosure", () => {
 
   it("discloses the private Android tester roster purpose, safeguards, evidence limits, retention, and deletion", () => {
     const privacy = JSON.stringify(PRIVACY_CONTENT);
-    const terms = JSON.stringify(TERMS_CONTENT);
 
     expect(privacy).toMatch(/private android tester roster/i);
     expect(privacy).toMatch(/aes-256-gcm/i);
@@ -27,7 +26,12 @@ describe("install attribution legal disclosure", () => {
     expect(privacy).toMatch(/account deletion.*removes.*roster/i);
     expect(privacy).toMatch(/aggregate.*without personal information/i);
 
-    expect(terms).toMatch(/direct user membership.*google group.*eligibility/i);
-    expect(terms).toMatch(/google play opt-in.*separate/i);
+  });
+
+  it("keeps closed-test rules out of the Terms now that the Android app is public", () => {
+    const terms = JSON.stringify(TERMS_CONTENT);
+
+    expect(terms).not.toMatch(/closed-test/i);
+    expect(terms).not.toMatch(/google group/i);
   });
 });

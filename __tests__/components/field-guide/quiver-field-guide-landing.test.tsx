@@ -159,7 +159,7 @@ describe("QuiverFieldGuideLanding", () => {
     render(<QuiverFieldGuideLanding platform="ios" />);
 
     const coverage = screen.getByTestId("field-guide-coverage");
-    expect(coverage).toHaveTextContent("279+");
+    expect(coverage).toHaveTextContent("570+");
     expect(coverage).toHaveTextContent("US coasts, Hawaii, Puerto Rico, Baja");
     expect(
       screen.getByRole("link", { name: /vs surfline/i }),
@@ -171,6 +171,9 @@ describe("QuiverFieldGuideLanding", () => {
 
     const insideApp = screen.getByTestId("field-guide-inside-app");
     expect(insideApp).toHaveTextContent("Inside the app");
+    expect(insideApp).toHaveTextContent("On iPhone and Android");
+    expect(insideApp).toHaveTextContent("App Store + Google Play");
+    expect(insideApp).not.toHaveTextContent(/live on iphone|live - app store/i);
     expect(
       screen.getByRole("heading", {
         name: /built for the board you paddle out on/i,

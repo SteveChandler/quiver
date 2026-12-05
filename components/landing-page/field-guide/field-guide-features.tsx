@@ -41,7 +41,7 @@ const FEATURES: Feature[] = [
     sticker: "orangeMap",
     title: "Custom spots",
     body: "Drop your own breaks and get the same honest read anywhere.",
-    tier: "pro",
+    tier: "free",
   },
   {
     sticker: "forecastWaveMark",

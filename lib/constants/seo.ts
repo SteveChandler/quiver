@@ -1,3 +1,4 @@
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { GOOGLE_SITE_VERIFICATION } from "@/lib/constants/public-services";
 
 export const SITE_URL = (
@@ -7,9 +8,9 @@ export const SITE_URL = (
 export const SEO_CONFIG = {
   // Primary metadata
   title:
-    "Quiver — Free Surf Reports, Forecasts & Conditions for 279+ Beaches",
+    `Quiver — Free Surf Reports, Forecasts & Conditions for ${PUBLIC_BREAK_COUNT_LABEL} Beaches`,
   description:
-    "Free surf reports updated every 3 hours from live buoy data. Tide charts, crowd intel & best windows for 279+ beaches in California, Hawaii, Florida & more.",
+    `Free surf reports updated every 3 hours from live buoy data. Tide charts, crowd intel & best windows for ${PUBLIC_BREAK_COUNT_LABEL} beaches in California, Hawaii, Florida & more.`,
   keywords: [
     "surf report",
     "surf forecast",
@@ -55,9 +56,9 @@ export const SEO_CONFIG = {
 
   // Open Graph enhanced
   openGraph: {
-    title: "Quiver — Your Surf Call for 279+ Beaches",
+    title: `Quiver — Your Surf Call for ${PUBLIC_BREAK_COUNT_LABEL} Beaches`,
     description:
-      "Conditions at your beach, explained clearly. Surf reports, tide charts, crowd data & best-time-to-go windows for 279+ beaches. Free, updated every 3 hours.",
+      `Conditions at your beach, explained clearly. Surf reports, tide charts, crowd data & best-time-to-go windows for ${PUBLIC_BREAK_COUNT_LABEL} beaches. Free, updated every 3 hours.`,
     type: "website",
     locale: "en_US",
     siteName: "Quiver",
@@ -74,9 +75,9 @@ export const SEO_CONFIG = {
   // Twitter Card enhanced
   twitter: {
     card: "summary_large_image",
-    title: "Quiver — Your Surf Call for 279+ Beaches",
+    title: `Quiver — Your Surf Call for ${PUBLIC_BREAK_COUNT_LABEL} Beaches`,
     description:
-      "Conditions at your beach, explained clearly. Free surf reports, tide charts & crowd data for 279+ beaches.",
+      `Conditions at your beach, explained clearly. Free surf reports, tide charts & crowd data for ${PUBLIC_BREAK_COUNT_LABEL} beaches.`,
     site: "@quiversurf",
     creator: "@quiversurf",
   },
@@ -89,7 +90,7 @@ export const SEO_CONFIG = {
       name: "Quiver",
       alternateName: "Quiver Surf App",
       description:
-        "Free surf report and forecast platform with live conditions, tide charts, crowd data, and session tracking for 279+ beaches across California, Hawaii, Oregon, Washington, Florida, Puerto Rico, and more",
+        `Free surf report and forecast platform with live conditions, tide charts, crowd data, and session tracking for ${PUBLIC_BREAK_COUNT_LABEL} beaches across California, Hawaii, Oregon, Washington, Florida, Puerto Rico, and more`,
       url: SITE_URL,
       logo: `${SITE_URL}/quiver-app-icon.png`,
       foundingDate: "2024",
@@ -200,7 +201,7 @@ export const SEO_CONFIG = {
       name: "Quiver — Surf Reports & Forecasts",
       alternateName: "Quiver",
       description:
-        "Free surf report and forecast platform with live conditions, crowd data, tide charts, and session tracking for 279+ beaches",
+        `Free surf report and forecast platform with live conditions, crowd data, tide charts, and session tracking for ${PUBLIC_BREAK_COUNT_LABEL} beaches`,
       url: SITE_URL,
       publisher: {
         "@type": "Organization",

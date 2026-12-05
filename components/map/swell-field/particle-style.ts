@@ -74,8 +74,24 @@ export function crestSizeScale(cssWidthPx: number): number {
 // 0.85 to clear behind it. Depth scales with length, so the mark keeps one shape
 // at every size.
 export const CREST_DEPTH_ASPECT = 1.6;
+// The map draws a thinner mark than the hero: at 1.6 a crest read as a block on a phone.
+export const MAP_CREST_DEPTH_ASPECT = 3.2;
 export const CREST_SOLID_PORTION = 17 / 40;
 export const CREST_WAKE_START_ALPHA = 0.85;
+// The field is sized and sampled for coast zoom. At region zoom (the globe's
+// region dive) crests grow km long and flow data bunches near beaches, so the
+// field fades out between these zooms.
+export const SWELL_FIELD_FADE_OUT_ZOOM = 7.5;
+export const SWELL_FIELD_FULL_ZOOM = 8.5;
+
+/** Swell-field opacity factor at `zoom`: 0 at region zoom, 1 at coast zoom. */
+export function swellFieldZoomOpacity(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  if (zoom <= SWELL_FIELD_FADE_OUT_ZOOM) return 0;
+  if (zoom >= SWELL_FIELD_FULL_ZOOM) return 1;
+  return (zoom - SWELL_FIELD_FADE_OUT_ZOOM) / (SWELL_FIELD_FULL_ZOOM - SWELL_FIELD_FADE_OUT_ZOOM);
+}
+
 // How aggressively weak cells thin out their particles (higher = sparser weak).
 export const STRENGTH_DENSITY_CULL = 0.8;
 

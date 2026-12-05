@@ -822,6 +822,58 @@ describe("MapView", () => {
     });
   });
 
+  describe("location prompt on a globe open (map_globe_intro)", () => {
+    const FLAG = "NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED";
+    const original = process.env[FLAG];
+    let originalFetch: typeof fetch;
+    beforeEach(() => {
+      originalFetch = global.fetch;
+      // Region dots never answer here; the test is only about the location prompt.
+      global.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+      process.env[FLAG] = "true";
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+      if (original === undefined) delete process.env[FLAG];
+      else process.env[FLAG] = original;
+    });
+
+    it("does not ask for the location on a plain planet open", async () => {
+      mockProfileLoading = false;
+      render(<MapView />);
+
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+      });
+      expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "fallback" });
+      expect(mockGetUserLocation).not.toHaveBeenCalled();
+    });
+
+    it("still asks when the visitor taps Use Near Me", async () => {
+      mockProfileLoading = false;
+      const user = userEvent.setup();
+      render(<MapView />);
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+      });
+
+      await user.click(screen.getByRole("button", { name: "Use Near Me" }));
+
+      expect(mockGetUserLocation).toHaveBeenCalledWith(true);
+    });
+
+    it("keeps the GPS fallback for a deep link", async () => {
+      mockProfileLoading = false;
+      mockSearchParams = new URLSearchParams("type=reef");
+      render(<MapView />);
+
+      await waitFor(() => {
+        expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(32.7702, -117.2525);
+        expect(mockGetUserLocation).toHaveBeenCalled();
+      });
+    });
+  });
+
   it("does not restore GPS ownership after pin or map interaction", async () => {
     mockProfileLoading = false;
     const alaMoana = {
@@ -957,6 +1009,63 @@ describe("MapView", () => {
       mockLoadNearbyBeaches.mockClear();
       act(() => (lastMapContentProps.onRegionSelect as (region: unknown) => void)(hawaii));
       expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "region", center: hawaii.center, zoom: 6.5 });
+      expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(20.902, -157.738, { background: true, regionSetId: "hawaii" });
+    });
+
+    it("keeps a region's basis and hour, and reads a missing or bad one as now", async () => {
+      process.env[FLAG] = "true";
+      const hour = "2026-12-04T17:00:00.000Z";
+      respond(200, {
+        data: {
+          regions: [
+            { ...hawaii, basis: "next-light", hour },
+            { ...hawaii, id: "now", basis: "now", hour },
+            { ...hawaii, id: "old" },
+            { ...hawaii, id: "bad-basis", basis: "tomorrow", hour },
+            { ...hawaii, id: "bad-hour", basis: "next-light", hour: "soon" },
+          ],
+        },
+      });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toHaveLength(5));
+      const dots = lastMapContentProps.regionDots as Array<Record<string, unknown>>;
+      expect(dots[0]).toEqual({ ...hawaii, basis: "next-light", hour });
+      expect(dots[1]).toEqual({ ...hawaii, id: "now", basis: "now", hour });
+      for (const dot of dots.slice(2)) {
+        expect(dot).not.toHaveProperty("basis");
+        expect(dot).not.toHaveProperty("hour");
+      }
+    });
+
+    it("keeps a region's bestBeach, and leaves out a missing or bad one without dropping the region", async () => {
+      process.env[FLAG] = "true";
+      const bestBeach = { lat: 21.66, lon: -158.05 };
+      respond(200, {
+        data: {
+          regions: [
+            { ...hawaii, bestBeach },
+            { ...hawaii, id: "old" },
+            { ...hawaii, id: "bad-lat", bestBeach: { lat: Number.NaN, lon: -158.05 } },
+            { ...hawaii, id: "bad-shape", bestBeach: "north shore" },
+          ],
+        },
+      });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toHaveLength(4));
+      const dots = lastMapContentProps.regionDots as Array<Record<string, unknown>>;
+      expect(dots[0]).toEqual({ ...hawaii, bestBeach });
+      for (const dot of dots.slice(1)) expect(dot).not.toHaveProperty("bestBeach");
+    });
+
+    it("flies a dive to the map's dive centre, but loads the region around its own centre", async () => {
+      process.env[FLAG] = "true";
+      respond(200, { data: { regions: [hawaii] } });
+      render(<MapView />);
+      await waitFor(() => expect(lastMapContentProps.regionDots).toEqual([hawaii]));
+      mockLoadNearbyBeaches.mockClear();
+      const diveCenter = { lat: 21.1, lon: -157.9 };
+      act(() => (lastMapContentProps.onRegionSelect as (region: unknown, center: unknown) => void)(hawaii, diveCenter));
+      expect(lastMapContentProps.cameraCommand).toMatchObject({ source: "region", center: diveCenter, zoom: 6.5 });
       expect(mockLoadNearbyBeaches).toHaveBeenCalledWith(20.902, -157.738, { background: true, regionSetId: "hawaii" });
     });
 

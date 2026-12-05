@@ -108,6 +108,8 @@ async function waitForForecastRetry(ms: number, signal?: AbortSignal): Promise<v
   });
 }
 
+const BULK_UNAVAILABLE_RETRY_MAX_MS = 3000;
+
 export async function fetchBulkForecast(
   url: string,
   signal: AbortSignal | undefined,
@@ -134,6 +136,16 @@ export async function fetchBulkForecast(
     const delay = Number.isFinite(seconds)
       ? Math.max(1000, seconds * 1000)
       : Math.max(1000, Date.parse(header ?? "") - Date.now() || 60_000);
+    await waitForForecastRetry(delay, signal);
+    response = await request();
+  }
+  if (response.status === 503) {
+    // The server sends 503 when it is briefly overloaded; without one more try the
+    // dots draw with no verdict. Its Retry-After (30 s) is too long for a map on screen.
+    const seconds = Number(response.headers.get("Retry-After"));
+    const delay = Number.isFinite(seconds) && seconds > 0
+      ? Math.min(seconds * 1000, BULK_UNAVAILABLE_RETRY_MAX_MS)
+      : BULK_UNAVAILABLE_RETRY_MAX_MS;
     await waitForForecastRetry(delay, signal);
     response = await request();
   }

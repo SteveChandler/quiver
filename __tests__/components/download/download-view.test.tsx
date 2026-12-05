@@ -30,7 +30,25 @@ jest.mock("@/components/app-store/native-app-funnel-cta", () => ({
   ),
 }));
 
+jest.mock("@/context/auth-context", () => ({
+  useAuth: () => ({ user: null, isLoading: false }),
+}));
+
+jest.mock("@/lib/analytics/android-waitlist-tracking", () => ({
+  trackAndroidWaitlistCtaClick: jest.fn(),
+  trackAndroidWaitlistCtaView: jest.fn(),
+}));
+
+const PLAY_FLAG = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+
 describe("DownloadView", () => {
+  const originalPlayFlag = process.env[PLAY_FLAG];
+
+  afterEach(() => {
+    if (originalPlayFlag === undefined) delete process.env[PLAY_FLAG];
+    else process.env[PLAY_FLAG] = originalPlayFlag;
+  });
+
   it("renders the download hero heading", () => {
     render(<DownloadView platform="ios" />);
 
@@ -71,15 +89,36 @@ describe("DownloadView", () => {
     ).toBeInTheDocument();
   });
 
-  it("describes immediate Android beta value without a tester incentive", () => {
+  it("describes the public Android app without beta or tester copy", () => {
+    process.env[PLAY_FLAG] = "true";
     const { container } = render(<DownloadView platform="android" />);
 
     expect(
-      screen.getByText(/personalized surf decisions.*saved spots.*alerts/i),
+      screen.getByText(/on google play with forecasts, favorites, and session logging/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/free to start\. on the app store and google play\./i),
     ).toBeInTheDocument();
     expect(container.textContent ?? "").not.toMatch(
-      /free year|year of (?:quiver )?pro|queue priority/i,
+      /beta|closed test|free year|year of (?:quiver )?pro|queue priority/i,
     );
+  });
+
+  it("sends the Android card through the public /app handoff when the Play flag is on", () => {
+    process.env[PLAY_FLAG] = "true";
+    render(<DownloadView platform="desktop" />);
+
+    const link = screen.getByRole("link", { name: "Get Quiver for Android" });
+    expect(link.getAttribute("href")).toMatch(/^\/app\/handoff\?/);
+    expect(link.getAttribute("href")).toContain("surface=download");
+  });
+
+  it("keeps the Android card on the beta page when the Play flag is off", () => {
+    delete process.env[PLAY_FLAG];
+    render(<DownloadView platform="desktop" />);
+
+    const link = screen.getByRole("link", { name: /get the android beta/i });
+    expect(link.getAttribute("href")).toMatch(/^\/android-beta\?/);
   });
 
   it("does not render repeated zine masthead rows", () => {

@@ -49,6 +49,29 @@ export default function Home() {
 - Reduced initial JS shipped for logged-out `/` (bundle-splitting `OracleHomeScreen`)
 - Improved first paint by avoiding auth-check spinner for guests
 
+### Guest home v2 (`landing_refresh_v2`)
+
+`NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED=true` (`lib/flags/landing-refresh-v2.ts`) swaps the guest branch of `AuthAwareLandingWrapper` from `Navbar` + `QuiverFieldGuideLanding` to the clean, photo-led page in `components/landing-page/v2/`:
+
+```text
+LandingNav            links (track landing_nav_click), Log in, orange app pill
+LandingV2             no <main>: the providers' <main id="main-content"> holds it
+  LandingHero         photo, BeachSearchAutocomplete, chips (desktop) or one store badge (phone)
+  LandingTomorrowCards  client fetch of /api/landing/tomorrow?region=<slug>
+  LandingTour         3 app screens, scroll-snap, tabs, arrows, store buttons
+  LandingFilmBand     42 s launch film (LANDING_FILM), click to play; null = no band
+  LandingProof        PUBLIC_BREAK_COUNT_LABEL, 14-day, every 3 hours
+  LandingQuotesCarousel  5 quotes, 6 s auto-advance, holds on hover/focus
+  LandingFinalCta     photo + LandingStoreButtons
+```
+
+- **Store buttons:** `LandingStoreButtons` gives a phone one badge through `NativeAppFunnelCta`, and gives desktop the QR (`SendToPhoneCta`) and both badges.
+- **Cards route:** `app/api/landing/tomorrow/route.ts` sends four popular breaks for a region, with no forecast values (founder decision 2026-12-04: the page is a marketing page, so no live numbers and no "Meh" cards). It reads no forecast rows and no regional summary. It takes the region's beaches by the /forecast hub rule (`getBeachesFromDb` + `getBeachesForRegion`) and orders them with `orderPopularBreaks` (`lib/landing/tomorrow-cards.ts`): it drops `EXCLUDED_BEACH_IDS`, then sorts by `getPriorityIndex`, `review_count` (high first), `average_rating` (high first) and name. It asks approved photos for all of them, 50 ids per query, and `buildBreakCards` puts the beaches with a photo first and keeps four. Each card has name, city, link and photo; `waveHeightLabel`, `tier`, `tierLabel` and `bestWindowLabel` stay in the contract and are always null. When the region has no beaches, the route sends the default region's breaks and names that region in `payload.region`. When the beach list does not load, the route returns a 500 and the client hides the row. It sets a public `s-maxage=900` header, and `config/api-cache-header-rules.mjs` excludes it from the global private rule. The client picks the region from the `quiver_ip_region` cookie (`lib/landing/visitor-region.ts`), and uses `southern-california` when there is no cookie. The heading is "Popular breaks near {region}" only when `payload.region.slug` is the cookie's region; else it is "Popular breaks". The card shows no value from the payload other than name, city, link and photo.
+- **Film:** `LANDING_FILM` in `v2/landing-film.ts` points at `public/videos/quiver-launch-film-720.mp4` (42 s, 1280x720, H.264, no sound, 3.7 MB) and `public/images/landing-v2/launch-film-poster.jpg` (the frame at 2.6 s). The source is `Brand-Vault/marketing/launch-video-2026-12/out/quiver-starry-16x9.mp4` (2026-12-04 19:13). Export: `ffmpeg -i <source> -an -vf "scale=1280:720:in_range=pc:out_range=tv:flags=lanczos,format=yuv420p" -color_range tv -c:v libx264 -profile:v high -preset veryslow -crf 31 -movflags +faststart`. The browser does not request the file before the click, which is why the file has an entry in the allowlist of `__tests__/assets/public-media-budget.test.ts` (the default limit for a public video is 800 KB). The band text names the length, and the line "© Mapbox © OpenStreetMap" under the video is the map credit that the film's licence notes ask for.
+- **Footer:** `GuestHomeFooterGate` in `app/layout.tsx` shows `SiteFooter` on `/` only with the flag on. CSS in `app/globals.css` hides it for signed-in visitors.
+- **`app/page.tsx` does not change.** It stays static: no `headers()` or `cookies()`.
+- **Turn it off:** set `NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED` to anything but `true` (or remove it) and redeploy. `/` then renders the field guide page and hides the footer, as before.
+
 ### Client Wrapper Structure
 
 **`components/landing-page/auth-aware-landing-wrapper.tsx`:**

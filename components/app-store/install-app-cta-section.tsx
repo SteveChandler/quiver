@@ -28,8 +28,8 @@ const VALUE_CHIPS = ["Dawn patrol", "Session log", "Alerts"];
 
 /**
  * In-content install section for SEO/long-form surfaces (Plan 063 T1).
- * Device-aware via NativeAppFunnelCta: iOS → App Store, Android → beta
- * waitlist, desktop → send-to-phone.
+ * Device-aware via NativeAppFunnelCta: iOS → App Store, Android → Google Play
+ * via /app (the beta page with the Play flag off), desktop → send-to-phone.
  *
  * Renders on the server when `platform` is supplied, which avoids the
  * client-only null flash; it falls back to client detection only when the

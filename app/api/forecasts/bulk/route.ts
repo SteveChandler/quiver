@@ -4,7 +4,7 @@ import { conditionLabelForVerdict, recommendationLabelForVerdict } from "@/lib/r
 import type { CanonicalDecisionReasonCode } from "@/lib/recommendations/canonical-decision/types";
 import { lightMetadata } from "@/lib/services/discovery/daylight-eligibility";
 import { resolveBulkWaterQuality } from '@/lib/services/forecast/bulk-water-quality';
-import { fetchBulkDecisionContext, bulkSessionDecision, bulkRecommendationLabel, type BulkDecisionContext } from '@/lib/services/forecast/bulk-decision-context';
+import { fetchBulkDecisionContext, bulkSessionDecision, bulkRecommendationLabel, bulkRowLight, type BulkDecisionContext } from '@/lib/services/forecast/bulk-decision-context';
 import { resolveWaterQualityHolds } from '@/lib/recommendations/major-event-hold/water-quality';
 import type { NextRequest, NextResponse } from "next/server";
 import {
@@ -132,6 +132,8 @@ type HourlyTimelineWindowParseResult =
  * - timelineOnly=true: omit today-headline enrichment
  * - includeConditions=true: add safety-checked suitability scores to hourly partitions
  * - includeWaterQuality=true: add the per-beach `waterQuality` notice (live reads, as /api/surf/call)
+ * - timelineLight=true (with includeConditions): add `hourlySwellTimeline.lightByBeach`, the daylight
+ *   gate at the timeline's first hour and the next usable light (map region dots)
  *
  * Returns:
  * {
@@ -643,7 +645,10 @@ async function buildScoredHourlySwellTimeline(
   window: HourlyTimelineWindow,
   nextStart: string | null,
   context?: BulkDecisionContext,
+  options: { lightAtStart?: boolean } = {},
 ): Promise<HourlySwellTimeline> {
+  const lightByBeach: NonNullable<HourlySwellTimeline["lightByBeach"]> = {};
+  const windowStartMs = window.start.getTime();
   const displayByTime = new Map(displayRows.map((row) => [`${row.beach_id}:${row.forecast_at}`, row]));
   let scores: Map<EnhancedForecastEntity, number | null> | undefined;
   let beaches: Map<string, Beach> | undefined;
@@ -670,9 +675,18 @@ async function buildScoredHourlySwellTimeline(
       const beach = beaches?.get(row.beach_id);
       const display = displayByTime.get(`${row.beach_id}:${row.forecast_at}`) ?? row;
       const score = scores?.get(row);
+      if (beach && options.lightAtStart && at.getTime() === windowStartMs) {
+        const light = bulkRowLight(context, beach, display, at);
+        lightByBeach[beach.id] = {
+          outsideLight: light.outsideLight,
+          nextLightStart: light.nextLight?.start.toISOString() ?? null,
+          nextLightEnd: light.nextLight?.end.toISOString() ?? null,
+        };
+      }
       return beach && score != null ? bulkRecommendationLabel(context, beach, display, score, at, { daylightOnly: true }) : null;
     } : undefined,
   );
+  if (context && options.lightAtStart) timeline.lightByBeach = lightByBeach;
   if (context) {
     const candidates = Object.entries(timeline.partitionsByBeach).flatMap(([beachId, partitions]) =>
       partitions.flatMap((partition, index) => partition?.conditionScore == null ? [] : [{
@@ -748,6 +762,13 @@ export async function bulkForecastHandler(
       && timelineOnlyParam !== "false"
     ) {
       return createValidationError("timelineOnly must be true or false");
+    }
+    const timelineLightParam = searchParams.get("timelineLight");
+    if (timelineLightParam !== null && timelineLightParam !== "true" && timelineLightParam !== "false") {
+      return createValidationError("timelineLight must be true or false");
+    }
+    if (timelineLightParam === "true" && !isHourlyTimeline) {
+      return createValidationError("timelineLight requires timeline=hourly");
     }
     const includeWaterQualityParam = searchParams.get("includeWaterQuality");
     if (
@@ -845,6 +866,7 @@ export async function bulkForecastHandler(
     const hourlySwellTimeline = hourlyTimelineWindow ? await buildScoredHourlySwellTimeline(
       hourlyRows, hourlyDisplayRows, timelineBeachIds, hourlyTimelineWindow, nextStartResult.nextStart,
       includeConditions ? decisionContext : undefined,
+      { lightAtStart: timelineLightParam === "true" },
     ) : undefined;
     signal.throwIfAborted();
     if (timelineResponseOnly) {

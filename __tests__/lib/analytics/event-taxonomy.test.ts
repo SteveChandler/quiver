@@ -265,3 +265,9 @@ it("registers expired links as external analytics for both auth states", () => {
   expect(ANONYMOUS_ALLOWED_EVENTS).not.toContain("forecast_link_expired");
   expect(PRE_AUTH_ONLY_EVENTS).not.toContain("forecast_link_expired");
 });
+
+it("keeps the guest home header click in PostHog only, never in user_events", () => {
+  expect(EXTERNAL_ANALYTICS_ONLY_EVENTS).toContain("landing_nav_click");
+  expect(VALID_EVENTS).not.toContain("landing_nav_click");
+  expect(ANONYMOUS_ALLOWED_EVENTS).not.toContain("landing_nav_click");
+});

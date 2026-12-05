@@ -78,6 +78,7 @@ jest.mock("mapbox-gl", () => ({
     queryRenderedFeatures: mockQueryRenderedFeatures,
     areTilesLoaded: jest.fn(() => mockTilesLoaded),
     addLayer: jest.fn(),
+    setLayerZoomRange: jest.fn(),
     addControl: jest.fn(),
     removeLayer: jest.fn(),
     triggerRepaint: jest.fn(),
@@ -2116,6 +2117,31 @@ describe("InteractiveMap", () => {
     expect(screen.queryByTestId("swell-field-empty-note")).not.toBeInTheDocument();
   });
 
+  it("at region zoom, where the field is hidden, hides the no-swell note", async () => {
+    await renderGlobeSwellFieldAtZoom(6.5);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByTestId("swell-field-empty-note")).not.toBeInTheDocument();
+  });
+
+  it("at region zoom, where the field is hidden, hides the loading note", async () => {
+    mockMapZoom = 6.5;
+    const { InteractiveMap } = await import("@/components/map/interactive-map");
+    global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+    render(
+      <InteractiveMap
+        beaches={[{ id: "beach-1", name: "Mission Beach", lat: 32.77, lon: -117.25 } as import("@/types/database").Beach]}
+        showSwellField
+        swellTimelineMode="expandable-hourly"
+        globeProjection
+        initialZoom={6.5}
+      />,
+    );
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("swell-field-loading-note")).not.toBeInTheDocument();
+  });
+
   it("on the globe at zoom 8, still shows the no-swell note", async () => {
     await renderGlobeSwellFieldAtZoom(8);
     await waitFor(() => expect(screen.getByTestId("swell-field-empty-note")).toBeInTheDocument());
@@ -3365,6 +3391,40 @@ describe("InteractiveMap", () => {
       });
     });
 
+    const basemapLayers = [
+      { id: "water", type: "fill", source: "composite" },
+      { id: "country-label", type: "symbol", source: "composite", minzoom: 1, maxzoom: 10 },
+      { id: "settlement-major-label", type: "symbol", source: "composite", minzoom: 2 },
+      { id: "poi-label", type: "symbol", source: "composite", minzoom: 6 },
+      { id: "app-symbols", type: "symbol", source: "quiver-own" },
+    ];
+
+    it("starts the basemap labels at the region-dot zoom on the globe, again after a style load", async () => {
+      mockStyleLayers = basemapLayers;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={oneBeach} initialZoom={12} globeProjection globeIntro />);
+      const setLayerZoomRange = (getMapInstance() as unknown as { setLayerZoomRange: jest.Mock }).setLayerZoomRange;
+      await waitFor(() => expect(setLayerZoomRange).toHaveBeenCalledTimes(3));
+      expect(setLayerZoomRange.mock.calls).toEqual([
+        ["country-label", 5, 10],
+        ["settlement-major-label", 5, 24],
+        ["poi-label", 6, 24],
+      ]);
+      setLayerZoomRange.mockClear();
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      await waitFor(() => expect(setLayerZoomRange).toHaveBeenCalledTimes(3));
+    });
+
+    it("leaves the basemap labels alone with the flag off", async () => {
+      mockStyleLayers = basemapLayers;
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap beaches={oneBeach} initialZoom={12} />);
+      await waitFor(() => expect((getMapInstance() as unknown as { getBounds: jest.Mock }).getBounds).toHaveBeenCalled());
+      act(() => mockMapHandlers["style.load"]?.forEach((handler) => handler()));
+      await act(async () => Promise.resolve());
+      expect((getMapInstance() as unknown as { setLayerZoomRange: jest.Mock }).setLayerZoomRange).not.toHaveBeenCalled();
+    });
+
     function mapContainer(): HTMLElement {
       return (getMapInstance() as unknown as { getContainer: () => HTMLElement }).getContainer();
     }
@@ -3662,6 +3722,26 @@ describe("InteractiveMap", () => {
       fireEvent.click(control);
       // No centre in the call: the fly out keeps the current centre.
       expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({ zoom: 1.6, duration: 3500 });
+    });
+
+    it("fits the planet to a phone map at open and for the Globe view fly out", async () => {
+      const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(412);
+      const height = jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+      try {
+        const { planetZoomForContainer } = await import("@/components/map/map-globe-intro");
+        const phoneZoom = planetZoomForContainer(412, 700);
+        expect(phoneZoom).toBeLessThan(1.6);
+        mockMapZoom = 12;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap beaches={oneBeach} initialZoom={12} globeProjection globeIntro />);
+        expect(getMapOptions()).toMatchObject({ center: [-135, 28], zoom: phoneZoom });
+        const control = await screen.findByRole("button", { name: "Globe view" });
+        fireEvent.click(control);
+        expect(getMapInstance().flyTo).toHaveBeenLastCalledWith({ zoom: phoneZoom, duration: 3500 });
+      } finally {
+        width.mockRestore();
+        height.mockRestore();
+      }
     });
 
     it("shows and hides the Globe view control as soon as the camera rests", async () => {
@@ -4218,6 +4298,8 @@ describe("InteractiveMap", () => {
       originalFetch = global.fetch;
       originalMatchMedia = window.matchMedia;
       global.fetch = jest.fn(async () => labelled) as unknown as typeof fetch;
+      // Region dots far apart on screen by default: a tap dives, as before the group step.
+      mockProject.mockImplementation(([lon, lat]: [number, number]) => ({ x: (lon + 180) * 10, y: (90 - lat) * 10 }));
     });
     afterEach(() => {
       global.fetch = originalFetch;
@@ -4318,10 +4400,73 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[1]);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
       // The marker's edge, outside the dot, is part of the hit area too.
       fireEvent.click(oregon);
       expect(onRegionSelect).toHaveBeenCalledTimes(2);
+    });
+
+    const regionTapEvents = (): unknown[] =>
+      mockTrackEvent.mock.calls
+        .filter(([event, options]) => event === "map_interaction" && options?.metadata?.action === "region_dot_tap")
+        .map(([, options]) => options.metadata);
+
+    it("reports a lone region dot tap as a dive", async () => {
+      mockMapZoom = 1.6;
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+      fireEvent.click(oregon.querySelector("button")!);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "region_dive" },
+      ]);
+    });
+
+    it("steps toward a group of touching region dots before any dive", async () => {
+      mockMapZoom = 1.6;
+      mockMapCenter = { lat: 40, lng: -120 };
+      // Oregon and Tofino 6 px apart; San Diego far away.
+      mockProject.mockImplementation(([lon]: [number, number]) =>
+        lon < -124 ? (lon < -125 ? { x: 100, y: 100 } : { x: 106, y: 100 }) : { x: 300, y: 300 });
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const flyTo = getMapInstance().flyTo as jest.Mock;
+      flyTo.mockClear();
+      const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+      fireEvent.click(oregon.querySelector("button")!);
+
+      expect(onRegionSelect).not.toHaveBeenCalled();
+      expect(flyTo).toHaveBeenCalledTimes(1);
+      const [{ center, zoom, duration }] = flyTo.mock.calls[0];
+      // The step centres on the tapped dot, not the group's mean.
+      expect(center[0]).toBeCloseTo(-124.211, 6);
+      expect(center[1]).toBeCloseTo(44.023, 6);
+      expect(zoom).toBeCloseTo(1.6 + Math.log2(44 / 6), 6);
+      expect(duration).toBe(3500);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "group_step" },
+      ]);
+    });
+
+    it("dives to the tapped region when touching dots still touch at the step cap", async () => {
+      mockMapZoom = 4.7;
+      mockMapCenter = { lat: 40, lng: -120 };
+      mockProject.mockImplementation(() => ({ x: 100, y: 100 }));
+      const onRegionSelect = jest.fn();
+      const { InteractiveMap } = await import("@/components/map/interactive-map");
+      render(<InteractiveMap {...mapProps(regions, onRegionSelect)} />);
+      await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+      const tofino = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "tofino")!;
+      fireEvent.click(tofino.querySelector("button")!);
+      expect(onRegionSelect).toHaveBeenCalledWith(regions[2], regions[2].center);
+      expect(regionTapEvents()).toEqual([
+        { action: "region_dot_tap", region_id: "tofino", verdict: "No read", zoom_level: 4.7, outcome: "region_dive" },
+      ]);
     });
 
     it("stacks a better verdict on top where region dots overlap", async () => {
@@ -4360,6 +4505,151 @@ describe("InteractiveMap", () => {
       expect(liveElements("beach-marker")).toHaveLength(0);
       zoomTo(6);
       await waitFor(() => expect(liveElements("beach-marker")).toHaveLength(1));
+    });
+
+    describe("next-light region dots", () => {
+      const timelineStart = Date.parse("2026-07-10T20:00:00.000Z");
+      const timelineHour = (index: number): string => new Date(timelineStart + index * 60 * 60 * 1000).toISOString();
+      const dark = { ...regions[1], basis: "next-light" as const, hour: timelineHour(3), best: "Maybe" as const };
+      const withDark = [regions[0], dark, regions[2]];
+      const timelineFetch = jest.fn(async (input: RequestInfo | URL) => {
+        const ids = (new URL(String(input), "https://example.test").searchParams.get("beachIds") ?? "").split(",").filter(Boolean);
+        const timestamps = Array.from({ length: 8 }, (_, index) => timelineHour(index));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              forecasts: {},
+              recommendationLabels: {},
+              swellPartitions: {},
+              hourlySwellTimeline: {
+                timestamps,
+                partitionsByBeach: Object.fromEntries(ids.map((id) => [id, timestamps.map(() => null)])),
+                hasMore: false,
+                nextStart: null,
+              },
+            },
+          }),
+        } as Response;
+      });
+      function timelineProps(dots: Array<Record<string, unknown>>, onRegionSelect = jest.fn()) {
+        return {
+          ...mapProps(dots as typeof regions, onRegionSelect),
+          showSwellField: true,
+          swellTimelineMode: "expandable-hourly" as const,
+        };
+      }
+      const slider = (): HTMLInputElement => screen.getByRole("slider", { name: "Forecast time" }) as HTMLInputElement;
+      const tapRegion = (id: string): void => {
+        const marker = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === id)!;
+        fireEvent.click(marker.querySelector("button")!);
+      };
+
+      it("names the basis in a dark dot's label and shows one chip on the planet", async () => {
+        mockMapZoom = 1.6;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...mapProps(withDark as typeof regions)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
+        expect(oregon.querySelector("button")).toHaveAttribute("aria-label", "Oregon: Maybe next daylight (dark now)");
+        expect(oregon).toHaveAttribute("data-region-basis", "next-light");
+        expect(screen.getAllByTestId("region-next-light-chip")).toHaveLength(1);
+        expect(screen.getByTestId("region-next-light-chip")).toHaveTextContent("Dark coasts show their next daylight");
+        zoomTo(6);
+        await waitFor(() => expect(screen.queryByTestId("region-next-light-chip")).not.toBeInTheDocument());
+      });
+
+      it("shows no chip when every dot reads now", async () => {
+        mockMapZoom = 1.6;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...mapProps(regions)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        expect(screen.queryByTestId("region-next-light-chip")).not.toBeInTheDocument();
+      });
+
+      it("moves the timeline to the hour behind a dark region's dot on the dive", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const onRegionSelect = jest.fn();
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark, onRegionSelect)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        expect(onRegionSelect).toHaveBeenCalledWith(dark, dark.center);
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+      });
+
+      it("puts the timeline back on now when the map returns to the planet after a dark dive", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+        zoomTo(9);
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("3");
+        zoomTo(1.6);
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+      });
+
+      it("leaves the timeline alone for a now region, or an hour it has not loaded", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        const unloaded = { ...dark, hour: timelineHour(30) };
+        render(<InteractiveMap {...timelineProps([regions[0], unloaded, regions[2]])} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("san-diego");
+        tapRegion("oregon");
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("0");
+      });
+
+      it("keeps the timeline on a group step; only the dive moves it", async () => {
+        mockMapZoom = 1.6;
+        mockMapCenter = { lat: 40, lng: -120 };
+        // Oregon and Tofino 6 px apart; San Diego far away.
+        mockProject.mockImplementation(([lon]: [number, number]) =>
+          lon < -124 ? (lon < -125 ? { x: 100, y: 100 } : { x: 106, y: 100 }) : { x: 300, y: 300 });
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const onRegionSelect = jest.fn();
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark, onRegionSelect)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        expect(onRegionSelect).not.toHaveBeenCalled();
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("0");
+      });
+
+      it("lets a scrub after the dive win over the dive hour", async () => {
+        mockMapZoom = 1.6;
+        global.fetch = timelineFetch as unknown as typeof fetch;
+        const { InteractiveMap } = await import("@/components/map/interactive-map");
+        render(<InteractiveMap {...timelineProps(withDark)} />);
+        await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
+        await waitFor(() => expect(slider()).toHaveValue("0"));
+        tapRegion("oregon");
+        await waitFor(() => expect(slider()).toHaveValue("3"));
+        fireEvent.change(slider(), { target: { value: "5" } });
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(slider()).toHaveValue("5");
+      });
     });
 
     it("draws no region dots with the flag off, and the beach dots as today", async () => {

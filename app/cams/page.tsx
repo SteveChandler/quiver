@@ -237,7 +237,7 @@ export default async function CamsHubPage() {
                 },
                 {
                   href: "/beaches/usa",
-                  title: "Browse All Beaches",
+                  title: "Browse US Beaches",
                   desc: "Find surf spots by state and city",
                 },
                 {

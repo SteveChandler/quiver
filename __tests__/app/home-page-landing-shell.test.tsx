@@ -18,7 +18,7 @@ jest.mock("@/components/landing-page/landing-page-ssr-section", () => ({
   LandingPageSSRSection: () => <section data-testid="landing-ssr-section" />,
 }));
 
-import Home from "@/app/page";
+import Home, { metadata } from "@/app/page";
 
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
@@ -42,4 +42,27 @@ describe("home page landing shell", () => {
     expect(mockHeadersGet).not.toHaveBeenCalled();
   });
 
+  it("stays static with the landing_refresh_v2 flag on", () => {
+    const original = process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED;
+    process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED = "true";
+    mockHeadersGet.mockReturnValue(IPHONE_UA);
+    try {
+      render(Home());
+      expect(screen.getByTestId("auth-aware-wrapper")).toBeInTheDocument();
+      expect(mockHeadersGet).not.toHaveBeenCalled();
+    } finally {
+      if (original === undefined) delete process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED;
+      else process.env.NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED = original;
+    }
+  });
+
+  it("names iPhone and Android in metadata and app links", () => {
+    expect(metadata.title).toBe("Quiver | Surf Forecast App for iPhone and Android");
+    expect(metadata.appLinks?.android).toEqual({
+      package: "app.quiversurf.surf",
+      url: expect.stringMatching(
+        /^https:\/\/go\.quiversurf\.app\/app\/handoff\?source=app_links&surface=metadata&placement=android_app_link$/,
+      ),
+    });
+  });
 });

@@ -265,7 +265,7 @@ test.describe('Guest Landing - Zine Field Guide', () => {
   test('shows defensible proof stats', async ({ page }) => {
     const proofSection = page.getByTestId('field-guide-proof');
     await expect(proofSection).toBeVisible({ timeout: 5000 });
-    await expect(proofSection.getByText('10-day')).toBeVisible();
+    await expect(proofSection.getByText('14-day')).toBeVisible();
     await expect(proofSection.getByText('Every 3 hours')).toBeVisible();
     await expect(proofSection.getByText('Sharper calls')).toBeVisible();
   });
@@ -273,7 +273,7 @@ test.describe('Guest Landing - Zine Field Guide', () => {
   test('shows coverage and comparison context', async ({ page }) => {
     const coverageSection = page.getByTestId('field-guide-coverage');
     await expect(coverageSection).toBeVisible({ timeout: 5000 });
-    await expect(coverageSection.getByText('279+')).toBeVisible();
+    await expect(coverageSection.getByText('570+')).toBeVisible();
     await expect(coverageSection.getByText(/US coasts, Hawaii/i)).toBeVisible();
     await expect(
       coverageSection.getByRole('link', { name: /vs surfline/i }),
