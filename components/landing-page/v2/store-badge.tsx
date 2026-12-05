@@ -132,3 +132,63 @@ export function LandingStoreButtons({
     </div>
   );
 }
+
+/*
+ * Apple allows one App Store badge per layout, so later slots use text. The
+ * face is the nav's orange pill (v2 primary), at 44 px for touch, with the
+ * badges' orange focus ring.
+ */
+export const STORE_TEXT_BUTTON_CLASS =
+  "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#F78E42] px-[18px] py-2 text-[14.5px] font-bold text-[#11100D] no-underline transition hover:bg-[#FDB84B] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
+
+/**
+ * The same tracked links and analytics values as LandingStoreButtons, with
+ * text in place of the badge art. Desktop: two text links, no QR.
+ */
+export function LandingStoreTextButtons({
+  platform,
+  source,
+  surface,
+  placement,
+  className,
+}: LandingStoreButtonsProps): ReactElement {
+  if (platform !== "desktop") {
+    return (
+      <NativeAppFunnelCta
+        platform={platform}
+        source={source}
+        surface={surface}
+        placement={placement}
+        variant={LANDING_V2_VARIANT}
+        className={cn(STORE_TEXT_BUTTON_CLASS, className)}
+        iosLabel="Get the app"
+        androidLabel="Get the app"
+      />
+    );
+  }
+
+  return (
+    <div
+      className={cn("flex flex-wrap items-center gap-3", className)}
+      data-testid="landing-v2-store-text-desktop"
+    >
+      <IosAppStoreCta
+        source={source}
+        surface={surface}
+        placement={placement}
+        className={STORE_TEXT_BUTTON_CLASS}
+      >
+        App Store
+      </IosAppStoreCta>
+      <AndroidWaitlistCta
+        source={source}
+        surface={surface}
+        placement={placement}
+        className={STORE_TEXT_BUTTON_CLASS}
+        publicPlayHandoff
+      >
+        Google Play
+      </AndroidWaitlistCta>
+    </div>
+  );
+}

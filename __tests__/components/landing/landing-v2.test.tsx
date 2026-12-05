@@ -145,48 +145,61 @@ describe("LandingV2 sections", () => {
     );
   });
 
-  it("gives desktop the QR and both badges", async () => {
+  // Apple permits one App Store badge per layout. The desktop hero shows
+  // chips, so the tour holds desktop's one badge pair and the QR.
+  it("gives desktop one badge pair and one QR, in the tour, and text store links in the final CTA", async () => {
     render(<LandingV2 platform="desktop" />);
     await screen.findByText("La Jolla Shores");
 
-    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(2);
-    for (const qr of screen.getAllByTestId("send-to-phone")) {
-      expect(qr).toHaveAttribute("data-email", "false");
-      expect(qr).toHaveAttribute("data-variant", "landing_v2");
-    }
-    const appStore = screen.getAllByAltText("Download on the App Store");
-    const googlePlay = screen.getAllByAltText("Get it on Google Play");
-    expect(appStore).toHaveLength(2);
-    expect(googlePlay).toHaveLength(2);
-    // The official artwork, not text drawn to look like it.
-    expect(appStore[0].getAttribute("src")).toContain("/images/store-badges/app-store-badge.svg");
-    expect(googlePlay[0].getAttribute("src")).toContain("/images/store-badges/google-play-badge.png");
-    expect(screen.queryByText("App Store")).toBeNull();
-    expect(screen.queryByText("Google Play")).toBeNull();
+    const appStoreBadges = document.querySelectorAll('[data-store-badge="app_store"]');
+    const playBadges = document.querySelectorAll('[data-store-badge="google_play"]');
+    expect(appStoreBadges).toHaveLength(1);
+    expect(playBadges).toHaveLength(1);
+    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(1);
+    const tourSection = screen.getByTestId("landing-v2-tour");
+    expect(tourSection).toContainElement(appStoreBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(playBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(screen.getByTestId("send-to-phone"));
+    expect(screen.getAllByText("App Store")).toHaveLength(1);
+    expect(screen.getAllByText("Google Play")).toHaveLength(1);
+    const iosSources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
+    const androidSources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
+    expect(iosSources).toEqual(["landing_tour", "landing_final"]);
+    expect(androidSources).toEqual(["landing_tour", "landing_final"]);
     const tour = screen.getByTestId("landing-v2-tour");
-    expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-source", "landing_tour");
     expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-placement", "tour");
   });
 
-  it("gives an Android phone one Google Play badge per slot, no QR and no App Store", async () => {
+  it("gives an Android phone one Google Play badge, in the hero, and text buttons after it", async () => {
     render(<LandingV2 platform="android" />);
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByAltText("Download on the App Store")).toBeNull();
-    expect(screen.getAllByAltText("Get it on Google Play")).toHaveLength(3);
+    expect(document.querySelectorAll('[data-store-badge="app_store"]')).toHaveLength(0);
+    const badges = document.querySelectorAll('[data-store-badge="google_play"]');
+    expect(badges).toHaveLength(1);
+    // The official artwork, not text drawn to look like it.
+    expect(badges[0].getAttribute("src")).toContain("/images/store-badges/google-play-badge.png");
+    expect(within(screen.getByTestId("landing-v2-hero")).getByAltText("Get it on Google Play")).toBe(badges[0]);
+    expect(screen.getAllByText("Get the app")).toHaveLength(2);
     expect(screen.queryByRole("link", { name: "Surf near me" })).toBeNull();
     const sources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
     expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
   });
 
-  it("gives an iPhone one App Store badge per slot and no QR", async () => {
+  it("gives an iPhone one App Store badge, in the hero, and text buttons after it", async () => {
     render(<LandingV2 platform="ios" />);
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByAltText("Get it on Google Play")).toBeNull();
-    expect(screen.getAllByAltText("Download on the App Store")).toHaveLength(3);
+    expect(document.querySelectorAll('[data-store-badge="google_play"]')).toHaveLength(0);
+    const badges = document.querySelectorAll('[data-store-badge="app_store"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].getAttribute("src")).toContain("/images/store-badges/app-store-badge.svg");
+    expect(within(screen.getByTestId("landing-v2-hero")).getByAltText("Download on the App Store")).toBe(badges[0]);
+    expect(screen.getAllByText("Get the app")).toHaveLength(2);
+    const sources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
+    expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
   });
 });
 
