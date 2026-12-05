@@ -155,16 +155,22 @@ export function selectTitle(args: SelectTitleArgs): SelectedTitle {
     ? topRanked[hashIndex(`${args.userId}${args.eventKey}`, topRanked.length)]
     : undefined;
 
-  // Fair days come often, so a spent fair pool reuses its least recently sent fitting title rather
-  // than the bare "{beach} {window}". recentTitleIds is most recent first for this pool.
-  const leastRecent = !selected && args.pool === "daily_fair"
-    ? [...tagMatches].sort((left, right) => lastUse(args.recentTitleIds, right.id) - lastUse(args.recentTitleIds, left.id))[0]
-    : undefined;
-  if (leastRecent) {
-    const renderedTitle = pushTitle(renderTemplate(leastRecent.title, args.vars));
-    return titleLength(renderedTitle) <= TITLE_MAX_CHARS
-      ? { id: leastRecent.id, title: renderedTitle, body: renderTemplate(leastRecent.body, args.vars), fallback: false }
-      : { id: "fallback", title: fallbackTitle(args.pool, args.vars), body: renderTemplate(leastRecent.body, args.vars), fallback: true };
+  // Fair days come often, so a fair pool with no fitting unspent title reuses the least recently sent
+  // tag match that renders within the limit, rather than the bare "{beach} {window}".
+  // recentTitleIds is most recent first for this pool.
+  const fairReuse = (): SelectedTitle | null => {
+    if (args.pool !== "daily_fair") return null;
+    const reuse = [...tagMatches]
+      .sort((left, right) => lastUse(args.recentTitleIds, right.id) - lastUse(args.recentTitleIds, left.id))
+      .map((entry) => ({ entry, title: pushTitle(renderTemplate(entry.title, args.vars)) }))
+      .find(({ title }) => titleLength(title) <= TITLE_MAX_CHARS);
+    return reuse
+      ? { id: reuse.entry.id, title: reuse.title, body: renderTemplate(reuse.entry.body, args.vars), fallback: false }
+      : null;
+  };
+  if (!selected) {
+    const reused = fairReuse();
+    if (reused) return reused;
   }
 
   if (!selected) {
@@ -206,6 +212,8 @@ export function selectTitle(args: SelectTitleArgs): SelectedTitle {
       fallback: false,
     };
   }
+  const reused = fairReuse();
+  if (reused) return reused;
 
   return {
     id: "fallback",

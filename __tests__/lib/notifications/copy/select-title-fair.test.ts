@@ -77,6 +77,17 @@ describe("daily_fair title pool", () => {
     expect(fair({ recentTitleIds: ["f01", "f02", "f03"] }).id).toBe("f04");
   });
 
+  it("skips a reused title that is too long and takes the next least recent one that fits", () => {
+    const vars = { beach: "Sunset Cliffs", window: "1 to 5:03 PM" };
+    // "Fun, not epic. Sunset Cliffs 1 to 5:03 PM" is 41 characters; "Good enough." fits at 39.
+    const spent = fair({ vars, recentTitleIds: ["f04", "f02", "f01", "f03"] });
+    expect(spent).toMatchObject({ id: "f01", title: "Good enough. Sunset Cliffs 1 to 5:03 PM", fallback: false });
+    // The one unspent title is too long: reuse the least recent spent title that fits.
+    const unspentTooLong = fair({ vars, recentTitleIds: ["f01", "f02", "f04"] });
+    expect(unspentTooLong).toMatchObject({ id: "f04", fallback: false });
+    expect([...unspentTooLong.title].length).toBeLessThanOrEqual(TITLE_MAX_CHARS);
+  });
+
   it("reuses the least recently sent fitting title when every fitting title is spent, never the bare fallback", () => {
     // Most recent first: f04 went out longest ago.
     expect(fair({ recentTitleIds: ["f01", "f03", "f02", "f04"] })).toMatchObject({ id: "f04", fallback: false, title: "Get a few. Blacks 8 to 10 AM" });
