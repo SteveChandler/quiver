@@ -19,7 +19,7 @@ import { zonedFormatter } from "@/lib/utils/zoned-formatter";
  * missing is left out.
  */
 
-const DAILY_CALL_BODY_MAX_CHARS = 240;
+export const DAILY_CALL_BODY_MAX_CHARS = 240;
 /** Below this a period is not named in the push. */
 const NAMED_PERIOD_S = 10;
 const NOON_MINUTES = 12 * 60;
@@ -112,7 +112,7 @@ function isOffshore(row: DailyCallBodyRow, beach: DailyCallBodyBeach): boolean {
 
 const minuteFormatter = zonedFormatter("en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
 
-function localMinutes(iso: string, timezone: string): number {
+export function localMinutes(iso: string, timezone: string): number {
   const parts = minuteFormatter(timezone).formatToParts(new Date(iso));
   const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
   return hour * 60 + Number(parts.find((part) => part.type === "minute")?.value ?? 0);
@@ -181,7 +181,11 @@ function windClause(input: DailyCallBodyInput): string | null {
   return speed < LIGHT_WIND_MPH ? "with light offshore wind" : `with ${Math.round(speed)} mph offshore wind`;
 }
 
-function conditionsSentence(input: DailyCallBodyInput): string | null {
+/**
+ * The conditions sentence's two halves: the size ("Chest high, 3–4 ft at 12s") and the wind clause
+ * ("with light offshore wind all morning"). Null when the wave size or the wind is missing.
+ */
+export function conditionsParts(input: DailyCallBodyInput): { size: string; wind: string } | null {
   const height = numberOf(input.sourceForecast.wave_height);
   if (height === null) return null;
   const wind = windClause(input);
@@ -189,8 +193,26 @@ function conditionsSentence(input: DailyCallBodyInput): string | null {
   const period = numberOf(input.sourceForecast.wave_period);
   const periodText = period !== null && period >= NAMED_PERIOD_S ? ` at ${Math.round(period)}s` : "";
   const range = rangeText(height);
-  if (range === "Flat") return `Flat${periodText}, ${wind}.`;
-  return `${heightWord(range, height)}, ${range}${periodText}, ${wind}.`;
+  if (range === "Flat") return { size: `Flat${periodText}`, wind };
+  return { size: `${heightWord(range, height)}, ${range}${periodText}`, wind };
+}
+
+function conditionsSentence(input: DailyCallBodyInput): string | null {
+  const parts = conditionsParts(input);
+  return parts ? `${parts.size}, ${parts.wind}.` : null;
+}
+
+/** The top band of the height word the body prints for this height ("waist" for "Waist high, 2–3 ft"). */
+export function heightWordTopBand(heightFt: number): string {
+  const range = rangeText(heightFt);
+  if (range === "Flat") return "flat";
+  return forecastBandRange(range, heightFt)?.high ?? "flat";
+}
+
+/** The beach's own reading of a row's wind, by the classification the body uses for "offshore". */
+export function rowWindSide(row: DailyCallBodyRow, beach: DailyCallBodyBeach): "offshore" | "onshore" | "cross-shore" | null {
+  if (row.wind_direction_deg == null) return null;
+  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, beach.wind_offshore_tol_deg, beach.aspect_deg);
 }
 
 interface TideTurn {
@@ -274,6 +296,11 @@ function tideFromRows(rows: readonly DailyCallBodyRow[] | null, window: DailyCal
   return null;
 }
 
+/** The tide through the window, from the station table, then the samples, then the serving rows; null when none can say it. */
+export function tideStatement(input: DailyCallBodyInput): string | null {
+  return tideFromStation(input) ?? tideFromSamples(input) ?? tideFromRows(input.servingForecasts, input.window);
+}
+
 /**
  * An end driver is a real cause, so its limitSentence stays; a tide driver already speaks for the tide.
  * Otherwise the window's end is only the end of a display block, so no "Good until" is written.
@@ -285,7 +312,7 @@ function limitAndTideClauses(input: DailyCallBodyInput): { clauses: Array<{ kind
     return { clauses: [{ kind: "tide", text: limitSentence(window.drivers, window.end, timezone) }], tideMissing: false };
   }
   const limit = end ? [{ kind: "limit" as const, text: limitSentence(window.drivers, window.end, timezone) }] : [];
-  const tide = tideFromStation(input) ?? tideFromSamples(input) ?? tideFromRows(input.servingForecasts, window);
+  const tide = tideStatement(input);
   return {
     clauses: [...limit, ...(tide ? [{ kind: "tide" as const, text: tide }] : [])],
     tideMissing: tide === null,
