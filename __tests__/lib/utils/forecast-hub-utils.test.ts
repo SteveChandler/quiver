@@ -295,12 +295,70 @@ describe("forecast-hub-utils", () => {
   });
 
   describe("getCachedRegionalForecastPageData", () => {
-    it("revives cached summary dates without viewer-specific state", async () => {
+    beforeEach(() => {
       (getBeachesFromDb as jest.Mock).mockResolvedValue({
         success: true,
         data: mockBeaches,
       });
       (getBeachesForRegion as jest.Mock).mockReturnValue([mockBeaches[0]]);
+    });
+
+    it("rejects the cached page load when the batch forecast read fails", async () => {
+      const { id: beachId } = mockBeaches[0];
+      jest.mocked(getBatchFreshForecastsFromCache).mockResolvedValue(
+        new Map([[beachId, {
+          beachId,
+          forecasts: [],
+          metadata: {
+            cached: false,
+            stale: false,
+            missing: true,
+            readFailed: true,
+            reason: "Database error: canceling statement due to statement timeout",
+          },
+        }]]),
+      );
+      jest.mocked(aggregateRegionalForecast).mockReturnValue(
+        createEmptyRegionalSummary(mockRegion1),
+      );
+
+      await expect(getCachedRegionalForecastPageData(mockRegion1)).rejects.toThrow(
+        "Unable to load forecasts for region: test-region-1",
+      );
+      expect(aggregateRegionalForecast).not.toHaveBeenCalled();
+    });
+
+    it("loads the cached page when a beach has no forecast rows", async () => {
+      const beach = mockBeaches[0];
+      jest.mocked(getBatchFreshForecastsFromCache).mockResolvedValue(
+        new Map([[beach.id, {
+          beachId: beach.id,
+          forecasts: [],
+          metadata: {
+            cached: false,
+            stale: false,
+            missing: true,
+            reason: "No forecast data in cache - waiting for background job",
+          },
+        }]]),
+      );
+      jest.mocked(aggregateRegionalForecast).mockReturnValue(
+        createEmptyRegionalSummary(mockRegion1),
+      );
+
+      const result = await getCachedRegionalForecastPageData(mockRegion1);
+
+      expect(result.beaches).toEqual([beach]);
+      expect(aggregateRegionalForecast).toHaveBeenCalledWith(
+        mockRegion1,
+        [beach],
+        new Map(),
+        { now: expect.any(Date) },
+      );
+      expect(result.summary.stats.beachesWithData).toBe(0);
+    });
+
+    it("revives cached summary dates without viewer-specific state", async () => {
       (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(
         new Map(),
       );
