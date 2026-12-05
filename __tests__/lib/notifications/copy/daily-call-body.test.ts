@@ -151,7 +151,7 @@ describe("writeDailyCallBody", () => {
       const strong = row({ wind_speed: "12", wind_direction: "WNW", wind_direction_deg: 290 });
       expect(body({ sourceForecast: strong, servingForecasts: [strong, row()] })).toContain("4–5 ft, with 12 mph WNW wind.");
       const offshore = row({ wind_speed: "12", wind_direction: "E", wind_direction_deg: 90 });
-      expect(body({ sourceForecast: offshore, servingForecasts: [offshore] })).toContain("4–5 ft, with 12 mph E offshore wind.");
+      expect(body({ sourceForecast: offshore, servingForecasts: [offshore] })).toContain("4–5 ft, with 12 mph offshore wind.");
     });
 
     it("makes no every-row claim when a serving row has unknown wind or rows were not carried", () => {
@@ -327,6 +327,11 @@ describe("writeDailyCallBody", () => {
     expect(body()).not.toMatch(/Good size|NWS/);
     expect(body({ boardClass: "mid-length" })).toMatch(/Good size for your mid-length\.$/);
     expect(body({ hazardSentence: HAZARD_SENTENCES.high_surf })).toMatch(/NWS high surf advisory in effect\.$/);
+  });
+
+  it("leaves out a comparison that names no reason", () => {
+    expect(body({ comparison: "Rated higher than Blacks today" })).not.toContain("Rated higher");
+    expect(body({ comparison: "Less wind than Blacks today" })).toMatch(/^Less wind than Blacks today\. /);
   });
 
   it("puts the comparison first as its own sentence", () => {

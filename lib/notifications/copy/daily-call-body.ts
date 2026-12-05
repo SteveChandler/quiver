@@ -5,7 +5,9 @@ import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
-import { formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase } from "@/lib/notifications/copy/daily-call-copy";
+import {
+  comparisonNamesReason, formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase,
+} from "@/lib/notifications/copy/daily-call-copy";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { interpolateTideHeight } from "@/lib/utils/tide-interpolation";
@@ -169,8 +171,10 @@ function windClause(input: DailyCallBodyInput): string | null {
       return `with light${offshore ? " offshore" : ""} wind${dayPartSuffix(input, holds)}`;
     }
   }
-  const phrase = windPhrase(source);
-  return `with ${isOffshore(source, beach) ? phrase.replace(/ wind$/, " offshore wind") : phrase}`;
+  if (!isOffshore(source, beach)) return `with ${windPhrase(source)}`;
+  // "Offshore" already says where the wind blows from; a compass point beside it reads as two directions.
+  const speed = numberOf(source.wind_speed) as number;
+  return speed < LIGHT_WIND_MPH ? "with light offshore wind" : `with ${Math.round(speed)} mph offshore wind`;
 }
 
 function conditionsSentence(input: DailyCallBodyInput): string | null {
@@ -293,7 +297,9 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
   if (conditions === null) return null;
   const limitAndTide = limitAndTideClauses(input);
   const clauses: Array<{ kind: ClauseKind; text: string }> = [
-    ...(input.comparison ? [{ kind: "comparison" as const, text: `${input.comparison}.` }] : []),
+    // "Rated higher than X today" names no reason, so as its own sentence it says nothing the surfer can use.
+    ...(input.comparison && comparisonNamesReason(input.comparison)
+      ? [{ kind: "comparison" as const, text: `${input.comparison}.` }] : []),
     { kind: "conditions", text: conditions },
     ...limitAndTide.clauses,
     ...(input.boardClass ? [{ kind: "board" as const, text: boardSizeSentence(input.boardClass) }] : []),
