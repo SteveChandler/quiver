@@ -60,7 +60,7 @@ LandingV2             no <main>: the providers' <main id="main-content"> holds i
   LandingTomorrowCards  client fetch of /api/landing/tomorrow?region=<slug>
   LandingTour         3 app screens, scroll-snap, tabs, arrows, store buttons
   LandingFilmBand     42 s launch film (LANDING_FILM), click to play; null = no band
-  LandingProof        PUBLIC_BREAK_COUNT_LABEL, 10-day, every 3 hours
+  LandingProof        PUBLIC_BREAK_COUNT_LABEL, 14-day, every 3 hours
   LandingQuotesCarousel  5 quotes, 6 s auto-advance, holds on hover/focus
   LandingFinalCta     photo + LandingStoreButtons
 ```

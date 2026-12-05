@@ -126,7 +126,7 @@ describe("LandingV2 sections", () => {
 
     const proof = screen.getByTestId("landing-v2-proof");
     expect(proof).toHaveTextContent(
-      `${PUBLIC_BREAK_COUNT_LABEL} breaks. 10-day forecast. Updated every 3 hours.`,
+      `${PUBLIC_BREAK_COUNT_LABEL} breaks. 14-day forecast. Updated every 3 hours.`,
     );
     expect(proof).toHaveTextContent("From NOAA buoys, tide stations and wave models. Free to start.");
     expect(document.body.textContent).not.toMatch(/13-day/);
