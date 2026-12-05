@@ -5,6 +5,7 @@
 import { writeDailyCallBody, type DailyCallBodyInput, type DailyCallBodyRow } from "@/lib/notifications/copy/daily-call-body";
 import { swellPhrase } from "@/lib/notifications/copy/daily-call-copy";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
+import { HAZARD_SENTENCES } from "@/lib/alerts/swell-outlook/first-sighting";
 
 const TZ = "America/Los_Angeles";
 // Offshore wind blows from 90° at this beach; 270° is straight onshore.
@@ -38,17 +39,29 @@ function row(overrides: Partial<DailyCallBodyRow> = {}): DailyCallBodyRow {
   };
 }
 
+// Sunrise 6:41 AM and sunset 7:03 PM PDT.
+const DAYLIGHT = { sunrise: "2026-09-16T13:41:00.000Z", sunset: "2026-09-17T02:03:00.000Z" };
+/** Calm offshore rows every hour from 5 AM to 9 PM PDT, with `changes` applied by local hour. */
+function dayRows(changes: Record<number, Partial<DailyCallBodyRow>> = {}): DailyCallBodyRow[] {
+  return Array.from({ length: 17 }, (_, index) => {
+    const localHour = 5 + index;
+    return row({ forecast_at: new Date(Date.parse("2026-09-16T12:00:00.000Z") + index * 3_600_000).toISOString(), ...changes[localHour] });
+  });
+}
+
 function input(overrides: Partial<DailyCallBodyInput> = {}): DailyCallBodyInput {
   const source = overrides.sourceForecast ?? row();
   return {
     sourceForecast: source,
-    servingForecasts: [source, row({ forecast_at: "2026-09-16T23:00:00.000Z" })],
+    servingForecasts: [source, row({ forecast_at: "2026-09-17T00:00:00.000Z" })],
+    dayForecasts: dayRows(),
+    daylight: DAYLIGHT,
     beach: BEACH,
     window: { ...AFTERNOON, drivers: [] },
     timezone: TZ,
     comparison: null,
     boardClass: null,
-    hazard: null,
+    hazardSentence: null,
     tideSamples: RISING_TO_6PM,
     ...overrides,
   };
@@ -62,8 +75,8 @@ function body(overrides: Partial<DailyCallBodyInput> = {}): string {
 
 describe("writeDailyCallBody", () => {
   it("writes the approved go-day shape", () => {
-    expect(body({ boardClass: "shortboard", hazard: "high_rip_current" })).toBe(
-      "Shoulder high, 4–5 ft, and calm all afternoon. Rising tide the whole window, high at 6 PM. "
+    expect(body({ boardClass: "shortboard", hazardSentence: HAZARD_SENTENCES.high_rip_current })).toBe(
+      "Shoulder high, 4–5 ft, and calm all afternoon. Rising tide the whole window. "
       + "Good size for your shortboard. NWS beach hazards statement out for rip currents.",
     );
   });
@@ -155,6 +168,39 @@ describe("writeDailyCallBody", () => {
       const strong = row({ wind_speed: "12", wind_direction: "W", wind_direction_deg: 270 });
       expect(body({ sourceForecast: strong, servingForecasts: [strong] })).toContain("with 12 mph W wind.");
     });
+
+    it("adds the day-part only when every daylight row of that half holds the same wind", () => {
+      // A 4 PM row outside the window blows 12 mph: calm inside the window, not all afternoon.
+      expect(body({ dayForecasts: dayRows({ 16: { wind_speed: "12" } }) })).toContain("4–5 ft, and calm.");
+      expect(body({ dayForecasts: dayRows({ 18: { wind_speed: "1" } }) })).toContain("4–5 ft, and calm.");
+      // A light-offshore claim needs every row of the half offshore too.
+      const light = row({ wind_speed: "3" });
+      const lightDay = (changes: Record<number, Partial<DailyCallBodyRow>>) =>
+        dayRows(Object.fromEntries([12, 13, 14, 15, 16, 17, 18, 19].map((hour) => [hour, { wind_speed: "3", ...changes[hour] }])));
+      expect(body({ sourceForecast: light, servingForecasts: [light], dayForecasts: lightDay({}) }))
+        .toContain("with light offshore wind all afternoon.");
+      expect(body({ sourceForecast: light, servingForecasts: [light], dayForecasts: lightDay({ 18: { wind_direction_deg: 270 } }) }))
+        .toContain("with light offshore wind.");
+      // The morning half is first light to noon.
+      expect(body({ window: { ...MORNING, drivers: [] }, dayForecasts: dayRows({ 11: { wind_speed: "8" } }) })).toContain("and calm.");
+      expect(body({ window: { ...MORNING, drivers: [] }, dayForecasts: dayRows({ 6: { wind_speed: "8" } }) })).toContain("and calm.");
+    });
+
+    it("ignores rows outside usable daylight and rows of the other half", () => {
+      expect(body({ dayForecasts: dayRows({ 20: { wind_speed: "15" }, 21: { wind_speed: "15" } }) }))
+        .toContain("and calm all afternoon.");
+      expect(body({ dayForecasts: dayRows({ 9: { wind_speed: "15" } }) })).toContain("and calm all afternoon.");
+      expect(body({ window: { ...MORNING, drivers: [] }, dayForecasts: dayRows({ 5: { wind_speed: "15" }, 14: { wind_speed: "15" } }) }))
+        .toContain("and calm all morning.");
+    });
+
+    it("adds no day-part without the day's rows, the sun times, or known wind in every row", () => {
+      expect(body({ dayForecasts: null })).toContain("4–5 ft, and calm.");
+      expect(body({ daylight: null })).toContain("4–5 ft, and calm.");
+      expect(body({ dayForecasts: dayRows({ 17: { wind_speed: null } }) })).toContain("4–5 ft, and calm.");
+      // No row in the afternoon half at all.
+      expect(body({ dayForecasts: dayRows().slice(0, 7) })).toContain("4–5 ft, and calm.");
+    });
   });
 
   describe("limit and tide", () => {
@@ -163,31 +209,29 @@ describe("writeDailyCallBody", () => {
     }];
     const result = (overrides: Partial<DailyCallBodyInput>) => writeDailyCallBody(input(overrides))!;
 
-    it("with no end driver, writes no Good-until and names the tide's way and the next high", () => {
+    // Hourly samples cannot time a turn to the minute the app's station table prints, so no turn time is written.
+    it("with no end driver, writes no Good-until and names the tide's way with no turn time", () => {
       const text = body();
       expect(text).not.toContain("Good until");
-      expect(text).toContain("Rising tide the whole window, high at 6 PM.");
+      expect(text).toContain("Rising tide the whole window.");
+      expect(text).not.toMatch(/high at|\d PM\./);
     });
 
-    it("names a dropping tide and the next low", () => {
+    it("names a dropping tide with no turn time", () => {
       expect(body({ tideSamples: samples([4.3, 4, 3.5, 3, 2.5, 2, 1.5, 1.2, 1.5]) }))
-        .toContain("Dropping tide the whole window, low at 6 PM.");
+        .toContain("Dropping tide the whole window.");
     });
 
-    it("leaves the turn time out when the samples stop before the turn", () => {
-      expect(body({ tideSamples: samples([1, 1.5, 2, 2.5, 3, 3.5, 4]) })).toContain("Rising tide the whole window.");
-    });
-
-    it("names a turn inside the window", () => {
-      expect(body({ tideSamples: HIGH_AT_3PM })).toContain("High tide at 3 PM, mid-window.");
-      expect(body({ tideSamples: samples([4, 3, 2, 1.2, 0.8, 1.2, 2, 3, 3.5]) })).toContain("Low tide at 3 PM, mid-window.");
+    it("names a turn inside the window with no time", () => {
+      expect(body({ tideSamples: HIGH_AT_3PM })).toContain("High tide mid-window.");
+      expect(body({ tideSamples: samples([4, 3, 2, 1.2, 0.8, 1.2, 2, 3, 3.5]) })).toContain("Low tide mid-window.");
     });
 
     it("keeps a non-tide end driver's sentence and adds the tide sentence", () => {
       expect(body({ window: { ...AFTERNOON, drivers: endDriver("wind", "wind reaches 10mph") } }))
-        .toContain("Best before the wind picks up around 5:03 PM. Rising tide the whole window, high at 6 PM.");
+        .toContain("Best before the wind picks up around 5:03 PM. Rising tide the whole window.");
       expect(body({ window: { ...AFTERNOON, drivers: endDriver("daylight", "sunset") } }))
-        .toContain("Good until dark around 5:03 PM. Rising tide the whole window, high at 6 PM.");
+        .toContain("Good until dark around 5:03 PM. Rising tide the whole window.");
     });
 
     it("keeps a tide end driver's sentence alone, with no second tide sentence", () => {
@@ -200,8 +244,24 @@ describe("writeDailyCallBody", () => {
       expect(result({ tideSamples: null })).toMatchObject({ tideMissing: false });
       expect(body({ tideSamples: null })).toContain("Rising tide the whole window.");
       const falling = row({ tide_status: "falling" });
-      expect(body({ tideSamples: null, sourceForecast: falling, servingForecasts: [falling, row({ tide_status: "Falling" })] }))
+      expect(body({ tideSamples: null, sourceForecast: falling, servingForecasts: [falling, row({ forecast_at: "2026-09-17T00:00:00.000Z", tide_status: "Falling" })] }))
         .toContain("Dropping tide the whole window.");
+    });
+
+    it("claims the whole window from rows only with two rows reaching within an hour of each edge", () => {
+      const at = (iso: string) => row({ forecast_at: iso });
+      // Window 1:00 to 5:03 PM: the first row by 2:00 PM, the last from 4:03 PM.
+      expect(result({ tideSamples: null, servingForecasts: [at("2026-09-16T21:00:00.000Z"), at("2026-09-16T23:03:00.000Z")] }))
+        .toMatchObject({ tideMissing: false, body: expect.stringContaining("Rising tide the whole window.") });
+      for (const servingForecasts of [
+        [at("2026-09-16T20:00:00.000Z")],
+        [at("2026-09-16T21:01:00.000Z"), at("2026-09-17T00:00:00.000Z")],
+        [at("2026-09-16T20:00:00.000Z"), at("2026-09-16T23:02:00.000Z")],
+      ]) {
+        const written = result({ tideSamples: null, servingForecasts });
+        expect(written.tideMissing).toBe(true);
+        expect(written.body).not.toContain("tide");
+      }
     });
 
     it("leaves the tide out and flags it when no data can say it", () => {
@@ -226,7 +286,7 @@ describe("writeDailyCallBody", () => {
   it("adds the board and hazard sentences only with their data", () => {
     expect(body()).not.toMatch(/Good size|NWS/);
     expect(body({ boardClass: "mid-length" })).toMatch(/Good size for your mid-length\.$/);
-    expect(body({ hazard: "high_surf" })).toMatch(/NWS high surf advisory in effect\.$/);
+    expect(body({ hazardSentence: HAZARD_SENTENCES.high_surf })).toMatch(/NWS high surf advisory in effect\.$/);
   });
 
   it("puts the comparison first as its own sentence", () => {
@@ -242,7 +302,7 @@ describe("writeDailyCallBody", () => {
   describe("240-character cap", () => {
     const full = {
       boardClass: "fish" as const,
-      hazard: "high_rip_current" as const,
+      hazardSentence: HAZARD_SENTENCES.high_rip_current,
       window: { ...AFTERNOON, drivers: [{ kind: "wind" as const, edge: "end" as const, at: AFTERNOON.end, approximate: true, label: "wind" }] },
     };
     const shortComparison = "Bigger than Blacks today";
@@ -270,6 +330,32 @@ describe("writeDailyCallBody", () => {
       // Any comparison long enough to need a second drop goes itself, which always fits.
       expect(overBy(board.length + 2).clauses).toEqual([conditions, limit, tide, hazard]);
       for (const extra of [1, 50, 400]) expect(overBy(extra).body.length).toBeLessThanOrEqual(240);
+    });
+
+    // A long beach name in the comparison and a long hazard text reach the later drops.
+    describe("with a long comparison and a long hazard", () => {
+      const longComparison = `Bigger than ${"Long Beach Name ".repeat(6).trim()} today`;
+      const hazardOf = (length: number): string => `${"H".repeat(length - 1)}.`;
+      const withHazard = (length: number) =>
+        writeDailyCallBody(input({ ...full, comparison: longComparison, hazardSentence: hazardOf(length) }))!;
+      // The longest hazard that still fits beside these sentences.
+      const fitting = (...kept: string[]): number => 240 - kept.join(" ").length - 1;
+
+      it("drops the board, the comparison, then the limit", () => {
+        const result = withHazard(fitting(conditions, tide));
+        expect(result.clauses).toEqual([conditions, tide, hazardOf(fitting(conditions, tide))]);
+        expect(result.body).toHaveLength(240);
+      });
+
+      it("drops the tide after the limit", () => {
+        const length = fitting(conditions, tide) + 1;
+        expect(withHazard(length).clauses).toEqual([conditions, hazardOf(length)]);
+      });
+
+      it("drops the hazard last, leaving the conditions sentence", () => {
+        const length = fitting(conditions) + 1;
+        expect(withHazard(length).clauses).toEqual([conditions]);
+      });
     });
   });
 });

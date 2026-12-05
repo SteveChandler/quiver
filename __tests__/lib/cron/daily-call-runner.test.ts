@@ -314,6 +314,11 @@ describe("daily call beach-local forecast days", () => {
     const { result } = await build([evening]);
     expect(result.candidates[0]).toMatchObject({ servingForecasts: [evening] });
     expect(result.candidates[0]).toHaveProperty("tideSamples");
+    // The day's rows and sun times, for the v2 body's "all morning/afternoon".
+    expect(result.candidates[0]).toMatchObject({
+      dayForecasts: [evening],
+      daylight: { sunrise: expect.any(String), sunset: expect.any(String) },
+    });
   });
 
   it("does not judge a 02:00 HST row whose grid step ended at 05:00, even before that row has passed", async () => {
@@ -1007,7 +1012,28 @@ describe("shared ranking (flag on)", () => {
     await runDailyCallCron({ now, supabase, deps: mocked });
     const payload = (mocked.enqueue as jest.Mock).mock.calls[0][0].payload;
     expect(payload.body_version).toBe("v2");
-    expect(payload.reason).toBe("Waist high, 2–3 ft at 13s, with light wind all morning. Rising tide the whole window, high at 1 PM.");
+    expect(payload.reason).toBe("Waist high, 2–3 ft at 13s, with light wind all morning. Rising tide the whole window.");
+  });
+
+  it("checks the v2 day-part against the whole beach day, not only the window", async () => {
+    const mocked = sharedDeps(undefined, {
+      isBodyV2Enabled: () => true,
+      loadHazard: jest.fn(async () => null),
+      loadBoardsForPicks: jest.fn(async () => []),
+      loadBeachDay: jest.fn(async ({ beach }) => ({
+        forecasts: [
+          sharedForecast(beach.id),
+          sharedForecast(beach.id, { id: "second", forecast_at: "2026-09-16T18:00:00.000Z" }),
+          // 7 AM PDT, before the window: 14 mph. The 8 AM row serves the window's start, so 7 AM does not.
+          sharedForecast(beach.id, { id: "early", forecast_at: "2026-09-16T14:00:00.000Z", wind_speed: "14" }),
+          sharedForecast(beach.id, { id: "eight", forecast_at: "2026-09-16T15:00:00.000Z" }),
+        ],
+        tideSamples: null,
+      })),
+    });
+    await runDailyCallCron({ now, supabase, deps: mocked });
+    const payload = (mocked.enqueue as jest.Mock).mock.calls[0][0].payload;
+    expect(payload.reason).toMatch(/^Waist high, 2–3 ft at 13s, with light wind\./);
   });
 
   function slowRun(users: number, perUserMs: number) {

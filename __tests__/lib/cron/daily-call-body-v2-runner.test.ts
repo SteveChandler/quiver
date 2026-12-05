@@ -10,6 +10,8 @@ jest.mock("@/lib/scoring/personal-board", () => {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PoolBeach } from "@/lib/alerts/user-pool";
 import {
+  createDailyCallNwsLoader,
+  DAILY_CALL_HAZARD_BUDGET_MS,
   runDailyCallCron,
   type DailyCallCandidate,
   type DailyCallDeps,
@@ -89,6 +91,8 @@ function winner(): DailyCallCandidate & {
   timezone: string;
   servingForecasts: EnhancedForecastEntity[];
   tideSamples: Array<{ at: string; heightFt: number }> | null;
+  dayForecasts: EnhancedForecastEntity[];
+  daylight: { sunrise: string; sunset: string };
 } {
   const source = row();
   return {
@@ -111,6 +115,11 @@ function winner(): DailyCallCandidate & {
     tideSamples: [1, 1.5, 2, 2.5, 3, 3.3, 3].map((heightFt, hour) => ({
       at: new Date(Date.parse("2026-09-16T13:00:00.000Z") + hour * 3_600_000).toISOString(), heightFt,
     })),
+    // Light offshore every hour from 6 AM to 6 PM PDT.
+    dayForecasts: Array.from({ length: 13 }, (_, hour) => row({
+      id: `day-${hour}`, forecast_at: new Date(Date.parse("2026-09-16T13:00:00.000Z") + hour * 3_600_000).toISOString(),
+    })),
+    daylight: { sunrise: "2026-09-16T13:41:00.000Z", sunset: "2026-09-17T02:03:00.000Z" },
   };
 }
 
@@ -146,7 +155,7 @@ async function run(overrides: Partial<DailyCallDeps & DailyCallRankingDeps> = {}
 }
 
 const V2_BODY = "Chest high, 3–4 ft at 12s, with light offshore wind all morning. "
-  + "Best before the wind picks up around 9:40 AM. Rising tide the whole window, high at 11 AM.";
+  + "Best before the wind picks up around 9:40 AM. Rising tide the whole window.";
 
 describe("Daily Call v2 body flag", () => {
   const saved = process.env[DAILY_CALL_BODY_V2_ENABLED_FLAG];
@@ -193,12 +202,77 @@ describe("Daily Call v2 body flag", () => {
     expect(payload?.reason).toBe(`${V2_BODY} Good size for your shortboard.`);
 
     const tiny = { ...winner(), sourceForecast: row({ wave_height: "0.8" }) };
+    tiny.servingForecasts = [tiny.sourceForecast];
     const small = await run({
       isBodyV2Enabled: () => true,
       loadBoardsForPicks: jest.fn(async () => [thruster]),
       buildCandidates: jest.fn(async () => ({ candidates: [tiny], hadForecasts: true, noInWindowRowCount: 0 })),
     });
     expect(small.payload?.reason).not.toContain("Good size");
+  });
+
+  it("withholds the board sentence when the row serving the window's start disagrees with the source row", async () => {
+    const thruster: PersonalBoard = { id: "b1", name: "Thruster", board_type: "thruster" };
+    const withStartRow = (startRow: EnhancedForecastEntity) => {
+      const candidate = winner();
+      candidate.servingForecasts = [startRow, candidate.sourceForecast];
+      return run({
+        isBodyV2Enabled: () => true,
+        loadBoardsForPicks: jest.fn(async () => [thruster]),
+        buildCandidates: jest.fn(async () => ({ candidates: [candidate], hadForecasts: true, noInWindowRowCount: 0 })),
+      });
+    };
+    // The window opens on a row too small for the board.
+    const small = await withStartRow(row({ id: "start", wave_height: "0.8" }));
+    expect(small.payload?.reason).toBe(V2_BODY);
+
+    // The window opens on a row whose pick is another class.
+    const actual = jest.requireActual<typeof import("@/lib/scoring/personal-board")>("@/lib/scoring/personal-board");
+    jest.mocked(recommendBoard).mockImplementation((boards, forecast, beach, experience) => {
+      const pick = actual.recommendBoard(boards, forecast, beach, experience);
+      return pick && forecast.id === "start" ? { ...pick, boardClass: "fish" } : pick;
+    });
+    try {
+      const otherClass = await withStartRow(row({ id: "start" }));
+      expect(otherClass.payload?.reason).toBe(V2_BODY);
+    } finally {
+      jest.mocked(recommendBoard).mockImplementation(actual.recommendBoard);
+    }
+  });
+
+  it("reads the hazard and the boards at once", async () => {
+    const boardsRead = jest.fn(async () => []);
+    let boardsStartedFirst = false;
+    await run({
+      isBodyV2Enabled: () => true,
+      loadHazard: jest.fn(async () => {
+        await Promise.resolve();
+        boardsStartedFirst = boardsRead.mock.calls.length === 1;
+        return null;
+      }),
+      loadBoardsForPicks: boardsRead,
+    });
+    expect(boardsStartedFirst).toBe(true);
+  });
+
+  it("abandons a hazard read that never answers after its budget and still sends", async () => {
+    jest.useFakeTimers({ now });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const mocked = deps({ isBodyV2Enabled: () => true, loadHazard: jest.fn(() => new Promise<never>(() => undefined)) });
+      const running = runDailyCallCron({ now, supabase, deps: mocked });
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS - 1);
+      expect(mocked.enqueue).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mocked.enqueue).toHaveBeenCalledTimes(1);
+      const summary = await running;
+      expect(summary.sent).toBe(1);
+      expect(summary.skippedCounts.hazard_load_failed).toBe(1);
+      expect((mocked.enqueue as jest.Mock).mock.calls[0][0].payload.reason).toBe(V2_BODY);
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it("still sends, without the hazard sentence, when the hazard read fails, and counts it", async () => {
@@ -262,7 +336,7 @@ describe("Daily Call v2 body flag", () => {
       isBodyV2Enabled: () => true,
       buildCandidates: jest.fn(async () => ({ candidates: [noDrivers], hadForecasts: true, noInWindowRowCount: 0 })),
     });
-    expect(payload?.reason).toBe("Chest high, 3–4 ft at 12s, with light offshore wind all morning. Rising tide the whole window, high at 11 AM.");
+    expect(payload?.reason).toBe("Chest high, 3–4 ft at 12s, with light offshore wind all morning. Rising tide the whole window.");
     expect(summary.skippedCounts.tide_copy_missing).toBeUndefined();
   });
 
@@ -287,5 +361,45 @@ describe("Daily Call v2 body flag", () => {
     });
     expect(payload?.reason).toBe(TEMPLATE_BODY);
     expect(payload).not.toHaveProperty("body_version");
+  });
+});
+
+describe("createDailyCallNwsLoader", () => {
+  const read = (zone: string, beachId = blacksId) => ({ zone, beachId, now });
+
+  it("does not retry, and a failed zone fails at once for the rest of the run", async () => {
+    const load = jest.fn(async () => { throw new Error("NWS down"); });
+    const loader = createDailyCallNwsLoader(load);
+    await expect(loader(read("caz043"))).rejects.toThrow("NWS down");
+    expect(load).toHaveBeenCalledTimes(1);
+    // A second profile at another beach in the same zone.
+    await expect(loader(read("CAZ043", "20000000-0000-4000-8000-000000000002"))).rejects.toThrow("NWS down");
+    expect(load).toHaveBeenCalledTimes(1);
+    // Another zone is still read.
+    await expect(loader(read("CAZ552"))).rejects.toThrow("NWS down");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("abandons a zone that never answers after the budget and remembers it", async () => {
+    jest.useFakeTimers({ now });
+    try {
+      const load = jest.fn(() => new Promise<never>(() => undefined));
+      const loader = createDailyCallNwsLoader(load);
+      const first = loader(read("CAZ043")).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
+      expect(await first).toEqual(expect.objectContaining({ message: `hazard read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
+      await expect(loader(read("CAZ043", "20000000-0000-4000-8000-000000000002"))).rejects.toThrow();
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reads the zone again after a success", async () => {
+    const load = jest.fn(async () => []);
+    const loader = createDailyCallNwsLoader(load);
+    await expect(loader(read("CAZ043"))).resolves.toEqual([]);
+    await expect(loader(read("CAZ043"))).resolves.toEqual([]);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

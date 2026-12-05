@@ -1,11 +1,11 @@
 import { resolveWindDirection } from "@/lib/alerts/degree-utils";
-import { boardSizeSentence, HAZARD_SENTENCES, type FirstSightingHazard } from "@/lib/alerts/swell-outlook/first-sighting";
+import { boardSizeSentence } from "@/lib/alerts/swell-outlook/first-sighting";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
-import { formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase } from "@/lib/notifications/copy/daily-call-copy";
+import { LIGHT_WIND_MPH, limitSentence, windPhrase } from "@/lib/notifications/copy/daily-call-copy";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { interpolateTideHeight } from "@/lib/utils/tide-interpolation";
@@ -21,6 +21,9 @@ const DAILY_CALL_BODY_MAX_CHARS = 240;
 /** Below this a period is not named in the push. */
 const NAMED_PERIOD_S = 10;
 const NOON_MINUTES = 12 * 60;
+const HOUR_MS = 3_600_000;
+/** The row-status tide fallback needs serving rows this close to each window edge. */
+const TIDE_ROW_EDGE_MS = 60 * 60_000;
 
 export interface DailyCallBodyRow {
   forecast_at: string;
@@ -42,13 +45,18 @@ export interface DailyCallBodyInput {
   sourceForecast: DailyCallBodyRow;
   /** Every row that serves the window; null when the caller has none, so no "every row" claim is made. */
   servingForecasts: readonly DailyCallBodyRow[] | null;
+  /** The beach day's rows, for "all morning/afternoon"; null when not carried, so no day-part is claimed. */
+  dayForecasts: readonly DailyCallBodyRow[] | null;
+  /** Sunrise and sunset (ISO) from the daylight window the refiner reads; null means no day-part claim. */
+  daylight: { sunrise: string; sunset: string } | null;
   beach: DailyCallBodyBeach;
   window: { start: string; end: string; drivers: readonly WindowDriver[] };
   timezone: string;
   comparison: string | null;
   /** The board the app picks for this row, only when the size sits in that board's ideal band. */
   boardClass: BoardClass | null;
-  hazard: FirstSightingHazard | null;
+  /** The first-sighting hazard sentence in effect for the window, or null. */
+  hazardSentence: string | null;
   /** The beach day's tide samples (feet), as the window refiner reads them; null when none loaded. */
   tideSamples: ReadonlyArray<{ at: string; heightFt: number }> | null;
 }
@@ -107,6 +115,35 @@ function wholeWindowPart(window: DailyCallBodyInput["window"], timezone: string)
   return null;
 }
 
+/**
+ * The day's rows in that half of usable daylight: morning is first light to before noon, afternoon is
+ * noon to last light. A row covers the time up to the next row (one hour for the last). Null when the
+ * rows or the sun times were not carried, or no row falls in that half.
+ */
+function dayPartRows(input: DailyCallBodyInput, part: "morning" | "afternoon"): DailyCallBodyRow[] | null {
+  const { dayForecasts, daylight, timezone } = input;
+  if (!dayForecasts || !daylight) return null;
+  const sunriseMs = Date.parse(daylight.sunrise);
+  const sunsetMs = Date.parse(daylight.sunset);
+  if (!Number.isFinite(sunriseMs) || !Number.isFinite(sunsetMs)) return null;
+  const sorted = [...dayForecasts].sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at));
+  const rows = sorted.filter((row, index) => {
+    const atMs = Date.parse(row.forecast_at);
+    const nextMs = index + 1 < sorted.length ? Date.parse(sorted[index + 1].forecast_at) : atMs + HOUR_MS;
+    if (!(nextMs > sunriseMs && atMs < sunsetMs)) return false;
+    return (localMinutes(row.forecast_at, timezone) < NOON_MINUTES) === (part === "morning");
+  });
+  return rows.length > 0 ? rows : null;
+}
+
+/** " all morning|afternoon" only when the same wind claim holds for every daylight row of that half. */
+function dayPartSuffix(input: DailyCallBodyInput, holds: (row: DailyCallBodyRow) => boolean): string {
+  const part = wholeWindowPart(input.window, input.timezone);
+  if (!part) return "";
+  const rows = dayPartRows(input, part);
+  return rows && rows.every((row) => numberOf(row.wind_speed) !== null && holds(row)) ? ` all ${part}` : "";
+}
+
 function windClause(input: DailyCallBodyInput): string | null {
   const { sourceForecast: source, servingForecasts: rows, beach } = input;
   if (numberOf(source.wind_speed) === null) return null;
@@ -114,12 +151,14 @@ function windClause(input: DailyCallBodyInput): string | null {
   // A row with unknown wind means no claim about every row.
   const known = rows && rows.length > 0 && speeds.every((speed) => speed !== null) ? speeds as number[] : null;
   if (known && rows) {
-    const part = wholeWindowPart(input.window, input.timezone);
-    const suffix = part ? ` all ${part}` : "";
     // The app's "Calm" label: a speed that rounds to 0 mph.
-    if (known.every((speed) => Math.round(speed) === 0)) return `and calm${suffix}`;
+    const calm = (speed: number): boolean => Math.round(speed) === 0;
+    if (known.every(calm)) return `and calm${dayPartSuffix(input, (row) => calm(numberOf(row.wind_speed) as number))}`;
     if (known.every((speed) => speed < LIGHT_WIND_MPH)) {
-      return `with light${rows.every((row) => isOffshore(row, beach)) ? " offshore" : ""} wind${suffix}`;
+      const offshore = rows.every((row) => isOffshore(row, beach));
+      const holds = (row: DailyCallBodyRow): boolean =>
+        (numberOf(row.wind_speed) as number) < LIGHT_WIND_MPH && (!offshore || isOffshore(row, beach));
+      return `with light${offshore ? " offshore" : ""} wind${dayPartSuffix(input, holds)}`;
     }
   }
   const phrase = windPhrase(source);
@@ -156,7 +195,11 @@ function tideTurns(samples: ReadonlyArray<{ at: string; heightFt: number }>): Ti
     .filter((turn) => turn.atMs > firstMs && turn.atMs < lastMs);
 }
 
-/** From the samples: the tide's way through the window, or the turn inside it. Null without samples that cover the window. */
+/**
+ * From the samples: the tide's way through the window, or the turn inside it. Hourly samples cannot
+ * time a turn to the minute the app prints, so no turn time is written. Null without samples that
+ * cover the window.
+ */
 function tideFromSamples(input: DailyCallBodyInput): string | null {
   const samples = (input.tideSamples ?? [])
     .filter((sample) => Number.isFinite(sample.heightFt) && Number.isFinite(Date.parse(sample.at)))
@@ -166,24 +209,28 @@ function tideFromSamples(input: DailyCallBodyInput): string | null {
   if (samples.length < 2 || Date.parse(samples[0].at) > startMs || Date.parse(samples[samples.length - 1].at) < endMs) {
     return null;
   }
-  const clock = (ms: number): string => formatClock12(new Date(ms).toISOString(), input.timezone);
-  const turns = tideTurns(samples);
-  const inside = turns.find((turn) => turn.atMs > startMs && turn.atMs < endMs);
-  if (inside) return `${inside.type === "high" ? "High" : "Low"} tide at ${clock(inside.atMs)}, mid-window.`;
+  const inside = tideTurns(samples).find((turn) => turn.atMs > startMs && turn.atMs < endMs);
+  if (inside) return `${inside.type === "high" ? "High" : "Low"} tide mid-window.`;
   const points = samples.map((sample) => ({ time: sample.at, height: sample.heightFt }));
   const startFt = interpolateTideHeight(points, startMs);
   const endFt = interpolateTideHeight(points, endMs);
   if (startFt === null || endFt === null || startFt === endFt) return null;
-  const rising = endFt > startFt;
-  const next = turns.find((turn) => turn.atMs >= endMs && turn.type === (rising ? "high" : "low"));
-  const turnText = next ? `, ${next.type} at ${clock(next.atMs)}` : "";
-  return `${rising ? "Rising" : "Dropping"} tide the whole window${turnText}.`;
+  return `${endFt > startFt ? "Rising" : "Dropping"} tide the whole window.`;
 }
 
-/** Without samples: every serving row's tide moving one way. Row times cannot place a turn. */
-function tideFromRows(rows: readonly DailyCallBodyRow[] | null): string | null {
-  if (!rows || rows.length === 0) return null;
-  const stages = new Set(rows.map((row) => normalizeTideStage(row.tide_status)));
+/**
+ * Without samples: the serving rows' tide status, only when at least two rows reach within an hour of
+ * each window edge and all agree. Row times cannot place a turn.
+ */
+function tideFromRows(rows: readonly DailyCallBodyRow[] | null, window: DailyCallBodyInput["window"]): string | null {
+  if (!rows || rows.length < 2) return null;
+  const sorted = [...rows].sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at));
+  const firstMs = Date.parse(sorted[0].forecast_at);
+  const lastMs = Date.parse(sorted[sorted.length - 1].forecast_at);
+  if (!(firstMs <= Date.parse(window.start) + TIDE_ROW_EDGE_MS && lastMs >= Date.parse(window.end) - TIDE_ROW_EDGE_MS)) {
+    return null;
+  }
+  const stages = new Set(sorted.map((row) => normalizeTideStage(row.tide_status)));
   if (stages.size !== 1) return null;
   if (stages.has("rising")) return "Rising tide the whole window.";
   if (stages.has("falling")) return "Dropping tide the whole window.";
@@ -201,7 +248,7 @@ function limitAndTideClauses(input: DailyCallBodyInput): { clauses: Array<{ kind
     return { clauses: [{ kind: "tide", text: limitSentence(window.drivers, window.end, timezone) }], tideMissing: false };
   }
   const limit = end ? [{ kind: "limit" as const, text: limitSentence(window.drivers, window.end, timezone) }] : [];
-  const tide = tideFromSamples(input) ?? tideFromRows(input.servingForecasts);
+  const tide = tideFromSamples(input) ?? tideFromRows(input.servingForecasts, window);
   return {
     clauses: [...limit, ...(tide ? [{ kind: "tide" as const, text: tide }] : [])],
     tideMissing: tide === null,
@@ -221,7 +268,7 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
     { kind: "conditions", text: conditions },
     ...limitAndTide.clauses,
     ...(input.boardClass ? [{ kind: "board" as const, text: boardSizeSentence(input.boardClass) }] : []),
-    ...(input.hazard ? [{ kind: "hazard" as const, text: HAZARD_SENTENCES[input.hazard] }] : []),
+    ...(input.hazardSentence ? [{ kind: "hazard" as const, text: input.hazardSentence }] : []),
   ];
   const length = (): number => clauses.map(({ text }) => text).join(" ").length;
   for (const kind of DROP_ORDER) {
