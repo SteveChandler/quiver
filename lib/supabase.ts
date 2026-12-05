@@ -174,6 +174,46 @@ export function publicReadClientRole(client: object): "anon" | "service_role" | 
   return publicReadClients.get(client);
 }
 
+const PUBLIC_READ_RETRY_DELAY_MS = 100;
+const RETRYABLE_NETWORK_CODES = new Set([
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "ECONNRESET",
+  "ETIMEDOUT",
+]);
+
+function isTransientFetchError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+
+  const cause = error.cause ?? error;
+  if (cause instanceof Error && "code" in cause && typeof cause.code === "string") {
+    return RETRYABLE_NETWORK_CODES.has(cause.code);
+  }
+  return error.cause === undefined && error instanceof TypeError && error.message === "fetch failed";
+}
+
+async function fetchPublicRead(
+  input: Parameters<typeof fetch>[0],
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await globalThis.fetch(input, init);
+  } catch (error) {
+    const request = input instanceof Request ? input : undefined;
+    const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
+    const signal = init?.signal === undefined ? request?.signal : init.signal;
+
+    if ((method !== "GET" && method !== "HEAD") || signal?.aborted || !isTransientFetchError(error)) {
+      throw error;
+    }
+
+    await new Promise<void>((resolve) => setTimeout(resolve, PUBLIC_READ_RETRY_DELAY_MS));
+    signal?.throwIfAborted();
+    // Next.js memoizes rejected reads within a render unless fetch receives a signal.
+    return globalThis.fetch(input, { ...init, signal: signal ?? new AbortController().signal });
+  }
+}
+
 /**
  * Create a cookie-free public read client using the anon key.
  *
@@ -183,11 +223,12 @@ export function publicReadClientRole(client: object): "anon" | "service_role" | 
  *
  * Important:
  * - Use only for public read-only queries (no authenticated operations).
- * - Its fetch is cache: "no-store". A route that uses it without
+ * - Its fetch is uncached. A route that uses it without
  *   `dynamic = "force-static"` is opted into dynamic rendering by that one
  *   uncached fetch: on 2026-09-01 /surf-report/*, /surf-cams/*, the US Open
  *   page, and the city hub all answered private/no-store on every request
  *   (x-vercel-cache MISS, TTFB 1.2-4.9s) until force-static was added.
+ * - Its fetch retries transient GET/HEAD failures once; writes and RPCs (POST) get one attempt.
  * - A fresh client is created per call (no singleton) — anon key clients are stateless.
  */
 export const createPublicReadClient = () => {
@@ -202,6 +243,7 @@ export const createPublicReadClient = () => {
 
   const client = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: fetchPublicRead },
   });
   publicReadClients.set(client, "anon");
   return client;
