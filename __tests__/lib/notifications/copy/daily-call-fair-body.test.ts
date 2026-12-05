@@ -12,7 +12,7 @@ import {
   isBeachWeekday,
   provedReasons,
   tideWithoutTime,
-  weakestScorePart,
+  weakScoreParts,
   writeDailyCallFairBody,
   type DailyCallFairBodyInput,
   type FairScoreFacts,
@@ -409,7 +409,7 @@ describe("fair reason facts", () => {
 
   it("takes the real Scripps row's reason: a 9 s swell at 12 of 20 period points, every other part near full", () => {
     const scripps = input({ facts: facts({ components: { waveFit: 44, period: 12, wind: 25, tide: 9 } }) });
-    expect(weakestScorePart(scripps.facts!, true)).toBe("period");
+    expect(weakScoreParts(scripps.facts!, true)).toEqual(["period"]);
     expect(reasons(scripps)).toEqual(["r-short-at", "r-short-jumbled"]);
     const body = composeFairBody(scripps, { shape: "s-verdict", verdict: "v-decent", reason: "r-short-at", close: "c-hour" });
     expect(body?.body).toMatch(/^Decent, not great\. .*, and calm, but the swell is short at 9s\./);
@@ -457,24 +457,59 @@ describe("fair reason facts", () => {
     expect(reasons(input({ facts: facts({ appliedEffects: ["tide_swing", "crossing_swells"] }) }))).toEqual([]);
   });
 
-  it("names nothing when no part stands out, when the swell angle is weakest, or without facts", () => {
-    // Two parts tied at the lowest share: neither is the reason.
-    expect(weakestScorePart(facts({ components: { ...FULL, period: 12, tide: 6 } }), true)).toBeNull();
-    // Every part above 65%: none is the reason.
-    expect(weakestScorePart(facts({ components: { ...FULL, period: 14, tide: 7 } }), true)).toBeNull();
-    expect(weakestScorePart(facts({ components: { ...FULL, period: 18, swellAlignment: 3 } }), true)).toBe("swellAlignment");
+  it("lists the weak parts lowest first, ties in a fixed order, and names nothing without a phrase or facts", () => {
+    // Two parts tied at the lowest share: period comes before tide.
+    expect(weakScoreParts(facts({ components: { ...FULL, period: 12, tide: 6 } }), true)).toEqual(["period", "tide"]);
+    // Every part above 65%: no weak part.
+    expect(weakScoreParts(facts({ components: { ...FULL, period: 14, tide: 7 } }), true)).toEqual([]);
+    expect(weakScoreParts(facts({ components: { ...FULL, period: 18, swellAlignment: 3 } }), true)).toEqual(["swellAlignment"]);
     expect(reasons(input({ facts: facts({ components: { ...FULL, period: 18, swellAlignment: 3 } }) }))).toEqual([]);
     expect(reasons(input({ facts: null }))).toEqual([]);
   });
 
   it("ignores the wind part when the wind speed is unknown", () => {
     const placeholder = facts({ components: { ...FULL, wind: 3 } });
-    expect(weakestScorePart(placeholder, true)).toBe("wind");
-    expect(weakestScorePart(placeholder, false)).toBeNull();
+    expect(weakScoreParts(placeholder, true)).toEqual(["wind"]);
+    expect(weakScoreParts(placeholder, false)).toEqual([]);
   });
 
   it("uses the scored windQuality term when direction scoring is on", () => {
-    expect(weakestScorePart(facts({ components: { ...FULL, wind: 25, windQuality: 5, swellAlignment: 15 } }), true)).toBe("wind");
+    expect(weakScoreParts(facts({ components: { ...FULL, wind: 25, windQuality: 5, swellAlignment: 15 } }), true)).toEqual(["wind"]);
+  });
+
+  describe("the first weak part whose fact holds", () => {
+    // Scripps, Sat Dec 5, 4 PM: 4.5 ft (above ideal), 9 s, 4 mph WNW, score 67, no ceiling, no character gate.
+    const dec5 = (components: FairScoreFacts["components"]) => input({
+      sourceForecast: row({ wave_height: "4.5", wave_period: "9", wind_speed: "4", wind_direction: "WNW", wind_direction_deg: 292 }),
+      facts: facts({ components, idealMinFt: 2, idealMaxFt: 4 }),
+    });
+
+    it("skips a too-big wave fit tied with the period and names the short swell", () => {
+      const row5 = dec5({ waveFit: 27, period: 12, wind: 18, tide: 10 });
+      expect(reasons(row5)).toEqual(["r-short-at", "r-short-jumbled"]);
+      const body = composeFairBody(row5, { shape: "s-verdict", verdict: "v-nothing-special", reason: "r-short-at", close: "c-hour" });
+      expect(body?.body).toContain("but the swell is short at 9s");
+    });
+
+    it("skips a too-big wave fit that is lowest and names the short swell next", () => {
+      expect(reasons(dec5({ waveFit: 26, period: 12, wind: 18, tide: 10 }))).toEqual(["r-short-at", "r-short-jumbled"]);
+    });
+
+    it("names nothing when the wave fit is lowest for a size above ideal and no other part is weak", () => {
+      const big = dec5({ waveFit: 20, period: 20, wind: 25, tide: 10 });
+      big.sourceForecast = { ...big.sourceForecast, wave_period: "14" };
+      expect(reasons(big)).toEqual([]);
+    });
+
+    it("names the small side when the wave fit is lowest and the size is below the ideal minimum", () => {
+      const small = dec5({ waveFit: 20, period: 12, wind: 18, tide: 10 });
+      small.sourceForecast = { ...small.sourceForecast, wave_height: "1.5" };
+      expect(reasons(small)).toEqual(["r-small-side", "r-small-slow"]);
+    });
+
+    it("names nothing when every part is above 65%", () => {
+      expect(reasons(dec5({ waveFit: 30, period: 14, wind: 18, tide: 10 }))).toEqual([]);
+    });
   });
 });
 

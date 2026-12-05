@@ -296,7 +296,7 @@ describe("fair-day Daily Call", () => {
     expect((payloads[0].reason as string).match(/9s/g)).toHaveLength(1);
   });
 
-  it("decides fair from real scoring on a full beach row, with no reason when no fact proves one", async () => {
+  it("decides fair from real scoring on a full beach row, and skips a weak part whose fact does not hold", async () => {
     verdict.mockImplementation(actualVerdict);
     // 3.5 ft at 9 s with 2 mph wind scores a real 64 maybe for an advanced surfer.
     const mocked = deps(undefined, {
@@ -307,7 +307,10 @@ describe("fair-day Daily Call", () => {
     expect(summary.skippedCounts.fair_sent).toBe(1);
     expect(payloads[0].session_decision).toMatchObject({ verdict: "maybe" });
     // Wave size is the weakest part, but 3.5 ft sits inside the advanced ideal range: no "small" claim.
-    expect((payloads[0].fair_parts as string[]).some((part) => part.startsWith("r-"))).toBe(false);
+    // The next weak part is the 9 s period, and its fact holds.
+    const parts = payloads[0].fair_parts as string[];
+    expect(parts.some((part) => part.startsWith("r-small"))).toBe(false);
+    expect(parts).toEqual(expect.arrayContaining([expect.stringMatching(/^r-short-/)]));
     expect(payloads[0].reason).toContain("Chest high, 3–4 ft");
   });
 

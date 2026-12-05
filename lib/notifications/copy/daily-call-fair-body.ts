@@ -27,8 +27,8 @@ const HOUR_WINDOW_MINUTES = 60;
 /** Below this the push does not name the period (the v2 rule), and only below it is a swell "short". */
 const SHORT_PERIOD_S = 10;
 /**
- * A score part is the reason only when it alone is the lowest share of its own points and at or under 65%.
- * A 9 s swell earns 12 of 20 period points (60%).
+ * A score part can be the reason only at or under 65% of its own points; the lowest share whose fact
+ * holds wins. A 9 s swell earns 12 of 20 period points (60%).
  */
 const WEAK_PART_MAX_FRACTION = 0.65;
 
@@ -205,10 +205,17 @@ function isMidTideWindow(window: DailyCallBodyInput["window"]): boolean {
     || (start.label.startsWith("falling") && end.label.startsWith("falling"));
 }
 
-/** The score part that clearly earned the least, by its share of its own maximum; null when none stands out. */
-export function weakestScorePart(facts: FairScoreFacts, windKnown: boolean): keyof typeof COMPONENT_MAX_POINTS | null {
+type ScorePart = keyof typeof COMPONENT_MAX_POINTS;
+/** The order of parts tied at the same share. */
+const TIE_ORDER: readonly ScorePart[] = ["period", "wind", "tide", "waveFit", "swellAlignment"];
+
+/**
+ * The score parts at or under 65% of their own maximum, lowest share first (ties in TIE_ORDER).
+ * The reason is the first of these whose fact holds.
+ */
+export function weakScoreParts(facts: FairScoreFacts, windKnown: boolean): ScorePart[] {
   const { components } = facts;
-  const fractions: Array<{ part: keyof typeof COMPONENT_MAX_POINTS; fraction: number }> = [
+  const fractions: Array<{ part: ScorePart; fraction: number }> = [
     { part: "waveFit", fraction: components.waveFit / COMPONENT_MAX_POINTS.waveFit },
     { part: "period", fraction: components.period / COMPONENT_MAX_POINTS.period },
     { part: "tide", fraction: components.tide / COMPONENT_MAX_POINTS.tide },
@@ -218,12 +225,10 @@ export function weakestScorePart(facts: FairScoreFacts, windKnown: boolean): key
   if (components.swellAlignment !== undefined) {
     fractions.push({ part: "swellAlignment", fraction: components.swellAlignment / COMPONENT_MAX_POINTS.swellAlignment });
   }
-  const sorted = fractions.filter(({ fraction }) => Number.isFinite(fraction)).sort((left, right) => left.fraction - right.fraction);
-  const [weakest, next] = sorted;
-  if (!weakest || weakest.fraction > WEAK_PART_MAX_FRACTION) return null;
-  // Two parts tied for the lowest share: neither is the one reason.
-  if (next && next.fraction === weakest.fraction) return null;
-  return weakest.part;
+  return fractions
+    .filter(({ fraction }) => Number.isFinite(fraction) && fraction <= WEAK_PART_MAX_FRACTION)
+    .sort((left, right) => left.fraction - right.fraction || TIE_ORDER.indexOf(left.part) - TIE_ORDER.indexOf(right.part))
+    .map(({ part }) => part);
 }
 
 /** "an" before 8, 11 and 18 (and 80–89); "a" before every other speed. */
@@ -231,26 +236,14 @@ function article(value: number): string {
   return /^8/.test(String(value)) || value === 11 || value === 18 ? "an" : "a";
 }
 
-/** Each reason a stored fact proves, by id. */
-export function provedReasons(input: DailyCallFairBodyInput): Map<string, ReasonText> {
+/** The reasons whose stored fact holds for one cause; empty when none does. */
+function factReasons(
+  input: DailyCallFairBodyInput,
+  facts: FairScoreFacts,
+  wanted: "short" | "small" | "wind" | "onshore" | "tide",
+): Map<string, ReasonText> {
   const reasons = new Map<string, ReasonText>();
-  const { facts, window, timezone, sourceForecast: source } = input;
-  if (!facts) return reasons;
-  const windSpeed = numberOf(source.wind_speed);
-  const family = effectFamily(facts.appliedEffects);
-  let wanted: "short" | "small" | "wind" | "onshore" | "tide" | null;
-  if (family !== null) {
-    // A binding ceiling is the reason, or there is none.
-    wanted = family === "tide" || family === "wind" ? family : null;
-  } else if (facts.characterGated) {
-    // The character gate made the day a Maybe: a short swell, else an onshore wind, else no clause.
-    const period = numberOf(source.wave_period);
-    const shown = period === null ? null : Math.round(period);
-    wanted = shown !== null && shown > 0 && shown < SHORT_PERIOD_S ? "short" : "onshore";
-  } else {
-    const part = weakestScorePart(facts, windSpeed !== null);
-    wanted = part === "period" ? "short" : part === "waveFit" ? "small" : part === "wind" ? "wind" : part === "tide" ? "tide" : null;
-  }
+  const { window, timezone, sourceForecast: source } = input;
   const end = driver(window, "end");
   if (wanted === "short") {
     const period = numberOf(source.wave_period);
@@ -272,6 +265,7 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
       const at = formatClock12(end.at, timezone);
       reasons.set("r-wind-by", { clause: `but the wind gets on it by ${at}`, sentence: `The wind gets on it by ${at}.`, replacesWind: false });
     }
+    const windSpeed = numberOf(source.wind_speed);
     const rows = input.servingForecasts && input.servingForecasts.length > 0 ? input.servingForecasts : [source];
     const speed = windSpeed === null ? null : Math.round(windSpeed);
     const onshore = rowWindSide(source, input.beach) === "onshore"
@@ -287,6 +281,33 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
     }
     if (end?.kind === "tide" && end.label.startsWith("rising")) {
       reasons.set("r-tide-soft", { clause: "but it goes soft when the tide fills in", sentence: "It goes soft when the tide fills in.", replacesWind: false });
+    }
+  }
+  return reasons;
+}
+
+/** Each reason a stored fact proves, by id. */
+export function provedReasons(input: DailyCallFairBodyInput): Map<string, ReasonText> {
+  const { facts, sourceForecast: source } = input;
+  if (!facts) return new Map();
+  const family = effectFamily(facts.appliedEffects);
+  let reasons: Map<string, ReasonText>;
+  if (family !== null) {
+    // A binding ceiling is the reason, or there is none.
+    reasons = family === "tide" || family === "wind" ? factReasons(input, facts, family) : new Map();
+  } else if (facts.characterGated) {
+    // The character gate made the day a Maybe: a short swell, else an onshore wind, else no clause.
+    const period = numberOf(source.wave_period);
+    const shown = period === null ? null : Math.round(period);
+    reasons = factReasons(input, facts, shown !== null && shown > 0 && shown < SHORT_PERIOD_S ? "short" : "onshore");
+  } else {
+    // The weak parts, lowest share first: the first one whose fact holds is the reason.
+    reasons = new Map();
+    for (const part of weakScoreParts(facts, numberOf(source.wind_speed) !== null)) {
+      const wanted = part === "period" ? "short" : part === "waveFit" ? "small" : part === "wind" ? "wind" : part === "tide" ? "tide" : null;
+      if (!wanted) continue;
+      reasons = factReasons(input, facts, wanted);
+      if (reasons.size > 0) break;
     }
   }
   for (const excluded of TITLE_EXCLUDES[input.titleId] ?? []) reasons.delete(excluded);
