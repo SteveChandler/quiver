@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
@@ -8,8 +8,7 @@ import { LandingFilmBand } from "@/components/landing-page/v2/landing-film-band"
 import { LANDING_FILM } from "@/components/landing-page/v2/landing-film";
 import { LandingQuotesCarousel } from "@/components/landing-page/v2/landing-quotes-carousel";
 import { LANDING_QUOTES } from "@/components/landing-page/v2/landing-quotes";
-import { LandingTomorrowCards, TIER_CHIP_CLASSES } from "@/components/landing-page/v2/landing-tomorrow-cards";
-import { TIER_COLORS } from "@/lib/utils/horizon-strip-utils";
+import { LandingTomorrowCards } from "@/components/landing-page/v2/landing-tomorrow-cards";
 import { LandingTour } from "@/components/landing-page/v2/landing-tour";
 import { LandingNav } from "@/components/landing-page/v2/landing-nav";
 import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
@@ -54,6 +53,7 @@ jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
 jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({ trackSigninCtaClick: jest.fn() }));
 jest.mock("@/lib/analytics/auth-events", () => ({ trackAuthModalOpened: jest.fn() }));
 
+// Forecast values on purpose: the cards must ignore them.
 const CARDS_PAYLOAD: LandingTomorrowPayload = {
   region: { slug: "san-diego", name: "San Diego" },
   cards: [
@@ -61,17 +61,6 @@ const CARDS_PAYLOAD: LandingTomorrowPayload = {
     { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7 ft", tier: "rideable", tierLabel: "Rideable", bestWindowLabel: null },
   ],
 };
-
-// What buildNameOnlyCards sends when the forecast did not load.
-function namesOnlyCards(): LandingTomorrowPayload["cards"] {
-  return CARDS_PAYLOAD.cards.map((card) => ({
-    ...card,
-    waveHeightLabel: null,
-    tier: null,
-    tierLabel: null,
-    bestWindowLabel: null,
-  }));
-}
 
 function mockFetchOk(payload = CARDS_PAYLOAD): jest.Mock {
   const fetchMock = jest.fn(async () => ({ ok: true, json: async () => payload }));
@@ -355,91 +344,63 @@ describe("LandingFilmBand", () => {
 });
 
 describe("LandingTomorrowCards", () => {
-  it("titles the row 'Popular breaks tomorrow' and asks for the default region when the location is not known", async () => {
+  const SAN_DIEGO_COOKIE = `quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`;
+
+  it("titles the row 'Popular breaks' and asks for the default region when the location is not known", async () => {
     const fetchMock = mockFetchOk({ ...CARDS_PAYLOAD, region: { slug: "southern-california", name: "Southern California" } });
     render(<LandingTomorrowCards />);
 
     await screen.findByText("La Jolla Shores");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Popular breaks tomorrow");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Popular breaks");
     expect(fetchMock).toHaveBeenCalledWith("/api/landing/tomorrow?region=southern-california");
   });
 
   it("titles the row with the visitor's region from the IP cookie, by slug only", async () => {
-    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
+    setCookie(SAN_DIEGO_COOKIE);
     const fetchMock = mockFetchOk();
     render(<LandingTomorrowCards />);
 
     await screen.findByText("La Jolla Shores");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Tomorrow near San Diego");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Popular breaks near San Diego");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/landing/tomorrow?region=san-diego");
-    expect(screen.getByText("4-5 ft").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
+    expect(screen.getByText("La Jolla Shores").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
   });
 
-  it("shows names without numbers when the forecast did not load", async () => {
-    mockFetchOk({ ...CARDS_PAYLOAD, cards: namesOnlyCards() });
-    render(<LandingTomorrowCards />);
-
-    await screen.findByText("Blacks Beach");
-    const section = screen.getByTestId("landing-v2-tomorrow");
-    expect(section.textContent).not.toMatch(/\d|—|ft/);
-  });
-
-  it("shows the strip's tier chip and the beach page's best slot on each card", async () => {
+  it("does not name the visitor's region over breaks the route sent from another region", async () => {
+    setCookie(SAN_DIEGO_COOKIE);
+    mockFetchOk({ ...CARDS_PAYLOAD, region: { slug: "southern-california", name: "Southern California" } });
     render(<LandingTomorrowCards />);
 
     await screen.findByText("La Jolla Shores");
-    const chips = screen.getAllByTestId("landing-v2-card-tier");
-    expect(chips.map((chip) => chip.textContent)).toEqual(["Fair", "Rideable"]);
-    expect(chips[0]).toHaveClass("bg-[#BFD2E6]", "text-[#11100D]");
-    expect(chips[1]).toHaveClass("bg-[#F0E5CC]", "text-[#11100D]");
-    expect(screen.getByText("La Jolla · Best: Dawn Patrol")).toBeInTheDocument();
-    // No window: the city line has no "Best:" and no separator.
-    expect(screen.getByText("San Diego")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "La Jolla Shores, La Jolla, 4-5 ft, Fair, Best: Dawn Patrol" }),
-    ).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
-    expect(screen.getByRole("link", { name: "Blacks Beach, San Diego, 6-7 ft, Rideable" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.textContent).toBe("Popular breaks");
   });
 
-  it("shows no chip and no window on names-only cards", async () => {
-    mockFetchOk({ ...CARDS_PAYLOAD, cards: namesOnlyCards() });
-    render(<LandingTomorrowCards />);
-
-    await screen.findByText("Blacks Beach");
-    expect(screen.queryAllByTestId("landing-v2-card-tier")).toHaveLength(0);
-    expect(screen.getByTestId("landing-v2-tomorrow").textContent).not.toMatch(/Best|Fair|Rideable/);
-    expect(screen.getByRole("link", { name: "La Jolla Shores, La Jolla" })).toBeInTheDocument();
-  });
-
-  it("colours each chip with the fill the beach page strip shows for that tier", () => {
-    // The zine layer repaints the strip cells; the chip must follow that
-    // paint, not the Tailwind names in TIER_COLORS.
-    const zine = readFileSync(join(process.cwd(), "app/styles/zine.css"), "utf8");
-    const stripFill = (tier: keyof typeof TIER_COLORS): string => {
-      const name = TIER_COLORS[tier].bg;
-      const selector = name.includes("[")
-        ? `[data-day-card] button[class*="${name}"]`
-        : `[data-day-card] button.${name}`;
-      const at = zine.indexOf(selector);
-      // slate-600 is the one strip fill the zine layer leaves as Tailwind paints it.
-      if (at < 0) return name === "bg-slate-600" ? "#475569" : `no strip fill for ${name}`;
-      return /background-color:\s*(#[0-9A-Fa-f]{6})/.exec(zine.slice(at))?.[1] ?? "no colour";
-    };
-    for (const tier of Object.keys(TIER_COLORS) as Array<keyof typeof TIER_COLORS>) {
-      expect(TIER_CHIP_CLASSES[tier].bg).toBe(`bg-[${stripFill(tier)}]`);
+  it("never says 'Tomorrow' in the heading, with or without a region", async () => {
+    for (const cookie of ["", SAN_DIEGO_COOKIE]) {
+      setCookie(cookie);
+      mockFetchOk();
+      const { unmount } = render(<LandingTomorrowCards />);
+      await screen.findByText("La Jolla Shores");
+      expect(screen.getByRole("heading", { level: 2 }).textContent).not.toMatch(/tomorrow/i);
+      unmount();
     }
   });
 
-  it("does not say 'Tomorrow near' a region over the popular names the route sends without a forecast", async () => {
-    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
-    mockFetchOk({ ...CARDS_PAYLOAD, cards: namesOnlyCards() });
+  it("shows photo, name and city only, even when the payload carries forecast values", async () => {
+    // CARDS_PAYLOAD carries a height, a tier and a best slot on each card.
     render(<LandingTomorrowCards />);
 
-    await screen.findByText("Blacks Beach");
-    const heading = screen.getByRole("heading", { level: 2 });
-    expect(heading).toHaveTextContent("Popular breaks");
-    expect(heading.textContent).not.toMatch(/tomorrow|San Diego/i);
+    await screen.findByText("La Jolla Shores");
+    const section = screen.getByTestId("landing-v2-tomorrow");
+    expect(screen.queryAllByTestId("landing-v2-card-tier")).toHaveLength(0);
+    expect(section.textContent).not.toMatch(/\d|ft|Best:|Fair|Rideable|Dawn Patrol/);
+    expect(screen.getByRole("link", { name: "La Jolla Shores, La Jolla" })).toHaveAttribute(
+      "href",
+      "/ca/la-jolla/la-jolla-shores",
+    );
+    expect(screen.getByRole("link", { name: "Blacks Beach, San Diego" })).toBeInTheDocument();
   });
 
   it("hides the row when the fetch fails, without placeholder numbers", async () => {
