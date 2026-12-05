@@ -72,9 +72,6 @@ import { resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import { parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import { angleDifference, resolveOffshoreDeg } from '@/lib/domains/shared';
 import {
-  type BoardForPick,
-} from '@/lib/scoring';
-import {
   getNativeConditionMatchQuality,
   resolveNativeSkillLevel,
 } from '@/lib/scoring/native-condition-score';
@@ -176,6 +173,7 @@ type BoardPickRow = {
   name: unknown;
   board_type: unknown;
   volume?: unknown;
+  dimensions?: unknown;
   sessions?: PersonalBoard["sessions"];
 };
 
@@ -186,7 +184,8 @@ type UserBoardContextRow = BoardPickRow & {
 interface UserBoardContext {
   dominantBoardClass: BoardClass | null;
   boardClasses: BoardClass[];
-  boardsForPicks: BoardForPick[];
+  // PersonalBoard, not BoardForPick: the pick reads each board's length and session history.
+  boardsForPicks: PersonalBoard[];
 }
 
 type BeachWithWavePunchiness = Beach & {
@@ -702,6 +701,8 @@ function normalizeBoardForPick(row: BoardPickRow): PersonalBoard | null {
     name: row.name,
     board_type: row.board_type,
     volume,
+    // The pick sizes up a long fish or twin from its length.
+    dimensions: typeof row.dimensions === 'string' ? row.dimensions : null,
     sessions: row.sessions,
   };
 }
@@ -1279,7 +1280,7 @@ export async function fetchUserBoardContext(
     boardClasses: isSkillAwareGoChecksOn(userId) ? orderBoardClasses(boardClasses) : boardClasses,
     boardsForPicks: rows
       .map((row) => normalizeBoardForPick(row))
-      .filter((board): board is BoardForPick => board !== null),
+      .filter((board): board is PersonalBoard => board !== null),
   };
 }
 
