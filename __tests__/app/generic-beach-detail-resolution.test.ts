@@ -418,6 +418,19 @@ describe("GenericBeachDetailPage slug resolution", () => {
   });
 
   it.each([
+    ["page", GenericBeachDetailPage],
+    ["metadata", generateMetadata],
+  ] as const)("rejects a failed slug lookup in %s", async (_name, render) => {
+    const message = "canceling statement due to statement timeout";
+    jest.mocked(getBeachesBySlug).mockResolvedValueOnce({ success: false, error: message });
+
+    await expect(render({
+      params: Promise.resolve({ intent: "ca", city: "dana-point", beachSlug: "lower-trestles" }),
+    })).rejects.toThrow(message);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["County closure", 32.8567, -117.2575, "Water Quality Alert"],
     ["rainfall", 33.48, -117.7, "Rain runoff advisory"],
   ] as const)("preserves the independent %s notice when the sample query errors", async (notice, lat, lon, label) => {
@@ -661,6 +674,9 @@ describe("GenericBeachDetailPage slug resolution", () => {
     ).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
 
     expect(notFound).toHaveBeenCalled();
+    await expect(generateMetadata({
+      params: Promise.resolve({ intent: "ca", city: "orange-county", beachSlug: "nope" }),
+    })).resolves.toMatchObject({ robots: { index: false, follow: false } });
   });
 
   it("chooses the candidate that matches URL state+city when duplicates exist", async () => {
