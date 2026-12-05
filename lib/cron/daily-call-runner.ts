@@ -9,7 +9,12 @@ import { driveRadiusMiles } from "@/lib/profile/drive-range";
 import { persistableSessionDecision } from "@/lib/recommendations/canonical-decision/contract";
 import { buildCanonicalSessionDecision, type CanonicalSessionDecision } from "@/lib/recommendations/canonical-decision";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isDailyCallBodyV2Enabled, isDailyCallEnabled, isDailyCallUserAllowed } from "@/lib/flags/daily-call";
+import {
+  isDailyCallBodyV2Enabled,
+  isDailyCallEnabled,
+  isDailyCallFairDayEnabled,
+  isDailyCallUserAllowed,
+} from "@/lib/flags/daily-call";
 import { capNearbyPool, loadUserPool, type PoolBeach } from "@/lib/alerts/user-pool";
 import { resolveHeldPushBeaches, type ResolveHeldPushBeaches } from "@/lib/alerts/push-beach-holds";
 import { isSharedCallRankingEnabled, isSharedCallRankingUserAllowed } from "@/lib/flags/shared-call-ranking";
@@ -17,7 +22,17 @@ import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-awar
 import { fetchBoardClassesByUser } from "@/lib/profile/board-classes";
 import { HAZARD_SENTENCES, type FirstSightingHazard } from "@/lib/alerts/swell-outlook/first-sighting";
 import { recommendBoard, type PersonalBoard } from "@/lib/scoring/personal-board";
-import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
+import { NATIVE_SKILL_THRESHOLDS, resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
+import { getSkillLevelOrDefault, parseSkillLevel } from "@/lib/domains/user-preferences";
+import type { RecommendationLabel } from "@/lib/scoring";
+import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
+import { getRecommendationLabel } from "@/lib/services/discovery/response-formatter";
+import {
+  fairTitleTags,
+  writeDailyCallFairBody,
+  type DailyCallFairBodyInput,
+  type FairScoreFacts,
+} from "@/lib/notifications/copy/daily-call-fair-body";
 import { swellFitFor } from "@/lib/services/discovery/swell-outlook-fit";
 import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
 import { writeDailyCallBody, type DailyCallBodyInput } from "@/lib/notifications/copy/daily-call-body";
@@ -54,7 +69,7 @@ import {
 } from "@/lib/notifications/copy/select-title";
 import type { EnqueueArgs, EnqueueResult } from "@/lib/notifications/types";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
-import { selectBestWindows } from "@/lib/services/discovery/window-selector";
+import { scoreWindowConditionDetails, selectBestWindows } from "@/lib/services/discovery/window-selector";
 import { forecastRowLiveEnds, type BeachSunTimes } from "@/lib/services/discovery/daylight-eligibility";
 import { bridgeBeachForecastRows } from "@/lib/services/discovery/hourly-bridge-rows";
 import { TideCache } from "@/lib/services/noaa-coops/tide-cache";
@@ -182,6 +197,11 @@ export interface DailyCallDeps {
   alreadySentToday: (userId: string, alertDate: string) => Promise<boolean>;
   loadSwellEventKey: (userId: string, alertDate: string) => Promise<string | null>;
   loadRecentTitleIds: (userId: string, since: Date) => Promise<string[]>;
+  /**
+   * The surfer's Daily Calls since `since`, newest first. The default shares one read per surfer and run
+   * with loadRecentTitleIds; only the fair-day path calls it.
+   */
+  loadRecentCalls?: (userId: string, since: Date) => Promise<DailyCallHistoryEntry[]>;
   selectTitle: (args: SelectTitleArgs) => SelectedTitle;
   enqueue: (
     args: EnqueueArgs,
@@ -204,6 +224,28 @@ export interface DailyCallDeps {
    */
   loadStationTideTurns?: (args: { beachId: string; timezone: string; now: Date }) =>
     Promise<Array<{ at: string; type: "high" | "low" }> | null>;
+  /** DAILY_CALL_FAIR_DAY_ENABLED; the fair push also needs isBodyV2Enabled. */
+  isFairDayEnabled?: () => boolean;
+  /** The fair row's score facts and labels; injectable so tests can pin them. */
+  fairRowFacts?: (args: { profile: DailyCallProfile; pool: PoolBeach; forecast: EnhancedForecastEntity; score: number }) => FairRowFacts;
+  writeFairBody?: typeof writeDailyCallFairBody;
+}
+
+export interface DailyCallHistoryEntry {
+  titleId: string | null;
+  createdAt: string;
+  /** Events written before the fair push have no call_kind; they were go calls. */
+  callKind: "go" | "fair";
+  fairParts: string[];
+}
+
+export interface FairRowFacts {
+  /** The plain score-band label for the score. */
+  bandLabel: RecommendationLabel;
+  /** The label the canonical decision received for the row (gated on the go-check path). */
+  resolvedLabel: RecommendationLabel;
+  /** Null when the facts' score does not match the row's verdict score, so no reason is claimed. */
+  facts: FairScoreFacts | null;
 }
 
 export type RankDay = (args: {
@@ -363,7 +405,9 @@ function windLabel(forecast: { wind_speed?: unknown; wind_direction?: string | n
   return forecast?.wind_direction ? `${speed}mph ${forecast.wind_direction}` : `${speed}mph`;
 }
 
-function windowLabel(candidate: DailyCallCandidate, timezone: string): string {
+type PayloadCandidate = Pick<DailyCallCandidate, "pool" | "window" | "decisionId" | "sessionDecision">;
+
+function windowLabel(candidate: PayloadCandidate, timezone: string): string {
   const windowTimezone = resolveBeachTimezone(candidate.pool.beach.timezone || timezone);
   const startDriver = candidate.window.drivers.find((driver) => driver.edge === "start");
   const endDriver = candidate.window.drivers.find((driver) => driver.edge === "end");
@@ -374,7 +418,7 @@ function windowLabel(candidate: DailyCallCandidate, timezone: string): string {
   });
 }
 
-function candidateDetails(candidate: DailyCallCandidate): EvaluatedCandidate | null {
+function candidateDetails(candidate: PayloadCandidate): EvaluatedCandidate | null {
   const value = candidate as Partial<EvaluatedCandidate>;
   return value.sourceForecast && value.timezone ? value as EvaluatedCandidate : null;
 }
@@ -425,7 +469,7 @@ function fallbackReason(vars: Record<string, string>): string {
 }
 
 function buildPayload(args: {
-  candidate: DailyCallCandidate;
+  candidate: PayloadCandidate;
   options: DailyCallCandidate[];
   profile: DailyCallProfile;
   timezone: string;
@@ -436,6 +480,9 @@ function buildPayload(args: {
   swellEventKey: string | null;
   /** The v2 writer's body; null sends the template body. */
   bodyV2?: string | null;
+  /** Set only while the fair-day push is on, so payloads are unchanged with it off. */
+  callKind?: "go" | "fair";
+  fairParts?: string[];
 }): Record<string, unknown> {
   const details = candidateDetails(args.candidate);
   const forecast = details?.sourceForecast;
@@ -472,6 +519,8 @@ function buildPayload(args: {
     tide_label: forecast?.tide_status ?? null,
     reason: args.bodyV2 || args.title.body || fallbackReason(args.vars),
     ...(args.bodyV2 ? { body_version: "v2" } : {}),
+    ...(args.callKind ? { call_kind: args.callKind } : {}),
+    ...(args.fairParts ? { fair_parts: args.fairParts } : {}),
     title: args.title.title,
     title_id: args.title.id,
     comparison: args.comparison,
@@ -857,7 +906,13 @@ async function buildSharedCall(
   options: DailyCallCandidate[];
   home: DailyCallCandidate | null;
   heldReasons: string[];
-} | { skip: string; heldReasons?: string[]; mismatch?: RankingVerdictMismatch }> {
+} | {
+  skip: string;
+  heldReasons?: string[];
+  mismatch?: RankingVerdictMismatch;
+  /** A day with windows but no go pick, and no major-event hold: the fair-day push may use it. */
+  fairDay?: WeekScoutDayResponse;
+}> {
   const { profile, pool, timezone, alertDate, now } = args;
   const response = await deps.rankDay({
     userId: profile.id,
@@ -879,7 +934,9 @@ async function buildSharedCall(
   }
   const pick = selectDayCall(day, now, { closeBufferMs: WINDOW_CLOSE_BUFFER_MS });
   if (!pick || pick.personalVerdict !== "go") {
-    return { skip: day.exclusionReasons.includes("major_event_hold") ? "no_clear_window" : "no_go_window" };
+    return day.exclusionReasons.includes("major_event_hold")
+      ? { skip: "no_clear_window" }
+      : { skip: "no_go_window", fairDay: day };
   }
   const entry = pool.find((value) => value.beach.id === pick.beachId);
   if (!entry) return { skip: "ranking_beach_not_in_pool" };
@@ -997,6 +1054,293 @@ async function buildSharedCall(
   const options = candidates.slice(0, clearOptions.length);
   const home = candidates.find((candidate) => candidate.pool.beach.id === profile.homeBeachId) ?? null;
   return { winner, options, home, heldReasons };
+}
+
+/** A fair push needs a best window scored this high (FAIR) and below a go. */
+const FAIR_SCORE_MIN = 55;
+const FAIR_SCORE_MAX = 69;
+const FAIR_WEEKLY_LIMIT = 3;
+const FAIR_WEEKLY_WINDOW_MS = 7 * 24 * HOUR_MS;
+const HISTORY_WINDOW_MS = 30 * 24 * HOUR_MS;
+/** Refined drivers further than this from a window edge are not that edge's cause. */
+const DRIVER_EDGE_MS = 15 * 60_000;
+
+function isFairScore(score: number): boolean {
+  return score >= FAIR_SCORE_MIN && score <= FAIR_SCORE_MAX;
+}
+
+/**
+ * The row's score parts, and the labels its verdict came from, by the same scoring path evaluateForecast
+ * uses (boards and the learner gate only on the go-check path).
+ */
+export function readFairRowFacts(args: {
+  profile: DailyCallProfile;
+  pool: PoolBeach;
+  forecast: EnhancedForecastEntity;
+  score: number;
+}): FairRowFacts {
+  const { profile, pool, forecast, score } = args;
+  const beach = pool.beach;
+  const goChecks = profile.boardClasses !== undefined;
+  const skill = goChecks
+    ? getSkillLevelOrDefault(parseSkillLevel(profile.experienceLevel))
+    : resolveNativeSkillLevel(profile.experienceLevel, "intermediate");
+  const details = goChecks
+    ? scoreWindowConditionDetails(forecast, beach, skill, null, profile.boardClasses)
+    : scoreWindowConditionDetails(forecast, beach, profile.experienceLevel);
+  // Without go checks the decision gets the plain band label; with them, the learner-gated label.
+  const resolvedLabel = goChecks
+    ? resolveRecommendationLabel({ beach, forecast, score, learner: { skill, boardClass: details.boardClass } }).label
+    : getRecommendationLabel(score);
+  const ideal = details.rideabilityBand?.ideal
+    ?? { min: NATIVE_SKILL_THRESHOLDS[skill].idealMinFt, max: NATIVE_SKILL_THRESHOLDS[skill].idealMaxFt };
+  return {
+    bandLabel: getRecommendationLabel(score),
+    resolvedLabel,
+    facts: details.score === score
+      ? { components: details.components, appliedEffects: details.appliedEffects, idealMinFt: ideal.min, idealMaxFt: ideal.max }
+      : null,
+  };
+}
+
+/**
+ * The day's fair windows the push may name: each beach's best window at the home break or a favorite,
+ * still open, that Week Scout calls maybe at a FAIR score. Home first, then score, start and id.
+ */
+function fairCandidates(
+  day: WeekScoutDayResponse,
+  pool: PoolBeach[],
+  homeBeachId: string | null,
+  now: Date,
+): Array<{ pool: PoolBeach; window: WeekScoutWindowResponse }> {
+  return day.windows.flatMap((window) => {
+    if (!window.isBeachDayBest || window.personalVerdict !== "maybe" || !isFairScore(window.conditionScore)) return [];
+    const startMs = Date.parse(window.displayWindowStart);
+    const endMs = Date.parse(window.displayWindowEnd);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
+    if (endMs - now.getTime() < WINDOW_CLOSE_BUFFER_MS) return [];
+    const entry = pool.find((value) => value.beach.id === window.beachId);
+    // No drive for a fair day: home or a beach the surfer saved.
+    if (!entry || relationRank({ pool: entry }, homeBeachId) < 2) return [];
+    return [{ pool: entry, window }];
+  }).sort((left, right) =>
+    Number(right.pool.beach.id === homeBeachId) - Number(left.pool.beach.id === homeBeachId)
+    || right.window.conditionScore - left.window.conditionScore
+    || Date.parse(left.window.displayWindowStart) - Date.parse(right.window.displayWindowStart)
+    || (left.window.id < right.window.id ? -1 : left.window.id > right.window.id ? 1 : 0));
+}
+
+interface FairCall {
+  candidate: EvaluatedCandidate;
+  facts: FairScoreFacts | null;
+}
+
+/** The cron rows' check of one fair window (rule: the row behind the push must be fair too); null when they disagree. */
+async function evaluateFairCandidate(
+  args: BuildCandidatesArgs & { entry: PoolBeach; window: WeekScoutWindowResponse },
+  deps: Pick<DailyCallRankingDeps, "loadBeachDay"> & Pick<DailyCallDeps, "fairRowFacts">,
+): Promise<FairCall | null> {
+  const { profile, timezone, alertDate, now, entry, window } = args;
+  const { forecasts, tideSamples } = await deps.loadBeachDay({ beach: entry.beach, timezone, localDate: alertDate });
+  if (forecasts.length === 0) return null;
+  const evaluations = forecasts.map((forecast) => evaluateForecast(profile, entry, forecast, timezone, now));
+  const evaluationById = new Map(evaluations.map((value) => [value.forecast.id, value]));
+  const display: RefinedWindow = {
+    start: window.displayWindowStart,
+    end: window.displayWindowEnd,
+    minutes: (Date.parse(window.displayWindowEnd) - Date.parse(window.displayWindowStart)) / 60_000,
+    drivers: [],
+  };
+  const serving = forecastsServingWindow(forecasts, display, now);
+  const best = evaluations.filter((value) => serving.includes(value.forecast))
+    .sort((left, right) => right.score - left.score)[0];
+  if (!best || best.verdict !== "maybe" || !isFairScore(best.score)) return null;
+  const peakMs = Date.parse(window.peakTime);
+  const peak = [...forecasts].sort((left, right) =>
+    Math.abs(Date.parse(left.forecast_at) - peakMs) - Math.abs(Date.parse(right.forecast_at) - peakMs))[0];
+  const peakVerdict = evaluationById.get(peak.id)?.verdict;
+  if (!peakVerdict || peakVerdict === "no") return null;
+  // A gate only lowers a "Worth it" score (70+), so a fair row's band and resolved labels both read Maybe.
+  const rowFacts = (deps.fairRowFacts ?? readFairRowFacts)({ profile, pool: entry, forecast: best.forecast, score: best.score });
+  if (rowFacts.bandLabel !== "Maybe" || rowFacts.resolvedLabel !== "Maybe") return null;
+  // Fair-or-better rows count as inside the window, so the refiner finds the tide and wind that end it.
+  const daylight = getDaylightWindow(entry.beach.lat, entry.beach.lon, new Date(display.start));
+  const refined = refineWindow({
+    coarse: { start: display.start, end: display.end },
+    forecasts,
+    beach: entry.beach,
+    tideSamples,
+    daylight: { sunrise: daylight.sunrise.toISOString(), sunset: daylight.sunset.toISOString() },
+    verdictAt: (forecast) => {
+      const evaluation = evaluationById.get(forecast.id);
+      if (!evaluation) return "no";
+      return evaluation.verdict === "go" || (evaluation.verdict === "maybe" && evaluation.score >= FAIR_SCORE_MIN)
+        ? "go" : evaluation.verdict;
+    },
+  });
+  display.drivers = refined?.drivers.filter((driver) =>
+    Math.abs(Date.parse(driver.at) - Date.parse(display[driver.edge])) <= DRIVER_EDGE_MS) ?? [];
+  const decision = decisionForWindow(profile, entry, best, display, timezone, now);
+  if (decision.verdict !== "maybe") return null;
+  return {
+    candidate: {
+      pool: entry,
+      window: display,
+      physicalScore: best.score,
+      personalFit: 0,
+      // The candidate type names its verdict "go"; the decision below carries the real "maybe".
+      verdict: "go",
+      decisionId: decision.decisionId,
+      sessionDecision: decision,
+      sourceForecast: best.forecast,
+      timezone: resolveBeachTimezone(entry.beach.timezone || timezone),
+      servingForecasts: serving,
+      tideSamples,
+      dayForecasts: forecasts,
+      daylight: { sunrise: daylight.sunrise.toISOString(), sunset: daylight.sunset.toISOString() },
+    },
+    facts: rowFacts.facts,
+  };
+}
+
+const DAILY_FAIR_TITLE_ID = /^f\d{2}$/;
+
+/**
+ * The fair-day push for a day with no go pick, or null to stay silent. Each failed check is counted;
+ * a window that fails the cron rows or is held gives way to the next one.
+ */
+async function buildFairCall(args: {
+  profile: DailyCallProfile;
+  pool: PoolBeach[];
+  timezone: string;
+  alertDate: string;
+  now: Date;
+  day: WeekScoutDayResponse;
+  summary: DailyCallRunSummary;
+  deps: DailyCallDeps & DailyCallRankingDeps;
+}): Promise<Record<string, unknown> | null> {
+  const { profile, pool, timezone, alertDate, now, day, summary, deps } = args;
+  const candidates = fairCandidates(day, pool, profile.homeBeachId, now);
+  if (candidates.length === 0 || !deps.loadRecentCalls) return null;
+  // The history read is cheap next to the forecast reads, so the weekly limit goes first.
+  const history = await deps.loadRecentCalls(profile.id, new Date(now.getTime() - HISTORY_WINDOW_MS));
+  const weekStartMs = now.getTime() - FAIR_WEEKLY_WINDOW_MS;
+  const fairThisWeek = history.filter((entry) => entry.callKind === "fair" && Date.parse(entry.createdAt) >= weekStartMs);
+  if (fairThisWeek.length >= FAIR_WEEKLY_LIMIT) {
+    increment(summary, "fair_weekly_limit");
+    return null;
+  }
+  const held = await deps.resolveHeldBeaches({
+    candidates: candidates.map(({ window }, index) => ({
+      candidateId: `daily-call-fair:${index}`,
+      beachId: window.beachId,
+      startsAt: window.displayWindowStart,
+      endsAt: window.displayWindowEnd,
+    })),
+    profileExperience: ratingExperience(profile.experienceLevel, profile.boardClasses !== undefined),
+    asOf: now,
+  });
+  for (const [index, { pool: entry, window }] of candidates.entries()) {
+    if (held.get(`daily-call-fair:${index}`)) {
+      increment(summary, "fair_held");
+      continue;
+    }
+    const fair = await evaluateFairCandidate({ profile, pool, timezone, alertDate, now, entry, window }, deps);
+    if (!fair) {
+      increment(summary, "fair_below_floor");
+      continue;
+    }
+    return writeFairPayload({ ...args, fair, history });
+  }
+  return null;
+}
+
+async function writeFairPayload(args: {
+  profile: DailyCallProfile;
+  timezone: string;
+  alertDate: string;
+  now: Date;
+  summary: DailyCallRunSummary;
+  deps: DailyCallDeps & DailyCallRankingDeps;
+  fair: FairCall;
+  history: DailyCallHistoryEntry[];
+}): Promise<Record<string, unknown> | null> {
+  const { profile, timezone, alertDate, now, summary, deps, fair, history } = args;
+  const { candidate } = fair;
+  const beach = candidate.pool.beach;
+  const windowTimezone = candidate.timezone;
+  const vars = {
+    beach: notificationBeachName(beach),
+    window: formatWindowLabel(candidate.window.start, candidate.window.end, windowTimezone),
+  };
+  const title = deps.selectTitle({
+    pool: "daily_fair",
+    tags: fairTitleTags({
+      sourceForecast: candidate.sourceForecast,
+      window: candidate.window,
+      timezone: windowTimezone,
+      isHomeBeach: beach.id === profile.homeBeachId,
+      facts: fair.facts,
+    }),
+    userId: profile.id,
+    eventKey: alertDate,
+    recentTitleIds: history.flatMap((entry) => entry.titleId && entry.titleId !== "fallback" ? [entry.titleId] : []),
+    recentFilmCount: 0,
+    vars,
+  });
+  // A go title says go; a fair push sends a fair title or the short {beach} {window} form, never one of those.
+  if (!DAILY_FAIR_TITLE_ID.test(title.id) && title.id !== "fallback") {
+    increment(summary, "fair_no_body");
+    return null;
+  }
+  const [hazard, stationTideTurns] = await Promise.all([
+    readHazard(candidate, windowTimezone, now, deps, summary),
+    readStationTurns(candidate, windowTimezone, now, deps, summary),
+  ]);
+  const bodyInput: DailyCallFairBodyInput = {
+    sourceForecast: candidate.sourceForecast,
+    servingForecasts: candidate.servingForecasts ?? null,
+    dayForecasts: candidate.dayForecasts ?? null,
+    daylight: candidate.daylight ?? null,
+    tideSamples: candidate.tideSamples ?? null,
+    stationTideTurns,
+    beach,
+    window: candidate.window,
+    timezone: windowTimezone,
+    comparison: null,
+    boardClass: null,
+    hazardSentence: hazard ? HAZARD_SENTENCES[hazard] : null,
+    titleId: title.id,
+    facts: fair.facts,
+    recentFairParts: history.flatMap((entry) => entry.fairParts),
+    seed: `${profile.id}:${alertDate}`,
+  };
+  let written: ReturnType<typeof writeDailyCallFairBody>;
+  try {
+    written = (deps.writeFairBody ?? writeDailyCallFairBody)(bodyInput);
+  } catch (error) {
+    // The writer is pure; a fault in it costs this push, never a go body in its place.
+    console.warn(`[daily-call] Fair body writer failed for ${beach.id}:`, error);
+    written = null;
+  }
+  if (!written) {
+    increment(summary, "fair_no_body");
+    return null;
+  }
+  return buildPayload({
+    candidate,
+    options: [],
+    profile,
+    timezone,
+    alertDate,
+    title,
+    vars,
+    comparison: null,
+    swellEventKey: null,
+    bodyV2: written.body,
+    callKind: "fair",
+    fairParts: written.parts,
+  });
 }
 
 const IN_FILTER_CHUNK = 100;
@@ -1226,12 +1570,49 @@ export function createDailyCallNwsLoader(
   };
 }
 
+/** One read of a surfer's Daily Call payloads per run, shared by the title history and the fair-day history. */
+export function createDailyCallHistoryLoader(
+  supabase: SupabaseClient<Database>,
+): (userId: string, since: Date) => Promise<DailyCallHistoryEntry[]> {
+  const reads = new Map<string, Promise<DailyCallHistoryEntry[]>>();
+  return (userId, since) => {
+    const key = `${userId}:${since.toISOString()}`;
+    const cached = reads.get(key);
+    if (cached) return cached;
+    const read = (async () => {
+      const { data, error } = await supabase
+        .from("notification_events")
+        .select("payload, created_at")
+        .eq("recipient_user_id", userId)
+        .eq("type", "daily_call")
+        .gte("created_at", since.toISOString());
+      if (error) throw new Error(`Failed to load daily-call title history: ${error.message}`);
+      return (data ?? []).flatMap(({ payload, created_at: createdAt }): DailyCallHistoryEntry[] => {
+        if (!payload || Array.isArray(payload) || typeof payload !== "object") return [];
+        const value = payload as Record<string, unknown>;
+        const fairParts = Array.isArray(value.fair_parts)
+          ? value.fair_parts.filter((part): part is string => typeof part === "string")
+          : [];
+        return [{
+          titleId: typeof value.title_id === "string" ? value.title_id : null,
+          createdAt,
+          callKind: value.call_kind === "fair" ? "fair" : "go",
+          fairParts,
+        }];
+      }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+    })();
+    reads.set(key, read);
+    return read;
+  };
+}
+
 function defaultDeps(
   supabase: SupabaseClient<Database>,
 ): DailyCallDeps & DailyCallRankingDeps {
   const tideCache = new TideCache();
   // One NWS reader per run, so a zone outage costs one push its hazard sentence, not every push.
   const runNwsLoader = createDailyCallNwsLoader();
+  const loadRecentCalls = createDailyCallHistoryLoader(supabase);
   return {
     isEnabled: isDailyCallEnabled,
     isUserAllowed: isDailyCallUserAllowed,
@@ -1296,23 +1677,13 @@ function defaultDeps(
       if (error) throw new Error(`Failed to load daily-call swell event: ${error.message}`);
       return data?.event_key ?? null;
     },
-    loadRecentTitleIds: async (userId, since) => {
-      const { data, error } = await supabase
-        .from("notification_events")
-        .select("payload")
-        .eq("recipient_user_id", userId)
-        .eq("type", "daily_call")
-        .gte("created_at", since.toISOString());
-      if (error) throw new Error(`Failed to load daily-call title history: ${error.message}`);
-      return (data ?? []).flatMap(({ payload }) => {
-        if (!payload || Array.isArray(payload) || typeof payload !== "object") return [];
-        const titleId = (payload as Record<string, unknown>).title_id;
-        return typeof titleId === "string" ? [titleId] : [];
-      });
-    },
+    loadRecentTitleIds: async (userId, since) =>
+      (await loadRecentCalls(userId, since)).flatMap(({ titleId }) => titleId === null ? [] : [titleId]),
+    loadRecentCalls,
     selectTitle,
     enqueue: enqueueNotification,
     isBodyV2Enabled: isDailyCallBodyV2Enabled,
+    isFairDayEnabled: isDailyCallFairDayEnabled,
     loadHazard: async ({ beachId, timezone, now, span }) => {
       // Loaded at call time: the swell runner imports this module, so a static import would be a cycle.
       const swellRunner = await import("@/lib/cron/swell-alert-runner");
@@ -1321,6 +1692,43 @@ function defaultDeps(
     loadBoardsForPicks: async (userId) => (await fetchUserBoardContext(supabase, userId)).boardsForPicks,
     loadStationTideTurns: createDailyCallStationTideLoader(),
   };
+}
+
+/** The NWS hazard for the window within the read budget; a failed read costs only the hazard sentence. */
+function readHazard(
+  candidate: PayloadCandidate,
+  windowTimezone: string,
+  now: Date,
+  deps: Pick<DailyCallDeps, "loadHazard">,
+  summary: DailyCallRunSummary,
+): Promise<FirstSightingHazard | null> {
+  return withinReadBudget(Promise.resolve(deps.loadHazard?.({
+    beachId: candidate.pool.beach.id,
+    timezone: windowTimezone,
+    now,
+    span: { startsAt: candidate.window.start, endsAt: candidate.window.end },
+  }) ?? null)).catch((error: unknown): FirstSightingHazard | null => {
+    increment(summary, "hazard_load_failed");
+    console.warn(`[daily-call] Hazard read failed for ${candidate.pool.beach.id}:`, error);
+    return null;
+  });
+}
+
+/** The station table's turns within the read budget; a failed read costs only the turn time. */
+function readStationTurns(
+  candidate: PayloadCandidate,
+  windowTimezone: string,
+  now: Date,
+  deps: Pick<DailyCallDeps, "loadStationTideTurns">,
+  summary: DailyCallRunSummary,
+): Promise<Array<{ at: string; type: "high" | "low" }> | null> {
+  return withinReadBudget(Promise.resolve(deps.loadStationTideTurns?.({
+    beachId: candidate.pool.beach.id, timezone: windowTimezone, now,
+  }) ?? null)).catch((error: unknown): null => {
+    increment(summary, "tide_turns_load_failed");
+    console.warn(`[daily-call] Station tide read failed for ${candidate.pool.beach.id}:`, error);
+    return null;
+  });
 }
 
 /**
@@ -1357,28 +1765,13 @@ async function writeBodyV2(args: {
   if (!writeDailyCallBody(bodyInput)) return null;
   // The reads run at once; each failure costs only its own sentence or turn time.
   const [hazard, boards, stationTideTurns] = await Promise.all([
-    withinReadBudget(Promise.resolve(deps.loadHazard?.({
-      beachId: winner.pool.beach.id,
-      timezone: windowTimezone,
-      now: args.now,
-      span: { startsAt: winner.window.start, endsAt: winner.window.end },
-    }) ?? null)).catch((error: unknown): FirstSightingHazard | null => {
-      increment(summary, "hazard_load_failed");
-      console.warn(`[daily-call] Hazard read failed for ${winner.pool.beach.id}:`, error);
-      return null;
-    }),
+    readHazard(winner, windowTimezone, args.now, deps, summary),
     withinReadBudget(Promise.resolve(deps.loadBoardsForPicks?.(profile.id) ?? [])).catch((error: unknown): PersonalBoard[] => {
       increment(summary, "board_load_failed");
       console.warn(`[daily-call] Board read failed for ${profile.id}:`, error);
       return [];
     }),
-    withinReadBudget(Promise.resolve(deps.loadStationTideTurns?.({
-      beachId: winner.pool.beach.id, timezone: windowTimezone, now: args.now,
-    }) ?? null)).catch((error: unknown): null => {
-      increment(summary, "tide_turns_load_failed");
-      console.warn(`[daily-call] Station tide read failed for ${winner.pool.beach.id}:`, error);
-      return null;
-    }),
+    readStationTurns(winner, windowTimezone, args.now, deps, summary),
   ]);
   const written = writeDailyCallBody({
     ...bodyInput,
@@ -1420,6 +1813,20 @@ export async function runDailyCallCron(args: {
   }
 
   const profiles = await deps.loadProfiles(supabase);
+  // Both flags, read once: with either off the run sends exactly what it sent before the fair push.
+  const fairDayOn = deps.isFairDayEnabled?.() === true && deps.isBodyV2Enabled?.() === true;
+  function countEnqueue(result: EnqueueResult, userId: string, sentKey?: string): void {
+    if (result.enqueued) {
+      summary.sent += 1;
+      if (sentKey) increment(summary, sentKey);
+    } else if (result.reason === "duplicate") {
+      increment(summary, "already_sent_today");
+    } else {
+      increment(summary, "enqueue_failed");
+      summary.errors += 1;
+      console.error("[daily-call] enqueue failed", { userId, reason: result.reason, message: result.message });
+    }
+  }
   // Set when the run returns; an abandoned worker must not send a late call if the instance resumes later.
   let stopped = false;
   async function processProfile(loadedProfile: DailyCallProfile): Promise<void> {
@@ -1477,9 +1884,24 @@ export async function runDailyCallCron(args: {
       let winner: DailyCallCandidate;
       let options: DailyCallCandidate[];
       let home: DailyCallCandidate | null;
-      if (deps.usesSharedRanking(profile.id)) {
+      const sharedRanking = deps.usesSharedRanking(profile.id);
+      if (sharedRanking) {
         const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps);
         for (const reason of shared.heldReasons ?? []) increment(summary, `held_${reason}`);
+        if ("skip" in shared && shared.fairDay && fairDayOn) {
+          const fairPayload = await buildFairCall({ profile, pool, timezone, alertDate, now: args.now, day: shared.fairDay, summary, deps });
+          if (fairPayload) {
+            if (stopped) return;
+            const result = await deps.enqueue({
+              type: "daily_call",
+              recipientUserId: profile.id,
+              dedupeKey: `daily_call:${profile.id}:${alertDate}`,
+              payload: fairPayload,
+            }, supabase);
+            countEnqueue(result, profile.id, "fair_sent");
+            return;
+          }
+        }
         if ("skip" in shared) {
           increment(summary, shared.skip);
           summary.silent += 1;
@@ -1597,21 +2019,11 @@ export async function runDailyCallCron(args: {
           comparison,
           swellEventKey,
           bodyV2,
+          // Only while the fair push is on, so a later fair push can tell the kinds apart.
+          ...(fairDayOn && sharedRanking ? { callKind: "go" as const } : {}),
         }),
       }, supabase);
-      if (enqueueResult.enqueued) {
-        summary.sent += 1;
-      } else if (enqueueResult.reason === "duplicate") {
-        increment(summary, "already_sent_today");
-      } else {
-        increment(summary, "enqueue_failed");
-        summary.errors += 1;
-        console.error("[daily-call] enqueue failed", {
-          userId: profile.id,
-          reason: enqueueResult.reason,
-          message: enqueueResult.message,
-        });
-      }
+      countEnqueue(enqueueResult, profile.id);
     } catch (error) {
       console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;
