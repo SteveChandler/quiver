@@ -242,8 +242,10 @@ export interface DailyCallHistoryEntry {
 export interface FairRowFacts {
   /** The plain score-band label for the score. */
   bandLabel: RecommendationLabel;
-  /** The label the canonical decision received for the row (gated on the go-check path). */
-  resolvedLabel: RecommendationLabel;
+  /** The label with the character gate only, as Week Scout prints it. */
+  characterLabel: RecommendationLabel;
+  /** The label with the learner context too (go-check path); equal to characterLabel without go checks. */
+  learnerLabel: RecommendationLabel;
   /** Null when the facts' score does not match the row's verdict score, so no reason is claimed. */
   facts: FairScoreFacts | null;
 }
@@ -912,6 +914,8 @@ async function buildSharedCall(
   mismatch?: RankingVerdictMismatch;
   /** A day with windows but no go pick, and no major-event hold: the fair-day push may use it. */
   fairDay?: WeekScoutDayResponse;
+  /** The day's nominated window (selectDayCall), which the fair push tries first. */
+  fairPick?: WeekScoutWindowResponse | null;
 }> {
   const { profile, pool, timezone, alertDate, now } = args;
   const response = await deps.rankDay({
@@ -936,7 +940,7 @@ async function buildSharedCall(
   if (!pick || pick.personalVerdict !== "go") {
     return day.exclusionReasons.includes("major_event_hold")
       ? { skip: "no_clear_window" }
-      : { skip: "no_go_window", fairDay: day };
+      : { skip: "no_go_window", fairDay: day, fairPick: pick ?? null };
   }
   const entry = pool.find((value) => value.beach.id === pick.beachId);
   if (!entry) return { skip: "ranking_beach_not_in_pool" };
@@ -1056,17 +1060,30 @@ async function buildSharedCall(
   return { winner, options, home, heldReasons };
 }
 
-/** A fair push needs a best window scored this high (FAIR) and below a go. */
+/** The cron row behind a fair push scores at least this (the FAIR floor); there is no upper bound. */
 const FAIR_SCORE_MIN = 55;
-const FAIR_SCORE_MAX = 69;
 const FAIR_WEEKLY_LIMIT = 3;
 const FAIR_WEEKLY_WINDOW_MS = 7 * 24 * HOUR_MS;
 const HISTORY_WINDOW_MS = 30 * 24 * HOUR_MS;
 /** Refined drivers further than this from a window edge are not that edge's cause. */
 const DRIVER_EDGE_MS = 15 * 60_000;
 
-function isFairScore(score: number): boolean {
-  return score >= FAIR_SCORE_MIN && score <= FAIR_SCORE_MAX;
+/** Fair is the label the app prints: Week Scout's maybe with a FAIR label. RIDEABLE stays silent. */
+function isFairWindow(window: WeekScoutWindowResponse): boolean {
+  return window.personalVerdict === "maybe" && window.personalLabel === "FAIR";
+}
+
+/** A cron row that may stand behind a fair push: not a no, and at the FAIR floor or above. */
+function isFairOrBetterRow(evaluation: ForecastVerdict): boolean {
+  return evaluation.verdict !== "no" && evaluation.score >= FAIR_SCORE_MIN;
+}
+
+/** The window is still open past the close buffer. */
+function isWindowOpen(window: WeekScoutWindowResponse, now: Date): boolean {
+  const startMs = Date.parse(window.displayWindowStart);
+  const endMs = Date.parse(window.displayWindowEnd);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
+  return endMs - now.getTime() >= WINDOW_CLOSE_BUFFER_MS;
 }
 
 /**
@@ -1088,46 +1105,65 @@ export function readFairRowFacts(args: {
   const details = goChecks
     ? scoreWindowConditionDetails(forecast, beach, skill, null, profile.boardClasses)
     : scoreWindowConditionDetails(forecast, beach, profile.experienceLevel);
-  // Without go checks the decision gets the plain band label; with them, the learner-gated label.
-  const resolvedLabel = goChecks
+  const bandLabel = getRecommendationLabel(score);
+  // The character gate alone (Week Scout's label), then with the learner context on the go-check path.
+  const characterLabel = resolveRecommendationLabel({ beach, forecast, score }).label;
+  const learnerLabel = goChecks
     ? resolveRecommendationLabel({ beach, forecast, score, learner: { skill, boardClass: details.boardClass } }).label
-    : getRecommendationLabel(score);
+    : characterLabel;
   const ideal = details.rideabilityBand?.ideal
     ?? { min: NATIVE_SKILL_THRESHOLDS[skill].idealMinFt, max: NATIVE_SKILL_THRESHOLDS[skill].idealMaxFt };
   return {
-    bandLabel: getRecommendationLabel(score),
-    resolvedLabel,
+    bandLabel,
+    characterLabel,
+    learnerLabel,
     facts: details.score === score
-      ? { components: details.components, appliedEffects: details.appliedEffects, idealMinFt: ideal.min, idealMaxFt: ideal.max }
+      ? {
+        components: details.components,
+        appliedEffects: details.appliedEffects,
+        idealMinFt: ideal.min,
+        idealMaxFt: ideal.max,
+        characterGated: bandLabel === "Worth it" && characterLabel === "Maybe",
+      }
       : null,
   };
 }
 
 /**
- * The day's fair windows the push may name: each beach's best window at the home break or a favorite,
- * still open, that Week Scout calls maybe at a FAIR score. Home first, then score, start and id.
+ * The day's fair windows the push may name, at the home break or a beach the surfer saved, still open:
+ * the day pick first, then home's best window, then the saved beaches' best windows by score, start and id.
  */
 function fairCandidates(
   day: WeekScoutDayResponse,
+  dayPick: WeekScoutWindowResponse | null,
   pool: PoolBeach[],
   homeBeachId: string | null,
   now: Date,
 ): Array<{ pool: PoolBeach; window: WeekScoutWindowResponse }> {
-  return day.windows.flatMap((window) => {
-    if (!window.isBeachDayBest || window.personalVerdict !== "maybe" || !isFairScore(window.conditionScore)) return [];
-    const startMs = Date.parse(window.displayWindowStart);
-    const endMs = Date.parse(window.displayWindowEnd);
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
-    if (endMs - now.getTime() < WINDOW_CLOSE_BUFFER_MS) return [];
+  const usable = (window: WeekScoutWindowResponse): { pool: PoolBeach; window: WeekScoutWindowResponse } | null => {
+    if (!isFairWindow(window) || !isWindowOpen(window, now)) return null;
     const entry = pool.find((value) => value.beach.id === window.beachId);
     // No drive for a fair day: home or a beach the surfer saved.
-    if (!entry || relationRank({ pool: entry }, homeBeachId) < 2) return [];
-    return [{ pool: entry, window }];
+    if (!entry || relationRank({ pool: entry }, homeBeachId) < 2) return null;
+    return { pool: entry, window };
+  };
+  const first = dayPick ? usable(dayPick) : null;
+  const best = day.windows.flatMap((window) => {
+    if (!window.isBeachDayBest || window.id === dayPick?.id) return [];
+    const candidate = usable(window);
+    return candidate ? [candidate] : [];
   }).sort((left, right) =>
     Number(right.pool.beach.id === homeBeachId) - Number(left.pool.beach.id === homeBeachId)
     || right.window.conditionScore - left.window.conditionScore
     || Date.parse(left.window.displayWindowStart) - Date.parse(right.window.displayWindowStart)
     || (left.window.id < right.window.id ? -1 : left.window.id > right.window.id ? 1 : 0));
+  return first ? [first, ...best] : best;
+}
+
+/** A go window still open at any pool beach: then the day is not a fair day, and it stays silent. */
+function hasOpenGoWindow(day: WeekScoutDayResponse, pool: PoolBeach[], now: Date): boolean {
+  return day.windows.some((window) => window.personalVerdict === "go" && isWindowOpen(window, now)
+    && pool.some((entry) => entry.beach.id === window.beachId));
 }
 
 interface FairCall {
@@ -1152,17 +1188,18 @@ async function evaluateFairCandidate(
     drivers: [],
   };
   const serving = forecastsServingWindow(forecasts, display, now);
-  const best = evaluations.filter((value) => serving.includes(value.forecast))
+  // The cron label has no character gate without go checks, so a fair window's row may read go here.
+  const best = evaluations.filter((value) => serving.includes(value.forecast) && value.verdict !== "no")
     .sort((left, right) => right.score - left.score)[0];
-  if (!best || best.verdict !== "maybe" || !isFairScore(best.score)) return null;
+  if (!best || !isFairOrBetterRow(best)) return null;
   const peakMs = Date.parse(window.peakTime);
   const peak = [...forecasts].sort((left, right) =>
     Math.abs(Date.parse(left.forecast_at) - peakMs) - Math.abs(Date.parse(right.forecast_at) - peakMs))[0];
   const peakVerdict = evaluationById.get(peak.id)?.verdict;
   if (!peakVerdict || peakVerdict === "no") return null;
-  // A gate only lowers a "Worth it" score (70+), so a fair row's band and resolved labels both read Maybe.
   const rowFacts = (deps.fairRowFacts ?? readFairRowFacts)({ profile, pool: entry, forecast: best.forecast, score: best.score });
-  if (rowFacts.bandLabel !== "Maybe" || rowFacts.resolvedLabel !== "Maybe") return null;
+  // A Maybe that only the learner gate gives is not fair; a character-gate or ceiling Maybe is.
+  if (rowFacts.characterLabel === "Worth it" && rowFacts.learnerLabel === "Maybe") return null;
   // Fair-or-better rows count as inside the window, so the refiner finds the tide and wind that end it.
   const daylight = getDaylightWindow(entry.beach.lat, entry.beach.lon, new Date(display.start));
   const refined = refineWindow({
@@ -1174,21 +1211,20 @@ async function evaluateFairCandidate(
     verdictAt: (forecast) => {
       const evaluation = evaluationById.get(forecast.id);
       if (!evaluation) return "no";
-      return evaluation.verdict === "go" || (evaluation.verdict === "maybe" && evaluation.score >= FAIR_SCORE_MIN)
-        ? "go" : evaluation.verdict;
+      return isFairOrBetterRow(evaluation) ? "go" : "no";
     },
   });
   display.drivers = refined?.drivers.filter((driver) =>
     Math.abs(Date.parse(driver.at) - Date.parse(display[driver.edge])) <= DRIVER_EDGE_MS) ?? [];
   const decision = decisionForWindow(profile, entry, best, display, timezone, now);
-  if (decision.verdict !== "maybe") return null;
+  if (decision.verdict === "no") return null;
   return {
     candidate: {
       pool: entry,
       window: display,
       physicalScore: best.score,
       personalFit: 0,
-      // The candidate type names its verdict "go"; the decision below carries the real "maybe".
+      // The candidate type names its verdict "go"; the push is still a fair push (call_kind "fair").
       verdict: "go",
       decisionId: decision.decisionId,
       sessionDecision: decision,
@@ -1216,11 +1252,17 @@ async function buildFairCall(args: {
   alertDate: string;
   now: Date;
   day: WeekScoutDayResponse;
+  dayPick: WeekScoutWindowResponse | null;
   summary: DailyCallRunSummary;
   deps: DailyCallDeps & DailyCallRankingDeps;
 }): Promise<Record<string, unknown> | null> {
-  const { profile, pool, timezone, alertDate, now, day, summary, deps } = args;
-  const candidates = fairCandidates(day, pool, profile.homeBeachId, now);
+  const { profile, pool, timezone, alertDate, now, day, dayPick, summary, deps } = args;
+  // A fair day is a day with no go window: an open go window anywhere in the pool keeps the day silent.
+  if (hasOpenGoWindow(day, pool, now)) {
+    increment(summary, "fair_go_window_open");
+    return null;
+  }
+  const candidates = fairCandidates(day, dayPick, pool, profile.homeBeachId, now);
   if (candidates.length === 0 || !deps.loadRecentCalls) return null;
   // The history read is cheap next to the forecast reads, so the weekly limit goes first.
   const history = await deps.loadRecentCalls(profile.id, new Date(now.getTime() - HISTORY_WINDOW_MS));
@@ -1889,7 +1931,7 @@ export async function runDailyCallCron(args: {
         const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps);
         for (const reason of shared.heldReasons ?? []) increment(summary, `held_${reason}`);
         if ("skip" in shared && shared.fairDay && fairDayOn) {
-          const fairPayload = await buildFairCall({ profile, pool, timezone, alertDate, now: args.now, day: shared.fairDay, summary, deps });
+          const fairPayload = await buildFairCall({ profile, pool, timezone, alertDate, now: args.now, day: shared.fairDay, dayPick: shared.fairPick ?? null, summary, deps });
           if (fairPayload) {
             if (stopped) return;
             const result = await deps.enqueue({

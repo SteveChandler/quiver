@@ -131,18 +131,20 @@ function scoutWindow(beachId: string, overrides: Partial<WeekScoutWindowResponse
     peakTime: "2026-12-07T23:00:00.000Z",
     conditionScore: 62,
     personalVerdict: "maybe",
+    personalLabel: "FAIR",
     isBeachDayBest: true,
     rankedSpots: [],
     ...overrides,
   } as WeekScoutWindowResponse;
 }
 
-function scoutDay(windows: WeekScoutWindowResponse[], exclusionReasons: string[] = []): WeekScoutDayResponse {
+function scoutDay(windows: WeekScoutWindowResponse[], exclusionReasons: string[] = [], bestWindowId?: string): WeekScoutDayResponse {
+  const best = windows.find((window) => window.id === bestWindowId) ?? windows[0] ?? null;
   return {
     localDate: alertDate,
     windows,
-    bestWindowId: windows[0]?.id ?? null,
-    bestDayWindow: windows[0] ?? null,
+    bestWindowId: best?.id ?? null,
+    bestDayWindow: best,
     exclusionReasons,
   } as WeekScoutDayResponse;
 }
@@ -187,7 +189,8 @@ function mockVerdicts(): void {
 function shortSwellFacts({ score }: { score: number }): FairRowFacts {
   return {
     bandLabel: getRecommendationLabel(score),
-    resolvedLabel: getRecommendationLabel(score),
+    characterLabel: getRecommendationLabel(score),
+    learnerLabel: getRecommendationLabel(score),
     facts: {
       components: { waveFit: 45, period: (9 / 13) * 18, wind: 25, tide: 9 },
       appliedEffects: [],
@@ -393,10 +396,47 @@ describe("fair-day Daily Call", () => {
     it("sends for a favorite when home has no fair window, and prefers home over a higher favorite", async () => {
       const onlyFavorite = await run(deps(scoutDay([scoutWindow(ospreyId)])));
       expect(onlyFavorite.payloads[0]?.beach_id).toBe(ospreyId);
+      // The day pick is a nearby beach that is not saved: home's best window comes before a higher favorite.
       const both = await run(deps(scoutDay([
+        scoutWindow(scrippsId, { conditionScore: 75 }),
         scoutWindow(ospreyId, { conditionScore: 68 }), scoutWindow(blacksId, { conditionScore: 58 }),
-      ])));
+      ], [], `window-${scrippsId}`)));
       expect(both.payloads[0]?.beach_id).toBe(blacksId);
+    });
+
+    it("names the day pick when it is a fair window at a favorite, even when home is fair too", async () => {
+      const mocked = deps(scoutDay([
+        scoutWindow(blacksId, { conditionScore: 66 }), scoutWindow(ospreyId, { conditionScore: 58, isBeachDayBest: false }),
+      ], [], `window-${ospreyId}`));
+      const { payloads } = await run(mocked);
+      expect(payloads[0]?.beach_id).toBe(ospreyId);
+      expect(jest.mocked(mocked.loadBeachDay!).mock.calls.map(([args]) => args.beach.id)).toEqual([ospreyId]);
+    });
+
+    it("stays silent, with fair_go_window_open, when a go window is still open at any pool beach", async () => {
+      const mocked = deps(scoutDay([
+        scoutWindow(ospreyId, { conditionScore: 92 }),
+        scoutWindow(scrippsId, { conditionScore: 78, personalVerdict: "go", personalLabel: "GOOD" }),
+      ], [], `window-${ospreyId}`));
+      const { payloads, summary } = await run(mocked);
+      expect(payloads).toEqual([]);
+      expect(summary).toMatchObject({ silent: 1, skippedCounts: expect.objectContaining({ fair_go_window_open: 1, no_go_window: 1 }) });
+      expect(mocked.loadRecentCalls).not.toHaveBeenCalled();
+      expect(mocked.loadBeachDay).not.toHaveBeenCalled();
+    });
+
+    it("does not let a go window that is inside the close buffer block the fair push", async () => {
+      const mocked = deps(scoutDay([
+        scoutWindow(ospreyId),
+        scoutWindow(scrippsId, {
+          id: "early-go", personalVerdict: "go", personalLabel: "GOOD", conditionScore: 80,
+          start: "2026-12-07T14:00:00.000Z", displayWindowStart: "2026-12-07T14:00:00.000Z",
+          end: "2026-12-07T15:20:00.000Z", displayWindowEnd: "2026-12-07T15:20:00.000Z",
+        }),
+      ], [], `window-${ospreyId}`));
+      const { payloads, summary } = await run(mocked);
+      expect(payloads[0]?.beach_id).toBe(ospreyId);
+      expect(summary.skippedCounts.fair_go_window_open).toBeUndefined();
     });
 
     it("skips a held beach and tries the next one", async () => {
@@ -433,11 +473,28 @@ describe("fair-day Daily Call", () => {
     });
   });
 
-  describe("score floor and ceiling", () => {
+  describe("which windows are fair", () => {
+    it("sends a fair push for a 92 maybe/FAIR window at a favorite when no go window is open", async () => {
+      // Replaces the old "70+ stays silent" case: fair is the label Week Scout prints, not a score band.
+      fallbackScore = 92;
+      const { payloads, summary } = await run(deps(scoutDay([scoutWindow(ospreyId, { conditionScore: 92 })])));
+      expect(summary.skippedCounts.fair_sent).toBe(1);
+      expect(payloads[0]).toMatchObject({ beach_id: ospreyId, call_kind: "fair" });
+    });
+
+    it("sends a fair push, with fair words and a daily_fair title, when the cron row reads go at 92", async () => {
+      fallbackScore = 92;
+      const { payloads } = await run(deps(scoutDay([scoutWindow(ospreyId, { conditionScore: 92 })])));
+      expect(payloads[0].session_decision).toMatchObject({ verdict: "go" });
+      expect(payloads[0]).toMatchObject({ call_kind: "fair" });
+      expect(String(payloads[0].title_id)).toMatch(/^f\d\d$/);
+      expect(GO_TITLE_TEXT.some((text) => String(payloads[0].title).startsWith(text))).toBe(false);
+      expect(payloads[0].reason).toMatch(FAIR_MARKER);
+    });
+
     it.each([
-      { label: "Week Scout 54", window: { conditionScore: 54 } },
-      { label: "Week Scout 70 with a maybe", window: { conditionScore: 70 } },
-      { label: "Week Scout go", window: { personalVerdict: "go" as const, conditionScore: 62 } },
+      { label: "a RIDEABLE maybe", window: { conditionScore: 50, personalLabel: "RIDEABLE" as const } },
+      { label: "a maybe with no label", window: { personalLabel: undefined } },
     ])("stays silent for $label without reading the forecast", async ({ window }) => {
       const mocked = deps(scoutDay([scoutWindow(blacksId, window)]));
       const { payloads, summary } = await run(mocked);
@@ -453,21 +510,60 @@ describe("fair-day Daily Call", () => {
       expect(summary).toMatchObject({ silent: 1, skippedCounts: expect.objectContaining({ fair_below_floor: 1, no_go_window: 1 }) });
     });
 
-    it("stays silent when the best serving row scores 70+ but reads maybe (a gate or a ceiling)", async () => {
+    it("stays silent when only the learner gate makes the row a Maybe", async () => {
+      fallbackScore = 80;
       const mocked = deps(undefined, {
-        fairRowFacts: jest.fn(({ score }) => ({ ...shortSwellFacts({ score }), bandLabel: "Worth it" as const, resolvedLabel: "Maybe" as const })),
+        fairRowFacts: jest.fn(({ score }) => ({
+          ...shortSwellFacts({ score }), bandLabel: "Worth it" as const, characterLabel: "Worth it" as const, learnerLabel: "Maybe" as const,
+        })),
       });
-      // The evaluator calls a 72 maybe, as a learner gate does.
-      const base = verdict.getMockImplementation()!;
-      verdict.mockImplementation((args) => ({ ...base(args), score: 72, verdict: "maybe" }));
       const { payloads, summary } = await run(mocked);
       expect(payloads).toEqual([]);
       expect(summary.skippedCounts.fair_below_floor).toBe(1);
     });
 
-    it("stays silent when the row's label was not the plain score-band Maybe", async () => {
+    it("sends a character-gated Maybe with the short-swell clause at 9 s", async () => {
+      fallbackScore = 92;
       const mocked = deps(undefined, {
-        fairRowFacts: jest.fn(({ score }) => ({ ...shortSwellFacts({ score }), resolvedLabel: "Skip" as const })),
+        fairRowFacts: jest.fn(({ score }) => {
+          const base = shortSwellFacts({ score });
+          return {
+            ...base, bandLabel: "Worth it" as const, characterLabel: "Maybe" as const, learnerLabel: "Maybe" as const,
+            facts: { ...base.facts!, components: { waveFit: 44, period: 12, wind: 25, tide: 9 }, characterGated: true },
+          };
+        }),
+      });
+      const { payloads } = await run(mocked);
+      expect(payloads[0].fair_parts).toEqual(expect.arrayContaining([expect.stringMatching(/^r-short-/)]));
+      expect(payloads[0].reason).toMatch(/9s/);
+    });
+
+    it("sends a character-gated Maybe with no clause when no fact holds", async () => {
+      fallbackScore = 92;
+      const mocked = deps(undefined, {
+        loadBeachDay: jest.fn(async ({ beach }) => ({ forecasts: dayRows(beach.id, { wave_period: "12", swell_1_period: "12" }), tideSamples: null })),
+        fairRowFacts: jest.fn(({ score }) => {
+          const base = shortSwellFacts({ score });
+          return {
+            ...base, bandLabel: "Worth it" as const, characterLabel: "Maybe" as const, learnerLabel: "Maybe" as const,
+            facts: { ...base.facts!, components: { waveFit: 44, period: 15, wind: 25, tide: 9 }, characterGated: true },
+          };
+        }),
+      });
+      const { payloads } = await run(mocked);
+      expect(payloads[0].call_kind).toBe("fair");
+      expect((payloads[0].fair_parts as string[]).some((part) => part.startsWith("r-"))).toBe(false);
+    });
+
+    it("never sends fair for a beach whose skill is above the surfer (a no)", async () => {
+      verdict.mockImplementation(actualVerdict);
+      const beginner = { ...profile, experienceLevel: "beginner" };
+      const bigBlacks = poolBeach(blacksId, "Blacks", "home");
+      bigBlacks.beach = { ...bigBlacks.beach, skill_level: "advanced" } as PoolBeach["beach"];
+      const mocked = deps(undefined, {
+        loadProfiles: jest.fn(async () => [beginner]),
+        loadPool: jest.fn(async () => [bigBlacks]),
+        fairRowFacts: undefined,
       });
       const { payloads, summary } = await run(mocked);
       expect(payloads).toEqual([]);
