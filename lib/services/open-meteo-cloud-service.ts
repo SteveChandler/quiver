@@ -9,6 +9,7 @@
  */
 
 import { createContextLogger } from '@/lib/logger';
+import { hashString } from '@/lib/services/forecast/batch-update-coordinator';
 import { isOpenMeteoUpstreamError } from '@/lib/services/open-meteo-wind-service';
 
 const log = createContextLogger('OpenMeteoCloud');
@@ -60,18 +61,7 @@ export function parseOpenMeteoCloudResponse(data: OpenMeteoCloudResponse): Cloud
   return points;
 }
 
-/**
- * Next Data Cache window for one beach. It is shared by every instance and
- * every cron shard, so each beach is fetched about 4 times a day, not on each build.
- * After the window Next returns the stored copy and refreshes it in the
- * background, so a build can get a copy older than 6 h; CLOUD_MAX_AGE_MS limits that.
- */
-export const CLOUD_REFRESH_S = 6 * 60 * 60;
-/**
- * Oldest copy that may set the sky words: two missed refreshes. A failed
- * background refresh keeps the old copy in the Data Cache, so without this
- * limit an outage would show an ever older forecast instead of the NWS text.
- */
+/** Oldest upstream copy that may set the sky words. */
 export const CLOUD_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 /** In-process copy, so callers on a warm instance wait on one request. */
 const LOCAL_TTL_MS = 30 * 60 * 1000;
@@ -112,15 +102,24 @@ function fetchedAtMs(response: Response, data: OpenMeteoCloudResponse): number |
 }
 
 /** null means Open-Meteo gave a non-2xx status, no HTTP response, or only a copy older than CLOUD_MAX_AGE_MS. */
-async function fetchPointCloudCover(lat: string, lon: string, forecastDays: number): Promise<FetchedCloudCover | null> {
+async function fetchPointCloudCover(
+  lat: string,
+  lon: string,
+  forecastDays: number,
+  window: number,
+): Promise<FetchedCloudCover | null> {
   let response: Response;
   try {
     response = await fetch(buildOpenMeteoCloudUrl(lat, lon, forecastDays), {
-      headers: { 'User-Agent': 'QuiverSurf/1.0 (forecast-sky)' },
+      // Next includes headers in the Data Cache key. A new window is a
+      // foreground miss, so the timeout and catch also apply to refreshes.
+      headers: {
+        'User-Agent': 'QuiverSurf/1.0 (forecast-sky)',
+        'X-Quiver-Cloud-Window': String(window),
+      },
       signal: AbortSignal.timeout(10000),
-      // The Data Cache stores only status 200, so a failure is not kept for the window.
-      next: { revalidate: CLOUD_REFRESH_S },
-    } as RequestInit);
+      cache: 'force-cache',
+    });
   } catch (err) {
     if (!isOpenMeteoUpstreamError(err)) throw err;
     log.warn(`Open-Meteo cloud cover gave no response for ${lat},${lon}`, { name: (err as Error).name });
@@ -164,13 +163,17 @@ export async function fetchHourlyCloudCover(
   const lonKey = lon.toFixed(4);
   // Over 14 days Open-Meteo counts one request as more than one call.
   const days = Math.min(14, Math.max(1, forecastDays));
-  const key = `${latKey},${lonKey},${days}`;
   const now = Date.now();
+  const pointKey = `${latKey},${lonKey}`;
+  // Stagger the two daily refresh windows across beaches to avoid a burst.
+  const offset = hashString(pointKey) % CLOUD_MAX_AGE_MS;
+  const window = Math.floor((now + offset) / CLOUD_MAX_AGE_MS);
+  const key = `${pointKey},${days},${window}`;
 
   let entry = pointCache.get(key);
   if (!entry || entry.expiresAt <= now) {
     sweepExpired(now);
-    const result = fetchPointCloudCover(latKey, lonKey, days);
+    const result = fetchPointCloudCover(latKey, lonKey, days, window);
     const created: CacheEntry = { expiresAt: now + LOCAL_TTL_MS, result };
     entry = created;
     pointCache.set(key, created);
