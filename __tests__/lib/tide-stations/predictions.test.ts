@@ -382,3 +382,32 @@ it("round-trips through Next's real data cache without lowering the 12-hour ISR 
     runtime.__incrementalCache = previousCache;
   }
 });
+
+describe("getStoredStationExtremes", () => {
+  const stored = (): typeof import("@/lib/tide-stations/predictions").getStoredStationExtremes =>
+    require("@/lib/tide-stations/predictions").getStoredStationExtremes;
+
+  it("returns the stored table's highs and lows, as getStationSeries serves them, without NOAA", async () => {
+    const start = NOW - 3 * 24 * HOUR;
+    mockStoredRows = Array.from({ length: 15 * 24 }, (_, index) => {
+      const ts = new Date(start + index * HOUR).toISOString();
+      return [
+        { station_id: station.id, kind: "hourly", ts, height_m: 1 },
+        ...(index % 6 === 0 ? [{ station_id: station.id, kind: index % 12 === 0 ? "high" : "low", ts, height_m: 1 }] : []),
+      ];
+    }).flat();
+    const series = await getStationSeries(station, NOW);
+    if (series.status !== "ok") throw new Error("Expected stored tides");
+    await expect(stored()(station, NOW)).resolves.toEqual(series.extremes);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns null, without NOAA, when the stored table does not cover the window or fails", async () => {
+    mockStoredRows = [{ station_id: station.id, kind: "high", ts: new Date(NOW).toISOString(), height_m: 1 }];
+    await expect(stored()(station, NOW)).resolves.toBeNull();
+    mockStoredError = { message: "db down" };
+    await expect(stored()(station, NOW)).resolves.toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockCacheOptions).toHaveLength(0);
+  });
+});

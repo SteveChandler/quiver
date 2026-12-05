@@ -5,7 +5,7 @@ import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
-import { LIGHT_WIND_MPH, limitSentence, windPhrase } from "@/lib/notifications/copy/daily-call-copy";
+import { formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase } from "@/lib/notifications/copy/daily-call-copy";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { interpolateTideHeight } from "@/lib/utils/tide-interpolation";
@@ -24,6 +24,9 @@ const NOON_MINUTES = 12 * 60;
 const HOUR_MS = 3_600_000;
 /** The row-status tide fallback needs serving rows this close to each window edge. */
 const TIDE_ROW_EDGE_MS = 60 * 60_000;
+/** Usable light, as discovery and Week Scout read it: 30 min before sunrise to 20 min after sunset. */
+const FIRST_LIGHT_BEFORE_SUNRISE_MS = 30 * 60_000;
+const LAST_LIGHT_AFTER_SUNSET_MS = 20 * 60_000;
 
 export interface DailyCallBodyRow {
   forecast_at: string;
@@ -57,6 +60,11 @@ export interface DailyCallBodyInput {
   boardClass: BoardClass | null;
   /** The first-sighting hazard sentence in effect for the window, or null. */
   hazardSentence: string | null;
+  /**
+   * The highs and lows of the NOAA station table the app's tide chart prints, to the minute; null when
+   * the runner could not read it from the database. Only these give a turn time.
+   */
+  stationTideTurns: ReadonlyArray<{ at: string; type: "high" | "low" }> | null;
   /** The beach day's tide samples (feet), as the window refiner reads them; null when none loaded. */
   tideSamples: ReadonlyArray<{ at: string; heightFt: number }> | null;
 }
@@ -123,14 +131,14 @@ function wholeWindowPart(window: DailyCallBodyInput["window"], timezone: string)
 function dayPartRows(input: DailyCallBodyInput, part: "morning" | "afternoon"): DailyCallBodyRow[] | null {
   const { dayForecasts, daylight, timezone } = input;
   if (!dayForecasts || !daylight) return null;
-  const sunriseMs = Date.parse(daylight.sunrise);
-  const sunsetMs = Date.parse(daylight.sunset);
-  if (!Number.isFinite(sunriseMs) || !Number.isFinite(sunsetMs)) return null;
+  const firstLightMs = Date.parse(daylight.sunrise) - FIRST_LIGHT_BEFORE_SUNRISE_MS;
+  const lastLightMs = Date.parse(daylight.sunset) + LAST_LIGHT_AFTER_SUNSET_MS;
+  if (!Number.isFinite(firstLightMs) || !Number.isFinite(lastLightMs)) return null;
   const sorted = [...dayForecasts].sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at));
   const rows = sorted.filter((row, index) => {
     const atMs = Date.parse(row.forecast_at);
     const nextMs = index + 1 < sorted.length ? Date.parse(sorted[index + 1].forecast_at) : atMs + HOUR_MS;
-    if (!(nextMs > sunriseMs && atMs < sunsetMs)) return false;
+    if (!(nextMs > firstLightMs && atMs < lastLightMs)) return false;
     return (localMinutes(row.forecast_at, timezone) < NOON_MINUTES) === (part === "morning");
   });
   return rows.length > 0 ? rows : null;
@@ -196,6 +204,27 @@ function tideTurns(samples: ReadonlyArray<{ at: string; heightFt: number }>): Ti
 }
 
 /**
+ * From the station table the app prints: the turn inside the window, or the tide's way through it and
+ * the next turn, each to the minute. Null without a turn on each side of the window.
+ */
+function tideFromStation(input: DailyCallBodyInput): string | null {
+  const turns = (input.stationTideTurns ?? [])
+    .map((turn) => ({ atMs: Date.parse(turn.at), type: turn.type }))
+    .filter((turn) => Number.isFinite(turn.atMs))
+    .sort((left, right) => left.atMs - right.atMs);
+  const startMs = Date.parse(input.window.start);
+  const endMs = Date.parse(input.window.end);
+  const clock = (ms: number): string => formatClock12(new Date(ms).toISOString(), input.timezone);
+  const before = turns.filter((turn) => turn.atMs <= startMs).pop();
+  const after = turns.find((turn) => turn.atMs >= endMs);
+  if (!before || !after) return null;
+  const inside = turns.find((turn) => turn.atMs > startMs && turn.atMs < endMs);
+  if (inside) return `${inside.type === "high" ? "High" : "Low"} tide at ${clock(inside.atMs)}, mid-window.`;
+  if (before.type === after.type) return null;
+  return `${after.type === "high" ? "Rising" : "Dropping"} tide the whole window, ${after.type} at ${clock(after.atMs)}.`;
+}
+
+/**
  * From the samples: the tide's way through the window, or the turn inside it. Hourly samples cannot
  * time a turn to the minute the app prints, so no turn time is written. Null without samples that
  * cover the window.
@@ -248,7 +277,7 @@ function limitAndTideClauses(input: DailyCallBodyInput): { clauses: Array<{ kind
     return { clauses: [{ kind: "tide", text: limitSentence(window.drivers, window.end, timezone) }], tideMissing: false };
   }
   const limit = end ? [{ kind: "limit" as const, text: limitSentence(window.drivers, window.end, timezone) }] : [];
-  const tide = tideFromSamples(input) ?? tideFromRows(input.servingForecasts, window);
+  const tide = tideFromStation(input) ?? tideFromSamples(input) ?? tideFromRows(input.servingForecasts, window);
   return {
     clauses: [...limit, ...(tide ? [{ kind: "tide" as const, text: tide }] : [])],
     tideMissing: tide === null,

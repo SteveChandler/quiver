@@ -143,6 +143,7 @@ function deps(overrides: Partial<DailyCallDeps & DailyCallRankingDeps> = {}): Pa
     enqueue: jest.fn(async () => ({ enqueued: true as const, eventId: "event-1" })),
     loadHazard: jest.fn(async () => null),
     loadBoardsForPicks: jest.fn(async () => []),
+    loadStationTideTurns: jest.fn(async () => null),
     ...overrides,
   };
 }
@@ -173,6 +174,7 @@ describe("Daily Call v2 body flag", () => {
     expect(payload).not.toHaveProperty("body_version");
     expect(mocked.loadHazard).not.toHaveBeenCalled();
     expect(mocked.loadBoardsForPicks).not.toHaveBeenCalled();
+    expect(mocked.loadStationTideTurns).not.toHaveBeenCalled();
   });
 
   it("writes the v2 body and tags the payload when the flag is on", async () => {
@@ -216,6 +218,8 @@ describe("Daily Call v2 body flag", () => {
     const withStartRow = (startRow: EnhancedForecastEntity) => {
       const candidate = winner();
       candidate.servingForecasts = [startRow, candidate.sourceForecast];
+      candidate.dayForecasts = candidate.dayForecasts.map((value) =>
+        value.forecast_at === startRow.forecast_at ? startRow : value);
       return run({
         isBodyV2Enabled: () => true,
         loadBoardsForPicks: jest.fn(async () => [thruster]),
@@ -238,6 +242,51 @@ describe("Daily Call v2 body flag", () => {
     } finally {
       jest.mocked(recommendBoard).mockImplementation(actual.recommendBoard);
     }
+  });
+
+  it("reads the board for the window's start from the day's rows when the push goes out inside the window", async () => {
+    const thruster: PersonalBoard = { id: "b1", name: "Thruster", board_type: "thruster" };
+    // Sent at 9 AM, inside the 8:00 to 9:40 window: the serving rows start at 9 AM, the window at 8 AM.
+    const candidate = winner();
+    const nine = candidate.servingForecasts[1];
+    candidate.servingForecasts = [nine];
+    candidate.sourceForecast = nine;
+    candidate.dayForecasts = candidate.dayForecasts.map((value) =>
+      value.forecast_at === "2026-09-16T15:00:00.000Z" ? row({ id: "eight", wave_height: "0.8" }) : value);
+    const { payload } = await run({
+      isBodyV2Enabled: () => true,
+      loadBoardsForPicks: jest.fn(async () => [thruster]),
+      buildCandidates: jest.fn(async () => ({ candidates: [candidate], hadForecasts: true, noInWindowRowCount: 0 })),
+    });
+    expect(payload?.reason).not.toContain("Good size");
+  });
+
+  it("prints the station table's turn time the tide-station route serves", async () => {
+    const noDrivers = winner();
+    noDrivers.window = { ...noDrivers.window, drivers: [] };
+    const loadStationTideTurns = jest.fn(async () => [
+      { at: "2026-09-16T13:20:00.000Z", type: "low" as const },
+      { at: "2026-09-16T18:04:00.000Z", type: "high" as const },
+    ]);
+    const { payload } = await run({
+      isBodyV2Enabled: () => true,
+      loadStationTideTurns,
+      buildCandidates: jest.fn(async () => ({ candidates: [noDrivers], hadForecasts: true, noInWindowRowCount: 0 })),
+    });
+    expect(loadStationTideTurns).toHaveBeenCalledWith({ beachId: blacksId, timezone: "America/Los_Angeles", now });
+    expect(payload?.reason).toBe("Chest high, 3–4 ft at 12s, with light offshore wind all morning. Rising tide the whole window, high at 11:04 AM.");
+  });
+
+  it("keeps the tide sentence without a time when the station read fails, and counts it", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { payload, summary } = await run({
+      isBodyV2Enabled: () => true,
+      loadStationTideTurns: jest.fn(async () => { throw new Error("db down"); }),
+    });
+    expect(summary.sent).toBe(1);
+    expect(summary.skippedCounts.tide_turns_load_failed).toBe(1);
+    expect(payload?.reason).toBe(V2_BODY);
+    warn.mockRestore();
   });
 
   it("reads the hazard and the boards at once", async () => {
@@ -387,7 +436,7 @@ describe("createDailyCallNwsLoader", () => {
       const loader = createDailyCallNwsLoader(load);
       const first = loader(read("CAZ043")).catch((error: unknown) => error);
       await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
-      expect(await first).toEqual(expect.objectContaining({ message: `hazard read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
+      expect(await first).toEqual(expect.objectContaining({ message: `read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
       await expect(loader(read("CAZ043", "20000000-0000-4000-8000-000000000002"))).rejects.toThrow();
       expect(load).toHaveBeenCalledTimes(1);
     } finally {

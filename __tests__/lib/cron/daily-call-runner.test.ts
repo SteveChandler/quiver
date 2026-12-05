@@ -1004,6 +1004,7 @@ describe("shared ranking (flag on)", () => {
       isBodyV2Enabled: () => true,
       loadHazard: jest.fn(async () => null),
       loadBoardsForPicks: jest.fn(async () => []),
+      loadStationTideTurns: jest.fn(async () => null),
       loadBeachDay: jest.fn(async ({ beach }) => ({
         forecasts: [sharedForecast(beach.id), sharedForecast(beach.id, { id: "second", forecast_at: "2026-09-16T18:00:00.000Z" })],
         tideSamples,
@@ -1020,6 +1021,7 @@ describe("shared ranking (flag on)", () => {
       isBodyV2Enabled: () => true,
       loadHazard: jest.fn(async () => null),
       loadBoardsForPicks: jest.fn(async () => []),
+      loadStationTideTurns: jest.fn(async () => null),
       loadBeachDay: jest.fn(async ({ beach }) => ({
         forecasts: [
           sharedForecast(beach.id),

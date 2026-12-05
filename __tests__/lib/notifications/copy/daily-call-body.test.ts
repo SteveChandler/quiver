@@ -62,6 +62,7 @@ function input(overrides: Partial<DailyCallBodyInput> = {}): DailyCallBodyInput 
     comparison: null,
     boardClass: null,
     hazardSentence: null,
+    stationTideTurns: null,
     tideSamples: RISING_TO_6PM,
     ...overrides,
   };
@@ -194,6 +195,17 @@ describe("writeDailyCallBody", () => {
         .toContain("and calm all morning.");
     });
 
+    it("reads usable light: 30 min before sunrise to 20 min after sunset", () => {
+      // 6:10 to 6:40 AM PDT sits after first light (6:11) only by its end, and before sunrise (6:41).
+      const morning = { window: { ...MORNING, drivers: [] } };
+      const firstLight = [...dayRows().filter((value) => value.forecast_at !== "2026-09-16T13:00:00.000Z"),
+        row({ forecast_at: "2026-09-16T13:10:00.000Z", wind_speed: "12" }), row({ forecast_at: "2026-09-16T13:40:00.000Z" })];
+      expect(body({ ...morning, dayForecasts: firstLight })).toContain("4–5 ft, and calm.");
+      // 7:10 PM PDT is after sunset (7:03) but before last light (7:23).
+      expect(body({ dayForecasts: [...dayRows(), row({ forecast_at: "2026-09-17T02:10:00.000Z", wind_speed: "12" })] }))
+        .toContain("4–5 ft, and calm.");
+    });
+
     it("adds no day-part without the day's rows, the sun times, or known wind in every row", () => {
       expect(body({ dayForecasts: null })).toContain("4–5 ft, and calm.");
       expect(body({ daylight: null })).toContain("4–5 ft, and calm.");
@@ -215,6 +227,34 @@ describe("writeDailyCallBody", () => {
       expect(text).not.toContain("Good until");
       expect(text).toContain("Rising tide the whole window.");
       expect(text).not.toMatch(/high at|\d PM\./);
+    });
+
+    describe("from the station table the app prints", () => {
+      const turn = (at: string, type: "high" | "low") => ({ at, type });
+      // Low 11:48 AM, high 6:12 PM, low 11:55 PM PDT.
+      const RISING = [turn("2026-09-16T18:48:00.000Z", "low"), turn("2026-09-17T01:12:00.000Z", "high"), turn("2026-09-17T06:55:00.000Z", "low")];
+
+      it("names the tide's way and the next turn to the minute", () => {
+        expect(body({ stationTideTurns: RISING })).toContain("Rising tide the whole window, high at 6:12 PM.");
+        const dropping = [turn("2026-09-16T18:30:00.000Z", "high"), turn("2026-09-17T00:47:00.000Z", "low")];
+        expect(body({ stationTideTurns: dropping })).toContain("Dropping tide the whole window, low at 5:47 PM.");
+      });
+
+      it("names a turn inside the window to the minute", () => {
+        const inside = [turn("2026-09-16T16:02:00.000Z", "low"), turn("2026-09-16T22:07:00.000Z", "high"), turn("2026-09-17T04:30:00.000Z", "low")];
+        expect(body({ stationTideTurns: inside })).toContain("High tide at 3:07 PM, mid-window.");
+      });
+
+      it("prints the station's minute even where hourly samples put the turn elsewhere", () => {
+        // The samples rise to a 6 PM high; the station table says 6:12 PM.
+        expect(body({ stationTideTurns: RISING, tideSamples: RISING_TO_6PM })).toContain("high at 6:12 PM.");
+      });
+
+      it("falls back to the samples, with no time, without a turn on each side of the window", () => {
+        for (const stationTideTurns of [[], RISING.slice(0, 1), RISING.slice(1), [turn("2026-09-16T18:48:00.000Z", "low"), turn("2026-09-17T01:12:00.000Z", "low")]]) {
+          expect(body({ stationTideTurns })).toContain("Rising tide the whole window.");
+        }
+      });
     });
 
     it("names a dropping tide with no turn time", () => {
