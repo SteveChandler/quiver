@@ -145,17 +145,23 @@ describe("LandingV2 sections", () => {
     );
   });
 
-  // Apple permits one App Store badge per layout: the art shows in the hero
-  // only. The desktop hero shows chips, so desktop shows no badge at all.
-  it("gives desktop no badge art and no QR, only text store links in the tour and final CTA", async () => {
+  // Apple permits one App Store badge per layout. The desktop hero shows
+  // chips, so the tour holds desktop's one badge pair and the QR.
+  it("gives desktop one badge pair and one QR, in the tour, and text store links in the final CTA", async () => {
     render(<LandingV2 platform="desktop" />);
     await screen.findByText("La Jolla Shores");
 
-    expect(document.querySelectorAll('[data-store-badge="app_store"]')).toHaveLength(0);
-    expect(document.querySelectorAll('[data-store-badge="google_play"]')).toHaveLength(0);
-    expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.getAllByText("App Store")).toHaveLength(2);
-    expect(screen.getAllByText("Google Play")).toHaveLength(2);
+    const appStoreBadges = document.querySelectorAll('[data-store-badge="app_store"]');
+    const playBadges = document.querySelectorAll('[data-store-badge="google_play"]');
+    expect(appStoreBadges).toHaveLength(1);
+    expect(playBadges).toHaveLength(1);
+    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(1);
+    const tourSection = screen.getByTestId("landing-v2-tour");
+    expect(tourSection).toContainElement(appStoreBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(playBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(screen.getByTestId("send-to-phone"));
+    expect(screen.getAllByText("App Store")).toHaveLength(1);
+    expect(screen.getAllByText("Google Play")).toHaveLength(1);
     const iosSources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
     const androidSources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
     expect(iosSources).toEqual(["landing_tour", "landing_final"]);

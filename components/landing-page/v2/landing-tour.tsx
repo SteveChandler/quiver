@@ -11,7 +11,7 @@ import {
 import Image from "next/image";
 
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
-import { LandingStoreTextButtons } from "./store-badge";
+import { LandingStoreButtons, LandingStoreTextButtons } from "./store-badge";
 
 /*
  * Captures from the live Android app (Pixel 8 Pro, 2026-12-04), cropped below
@@ -205,12 +205,22 @@ export function LandingTour({ platform }: { platform: FirstTouchPlatform }): Rea
             {at + 1} / {count}
           </span>
         </div>
-        <LandingStoreTextButtons
-          platform={platform}
-          source="landing_tour"
-          surface="landing"
-          placement="tour"
-        />
+        {/* The desktop hero shows chips, so the tour holds desktop's one badge pair and the QR. */}
+        {platform === "desktop" ? (
+          <LandingStoreButtons
+            platform={platform}
+            source="landing_tour"
+            surface="landing"
+            placement="tour"
+          />
+        ) : (
+          <LandingStoreTextButtons
+            platform={platform}
+            source="landing_tour"
+            surface="landing"
+            placement="tour"
+          />
+        )}
       </div>
     </section>
   );
