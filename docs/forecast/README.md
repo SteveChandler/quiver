@@ -878,7 +878,7 @@ Disable health-check cron by removing this from vercel.json:
 ~~~json
 {
   "path": "/api/monitoring/forecast-health",
-  "schedule": "12 * * * *"
+  "schedule": "17 * * * *"
 }
 ~~~
 
