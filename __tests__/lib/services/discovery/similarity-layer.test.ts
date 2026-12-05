@@ -45,6 +45,13 @@ it('ignores unrecognized and locked states', () => {
   expect(interpretRpcResult(null)).toBeNull();
   expect(interpretRpcResult({ state: 'locked' })).toBeNull();
 });
+it('does not rank a neutral avoidance_learned result, even one that carries a number', () => {
+  expect(interpretRpcResult({
+    state: 'avoidance_learned', score: 6.4, fit_label: 'Need a few more ratings',
+    profile_kind: 'neutral', quality_band: 'mixed_signal', sessions_in_profile: 12,
+    reason_bullets: ['Not enough rated sessions at this kind of break yet. Rate one here and this gets personal.'],
+  })).toBeNull();
+});
 
 describe('forecastToMatchSlot source keys', () => {
   const base = { beach_id: 'a', forecast_at: '2026-09-29T15:00:00Z', wave_height: '3.6 ft', wave_period: '5s', wind_speed: '3 mph', wind_direction_deg: 104, tide_height: '5.4 ft' };
