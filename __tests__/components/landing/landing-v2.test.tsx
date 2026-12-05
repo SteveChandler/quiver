@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
@@ -325,10 +325,19 @@ describe("LandingQuotesCarousel", () => {
 });
 
 describe("LandingFilmBand", () => {
-  it("renders nothing while the film config is null", () => {
-    expect(LANDING_FILM).toBeNull();
-    const { container } = render(<LandingFilmBand />);
+  it("renders nothing when there is no film", () => {
+    const { container } = render(<LandingFilmBand film={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the launch film from files that are in public/", () => {
+    expect(LANDING_FILM).not.toBeNull();
+    for (const path of [LANDING_FILM?.src ?? "", LANDING_FILM?.poster ?? ""]) {
+      expect(existsSync(join(process.cwd(), "public", path))).toBe(true);
+    }
+    render(<LandingFilmBand />);
+    expect(screen.getByTestId("landing-v2-film")).toBeInTheDocument();
+    expect(screen.getByText("© Mapbox © OpenStreetMap")).toBeInTheDocument();
   });
 
   it("does not attach the video source before the click", () => {
@@ -337,10 +346,10 @@ describe("LandingFilmBand", () => {
     expect(video).not.toBeNull();
     expect(video).toHaveAttribute("preload", "none");
     expect(video).not.toHaveAttribute("src");
-    expect(screen.getByText("See Quiver in 30 seconds.")).toBeInTheDocument();
+    expect(screen.getByText("See Quiver in 42 seconds.")).toBeInTheDocument();
 
     HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Play the 30-second film" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play the 42-second film" }));
     expect(document.querySelector("video")).toHaveAttribute("src", "/videos/film.mp4");
   });
 });
