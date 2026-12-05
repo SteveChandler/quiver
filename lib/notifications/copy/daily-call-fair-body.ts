@@ -27,11 +27,10 @@ const HOUR_WINDOW_MINUTES = 60;
 /** Below this the push does not name the period (the v2 rule), and only below it is a swell "short". */
 const SHORT_PERIOD_S = 10;
 /**
- * A score part stands out as the reason only when it earned under 65% of its points and sits at least
- * 15 points of fraction below the next weakest part. A 9 s swell earns 62% of the period points.
+ * A score part is the reason only when it alone is the lowest share of its own points and at or under 65%.
+ * A 9 s swell earns 12 of 20 period points (60%).
  */
-export const WEAK_PART_MAX_FRACTION = 0.65;
-export const WEAK_PART_MIN_GAP = 0.15;
+const WEAK_PART_MAX_FRACTION = 0.65;
 
 const COMPONENT_MAX_POINTS = { waveFit: 45, period: 20, wind: 25, tide: 10, swellAlignment: 15 } as const;
 
@@ -51,6 +50,8 @@ export interface FairScoreFacts {
   appliedEffects: readonly string[];
   idealMinFt: number;
   idealMaxFt: number;
+  /** True when the score band says "Worth it" and the condition character lowers it to "Maybe". */
+  characterGated?: boolean;
 }
 
 export interface DailyCallFairBodyInput extends DailyCallBodyInput {
@@ -78,7 +79,8 @@ export interface FairPartChoice {
   shape: FairShapeId;
   verdict: string;
   reason: string | null;
-  close: string;
+  /** Null when no close fits this window and title; the body then ends after the tide (or the hazard). */
+  close: string | null;
 }
 
 interface ReasonText {
@@ -186,10 +188,21 @@ export function fairTitleTags(input: {
   if (input.isHomeBeach) tags.push("home-beach");
   if (isFunSize(input, facts)) tags.push("fun-size");
   if (driver(window, "end")?.kind === "wind" && endsBefore(window, timezone, EARLY_END_MINUTES)) tags.push("early-wind");
-  const bothTide = driver(window, "start")?.kind === "tide" && driver(window, "end")?.kind === "tide";
-  if (bothTide || (facts !== null && effectFamily(facts.appliedEffects) === "tide")) tags.push("mid-tide");
+  if (isMidTideWindow(window)) tags.push("mid-tide");
   if (isBeachWeekday(window.start, timezone)) tags.push("weekday");
   return tags;
+}
+
+/**
+ * The tide opens and closes the window while it moves one way, so the window sits around the mid tide.
+ * With one edge rising and the other falling, the window is around a high or a low instead.
+ */
+function isMidTideWindow(window: DailyCallBodyInput["window"]): boolean {
+  const start = driver(window, "start");
+  const end = driver(window, "end");
+  if (start?.kind !== "tide" || end?.kind !== "tide") return false;
+  return (start.label.startsWith("rising") && end.label.startsWith("rising"))
+    || (start.label.startsWith("falling") && end.label.startsWith("falling"));
 }
 
 /** The score part that clearly earned the least, by its share of its own maximum; null when none stands out. */
@@ -207,8 +220,9 @@ export function weakestScorePart(facts: FairScoreFacts, windKnown: boolean): key
   }
   const sorted = fractions.filter(({ fraction }) => Number.isFinite(fraction)).sort((left, right) => left.fraction - right.fraction);
   const [weakest, next] = sorted;
-  if (!weakest || !next) return null;
-  if (weakest.fraction >= WEAK_PART_MAX_FRACTION || next.fraction - weakest.fraction < WEAK_PART_MIN_GAP) return null;
+  if (!weakest || weakest.fraction > WEAK_PART_MAX_FRACTION) return null;
+  // Two parts tied for the lowest share: neither is the one reason.
+  if (next && next.fraction === weakest.fraction) return null;
   return weakest.part;
 }
 
@@ -224,16 +238,20 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
   if (!facts) return reasons;
   const windSpeed = numberOf(source.wind_speed);
   const family = effectFamily(facts.appliedEffects);
-  let wanted: "short" | "small" | "wind" | "tide" | null;
+  let wanted: "short" | "small" | "wind" | "onshore" | "tide" | null;
   if (family !== null) {
     // A binding ceiling is the reason, or there is none.
     wanted = family === "tide" || family === "wind" ? family : null;
+  } else if (facts.characterGated) {
+    // The character gate made the day a Maybe: a short swell, else an onshore wind, else no clause.
+    const period = numberOf(source.wave_period);
+    const shown = period === null ? null : Math.round(period);
+    wanted = shown !== null && shown > 0 && shown < SHORT_PERIOD_S ? "short" : "onshore";
   } else {
     const part = weakestScorePart(facts, windSpeed !== null);
     wanted = part === "period" ? "short" : part === "waveFit" ? "small" : part === "wind" ? "wind" : part === "tide" ? "tide" : null;
   }
   const end = driver(window, "end");
-  const start = driver(window, "start");
   if (wanted === "short") {
     const period = numberOf(source.wave_period);
     const shown = period === null ? null : Math.round(period);
@@ -249,8 +267,8 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
       reasons.set("r-small-slow", { clause: "but small and slow between sets", sentence: "Small and slow between sets.", replacesWind: false });
     }
   }
-  if (wanted === "wind") {
-    if (end?.kind === "wind" && Number.isFinite(Date.parse(end.at))) {
+  if (wanted === "wind" || wanted === "onshore") {
+    if (wanted === "wind" && end?.kind === "wind" && Number.isFinite(Date.parse(end.at))) {
       const at = formatClock12(end.at, timezone);
       reasons.set("r-wind-by", { clause: `but the wind gets on it by ${at}`, sentence: `The wind gets on it by ${at}.`, replacesWind: false });
     }
@@ -264,7 +282,7 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
     }
   }
   if (wanted === "tide") {
-    if (start?.kind === "tide" && end?.kind === "tide") {
+    if (isMidTideWindow(window)) {
       reasons.set("r-tide-mid", { clause: "but only around the mid tide", sentence: "Only around the mid tide.", replacesWind: false });
     }
     if (end?.kind === "tide" && end.label.startsWith("rising")) {
@@ -319,7 +337,6 @@ export function chooseFairParts(input: DailyCallFairBodyInput): FairPartChoice |
   const verdict = leastRecent(eligibleVerdicts(input), recent, input.seed, "verdict");
   if (!verdict) return null;
   const close = leastRecent(eligibleCloses(input, verdict, reason), recent, input.seed, "close");
-  if (!close) return null;
   return { shape, verdict, reason, close };
 }
 
@@ -366,9 +383,9 @@ export function composeFairBody(input: DailyCallFairBodyInput, choice: FairPartC
   if (choice.reason && !reason) return null;
   if (choice.shape !== "s-verdict" && !reason) return null;
   if (!FAIR_VERDICTS[choice.verdict] || !eligibleVerdicts(input).includes(choice.verdict)) return null;
-  if (!eligibleCloses(input, choice.verdict, choice.reason).includes(choice.close)) return null;
-  const close = closeText(choice.close, input);
-  if (!close) return null;
+  if (choice.close !== null && !eligibleCloses(input, choice.verdict, choice.reason).includes(choice.close)) return null;
+  const close = choice.close === null ? null : closeText(choice.close, input);
+  if (choice.close !== null && !close) return null;
 
   const render = (shape: FairShapeId, keep: Keep): { body: string; parts: string[] } => {
     const kept = keep.reason ? reason : undefined;
@@ -388,7 +405,7 @@ export function composeFairBody(input: DailyCallFairBodyInput, choice: FairPartC
     }
     if (kept && choice.reason) parts.push(choice.reason);
     sentences.push(keep.tideTime ? tide : tideWithoutTime(tide));
-    if (keep.close) {
+    if (keep.close && close && choice.close) {
       sentences.push(close);
       parts.push(choice.close);
     }
@@ -398,10 +415,10 @@ export function composeFairBody(input: DailyCallFairBodyInput, choice: FairPartC
 
   const hasMarker = (keep: Keep, shape: FairShapeId): boolean =>
     (shape === "s-verdict" && keep.verdict) || (keep.reason && reason !== undefined)
-    || (keep.close && FAIR_PLAIN_CLOSES[choice.close] !== undefined);
+    || (keep.close && choice.close !== null && FAIR_PLAIN_CLOSES[choice.close] !== undefined);
 
   const fit = (shape: FairShapeId): { body: string; parts: string[] } | null => {
-    const keep: Keep = { close: true, reason: true, verdict: true, tideTime: true, hazard: true };
+    const keep: Keep = { close: choice.close !== null, reason: true, verdict: true, tideTime: true, hazard: true };
     // Close, then reason, then verdict (a fair word must stay; a fallback title keeps the verdict), then the tide's time, then the hazard.
     const order: Array<keyof Keep> = ["close", "reason", "verdict", "tideTime", "hazard"];
     for (const step of [null, ...order]) {
@@ -409,6 +426,7 @@ export function composeFairBody(input: DailyCallFairBodyInput, choice: FairPartC
         // The other shapes have no sentence without their reason: past the close they give way to verdict-first.
         if (shape !== "s-verdict" && step !== "close") return null;
         if (step === "verdict" && input.titleId === "fallback") continue;
+        if (!keep[step]) continue;
         keep[step] = false;
         if (!hasMarker(keep, shape)) {
           keep[step] = true;

@@ -287,14 +287,19 @@ describe("fair body fit rules", () => {
     expect(tags("2026-12-07T18:00:00.000Z", [tideDriver("end", "rising past 5ft", "2026-12-07T18:00:00.000Z")])).not.toContain("early-wind");
   });
 
-  it("tags mid-tide for tide on both edges or a binding tide effect, not for a tide end alone", () => {
+  it("tags mid-tide only when the tide opens and closes the window moving one way", () => {
     const base = { sourceForecast: row(), timezone: TZ, isHomeBeach: false };
-    const both = { start: START, end: END, drivers: [tideDriver("start", "rising past 2ft", START), tideDriver("end", "rising past 5ft", END)] };
+    const window = (startLabel: string, endLabel: string) => ({
+      start: START, end: END, drivers: [tideDriver("start", startLabel, START), tideDriver("end", endLabel, END)],
+    });
     const endOnly = { start: START, end: END, drivers: [tideDriver("end", "rising past 5ft", END)] };
-    expect(fairTitleTags({ ...base, window: both, facts: facts() })).toContain("mid-tide");
+    expect(fairTitleTags({ ...base, window: window("rising past 2ft", "rising past 5ft"), facts: facts() })).toContain("mid-tide");
+    expect(fairTitleTags({ ...base, window: window("falling past 5ft", "falling past 2ft"), facts: facts() })).toContain("mid-tide");
+    // Rising into the window and falling out of it: the window sits around the high, not the mid tide.
+    expect(fairTitleTags({ ...base, window: window("rising past 2ft", "falling past 2ft"), facts: facts() })).not.toContain("mid-tide");
     expect(fairTitleTags({ ...base, window: endOnly, facts: facts() })).not.toContain("mid-tide");
-    expect(fairTitleTags({ ...base, window: endOnly, facts: facts({ appliedEffects: ["tide_outside_band"] }) })).toContain("mid-tide");
-    expect(fairTitleTags({ ...base, window: endOnly, facts: facts({ appliedEffects: ["crossing_swells"] }) })).not.toContain("mid-tide");
+    // A binding tide effect alone does not prove the window sits around the mid tide.
+    expect(fairTitleTags({ ...base, window: endOnly, facts: facts({ appliedEffects: ["tide_outside_band"] }) })).not.toContain("mid-tide");
   });
 
   it("reads the weekday from the beach's own date, not UTC", () => {
@@ -396,6 +401,50 @@ describe("fair reason facts", () => {
     expect(reasons(dropping)).toEqual([]);
   });
 
+  it("never says mid tide when the tide rises into the window and falls out of it", () => {
+    const aroundHigh = REASON_FIXTURES["r-tide-mid"]();
+    aroundHigh.window = { ...aroundHigh.window, drivers: [tideDriver("start", "rising past 2ft", START), tideDriver("end", "falling past 2ft", END)] };
+    expect(reasons(aroundHigh)).not.toContain("r-tide-mid");
+  });
+
+  it("takes the real Scripps row's reason: a 9 s swell at 12 of 20 period points, every other part near full", () => {
+    const scripps = input({ facts: facts({ components: { waveFit: 44, period: 12, wind: 25, tide: 9 } }) });
+    expect(weakestScorePart(scripps.facts!, true)).toBe("period");
+    expect(reasons(scripps)).toEqual(["r-short-at", "r-short-jumbled"]);
+    const body = composeFairBody(scripps, { shape: "s-verdict", verdict: "v-decent", reason: "r-short-at", close: "c-hour" });
+    expect(body?.body).toMatch(/^Decent, not great\. .*, and calm, but the swell is short at 9s\./);
+  });
+
+  describe("a Maybe from the character gate", () => {
+    const gated = (overrides: Partial<DailyCallFairBodyInput> = {}, components = { waveFit: 44, period: 20, wind: 25, tide: 9 }) =>
+      input({ facts: facts({ components, characterGated: true }), ...overrides });
+
+    it("names the short swell when the period shown is under 10 s, even when another part is weaker", () => {
+      expect(reasons(gated({}, { waveFit: 10, period: 18, wind: 25, tide: 9 }))).toEqual(["r-short-at", "r-short-jumbled"]);
+    });
+
+    it("names the onshore bump when the swell is not short", () => {
+      const onshore = gated({ sourceForecast: row({ wave_period: "12", wind_speed: "8", wind_direction: "W", wind_direction_deg: 270 }) });
+      expect(reasons(onshore)).toEqual(["r-wind-onshore"]);
+    });
+
+    it("names nothing when no fact holds", () => {
+      expect(reasons(gated({ sourceForecast: row({ wave_period: "12" }) }))).toEqual([]);
+    });
+  });
+
+  it("drops the close, and still writes the body, when no close fits", () => {
+    // Title f05 takes c-quick; a 50-minute window past noon has no c-hour and no c-early; r-wind-by takes the timed closes.
+    const value = REASON_FIXTURES["r-wind-by"]();
+    value.titleId = "f05";
+    value.window = { start: "2026-12-08T00:13:00.000Z", end: END, drivers: [windDriver()] };
+    expect(eligibleCloses(value, "v-decent", "r-wind-by")).toEqual([]);
+    expect(chooseFairParts(value)).toMatchObject({ reason: "r-wind-by", close: null });
+    const written = writeDailyCallFairBody(value);
+    expect(written).not.toBeNull();
+    expect(written!.parts.some((part) => part.startsWith("c-"))).toBe(false);
+  });
+
   it("takes the reason from a binding ceiling, not from the weakest part", () => {
     const tideBound = REASON_FIXTURES["r-tide-soft"]();
     // Period is weakest, but a tide ceiling binds: only a true tide phrase may go out.
@@ -409,7 +458,10 @@ describe("fair reason facts", () => {
   });
 
   it("names nothing when no part stands out, when the swell angle is weakest, or without facts", () => {
+    // Two parts tied at the lowest share: neither is the reason.
     expect(weakestScorePart(facts({ components: { ...FULL, period: 12, tide: 6 } }), true)).toBeNull();
+    // Every part above 65%: none is the reason.
+    expect(weakestScorePart(facts({ components: { ...FULL, period: 14, tide: 7 } }), true)).toBeNull();
     expect(weakestScorePart(facts({ components: { ...FULL, period: 18, swellAlignment: 3 } }), true)).toBe("swellAlignment");
     expect(reasons(input({ facts: facts({ components: { ...FULL, period: 18, swellAlignment: 3 } }) }))).toEqual([]);
     expect(reasons(input({ facts: null }))).toEqual([]);
