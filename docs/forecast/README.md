@@ -144,7 +144,7 @@ approaches are:
 | Job | Path | Schedule | Function |
 | --- | --- | --- | --- |
 | Forecast sync | /api/cron/enhanced-forecast-sync-dispatch | Every 30 minutes (`0,30 * * * *`) | Updates one forecast shard per run |
-| Health check | /api/monitoring/forecast-health | Hourly at :12 (`12 * * * *`) | Monitors freshness and logs issues |
+| Health check | /api/monitoring/forecast-health | Hourly at :17 (`17 * * * *`) | Monitors freshness and logs issues |
 
 ## Architecture
 
@@ -501,13 +501,14 @@ only the first index entry.
 ### Marine cron throughput
 
 The documented change is hourly with maxBeaches=130, previously every 3h with
-maxBeaches=60. It runs at :05, off the minute the hourly sends and enhanced
-dispatch run (2026-10-02: jobs sharing minute 0 saturated the database):
+maxBeaches=60. It runs at :37, after the minute-30 dispatch and outside the busy first
+quarter hour (2026-10-02: jobs sharing minute 0 saturated the database; 2026-12-05: the
+database stopped at 15:11 UTC with the refresh at :05):
 
 ~~~json
 {
   "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-  "schedule": "5 * * * *"
+  "schedule": "37 * * * *"
 }
 ~~~
 
@@ -659,7 +660,7 @@ Diagnosis:
    ~~~json
    {
      "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-     "schedule": "5 * * * *"
+     "schedule": "37 * * * *"
    }
    ~~~
 3. Check for execution timeouts in logs.

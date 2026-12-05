@@ -223,7 +223,13 @@ describe("vercel.json", () => {
   it("keeps the marine refresh, the rainfall ingest and the health check out of the first quarter hour's group", () => {
     const configPath = path.join(process.cwd(), "vercel.json");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    const minutesOf = (route) => config.crons.find((cron) => cron.path === route).schedule.split(" ")[0].split(",").map(Number);
+    const minutesOf = (route) => {
+      const schedule = config.crons.find((cron) => cron.path === route)?.schedule;
+      const minutes = String(schedule).split(" ")[0].split(",").map(Number);
+      // A missing cron or a step field such as "*/20" must fail here, with the schedule in the message.
+      if (!schedule || minutes.some(Number.isNaN)) throw new Error(`${route}: cannot read minutes from "${schedule}"`);
+      return minutes;
+    };
     const dispatchMinutes = minutesOf("/api/cron/enhanced-forecast-sync-dispatch");
 
     for (const minute of minutesOf("/api/cron/forecasts/refresh?source=marine&maxBeaches=130")) {
