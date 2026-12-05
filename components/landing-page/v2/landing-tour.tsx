@@ -11,7 +11,7 @@ import {
 import Image from "next/image";
 
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
-import { LandingStoreButtons } from "./store-badge";
+import { LandingStoreTextButtons } from "./store-badge";
 
 /*
  * Captures from the live Android app (Pixel 8 Pro, 2026-12-04), cropped below
@@ -205,7 +205,7 @@ export function LandingTour({ platform }: { platform: FirstTouchPlatform }): Rea
             {at + 1} / {count}
           </span>
         </div>
-        <LandingStoreButtons
+        <LandingStoreTextButtons
           platform={platform}
           source="landing_tour"
           surface="landing"
