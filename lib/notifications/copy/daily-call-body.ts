@@ -120,8 +120,12 @@ function localMinutes(iso: string, timezone: string): number {
 
 /** "morning" when the whole window ends by noon, "afternoon" when it starts at or after noon. */
 function wholeWindowPart(window: DailyCallBodyInput["window"], timezone: string): "morning" | "afternoon" | null {
-  if (localMinutes(window.end, timezone) <= NOON_MINUTES) return "morning";
-  if (localMinutes(window.start, timezone) >= NOON_MINUTES) return "afternoon";
+  const startMinutes = localMinutes(window.start, timezone);
+  const endMinutes = localMinutes(window.end, timezone);
+  // A window that crosses local midnight is not inside one half of one day.
+  if (startMinutes > endMinutes) return null;
+  if (endMinutes <= NOON_MINUTES) return "morning";
+  if (startMinutes >= NOON_MINUTES) return "afternoon";
   return null;
 }
 

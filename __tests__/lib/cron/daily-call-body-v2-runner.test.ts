@@ -7,10 +7,16 @@ jest.mock("@/lib/scoring/personal-board", () => {
   return { ...actual, recommendBoard: jest.fn(actual.recommendBoard) };
 });
 
+// The station tide loader reads these at call time; the tests set what each returns.
+jest.mock("@/lib/seo/tide-meta-data", () => ({ getTideMetaData: jest.fn() }));
+jest.mock("@/lib/tide-stations/queries", () => ({ getNoaaTideStationBySourceId: jest.fn() }));
+jest.mock("@/lib/tide-stations/predictions", () => ({ getStoredStationExtremes: jest.fn() }));
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PoolBeach } from "@/lib/alerts/user-pool";
 import {
   createDailyCallNwsLoader,
+  createDailyCallStationTideLoader,
   DAILY_CALL_HAZARD_BUDGET_MS,
   runDailyCallCron,
   type DailyCallCandidate,
@@ -20,6 +26,8 @@ import {
 } from "@/lib/cron/daily-call-runner";
 import { DAILY_CALL_BODY_V2_ENABLED_FLAG } from "@/lib/flags/daily-call";
 import { parseDailyCallPayload } from "@/lib/notifications/types/daily-call";
+import { getTideMetaData } from "@/lib/seo/tide-meta-data";
+import { getNoaaTideStationBySourceId } from "@/lib/tide-stations/queries";
 import { recommendBoard, type PersonalBoard } from "@/lib/scoring/personal-board";
 import type { Database } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
@@ -324,6 +332,25 @@ describe("Daily Call v2 body flag", () => {
     }
   });
 
+  it("abandons a board read that never answers after its budget and still sends", async () => {
+    jest.useFakeTimers({ now });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const mocked = deps({ isBodyV2Enabled: () => true, loadBoardsForPicks: jest.fn(() => new Promise<never>(() => undefined)) });
+      const running = runDailyCallCron({ now, supabase, deps: mocked });
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
+      expect(mocked.enqueue).toHaveBeenCalledTimes(1);
+      const summary = await running;
+      expect(summary.sent).toBe(1);
+      expect(summary.skippedCounts.board_load_failed).toBe(1);
+      expect((mocked.enqueue as jest.Mock).mock.calls[0][0].payload.reason).toBe(V2_BODY);
+      expect((mocked.enqueue as jest.Mock).mock.calls[0][0].payload.body_version).toBe("v2");
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it("still sends, without the hazard sentence, when the hazard read fails, and counts it", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const { payload, summary } = await run({
@@ -411,6 +438,73 @@ describe("Daily Call v2 body flag", () => {
     expect(payload?.reason).toBe(TEMPLATE_BODY);
     expect(payload).not.toHaveProperty("body_version");
   });
+
+  it("makes no hazard, board or tide read when the body cannot be written", async () => {
+    const calmUnknown = { ...winner(), sourceForecast: row({ wind_speed: null }) };
+    const { payload, mocked, summary } = await run({
+      isBodyV2Enabled: () => true,
+      buildCandidates: jest.fn(async () => ({ candidates: [calmUnknown], hadForecasts: true, noInWindowRowCount: 0 })),
+    });
+    expect(payload?.reason).toBe(TEMPLATE_BODY);
+    expect(mocked.loadHazard).not.toHaveBeenCalled();
+    expect(mocked.loadBoardsForPicks).not.toHaveBeenCalled();
+    expect(mocked.loadStationTideTurns).not.toHaveBeenCalled();
+    expect(summary.skippedCounts.tide_copy_missing).toBeUndefined();
+  });
+});
+
+describe("createDailyCallStationTideLoader", () => {
+  const otherBeachId = "20000000-0000-4000-8000-000000000002";
+  const read = (beachId: string) => ({ beachId, timezone: "America/Los_Angeles", now });
+
+  it("spends one budget on a station read that never answers, then fails the beach and the station at once", async () => {
+    jest.useFakeTimers({ now });
+    try {
+      // Both beaches use the same station, whose table read never answers.
+      jest.mocked(getTideMetaData).mockResolvedValue({ stationId: "9410230" } as Awaited<ReturnType<typeof getTideMetaData>>);
+      jest.mocked(getNoaaTideStationBySourceId).mockImplementation(() => new Promise<never>(() => undefined));
+      const loader = createDailyCallStationTideLoader();
+
+      const first = loader(read(blacksId)).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
+      expect(await first).toEqual(expect.objectContaining({ message: `read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
+
+      // A later surfer at the same beach, and one at another beach on the same station, wait no budget.
+      const sameBeach = jest.fn();
+      const sameStation = jest.fn();
+      void loader(read(blacksId)).catch(sameBeach);
+      void loader(read(otherBeachId)).catch(sameStation);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(sameBeach).toHaveBeenCalledTimes(1);
+      expect(sameStation).toHaveBeenCalledTimes(1);
+      expect(getNoaaTideStationBySourceId).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.mocked(getTideMetaData).mockReset();
+      jest.mocked(getNoaaTideStationBySourceId).mockReset();
+      jest.useRealTimers();
+    }
+  });
+
+  it("spends one budget on a station pick that never answers, then fails that beach at once", async () => {
+    jest.useFakeTimers({ now });
+    try {
+      jest.mocked(getTideMetaData).mockImplementation(() => new Promise<never>(() => undefined));
+      const loader = createDailyCallStationTideLoader();
+
+      const first = loader(read(blacksId)).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
+      expect(await first).toEqual(expect.objectContaining({ message: `read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
+
+      const sameBeach = jest.fn();
+      void loader(read(blacksId)).catch(sameBeach);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(sameBeach).toHaveBeenCalledTimes(1);
+      expect(getTideMetaData).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.mocked(getTideMetaData).mockReset();
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe("createDailyCallNwsLoader", () => {
@@ -439,6 +533,42 @@ describe("createDailyCallNwsLoader", () => {
       expect(await first).toEqual(expect.objectContaining({ message: `read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
       await expect(loader(read("CAZ043", "20000000-0000-4000-8000-000000000002"))).rejects.toThrow();
       expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("fails later reads at once only while a read over budget is pending, then reads the zone again", async () => {
+    jest.useFakeTimers({ now });
+    try {
+      const advisories = [{
+        evidenceRef: "official:nws_alert:1",
+        kind: "high_surf_advisory",
+        startsAt: now.toISOString(),
+        endsAt: now.toISOString(),
+        beachIds: [blacksId],
+      }] as unknown as Awaited<ReturnType<ReturnType<typeof createDailyCallNwsLoader>>>;
+      let answer: (value: typeof advisories) => void = () => undefined;
+      const slow = new Promise<typeof advisories>((resolve) => { answer = resolve; });
+      const load = jest.fn().mockReturnValueOnce(slow).mockResolvedValue(advisories);
+      const loader = createDailyCallNwsLoader(load);
+
+      const first = loader(read("CAZ043")).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(DAILY_CALL_HAZARD_BUDGET_MS);
+      expect(await first).toEqual(expect.objectContaining({ message: `read over ${DAILY_CALL_HAZARD_BUDGET_MS} ms` }));
+
+      // While the slow read is pending, a later surfer fails at once without a new read.
+      const pending = jest.fn();
+      void loader(read("CAZ043", "20000000-0000-4000-8000-000000000002")).catch(pending);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(pending).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledTimes(1);
+
+      // The slow read succeeds: later surfers get the hazard again.
+      answer(advisories);
+      await jest.advanceTimersByTimeAsync(0);
+      await expect(loader(read("CAZ043"))).resolves.toBe(advisories);
+      expect(load).toHaveBeenCalledTimes(2);
     } finally {
       jest.useRealTimers();
     }

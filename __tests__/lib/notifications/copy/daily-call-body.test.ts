@@ -170,6 +170,14 @@ describe("writeDailyCallBody", () => {
       expect(body({ sourceForecast: strong, servingForecasts: [strong] })).toContain("with 12 mph W wind.");
     });
 
+    it("adds no day-part to a window that crosses local midnight", () => {
+      // 8:00 PM to 12:30 AM PDT: it ends before noon, but it is not a morning window.
+      const night = { start: "2026-09-17T03:00:00.000Z", end: "2026-09-17T07:30:00.000Z", drivers: [] };
+      const written = body({ window: night });
+      expect(written).not.toContain("all morning");
+      expect(written).toContain("4–5 ft, and calm.");
+    });
+
     it("adds the day-part only when every daylight row of that half holds the same wind", () => {
       // A 4 PM row outside the window blows 12 mph: calm inside the window, not all afternoon.
       expect(body({ dayForecasts: dayRows({ 16: { wind_speed: "12" } }) })).toContain("4–5 ft, and calm.");
