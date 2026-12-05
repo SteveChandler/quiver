@@ -201,9 +201,11 @@ export function classFitScore(c: FitConditions, skill: SkillLevel, boardClass: B
   const row = CLASS_FIT_TABLE[boardClass];
   if (!row) return null;
   const f = fitFrame(c, skill);
-  // A fish or twin longer than the class norm is a bigger-wave board (a 6'4 twin pin sits near 4 ft).
+  // A fish or twin longer than the class norm also holds bigger waves (a 6'4 twin pin fits up to about 4 ft).
+  // Length adds range on the big side only: it must never score a board below the same board with no length.
   const sizeUp = boardClass === 'fish' && lengthIn ? Math.max(1, Math.min(1.3, lengthIn / row.lengthIn)) ** 1.5 : 1;
-  let z = Math.log(f.effectiveFt / (row.centerFt * sizeUp)) / row.width;
+  const nearestBestFt = Math.min(row.centerFt * sizeUp, Math.max(row.centerFt, f.effectiveFt));
+  let z = Math.log(f.effectiveFt / nearestBestFt) / row.width;
   if ((row.openSide === 'small' && z < 0) || (row.openSide === 'big' && z > 0)) z = 0;
   const fit = 100 * Math.exp(-0.5 * z * z);
   const crossing = CLEAN_PREFERRING.has(boardClass) && c.interference !== null ? 0.1 * (100 - c.interference) : 0;
