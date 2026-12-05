@@ -59,7 +59,7 @@ LandingV2             no <main>: the providers' <main id="main-content"> holds i
   LandingHero         photo, BeachSearchAutocomplete, chips (desktop) or one store badge (phone)
   LandingTomorrowCards  client fetch of /api/landing/tomorrow?region=<slug>
   LandingTour         3 app screens, scroll-snap, tabs, arrows, store buttons
-  LandingFilmBand     renders nothing while LANDING_FILM is null
+  LandingFilmBand     42 s launch film (LANDING_FILM), click to play; null = no band
   LandingProof        PUBLIC_BREAK_COUNT_LABEL, 10-day, every 3 hours
   LandingQuotesCarousel  5 quotes, 6 s auto-advance, holds on hover/focus
   LandingFinalCta     photo + LandingStoreButtons
@@ -67,6 +67,7 @@ LandingV2             no <main>: the providers' <main id="main-content"> holds i
 
 - **Store buttons:** `LandingStoreButtons` gives a phone one badge through `NativeAppFunnelCta`, and gives desktop the QR (`SendToPhoneCta`) and both badges.
 - **Cards route:** `app/api/landing/tomorrow/route.ts` reads the cached regional summary (`getCachedRegionalForecastPageData`) for tomorrow in the region's time zone. It uses the summary only to pick and order the first four beaches. For those four it loads the rows the signed-out beach page reads (`lib/landing/tomorrow-strip-labels.ts`) and takes the height from `aggregateDayForecasts`, as the beach page's day strip does. A beach whose rows do not load, or that has no strip day for tomorrow, gets no height. It returns name, city, link, approved photo and wave height only. It sends no rating and no window, because the hub's day labels did not agree with the beach page (measured 2026-12-03); the hub's average height disagreed on 7 of 32 cards. If the summary is empty or fails, it returns featured beach names without numbers. It sets a public `s-maxage=900` header, and `config/api-cache-header-rules.mjs` excludes it from the global private rule. The client picks the region from the `quiver_ip_region` cookie (`lib/landing/visitor-region.ts`), and uses `southern-california` when there is no cookie.
+- **Film:** `LANDING_FILM` in `v2/landing-film.ts` points at `public/videos/quiver-launch-film-720.mp4` (42 s, 1280x720, H.264, no sound, 3.7 MB) and `public/images/landing-v2/launch-film-poster.jpg` (the frame at 2.6 s). The source is `Brand-Vault/marketing/launch-video-2026-12/out/quiver-starry-16x9.mp4` (2026-12-04 19:13). Export: `ffmpeg -i <source> -an -vf "scale=1280:720:in_range=pc:out_range=tv:flags=lanczos,format=yuv420p" -color_range tv -c:v libx264 -profile:v high -preset veryslow -crf 31 -movflags +faststart`. The browser does not request the file before the click, which is why the file has an entry in the allowlist of `__tests__/assets/public-media-budget.test.ts` (the default limit for a public video is 800 KB). The band text names the length, and the line "© Mapbox © OpenStreetMap" under the video is the map credit that the film's licence notes ask for.
 - **Footer:** `GuestHomeFooterGate` in `app/layout.tsx` shows `SiteFooter` on `/` only with the flag on. CSS in `app/globals.css` hides it for signed-in visitors.
 - **`app/page.tsx` does not change.** It stays static: no `headers()` or `cookies()`.
 - **Turn it off:** set `NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED` to anything but `true` (or remove it) and redeploy. `/` then renders the field guide page and hides the footer, as before.
