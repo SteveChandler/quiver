@@ -128,7 +128,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
 ): Promise<{ cityMetadata: CityMetadata | null; resolvedSlug: string }> {
   // First try the base slug directly (e.g., "santa-cruz" or "newport-ca")
   const baseResult = await findCityBySlug(baseSlug);
-  if (baseResult.success && baseResult.data) {
+  if (!baseResult.success) {
+    throw new Error(`City lookup failed for slug "${baseSlug}": ${baseResult.error ?? "unknown error"}`);
+  }
+  if (baseResult.data) {
     const resolvedSlug = buildCitySlug(baseResult.data.cityName, baseResult.data.state, COLLISION_CITY_MAP);
     return { cityMetadata: baseResult.data, resolvedSlug: resolvedSlug || baseSlug };
   }
@@ -140,7 +143,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
 
   // Find all cities matching the pattern across all states with a SINGLE query
   const citiesResult = await findCitiesMatchingPattern(baseSlug);
-  if (!citiesResult.success || !citiesResult.data || citiesResult.data.length === 0) {
+  if (!citiesResult.success) {
+    throw new Error(`City pattern lookup failed for slug "${baseSlug}": ${citiesResult.error ?? "unknown error"}`);
+  }
+  if (!citiesResult.data || citiesResult.data.length === 0) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
   }
 
@@ -163,7 +169,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
   const resolvedSlug = buildCitySlug(topMatch.city, topMatch.state, COLLISION_CITY_MAP);
 
   const metadataResult = await getCityMetadata(topMatch.city, topMatch.state);
-  if (!metadataResult.success || !metadataResult.data) {
+  if (!metadataResult.success) {
+    throw new Error(`City metadata lookup failed for slug "${resolvedSlug || baseSlug}": ${metadataResult.error ?? "unknown error"}`);
+  }
+  if (!metadataResult.data) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
   }
 
@@ -302,7 +311,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
   const { cityMetadata, resolvedSlug: canonicalCitySlug } =
     await resolveCityWithStateSuffix(params.city);
 
-  // City lookup failed: return 404-safe metadata with self-referential canonical
+  // No matching city: return 404-safe metadata with self-referential canonical
   // CRITICAL: Without this, Google picks an arbitrary canonical (e.g., /tide/hull for /beginner/nags-head)
   if (!cityMetadata) {
     return {
@@ -1084,7 +1093,10 @@ export default async function IntentPage(props: IntentPageParams) {
   const tideData: CityTideData | null = params.intent === "tide" ? intentData as CityTideData | null : null;
   const waterTempData: CityWaterTempData | null = params.intent === "water-temp" ? intentData as CityWaterTempData | null : null;
 
-  if (!beachesResult.success || !beachesResult.data || beachesResult.data.length === 0) {
+  if (!beachesResult.success) {
+    throw new Error(`Beach lookup failed for city "${resolvedSlug}" and intent "${params.intent}": ${beachesResult.error ?? "unknown error"}`);
+  }
+  if (!beachesResult.data || beachesResult.data.length === 0) {
     // least-crowded with no light/moderate beaches should 404, not show empty state
     if (params.intent === "least-crowded") {
       return notFound();
