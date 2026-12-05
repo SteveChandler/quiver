@@ -38,6 +38,8 @@ export const dailyCallPayloadSchema = z.object({
   wind_label: z.string(),
   tide_label: z.string().nullable(),
   reason: z.string().min(1),
+  /** "v2" when the v2 body writer wrote `reason`; absent for the template body. */
+  body_version: z.string().min(1).optional(),
   title: z.string().min(1).max(40),
   title_id: z.string(),
   comparison: z.string().nullable(),

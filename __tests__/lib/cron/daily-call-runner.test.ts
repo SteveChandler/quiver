@@ -309,6 +309,13 @@ describe("daily call beach-local forecast days", () => {
     }));
   });
 
+  it("keeps the rows serving the window and the day's tide samples on the candidate for the v2 body", async () => {
+    const evening = row(ospreyId, "hawaii-evening", "2026-09-17T04:00:00.000Z");
+    const { result } = await build([evening]);
+    expect(result.candidates[0]).toMatchObject({ servingForecasts: [evening] });
+    expect(result.candidates[0]).toHaveProperty("tideSamples");
+  });
+
   it("does not judge a 02:00 HST row whose grid step ended at 05:00, even before that row has passed", async () => {
     const { result } = await build([row(ospreyId, "hawaii-early", "2026-09-16T12:00:00.000Z")], [hawaii],
       new Date("2026-09-16T12:00:00.000Z"));
@@ -981,6 +988,26 @@ describe("shared ranking (flag on)", () => {
       return { forecast: args.forecast, verdict: decision.verdict, score: 90, decision };
     });
     refiner.mockReturnValue(null);
+  });
+
+  it("carries the day's tide samples and serving rows to the v2 body", async () => {
+    // Hourly from 7 AM PDT, rising to a 1 PM high; the display window is 9:23 to 11:41 AM.
+    const tideSamples = [1, 1.5, 2, 2.5, 3, 3.5, 4, 3.5].map((heightFt, hour) => ({
+      at: new Date(Date.parse("2026-09-16T14:00:00.000Z") + hour * 3_600_000).toISOString(), heightFt,
+    }));
+    const mocked = sharedDeps(undefined, {
+      isBodyV2Enabled: () => true,
+      loadHazard: jest.fn(async () => null),
+      loadBoardsForPicks: jest.fn(async () => []),
+      loadBeachDay: jest.fn(async ({ beach }) => ({
+        forecasts: [sharedForecast(beach.id), sharedForecast(beach.id, { id: "second", forecast_at: "2026-09-16T18:00:00.000Z" })],
+        tideSamples,
+      })),
+    });
+    await runDailyCallCron({ now, supabase, deps: mocked });
+    const payload = (mocked.enqueue as jest.Mock).mock.calls[0][0].payload;
+    expect(payload.body_version).toBe("v2");
+    expect(payload.reason).toBe("Waist high, 2–3 ft at 13s, with light wind all morning. Rising tide the whole window, high at 1 PM.");
   });
 
   function slowRun(users: number, perUserMs: number) {

@@ -9,12 +9,19 @@ import { driveRadiusMiles } from "@/lib/profile/drive-range";
 import { persistableSessionDecision } from "@/lib/recommendations/canonical-decision/contract";
 import { buildCanonicalSessionDecision, type CanonicalSessionDecision } from "@/lib/recommendations/canonical-decision";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isDailyCallEnabled, isDailyCallUserAllowed } from "@/lib/flags/daily-call";
+import { isDailyCallBodyV2Enabled, isDailyCallEnabled, isDailyCallUserAllowed } from "@/lib/flags/daily-call";
 import { capNearbyPool, loadUserPool, type PoolBeach } from "@/lib/alerts/user-pool";
 import { resolveHeldPushBeaches, type ResolveHeldPushBeaches } from "@/lib/alerts/push-beach-holds";
 import { isSharedCallRankingEnabled, isSharedCallRankingUserAllowed } from "@/lib/flags/shared-call-ranking";
 import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-aware-go-checks";
 import { fetchBoardClassesByUser } from "@/lib/profile/board-classes";
+import type { FirstSightingHazard } from "@/lib/alerts/swell-outlook/first-sighting";
+import { recommendBoard, type PersonalBoard } from "@/lib/scoring/personal-board";
+import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
+import { swellFitFor } from "@/lib/services/discovery/swell-outlook-fit";
+import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
+import { writeDailyCallBody } from "@/lib/notifications/copy/daily-call-body";
+import type { loadNwsSwellAdvisories } from "@/lib/recommendations/major-swell-awareness/official-advisory-adapter";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { selectDayCall } from "@/lib/recommendations/day-call";
 import { parseSessionTime, type SessionTime } from "@/lib/scoring/session-time-preference";
@@ -180,6 +187,17 @@ export interface DailyCallDeps {
     args: EnqueueArgs,
     supabase: SupabaseClient<Database>,
   ) => Promise<EnqueueResult>;
+  /** DAILY_CALL_BODY_V2_ENABLED; the two loaders below run only when it is on. */
+  isBodyV2Enabled?: () => boolean;
+  /** The NWS hazard first-sighting names, in effect now and during the window, at the winner beach. */
+  loadHazard?: (args: {
+    beachId: string;
+    timezone: string;
+    now: Date;
+    span: { startsAt: string; endsAt: string };
+  }) => Promise<FirstSightingHazard | null>;
+  /** The surfer's boards, as Beach Detail's scored forecast reads them for its board pick. */
+  loadBoardsForPicks?: (userId: string) => Promise<PersonalBoard[]>;
 }
 
 export type RankDay = (args: {
@@ -254,6 +272,10 @@ export interface DailyCallRankingDeps {
 interface EvaluatedCandidate extends DailyCallCandidate {
   sourceForecast: EnhancedForecastEntity;
   timezone: string;
+  /** Every row serving the window, for the v2 body's whole-window claims. */
+  servingForecasts?: EnhancedForecastEntity[];
+  /** The beach day's tide samples the refiner read, for the v2 body's tide sentence. */
+  tideSamples?: Array<{ at: string; heightFt: number }> | null;
 }
 
 function skippedCounts(): Record<string, number> {
@@ -403,6 +425,8 @@ function buildPayload(args: {
   vars: Record<string, string>;
   comparison: string | null;
   swellEventKey: string | null;
+  /** The v2 writer's body; null sends the template body. */
+  bodyV2?: string | null;
 }): Record<string, unknown> {
   const details = candidateDetails(args.candidate);
   const forecast = details?.sourceForecast;
@@ -437,7 +461,8 @@ function buildPayload(args: {
     swell_dir: forecast?.wave_direction ?? forecast?.swell_1_direction ?? null,
     wind_label: windLabel(forecast),
     tide_label: forecast?.tide_status ?? null,
-    reason: args.title.body || fallbackReason(args.vars),
+    reason: args.bodyV2 || args.title.body || fallbackReason(args.vars),
+    ...(args.bodyV2 ? { body_version: "v2" } : {}),
     title: args.title.title,
     title_id: args.title.id,
     comparison: args.comparison,
@@ -766,6 +791,8 @@ export async function buildCandidates(
         sessionDecision: decision,
         sourceForecast: best.forecast,
         timezone: resolveBeachTimezone(pool.beach.timezone || args.timezone),
+        servingForecasts: serving,
+        tideSamples,
       });
     }
   }
@@ -779,7 +806,12 @@ function candidateFromRankedWindow(
   forecasts: EnhancedForecastEntity[],
   timezone: string,
   now: Date,
-): DailyCallCandidate & { sourceForecast: EnhancedForecastEntity | undefined; timezone: string } {
+): DailyCallCandidate & {
+  sourceForecast: EnhancedForecastEntity | undefined;
+  timezone: string;
+  servingForecasts?: EnhancedForecastEntity[];
+  tideSamples?: Array<{ at: string; heightFt: number }> | null;
+} {
   const peakMs = Date.parse(window.peakTime);
   const displayWindow: RefinedWindow = {
     start: window.displayWindowStart,
@@ -932,6 +964,8 @@ async function buildSharedCall(
     });
   }
   winner.sourceForecast = evaluation.forecast;
+  winner.servingForecasts = serving;
+  winner.tideSamples = tideSamples;
   winner.physicalScore = evaluation.score;
   winner.decisionId = decision.decisionId;
   winner.sessionDecision = decision;
@@ -1028,10 +1062,32 @@ async function loadProfiles(
 
 export { loadProfiles as loadDailyCallProfiles };
 
+/**
+ * The board Beach Detail picks for this row (recommendBoard, as the scored forecast route), named only
+ * when the row's size sits in that board's ideal band, the rule first-sighting's board line uses.
+ */
+function goodSizeBoardClass(
+  boards: readonly PersonalBoard[],
+  forecast: EnhancedForecastEntity,
+  beach: Beach,
+  experienceLevel: string | null,
+): BoardClass | null {
+  const pick = recommendBoard(boards, forecast, beach, experienceLevel);
+  if (!pick) return null;
+  const fit = swellFitFor({
+    faceHeightFt: numberValue(forecast.wave_height),
+    skillLevel: resolveNativeSkillLevel(experienceLevel, "intermediate"),
+    boardClasses: [pick.boardClass],
+  });
+  return fit.status === "in_range" ? pick.boardClass : null;
+}
+
 function defaultDeps(
   supabase: SupabaseClient<Database>,
 ): DailyCallDeps & DailyCallRankingDeps {
   const tideCache = new TideCache();
+  // One NWS reader per run, as the swell runner keeps, so a zone outage is not re-fetched for every push.
+  let runNwsLoader: typeof loadNwsSwellAdvisories | null = null;
   return {
     isEnabled: isDailyCallEnabled,
     isUserAllowed: isDailyCallUserAllowed,
@@ -1112,7 +1168,66 @@ function defaultDeps(
     },
     selectTitle,
     enqueue: enqueueNotification,
+    isBodyV2Enabled: isDailyCallBodyV2Enabled,
+    loadHazard: async ({ beachId, timezone, now, span }) => {
+      // Loaded at call time: the swell runner imports this module, so a static import would be a cycle.
+      const swellRunner = await import("@/lib/cron/swell-alert-runner");
+      runNwsLoader ??= swellRunner.createRunNwsAdvisoryLoader();
+      return swellRunner.loadFirstSightingHazard(supabase, beachId, timezone, now, span, runNwsLoader);
+    },
+    loadBoardsForPicks: async (userId) => (await fetchUserBoardContext(supabase, userId)).boardsForPicks,
   };
+}
+
+/**
+ * The v2 body for the winner, or null for the template. A failed hazard or board read only
+ * costs its sentence, and a tide sentence with no tide data is left out; each is counted in the run summary.
+ */
+async function writeBodyV2(args: {
+  winner: DailyCallCandidate;
+  profile: DailyCallProfile;
+  windowTimezone: string;
+  comparison: string | null;
+  now: Date;
+  deps: Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks">;
+  summary: DailyCallRunSummary;
+}): Promise<string | null> {
+  const { winner, profile, windowTimezone, deps, summary } = args;
+  const details = candidateDetails(winner);
+  if (!details) return null;
+  let hazard: FirstSightingHazard | null = null;
+  try {
+    hazard = await deps.loadHazard?.({
+      beachId: winner.pool.beach.id,
+      timezone: windowTimezone,
+      now: args.now,
+      span: { startsAt: winner.window.start, endsAt: winner.window.end },
+    }) ?? null;
+  } catch (error) {
+    increment(summary, "hazard_load_failed");
+    console.warn(`[daily-call] Hazard read failed for ${winner.pool.beach.id}:`, error);
+  }
+  let boards: PersonalBoard[] = [];
+  try {
+    boards = await deps.loadBoardsForPicks?.(profile.id) ?? [];
+  } catch (error) {
+    increment(summary, "board_load_failed");
+    console.warn(`[daily-call] Board read failed for ${profile.id}:`, error);
+  }
+  const written = writeDailyCallBody({
+    sourceForecast: details.sourceForecast,
+    servingForecasts: details.servingForecasts ?? null,
+    tideSamples: details.tideSamples ?? null,
+    beach: winner.pool.beach,
+    window: winner.window,
+    timezone: windowTimezone,
+    comparison: args.comparison,
+    boardClass: goodSizeBoardClass(boards, details.sourceForecast, winner.pool.beach, profile.experienceLevel),
+    hazard,
+  });
+  if (!written) return null;
+  if (written.tideMissing) increment(summary, "tide_copy_missing");
+  return written.body;
 }
 
 export async function runDailyCallCron(args: {
@@ -1302,6 +1417,9 @@ export async function runDailyCallCron(args: {
         recentFilmCount: 0,
         vars,
       });
+      const bodyV2 = deps.isBodyV2Enabled?.() === true
+        ? await writeBodyV2({ winner, profile, windowTimezone, comparison, now: args.now, deps, summary })
+        : null;
       if (stopped) return;
       const enqueueResult = await deps.enqueue({
         type: "daily_call",
@@ -1317,6 +1435,7 @@ export async function runDailyCallCron(args: {
           vars,
           comparison,
           swellEventKey,
+          bodyV2,
         }),
       }, supabase);
       if (enqueueResult.enqueued) {

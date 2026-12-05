@@ -8,7 +8,7 @@ import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
  * that was not evaluated.
  */
 
-const LIGHT_WIND_MPH = 5;
+export const LIGHT_WIND_MPH = 5;
 const PARK_SUFFIX = /\s+(State Beach|State Park|County Park|Beach Park)$/i;
 
 // Thresholds for naming the reason the winner beat home.
