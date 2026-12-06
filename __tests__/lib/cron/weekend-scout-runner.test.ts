@@ -13,6 +13,7 @@ import {
   homeBeachFromProfileRow,
   isLocalFridayNoon,
   runWeekendScoutCron,
+  WEEKEND_BODY_V2_BUDGET_MS,
   type WeekendScoutCronDependencies,
   type WeekendScoutCronProfile,
 } from '@/lib/cron/weekend-scout-runner';
@@ -358,11 +359,11 @@ describe('runWeekendScoutCron with WEEKEND_WINDOW_BODY_V2_ENABLED', () => {
     expect({ title: push.title, body: push.body }).toEqual(v2Copy);
   });
 
-  it.each<[string, () => Promise<WeekendWindowBodyResult>]>([
-    ['the writer has no body', async () => ({ status: 'no_body' })],
-    ['the rows disagree with the lead result', async () => ({ status: 'source_mismatch' })],
-    ['the writer throws', async () => { throw new Error('forecast read failed'); }],
-  ])('with the flag on falls back to the weekend copy and counts it when %s', async (_label, write) => {
+  it.each<[string, () => Promise<WeekendWindowBodyResult>, string]>([
+    ['the writer has no body', async () => ({ status: 'no_body' }), 'bodyV2_no_body'],
+    ['the rows disagree with the lead result', async () => ({ status: 'source_mismatch' }), 'bodyV2_source_mismatch'],
+    ['the writer throws', async () => { throw new Error('forecast read failed'); }, 'bodyV2_error'],
+  ])('with the flag on falls back to the weekend copy and counts it when %s', async (_label, write, counter) => {
     process.env.WEEKEND_WINDOW_BODY_V2_ENABLED = 'true';
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const deps = v2Dependencies(jest.fn(write));
@@ -370,12 +371,49 @@ describe('runWeekendScoutCron with WEEKEND_WINDOW_BODY_V2_ENABLED', () => {
     warn.mockRestore();
 
     expect(result.data).toMatchObject({ sent: 1, errors: 0, bodyV2Fallback: 1 });
+    expect(result.data.skippedCounts[counter]).toBe(1);
     const payload = enqueuedPayload(deps);
     expect(payload.alert_date).toBe('2026-07-24');
     for (const key of ['title', 'body', 'body_version']) expect(payload).not.toHaveProperty(key);
     const def = NOTIFICATION_REGISTRY.weekend_window;
     const push = def.buildPushPayload(def.validatePayload(payload));
     expect(push.body).toContain('7–9:30 AM');
+  });
+
+  it('with the flag on stops the v2 reads after the run deadline and sends the weekend copy with alert_date', async () => {
+    process.env.WEEKEND_WINDOW_BODY_V2_ENABLED = 'true';
+    const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(WEEKEND_BODY_V2_BUDGET_MS);
+    const deps = v2Dependencies();
+    const result = await body(await runWeekendScoutCron(new Request('http://localhost/cron'), deps));
+    clock.mockRestore();
+
+    expect(deps.loadBodyV2Context).not.toHaveBeenCalled();
+    expect(deps.writeBodyV2).not.toHaveBeenCalled();
+    expect(result.data).toMatchObject({ sent: 1, bodyV2Fallback: 1 });
+    expect(result.data.skippedCounts.bodyV2_deadline).toBe(1);
+    const payload = enqueuedPayload(deps);
+    expect(payload.alert_date).toBe('2026-07-24');
+    expect(payload).not.toHaveProperty('body_version');
+  });
+
+  it('dates the slot as the Daily Call does when the fix and the profile timezone disagree', async () => {
+    process.env.WEEKEND_WINDOW_BODY_V2_ENABLED = 'true';
+    // Friday noon in Kiritimati is Thursday 3 PM in Los Angeles.
+    const now = new Date('2026-07-23T22:00:00.000Z');
+    const at = (capturedAt: string) => profile({
+      timezone: 'America/Los_Angeles',
+      location: { lat: 1.87, lon: -157.4, timezone: 'Pacific/Kiritimati', capturedAt },
+    });
+    const run = async (surfer: WeekendScoutCronProfile) => {
+      const deps = { ...v2Dependencies(), now, loadProfiles: jest.fn(async () => [surfer]) };
+      await runWeekendScoutCron(new Request('http://localhost/cron'), deps);
+      return enqueuedPayload(deps).alert_date;
+    };
+
+    // A fix the Daily Call trusts (12 h or less) sets the date; an older one that Weekend Scout still
+    // uses does not, so the profile's zone does, as the Daily Call reads it.
+    expect(await run(at('2026-07-23T21:00:00.000Z'))).toBe('2026-07-24');
+    expect(await run(at('2026-07-23T08:00:00.000Z'))).toBe('2026-07-23');
   });
 });
 

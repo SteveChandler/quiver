@@ -760,7 +760,9 @@ export const NOTIFICATION_REGISTRY = {
       perType: { push: "notif_reminders" },
     },
     suppressSelfNotify: false,
-    // Lowest in the one-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it.
+    // One-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it. A processed or
+    // processing winner keeps the day, so whichever surf push is delivered first that day wins; a pending
+    // winner gives way only to a higher priority, so on a tie with swell_watch the first claim wins.
     surfAlertPriority: 1,
     surfAlertHoldNeedsAlertDate: true,
     quietHours: DEFAULT_QUIET,

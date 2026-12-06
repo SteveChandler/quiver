@@ -24,9 +24,8 @@ import { selectBeach } from '@/lib/recommendations/selection';
 import { withCronOutcome, type CronOutcomeOptions } from '@/lib/cron/outcome';
 import { getLocalHour } from '@/lib/utils/timezone-utils';
 import { isWeekendWindowBodyV2Enabled } from '@/lib/flags/weekend-window';
-import { createDailyCallBodyV2Deps } from '@/lib/cron/daily-call-runner';
+import { createDailyCallBodyV2Deps, dailyCallSlotDate, withinReadBudget } from '@/lib/cron/daily-call-runner';
 import {
-  localDateOf,
   writeWeekendWindowBody,
   type WeekendWindowBodyRequest,
   type WeekendWindowBodyResult,
@@ -39,6 +38,8 @@ export interface WeekendScoutCronProfile {
   notifReminders: boolean | null;
   location: WeekendScoutLocation | null;
   homeBeachId: string | null;
+  /** profiles.timezone; the slot date reads it as the Daily Call does. */
+  timezone?: string | null;
 }
 
 export interface WeekendScoutCronDependencies {
@@ -63,6 +64,12 @@ export interface WeekendScoutCronDependencies {
   ) => Promise<WeekendWindowBodyResult>;
 }
 
+/**
+ * After this many ms from the run's start the v2 reads stop and pushes send today's copy, so the
+ * serial per-surfer reads leave room in the route's 300 s; the Daily Call's start budget, by the same idea.
+ */
+export const WEEKEND_BODY_V2_BUDGET_MS = 240_000;
+
 interface WeekendScoutRunSummary {
   skipped: boolean;
   reason?: string;
@@ -82,6 +89,17 @@ interface WeekendScoutRunSummary {
     noCandidates: number;
     noQualifyingWindows: number;
     enqueueFailed: number;
+    // v2 flag on only: why a push sent today's copy, and the reads that cost one sentence.
+    bodyV2_deadline: number;
+    bodyV2_no_context: number;
+    bodyV2_no_rows: number;
+    bodyV2_source_mismatch: number;
+    bodyV2_no_body: number;
+    bodyV2_error: number;
+    hazard_load_failed: number;
+    board_load_failed: number;
+    tide_turns_load_failed: number;
+    tide_copy_missing: number;
   };
   errors: number;
   durationMs: number;
@@ -100,6 +118,16 @@ function defaultSkippedCounts(): WeekendScoutRunSummary['skippedCounts'] {
     noCandidates: 0,
     noQualifyingWindows: 0,
     enqueueFailed: 0,
+    bodyV2_deadline: 0,
+    bodyV2_no_context: 0,
+    bodyV2_no_rows: 0,
+    bodyV2_source_mismatch: 0,
+    bodyV2_no_body: 0,
+    bodyV2_error: 0,
+    hazard_load_failed: 0,
+    board_load_failed: 0,
+    tide_turns_load_failed: 0,
+    tide_copy_missing: 0,
   };
 }
 
@@ -128,6 +156,7 @@ export function defaultDependencies(now: Date): WeekendScoutCronDependencies {
           id,
           notif_push_enabled,
           notif_reminders,
+          timezone,
           home_beach_id,
           home_beach:beaches!profiles_home_beach_id_fkey(id, name, lat, lon, timezone, deleted_at, is_private),
           user_location_snapshots(lat, lon, timezone, captured_at)
@@ -144,6 +173,7 @@ export function defaultDependencies(now: Date): WeekendScoutCronDependencies {
           notifPushEnabled: row.notif_push_enabled,
           notifReminders: row.notif_reminders,
           homeBeachId: row.home_beach_id,
+          timezone: row.timezone ?? null,
           location: joined ? {
             lat: joined.lat,
             lon: joined.lon,
@@ -162,10 +192,10 @@ export function defaultDependencies(now: Date): WeekendScoutCronDependencies {
     enqueue: (args) => enqueueNotification(args, supabase),
     isBodyV2Enabled: isWeekendWindowBodyV2Enabled,
     loadBodyV2Context: async (userId, beachId) => {
-      const [beach, profile] = await Promise.all([
+      const [beach, profile] = await withinReadBudget(Promise.all([
         (supabase as any).from('beaches').select('*').eq('id', beachId).maybeSingle(),
         (supabase as any).from('profiles').select('experience_level').eq('id', userId).maybeSingle(),
-      ]);
+      ]));
       if (beach.error) throw new Error(`Failed to load the weekend lead beach: ${beach.error.message}`);
       if (profile.error) throw new Error(`Failed to load the weekend profile: ${profile.error.message}`);
       if (!beach.data) return null;
@@ -233,6 +263,25 @@ function skipKey(
   return keys[status];
 }
 
+/** The Daily Call's slot date for this surfer, so the two pushes meet in one slot on the same local day. */
+async function slotDate(deps: WeekendScoutCronDependencies, profile: WeekendScoutCronProfile): Promise<string> {
+  const home = profile.homeBeachId ? await deps.fetchHomeBeach(profile.homeBeachId) : null;
+  const coordinate = (value: unknown): number | null => {
+    const parsed = Number(value);
+    return value === null || value === undefined || !Number.isFinite(parsed) ? null : parsed;
+  };
+  return dailyCallSlotDate(deps.now, {
+    location: profile.location ? {
+      lat: profile.location.lat,
+      lon: profile.location.lon,
+      captured_at: profile.location.capturedAt,
+      timezone: profile.location.timezone,
+    } : null,
+    timezone: profile.timezone ?? null,
+    homeBeach: home ? { lat: coordinate(home.lat), lon: coordinate(home.lon), timezone: home.timezone } : null,
+  });
+}
+
 /** The v2 copy, or null for today's copy; a failed read or writer costs only the v2 body, never the push. */
 async function weekendBodyV2(args: {
   deps: WeekendScoutCronDependencies;
@@ -245,19 +294,21 @@ async function weekendBodyV2(args: {
   if (!deps.loadBodyV2Context || !deps.writeBodyV2) return null;
   try {
     const context = await deps.loadBodyV2Context(args.userId, args.beachId);
-    if (!context) return null;
+    if (!context) {
+      increment(summary, 'bodyV2_no_context');
+      return null;
+    }
     const result = await deps.writeBodyV2({
       ...args.request,
       beach: context.beach,
       profile: { id: args.userId, experienceLevel: context.experienceLevel },
-    }, summary as unknown as { skippedCounts: Record<string, number> });
+    }, summary);
     if (result.status === 'written') return result.copy;
-    const key = `bodyV2_${result.status}`;
-    const counts = summary.skippedCounts as unknown as Record<string, number>;
-    counts[key] = (counts[key] ?? 0) + 1;
+    increment(summary, `bodyV2_${result.status}`);
     return null;
   } catch (error) {
     console.warn(`[weekend-scout] v2 body failed for ${args.userId}:`, error);
+    increment(summary, 'bodyV2_error');
     return null;
   }
 }
@@ -363,7 +414,9 @@ export async function runWeekendScoutCron(
           ? [bestWindow.displayWindowStart, bestWindow.displayWindowEnd]
           : [bestWindow.start, bestWindow.end];
 
-        const v2 = bodyV2On && leadWindowTimezone
+        const pastDeadline = bodyV2On && Date.now() - startedAt >= WEEKEND_BODY_V2_BUDGET_MS;
+        if (pastDeadline) increment(summary, 'bodyV2_deadline');
+        const v2 = bodyV2On && leadWindowTimezone && !pastDeadline
           ? await weekendBodyV2({
               deps,
               summary,
@@ -413,7 +466,7 @@ export async function runWeekendScoutCron(
                 ends_at: bestWindow.end,
               },
               // The slot date is the send's local date where the surfer is, the Daily Call's alert_date.
-              ...(bodyV2On ? { alert_date: localDateOf(deps.now, origin.timezone) } : {}),
+              ...(bodyV2On ? { alert_date: await slotDate(deps, profile) } : {}),
               ...(v2 ? { title: v2.title, body: v2.body, body_version: 'v2' as const } : {}),
             },
           });

@@ -1,6 +1,7 @@
 import { getDaylightWindow } from "@/lib/alerts/sunrise";
 import {
   forecastsServingWindow,
+  withinReadBudget,
   writeBodyV2,
   type DailyCallBodyV2Deps,
   type EvaluatedCandidate,
@@ -126,9 +127,10 @@ export async function writeWeekendWindowBody(
   summary: { skippedCounts: Record<string, number> },
 ): Promise<WeekendWindowBodyResult> {
   const { beach, window, timezone, now } = request;
-  const { forecasts, tideSamples } = await deps.loadBeachDay({
+  // The Daily Call's read budget; a read over it throws, and the push sends today's copy.
+  const { forecasts, tideSamples } = await withinReadBudget(deps.loadBeachDay({
     beach, timezone, localDate: localDateOf(new Date(window.start), timezone),
-  });
+  }));
   const source = peakRow(forecasts, request.peakTime);
   if (!source) return { status: "no_rows" };
   if (!matchesShown(source, beach, request.shown)) return { status: "source_mismatch" };

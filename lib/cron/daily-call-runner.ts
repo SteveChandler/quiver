@@ -1589,7 +1589,7 @@ export function createDailyCallStationTideLoader(): NonNullable<DailyCallDeps["l
 class ReadBudgetError extends Error {}
 
 /** Rejects when the hazard budget runs out first; the abandoned read is left to settle on its own. */
-function withinReadBudget<T>(read: Promise<T>): Promise<T> {
+export function withinReadBudget<T>(read: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -1670,6 +1670,29 @@ export function createDailyCallHistoryLoader(
   };
 }
 
+interface SlotTimezoneProfile {
+  location: (LocationSnapshot & { timezone?: string | null }) | null;
+  timezone: string | null;
+  homeBeach: { lat: number | null; lon: number | null; timezone?: string | null } | null;
+}
+
+/**
+ * The Daily Call's clock zone. A trusted fix sets the clock too: a surfer in Philadelphia gets a 6 AM
+ * call at 6 AM Eastern, not 6 AM at their Pacific home. Then the profile's zone, then the home beach's.
+ */
+export function resolveDailyCallTimezone(profile: SlotTimezoneProfile): string {
+  return resolveBeachTimezone(profile.location?.timezone ?? profile.timezone ?? profile.homeBeach?.timezone);
+}
+
+/**
+ * The one-surf-push-a-day slot date for a send at `now`, as the Daily Call dates it: the fix counts
+ * only when the Daily Call would trust it (DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS).
+ */
+export function dailyCallSlotDate(now: Date, profile: SlotTimezoneProfile): string {
+  const { source } = resolveLocationAnchor(profile.location, now, profile.homeBeach, DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS);
+  return getLocalDateString(now, resolveDailyCallTimezone({ ...profile, location: source === "location" ? profile.location : null }));
+}
+
 /** The reads behind a v2 body, one set per run; the Daily Call and the weekend push share them. */
 export type DailyCallBodyV2Deps =
   Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns"> & Pick<DailyCallRankingDeps, "loadBeachDay">;
@@ -1723,11 +1746,7 @@ function defaultDeps(
     isEnabled: isDailyCallEnabled,
     isUserAllowed: isDailyCallUserAllowed,
     loadProfiles,
-    // A trusted fix sets the clock too: a surfer in Philadelphia gets a 6 AM call
-    // at 6 AM Eastern, not 6 AM at their Pacific home.
-    resolveTimezone: (profile) => resolveBeachTimezone(
-      profile.location?.timezone ?? profile.timezone ?? profile.homeBeach?.timezone,
-    ),
+    resolveTimezone: resolveDailyCallTimezone,
     getSunrise: (profile, now) => {
       const lat = profile.location?.lat ?? profile.homeBeach?.lat;
       const lon = profile.location?.lon ?? profile.homeBeach?.lon;
