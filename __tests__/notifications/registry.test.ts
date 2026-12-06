@@ -287,6 +287,45 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     );
   });
 
+  it("weekend_window sends a v2 title and body only when the payload carries both", () => {
+    const def = NOTIFICATION_REGISTRY.weekend_window;
+    const payload = {
+      snapshot_id: "11111111-1111-4111-8111-111111111111",
+      weekend_start: "2026-07-25",
+      weekend_end: "2026-07-26",
+      qualifying_count: 1 as const,
+      beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_name: "Black's",
+      lead_window_local: "Saturday morning",
+      forecast_at: "2026-07-25T16:00:00.000Z",
+      policy_context: {
+        kind: "positive_session_recommendation" as const,
+        beach_id: "22222222-2222-4222-8222-222222222222",
+        starts_at: "2026-07-25T16:00:00.000Z",
+        ends_at: "2026-07-25T18:00:00.000Z",
+      },
+    };
+    const v2 = def.validatePayload({
+      ...payload,
+      alert_date: "2026-07-24",
+      title: "Saturday morning. Black's 7 to 9:30 AM",
+      body: "Chest high, 3–4 ft at 13s, with light offshore wind.",
+      body_version: "v2",
+    });
+    const push = def.buildPushPayload(v2);
+    expect({ title: push.title, body: push.body }).toEqual({
+      title: "Saturday morning. Black's 7 to 9:30 AM",
+      body: "Chest high, 3–4 ft at 13s, with light offshore wind.",
+    });
+    expect(push.data).not.toHaveProperty("alert_date");
+    expect(() => def.validatePayload({ ...payload, body_version: "v2", title: "Saturday morning" })).toThrow();
+    expect(() => def.validatePayload({ ...payload, alert_date: "Friday" })).toThrow();
+    // A title or body without the v2 tag is not sent.
+    expect(def.buildPushPayload(def.validatePayload({ ...payload, title: "x", body: "y" })).title)
+      .toBe("1 spot looks promising this weekend");
+  });
+
   it("weekend_window rejects safety context that disagrees with the lead result", () => {
     const def = NOTIFICATION_REGISTRY.weekend_window;
     const payload = {

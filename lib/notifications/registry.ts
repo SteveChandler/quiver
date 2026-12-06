@@ -207,9 +207,21 @@ const weekendWindowSchema = z
     variant_index: z.number().int().min(0).max(WEEKEND_WINDOW_VARIANT_COUNT - 1).optional(),
     forecast_at: z.string().datetime({ offset: true }),
     policy_context: positiveRecommendationPolicyContextSchema,
+    // WEEKEND_WINDOW_BODY_V2_ENABLED only: the slot date, and the v2 title and body.
+    alert_date: weekendLocalDateSchema.optional(),
+    title: z.string().min(1).optional(),
+    body: z.string().min(1).optional(),
+    body_version: z.literal("v2").optional(),
   })
   .strict()
   .superRefine((payload, context) => {
+    if (payload.body_version === "v2" && (!payload.title || !payload.body)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["body_version"],
+        message: "a v2 body needs its title and body",
+      });
+    }
     const expectedEnd = new Date(`${payload.weekend_start}T00:00:00.000Z`);
     expectedEnd.setUTCDate(expectedEnd.getUTCDate() + 1);
     if (payload.weekend_end !== expectedEnd.toISOString().slice(0, 10)) {
@@ -748,13 +760,19 @@ export const NOTIFICATION_REGISTRY = {
       perType: { push: "notif_reminders" },
     },
     suppressSelfNotify: false,
+    // One-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it. A processed or
+    // processing winner keeps the day, so whichever surf push is delivered first that day wins; a pending
+    // winner gives way only to a higher priority, so on a tie with swell_watch the first claim wins.
+    surfAlertPriority: 1,
+    surfAlertHoldNeedsAlertDate: true,
     quietHours: DEFAULT_QUIET,
     validatePayload: (input) => weekendWindowSchema.parse(input),
     buildPushPayload: (p) => {
       const countLabel = p.qualifying_count === 1 ? "spot looks" : "spots look";
+      const v2 = p.body_version === "v2" && p.title && p.body ? { title: p.title, body: p.body } : null;
       return {
         ...SURF_ALERT_PUSH_PRESENTATION,
-        ...(weekendWindowCopy(p) ?? {
+        ...(v2 ?? weekendWindowCopy(p) ?? {
           title: `${p.qualifying_count} ${countLabel} promising this weekend`,
           body: `${p.lead_beach_name} leads ${p.lead_window_local}. See your top picks and why.`,
         }),

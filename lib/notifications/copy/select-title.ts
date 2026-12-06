@@ -121,6 +121,11 @@ function fallbackTitle(pool: Pool, vars: TitleVars): string {
   return titleLength(window) <= TITLE_MAX_CHARS ? window : truncateTitle(window);
 }
 
+/** The Daily Call's short "{beach} {window}" title, shortened to TITLE_MAX_CHARS as the fallback title is. */
+export function shortWindowTitle(vars: { beach: string; window: string }): string {
+  return fallbackTitle("daily", vars);
+}
+
 /** How far back the title was last sent: its first index in a most-recent-first list; never sent sorts last. */
 function lastUse(recentTitleIds: readonly string[], id: string): number {
   const index = recentTitleIds.indexOf(id);
