@@ -180,6 +180,13 @@ describe("weekend window copy parts", () => {
     expect(at("2026-12-07T01:00:00.000Z", "2026-12-07T02:00:00.000Z")).toBe("evening");
   });
 
+  it("drops the part of day before the day when the title passes 40 characters", () => {
+    const shores = { ...scripps, name: "La Jolla Shores", short_name: null } as unknown as Beach;
+    const late = { start: "2026-12-07T00:00:00.000Z", end: "2026-12-07T02:00:00.000Z" };
+    expect(weekendWindowTitle(shores, late, timezone)).toBe("Sunday. La Jolla Shores 4 to 6 PM");
+    expect(weekendWindowTitle(scripps, window, timezone)).toBe("Sunday midday. Scripps 10 AM to 12:30 PM");
+  });
+
   it("keeps the title within 40 characters with the Daily Call's short form", () => {
     const long = { ...scripps, name: "Torrey Pines State Beach North", short_name: null } as unknown as Beach;
     const title = weekendWindowTitle(long, window, timezone);

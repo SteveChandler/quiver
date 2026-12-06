@@ -67,12 +67,18 @@ export function windowPartOfDay(window: { start: string; end: string }, timezone
   return "midday";
 }
 
-/** "Sunday midday. Scripps 10 AM to 12:30 PM"; the Daily Call's short "{beach} {window}" form when longer than the title limit. */
+/**
+ * "Sunday midday. Scripps 10 AM to 12:30 PM". Past the title limit the part of day goes first, then the
+ * day: the last form is the Daily Call's short "{beach} {window}" title.
+ */
 export function weekendWindowTitle(beach: Beach, window: { start: string; end: string }, timezone: string): string {
   const vars = { beach: notificationBeachName(beach), window: formatWindowLabel(window.start, window.end, timezone) };
   const day = dayFormatter(timezone).format(new Date(window.start));
-  const full = pushTitle(`${day} ${windowPartOfDay(window, timezone)}. ${vars.beach} ${vars.window}`);
-  return [...full].length <= TITLE_MAX_CHARS ? full : shortWindowTitle(vars);
+  const fitting = [
+    `${day} ${windowPartOfDay(window, timezone)}. ${vars.beach} ${vars.window}`,
+    `${day}. ${vars.beach} ${vars.window}`,
+  ].map(pushTitle).find((title) => [...title].length <= TITLE_MAX_CHARS);
+  return fitting ?? shortWindowTitle(vars);
 }
 
 /** The body with the more-spots sentence, which is left out first when the body would pass the limit. */

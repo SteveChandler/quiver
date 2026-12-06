@@ -6,6 +6,7 @@ import fixture from '@/__tests__/fixtures/weekend-scout-v1.json';
 import { expectConsoleErrors } from '@/__tests__/setup/test-utils';
 import { NOTIFICATION_REGISTRY } from '@/lib/notifications/registry';
 import { isWeekendWindowBodyV2Enabled } from '@/lib/flags/weekend-window';
+import type { WeekendWindowBodyResult } from '@/lib/cron/weekend-window-body';
 import { parseWeekendScoutSnapshot } from '@/lib/services/discovery/weekend-scout-contract';
 import type { CreateWeekendScoutSnapshotResult } from '@/lib/services/discovery/weekend-scout-snapshots';
 import {
@@ -357,9 +358,9 @@ describe('runWeekendScoutCron with WEEKEND_WINDOW_BODY_V2_ENABLED', () => {
     expect({ title: push.title, body: push.body }).toEqual(v2Copy);
   });
 
-  it.each([
-    ['the writer has no body', async () => ({ status: 'no_body' as const })],
-    ['the rows disagree with the lead result', async () => ({ status: 'source_mismatch' as const })],
+  it.each<[string, () => Promise<WeekendWindowBodyResult>]>([
+    ['the writer has no body', async () => ({ status: 'no_body' })],
+    ['the rows disagree with the lead result', async () => ({ status: 'source_mismatch' })],
     ['the writer throws', async () => { throw new Error('forecast read failed'); }],
   ])('with the flag on falls back to the weekend copy and counts it when %s', async (_label, write) => {
     process.env.WEEKEND_WINDOW_BODY_V2_ENABLED = 'true';
