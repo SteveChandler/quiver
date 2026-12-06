@@ -97,8 +97,7 @@ export const NUMBER_WORDS = ["two", "three", "four", "five", "six", "seven", "ei
 /** Hype stays banned even when a candidate has size facts. */
 export const SIZE_ADJECTIVES = ["big", "huge", "massive", "solid", "pumping", "firing", "epic", "triple overhead", "triple-overhead",
   "quadruple overhead", "quadruple-overhead"];
-export { SIZE_BUCKETS } from "./week-scout-story-facts";
-export const BODY_SIZES = ["knee", "waist", "chest", "shoulder", "head"] as const;
+export const BODY_SIZES = ["ankle", "knee", "waist", "chest", "shoulder", "head"] as const;
 export const OVERHEAD_SIZES = [["double overhead", "double-overhead"], ["overhead"]] as const;
 export const SMALL_SIZES = { small: 3, tiny: 2, flat: 1 } as const;
 export const STANDOUT_WORDS = ["standouts", "best spots", "best breaks", "best reefs", "swell magnets"];
@@ -237,7 +236,7 @@ const AT_STANDOUTS = phrasePattern(STANDOUT_WORDS.flatMap((phrase) => [`at ${phr
 const BIGGER_STANDOUT = phrasePattern([...STANDOUT_WORDS, "standout"])!;
 const BIGGER = phrasePattern(["bigger"])!;
 const SMALL = phrasePattern(Object.keys(SMALL_SIZES))!;
-const BARE_BODY_SIZES = phrasePattern(BODY_SIZES.slice(0, 3))!;
+const BARE_BODY_SIZES = phrasePattern(["ankle", "knee", "waist", "chest"])!;
 // Linear form of (?:[\s-]+|(?:to|and|or)[\s-]+|&[\s-]*)+, which backtracks exponentially on long runs.
 const SIZE_CHAIN_SEPARATOR = /^(?=[\s\S])[\s-]*(?:(?:to|and|or)[\s-]+|&[\s-]*)*$/iu;
 const BODY_CLAIMS = new Map<string, readonly SizeWord[]>();
