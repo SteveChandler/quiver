@@ -41,3 +41,14 @@ export const DAILY_CALL_FAIR_DAY_ENABLED_FLAG = "DAILY_CALL_FAIR_DAY_ENABLED";
 export function isDailyCallFairDayEnabled(): boolean {
   return process.env[DAILY_CALL_FAIR_DAY_ENABLED_FLAG] === "true";
 }
+
+/**
+ * Server env, off unless exactly "true": when the day pick is not a go (the session-time preference
+ * picked a fair morning, say), the Daily Call names the best open go window of the day in the pool,
+ * by Week Scout's ranking, through the same go path. Off sends what the run sends today.
+ */
+export const DAILY_CALL_BEST_GO_WINDOW_ENABLED_FLAG = "DAILY_CALL_BEST_GO_WINDOW_ENABLED";
+
+export function isDailyCallBestGoWindowEnabled(): boolean {
+  return process.env[DAILY_CALL_BEST_GO_WINDOW_ENABLED_FLAG] === "true";
+}
