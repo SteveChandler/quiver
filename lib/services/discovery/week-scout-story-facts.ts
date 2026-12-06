@@ -3,7 +3,7 @@ import { exposureDirectionOf, exposureFactor, exposureLabel, swellWindowForBeach
 import type { InternalRegionEvent, RatingRow, RegionBuild } from "@/lib/alerts/swell-events/regional";
 import { CLOSING_OUT_FACE_FT, ratingWindow } from "@/lib/alerts/swell-events/regional-rating";
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
-import { bandIdsInRange, sizeWordBands, sizeWordBandsForFt, WAVE_HEIGHT_BANDS, type WaveHeightBandId } from "@/lib/formatters/wave-height-bands";
+import { bandIdsInRange, sizeWordBandsForSpan, type WaveHeightBandId } from "@/lib/formatters/wave-height-bands";
 import { resolveWindOrientation, type WindOrientationSource } from "@/lib/domains/shared/wind-orientation";
 import { median } from "@/lib/utils/median";
 import { parseWindSpeedOrNull } from "@/lib/utils/number-parsing";
@@ -28,26 +28,45 @@ const SIZE_WORD: Record<Exclude<WaveHeightBandId, "flat">, SizeWord> = {
   ankle: "ankle", knee: "knee", waist: "waist", chest: "chest", shoulder: "shoulder", head: "head",
   overhead: "overhead", double_overhead: "double overhead",
 };
-/** Native's bands as [word, minFt, maxFt], the table the push and the app name sizes from. */
-export const SIZE_BUCKETS: ReadonlyArray<readonly [SizeWord, number, number]> = WAVE_HEIGHT_BANDS
-  .flatMap((band) => band.id === "flat" ? [] : [[SIZE_WORD[band.id], band.minFt, band.maxFt] as const]);
 export const LIGHT_WIND_MPH = 8;
 
+function parsedRanges(waveHeights: ReadonlyArray<string | null>): FaceRange[] {
+  return waveHeights.flatMap((height) => parseWaveHeightRangeFt(height) ?? []);
+}
+
 export function faceRangeFt(waveHeights: ReadonlyArray<string | null>): FaceRange | null {
-  const ranges = waveHeights.flatMap((height) => parseWaveHeightRangeFt(height) ?? []);
+  const ranges = parsedRanges(waveHeights);
   if (ranges.length === 0) return null;
   return { min: Math.round(Math.min(...ranges.map((range) => range.min))), max: Math.round(Math.max(...ranges.map((range) => range.max))) };
 }
 
 /**
- * Every band word from the range's low band to its high band, read with the push's band functions,
- * so the story and the push name one band for one range. A single face height reads as the push
- * reads one height: from the range the app shows for it (4 ft is "3–4 ft", chest).
+ * The unrounded span the size words read. One range (one beach and window) is kept as it is, so the
+ * push's flat rule holds; across several rows or beaches the low end is the lowest non-zero height,
+ * so one flat row does not start the span at 0.
+ */
+export function sizeSpanFt(ranges: ReadonlyArray<FaceRange>): FaceRange | null {
+  if (ranges.length === 0) return null;
+  if (ranges.length === 1) return ranges[0];
+  const max = Math.max(...ranges.map((range) => range.max));
+  const positive = ranges.flatMap((range) => [range.min, range.max]).filter((ft) => ft > 0);
+  return { min: positive.length ? Math.min(...positive) : 0, max };
+}
+
+/**
+ * Every band word from the span's low band to its high band, read with the push's band functions
+ * from the range the app shows for the span, so the story and the push name one band for one range.
+ * Pass the unrounded span: 3.6–4.4 ft shows 3–5 ft, chest to shoulder.
  */
 export function sizeWordsFor(range: FaceRange | null): SizeWord[] {
   if (!range) return [];
-  const bands = range.min === range.max ? sizeWordBandsForFt(range.min) : sizeWordBands(`${range.min}–${range.max} ft`, range.max);
+  const bands = sizeWordBandsForSpan(range.min, range.max);
   return bands ? bandIdsInRange(bands).flatMap((id) => id === "flat" ? [] : [SIZE_WORD[id]]) : [];
+}
+
+/** The size words for rows' wave heights, from their unrounded span. */
+export function sizeWordsForHeights(waveHeights: ReadonlyArray<string | null>): SizeWord[] {
+  return sizeWordsFor(sizeSpanFt(parsedRanges(waveHeights)));
 }
 
 export function breakerCharacter(kind: "swell" | "storm", periodS: number | null): BreakerFacts["character"] {
@@ -174,8 +193,12 @@ export function eventFactsFromBuild(build: RegionBuild, event: RegionalSwellEven
   const faceFt = { min: Math.round(median(peaks.map((peak) => peak.min))), max: Math.round(median(peaks.map((peak) => peak.max))) };
   const standouts = [...peaks].sort((a, b) => b.max - a.max).slice(0, 2);
   const standoutFt = { min: Math.round(Math.min(...standouts.map((peak) => peak.min))), max: Math.round(Math.max(...standouts.map((peak) => peak.max))) };
-  return { faceFt, sizes: sizeWordsFor(faceFt),
-    ...(standoutFt.max > faceFt.max ? { standoutFt, standoutSizes: sizeWordsFor(standoutFt) } : {}),
+  // Size words read the unrounded medians; a flat beach's 0 ft minimum does not pull the low end down.
+  const positiveMins = peaks.map((peak) => peak.min).filter((ft) => ft > 0);
+  const spanMax = median(peaks.map((peak) => peak.max));
+  const span = { min: Math.min(positiveMins.length ? median(positiveMins) : 0, spanMax), max: spanMax };
+  return { faceFt, sizes: sizeWordsFor(span),
+    ...(standoutFt.max > faceFt.max ? { standoutFt, standoutSizes: sizeWordsFor(sizeSpanFt(standouts)) } : {}),
     breaker: { character: breakerCharacter(event.kind, event.periodS), feel: null,
       closingOut: Math.max(faceFt.max, standoutFt.max) >= CLOSING_OUT_FACE_FT } };
 }
@@ -187,7 +210,7 @@ export function beachDayFactsFromBuild(build: RegionBuild, event: RegionalSwellE
   if (rows.length === 0) return null;
   const faceFt = faceRangeFt(rows.map((row) => row.wave_height));
   const character = breakerCharacter(event.kind, event.periodS);
-  return { faceFt, sizes: sizeWordsFor(faceFt), windHours: windHoursFor(rows, beach, build.timezone),
+  return { faceFt, sizes: faceFt ? sizeWordsForHeights(rows.map((row) => row.wave_height)) : [], windHours: windHoursFor(rows, beach, build.timezone),
     breaker: { character, feel: beachFeel(character, beach.punchiness),
       closingOut: exposure(build, event, beachId) === "open" && faceFt !== null && faceFt.max >= CLOSING_OUT_FACE_FT } };
 }

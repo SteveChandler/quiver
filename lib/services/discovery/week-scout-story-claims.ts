@@ -97,7 +97,6 @@ export const NUMBER_WORDS = ["two", "three", "four", "five", "six", "seven", "ei
 /** Hype stays banned even when a candidate has size facts. */
 export const SIZE_ADJECTIVES = ["big", "huge", "massive", "solid", "pumping", "firing", "epic", "triple overhead", "triple-overhead",
   "quadruple overhead", "quadruple-overhead"];
-export { SIZE_BUCKETS } from "./week-scout-story-facts";
 export const BODY_SIZES = ["ankle", "knee", "waist", "chest", "shoulder", "head"] as const;
 export const OVERHEAD_SIZES = [["double overhead", "double-overhead"], ["overhead"]] as const;
 export const SMALL_SIZES = { small: 3, tiny: 2, flat: 1 } as const;

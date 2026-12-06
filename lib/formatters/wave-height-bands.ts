@@ -4,7 +4,7 @@
  * web sentence names the same band the app shows for the same range. Keep the two in step.
  */
 
-import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
+import { bracketFaceHeightFeet } from "@/lib/formatters/surf-data";
 
 export type WaveHeightBandId =
   | "flat"
@@ -17,7 +17,7 @@ export type WaveHeightBandId =
   | "overhead"
   | "double_overhead";
 
-export interface WaveHeightBand {
+interface WaveHeightBand {
   id: WaveHeightBandId;
   label: string;
   phrase: string;
@@ -26,7 +26,7 @@ export interface WaveHeightBand {
 }
 
 /** Face-height feet for each band, in size order (native's table, unchanged). */
-export const WAVE_HEIGHT_BANDS: readonly WaveHeightBand[] = [
+const WAVE_HEIGHT_BANDS: readonly WaveHeightBand[] = [
   { id: "flat", label: "Flat", phrase: "flat", minFt: 0, maxFt: 0 },
   { id: "ankle", label: "Ankle", phrase: "ankle", minFt: 0.5, maxFt: 1 },
   { id: "knee", label: "Knee", phrase: "knee", minFt: 1, maxFt: 2 },
@@ -115,9 +115,12 @@ export function sizeWordBands(range: string, heightFt: number): WaveHeightBandRa
   return bands.low === "flat" ? { low: bands.high, high: bands.high } : bands;
 }
 
-/** The bands for one height, read from the range the app shows for it ("3–4 ft" for 4 ft), as the push does. */
-export function sizeWordBandsForFt(heightFt: number): WaveHeightBandRange | null {
-  return sizeWordBands(formatWaveHeightRange(heightFt), heightFt);
+/**
+ * The bands for a face span, read from the range the app shows for it (`bracketFaceHeightFeet`:
+ * 3.6–4.4 ft shows 3–5 ft; one height, 4 ft, shows 3–4 ft), as the push reads its range.
+ */
+export function sizeWordBandsForSpan(minFt: number, maxFt: number): WaveHeightBandRange | null {
+  return sizeWordBands(bracketFaceHeightFeet(minFt, maxFt), maxFt);
 }
 
 /** Every band from the range's low band to its high band, in size order. */
