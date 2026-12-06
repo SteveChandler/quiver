@@ -80,6 +80,50 @@ describe("enqueueNotification", () => {
     jest.useRealTimers();
   });
 
+  describe("weekend_window and the surf-alert hold", () => {
+    const weekendPayload = {
+      snapshot_id: "11111111-1111-4111-8111-111111111111",
+      weekend_start: "2026-07-25",
+      weekend_end: "2026-07-26",
+      qualifying_count: 2,
+      beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_name: "Black's",
+      lead_window_local: "Saturday morning",
+      forecast_at: "2026-07-25T16:00:00.000Z",
+      policy_context: {
+        kind: "positive_session_recommendation",
+        beach_id: "22222222-2222-4222-8222-222222222222",
+        starts_at: "2026-07-25T16:00:00.000Z",
+        ends_at: "2026-07-25T18:00:00.000Z",
+      },
+    };
+
+    afterEach(() => jest.useRealTimers());
+
+    it("does not hold a weekend event without alert_date (the v2 flag off), as before it had a priority", async () => {
+      jest.useFakeTimers({ now: new Date("2026-07-24T19:00:00.000Z") });
+      mockSingle.mockResolvedValueOnce({ data: { id: "evt-weekend" }, error: null });
+
+      await enqueueNotification({ type: "weekend_window", recipientUserId: "user-A", payload: weekendPayload });
+
+      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ next_attempt_at: null }));
+    });
+
+    it("holds a weekend event with alert_date, so a Daily Call for the same day can win the slot", async () => {
+      jest.useFakeTimers({ now: new Date("2026-07-24T19:00:00.000Z") });
+      mockSingle.mockResolvedValueOnce({ data: { id: "evt-weekend" }, error: null });
+
+      await enqueueNotification({
+        type: "weekend_window",
+        recipientUserId: "user-A",
+        payload: { ...weekendPayload, alert_date: "2026-07-24" },
+      });
+
+      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ next_attempt_at: "2026-07-24T19:05:00.000Z" }));
+    });
+  });
+
   it("returns enqueued=false reason=duplicate on unique-violation (Postgres 23505)", async () => {
     mockSingle.mockResolvedValueOnce({
       data: null,
