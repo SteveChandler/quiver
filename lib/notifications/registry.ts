@@ -302,6 +302,9 @@ const dailyDigestSchema = z.object({
     .optional(),
 });
 
+// One-time ask to a push-on surfer with no home break. The native tap routes on `type` alone.
+const homeBreakAskSchema = z.object({}).strict();
+
 // Phase 5i: admin types — push-only, master-pref-only, no quiet hours.
 const adminTestSchema = z.object({
   title: z.string().min(1).max(80).optional(),
@@ -460,6 +463,7 @@ type WaterQualityPayload = z.infer<typeof waterQualitySchema>;
 
 type DailyDigestPayload = z.infer<typeof dailyDigestSchema>;
 
+type HomeBreakAskPayload = z.infer<typeof homeBreakAskSchema>;
 type AdminTestPayload = z.infer<typeof adminTestSchema>;
 
 type AdminBroadcastPayload = z.infer<typeof adminBroadcastSchema>;
@@ -1140,6 +1144,25 @@ export const NOTIFICATION_REGISTRY = {
       },
     }),
   } satisfies NotificationTypeDef<DailyDigestPayload>,
+
+  home_break_ask: {
+    type: "home_break_ask",
+    channels: ["push"],
+    prefs: {
+      master: { push: "notif_push_enabled" },
+      perType: {},
+    },
+    suppressSelfNotify: false,
+    quietHours: DEFAULT_QUIET,
+    validatePayload: (input) => homeBreakAskSchema.parse(input),
+    // No deeplink: native tries data.deeplink before the type switch, and the home_break_ask case
+    // must run so Home drops the sign.
+    buildPushPayload: (_payload) => ({
+      title: "Where do you surf?",
+      body: "Pick your home break and we'll tell you when it's on.",
+      data: { type: "home_break_ask" },
+    }),
+  } satisfies NotificationTypeDef<HomeBreakAskPayload>,
 
   admin_test: {
     type: "admin_test",

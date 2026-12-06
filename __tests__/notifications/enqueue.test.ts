@@ -52,6 +52,25 @@ describe("enqueueNotification", () => {
     });
   });
 
+  it("accepts a home_break_ask with an empty payload and no hold", async () => {
+    mockSingle.mockResolvedValueOnce({ data: { id: "evt-ask" }, error: null });
+
+    const result = await enqueueNotification({
+      type: "home_break_ask",
+      recipientUserId: "user-A",
+      payload: {},
+      dedupeKey: "home_break_ask:user-A",
+    });
+
+    expect(result).toEqual({ enqueued: true, eventId: "evt-ask" });
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+      type: "home_break_ask",
+      payload: {},
+      dedupe_key: "home_break_ask:user-A",
+      next_attempt_at: null,
+    }));
+  });
+
   it("holds surf-alert events briefly so higher-priority sources can coalesce", async () => {
     jest.useFakeTimers({ now: new Date("2026-07-13T15:00:00.000Z") });
     mockSingle.mockResolvedValueOnce({
