@@ -70,9 +70,9 @@ import { calculateDistanceInMiles } from '@/lib/utils/distance-utils';
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
 import { pickDominantSwell } from '@/lib/domains/conditions';
 import {
+  beachDisplaySwellWindow,
   formatDisplaySwellPeriod,
   resolveDisplaySwell,
-  type DisplaySwellWindow,
 } from '@/lib/domains/conditions/display-swell';
 import { degreeToCardinal } from '@/lib/utils/geo-utils';
 import type { Coordinates } from '@/lib/types/coordinates';
@@ -559,15 +559,6 @@ function forecastComponents(forecast: EnhancedForecastEntity): WeekScoutForecast
   return partitions
     .filter((partition) => partition.height !== null || partition.period !== null || partition.direction !== null)
     .map((partition) => ({ ...partition, heightUnit: 'ft', periodUnit: 's', directionUnit: null, validAt, source }));
-}
-
-function beachDisplaySwellWindow(beach: Beach): DisplaySwellWindow | null {
-  const centerDeg = beach.swell_window_center_deg;
-  const halfwidthDeg = beach.swell_window_halfwidth_deg;
-  return typeof centerDeg === 'number' && Number.isFinite(centerDeg)
-    && typeof halfwidthDeg === 'number' && Number.isFinite(halfwidthDeg)
-    ? { centerDeg, halfwidthDeg }
-    : null;
 }
 
 /**

@@ -622,3 +622,31 @@ describe("fair part rotation", () => {
     expect(choice).toMatchObject({ verdict: expect.any(String), close: expect.any(String), reason: expect.any(String) });
   });
 });
+
+describe("fair reasons read the swell period the app shows", () => {
+  // La Jolla Shores, Sun Dec 6: peak column 14s, display swell 9s WNW, inside a west-facing window.
+  const ljs = row({
+    wave_height: "3.9", wave_period: "14s", wave_direction: "W",
+    swell_1_height: "2", swell_1_period: "9s", swell_1_direction: "WNW",
+  });
+  const westBeach = { ...beach, swell_window_center_deg: 270, swell_window_halfwidth_deg: 60 };
+  const reasons = (value: DailyCallFairBodyInput) => [...provedReasons(value).keys()];
+
+  it("proves the short swell from the weakest part (source 3) at the 9s the app shows", () => {
+    const value = input({ sourceForecast: ljs, beach: westBeach, facts: facts({ components: { ...FULL, period: 12 } }) });
+    expect(reasons(value)).toEqual(["r-short-at", "r-short-jumbled"]);
+    expect(provedReasons(value).get("r-short-at")?.clause).toBe("but the swell is short at 9s");
+    const written = composeFairBody(value, { shape: "s-verdict", verdict: "v-decent", reason: "r-short-at", close: "c-hour" });
+    expect(written?.body).not.toContain("14s");
+  });
+
+  it("proves the short swell from the character gate (source 2) at the 9s the app shows", () => {
+    const value = input({ sourceForecast: ljs, beach: westBeach, facts: facts({ components: FULL, characterGated: true }) });
+    expect(reasons(value)).toEqual(["r-short-at", "r-short-jumbled"]);
+  });
+
+  it("uses the raw wave_period when the row has no swell_1 fields", () => {
+    const raw = row({ wave_height: "3.9", wave_period: "14", wave_direction: "W" });
+    expect(reasons(input({ sourceForecast: raw, beach: westBeach, facts: facts({ components: { ...FULL, period: 12 } }) }))).toEqual([]);
+  });
+});

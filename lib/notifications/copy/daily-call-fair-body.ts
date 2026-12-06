@@ -7,6 +7,7 @@ import {
   heightWordTopBand,
   localMinutes,
   rowWindSide,
+  shownPeriodSeconds,
   tideStatement,
   type DailyCallBodyInput,
   type DailyCallBodyRow,
@@ -246,7 +247,7 @@ function factReasons(
   const { window, timezone, sourceForecast: source } = input;
   const end = driver(window, "end");
   if (wanted === "short") {
-    const period = numberOf(source.wave_period);
+    const period = shownPeriodSeconds(source, input.beach);
     const shown = period === null ? null : Math.round(period);
     if (shown !== null && shown > 0 && shown < SHORT_PERIOD_S) {
       reasons.set("r-short-at", { clause: `but the swell is short at ${shown}s`, sentence: `The swell is short at ${shown}s.`, replacesWind: false });
@@ -297,7 +298,7 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
     reasons = family === "tide" || family === "wind" ? factReasons(input, facts, family) : new Map();
   } else if (facts.characterGated) {
     // The character gate made the day a Maybe: a short swell, else an onshore wind, else no clause.
-    const period = numberOf(source.wave_period);
+    const period = shownPeriodSeconds(source, input.beach);
     const shown = period === null ? null : Math.round(period);
     reasons = factReasons(input, facts, shown !== null && shown > 0 && shown < SHORT_PERIOD_S ? "short" : "onshore");
   } else {

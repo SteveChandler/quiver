@@ -2,6 +2,11 @@ import { resolveWindDirection } from "@/lib/alerts/degree-utils";
 import { boardSizeSentence } from "@/lib/alerts/swell-outlook/first-sighting";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
+import {
+  displaySwellPeriodSeconds,
+  type DisplaySwellBeach,
+  type DisplaySwellRow,
+} from "@/lib/domains/conditions/display-swell";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
@@ -30,7 +35,7 @@ const TIDE_ROW_EDGE_MS = 60 * 60_000;
 const FIRST_LIGHT_BEFORE_SUNRISE_MS = 30 * 60_000;
 const LAST_LIGHT_AFTER_SUNSET_MS = 20 * 60_000;
 
-export interface DailyCallBodyRow {
+export interface DailyCallBodyRow extends Omit<DisplaySwellRow, "wave_height" | "wave_period"> {
   forecast_at: string;
   wave_height?: string | number | null;
   wave_period?: string | number | null;
@@ -40,7 +45,7 @@ export interface DailyCallBodyRow {
   tide_status?: string | null;
 }
 
-export interface DailyCallBodyBeach {
+export interface DailyCallBodyBeach extends DisplaySwellBeach {
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
   aspect_deg: number | null;
@@ -86,6 +91,13 @@ const DROP_ORDER: readonly ClauseKind[] = ["board", "comparison", "limit", "tide
 function numberOf(value: unknown): number | null {
   const parsed = Number.parseFloat(String(value ?? ""));
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** The swell period the app shows for this row at this beach (not the raw wave_period column). */
+export function shownPeriodSeconds(row: DailyCallBodyRow, beach: DailyCallBodyBeach): number | null {
+  const text = (value: string | number | null | undefined): string | null =>
+    value === null || value === undefined ? null : String(value);
+  return displaySwellPeriodSeconds({ ...row, wave_height: text(row.wave_height), wave_period: text(row.wave_period) }, beach);
 }
 
 /** "4–5 ft", the range swellPhrase and the app show; "Flat" at or below zero. */
@@ -190,7 +202,7 @@ export function conditionsParts(input: DailyCallBodyInput): { size: string; wind
   if (height === null) return null;
   const wind = windClause(input);
   if (wind === null) return null;
-  const period = numberOf(input.sourceForecast.wave_period);
+  const period = shownPeriodSeconds(input.sourceForecast, input.beach);
   const periodText = period !== null && period >= NAMED_PERIOD_S ? ` at ${Math.round(period)}s` : "";
   const range = rangeText(height);
   if (range === "Flat") return { size: `Flat${periodText}`, wind };
