@@ -23,6 +23,15 @@ import {
 import { selectBeach } from '@/lib/recommendations/selection';
 import { withCronOutcome, type CronOutcomeOptions } from '@/lib/cron/outcome';
 import { getLocalHour } from '@/lib/utils/timezone-utils';
+import { isWeekendWindowBodyV2Enabled } from '@/lib/flags/weekend-window';
+import { createDailyCallBodyV2Deps } from '@/lib/cron/daily-call-runner';
+import {
+  localDateOf,
+  writeWeekendWindowBody,
+  type WeekendWindowBodyRequest,
+  type WeekendWindowBodyResult,
+} from '@/lib/cron/weekend-window-body';
+import type { Beach } from '@/types/database';
 
 export interface WeekendScoutCronProfile {
   id: string;
@@ -43,6 +52,15 @@ export interface WeekendScoutCronDependencies {
     options: WeekendScoutBuildOptions,
   ) => Promise<CreateWeekendScoutSnapshotResult>;
   enqueue: (args: EnqueueArgs) => Promise<EnqueueResult>;
+  /** WEEKEND_WINDOW_BODY_V2_ENABLED; read once per run. */
+  isBodyV2Enabled?: () => boolean;
+  /** The lead beach row and the surfer's experience level, for the v2 body; v2 only. */
+  loadBodyV2Context?: (userId: string, beachId: string) => Promise<{ beach: Beach; experienceLevel: string | null } | null>;
+  /** The v2 title and body for the lead window; v2 only. */
+  writeBodyV2?: (
+    request: WeekendWindowBodyRequest,
+    summary: { skippedCounts: Record<string, number> },
+  ) => Promise<WeekendWindowBodyResult>;
 }
 
 interface WeekendScoutRunSummary {
@@ -67,6 +85,8 @@ interface WeekendScoutRunSummary {
   };
   errors: number;
   durationMs: number;
+  /** v2 flag on only: pushes that sent today's weekend copy because the v2 writer could not write one. */
+  bodyV2Fallback?: number;
 }
 
 function defaultSkippedCounts(): WeekendScoutRunSummary['skippedCounts'] {
@@ -140,6 +160,25 @@ function defaultDependencies(now: Date): WeekendScoutCronDependencies {
       createOrGetWeekendScoutSnapshot(userId, weekendStart, undefined, options)
     ),
     enqueue: (args) => enqueueNotification(args, supabase),
+    isBodyV2Enabled: isWeekendWindowBodyV2Enabled,
+    loadBodyV2Context: async (userId, beachId) => {
+      const [beach, profile] = await Promise.all([
+        (supabase as any).from('beaches').select('*').eq('id', beachId).maybeSingle(),
+        (supabase as any).from('profiles').select('experience_level').eq('id', userId).maybeSingle(),
+      ]);
+      if (beach.error) throw new Error(`Failed to load the weekend lead beach: ${beach.error.message}`);
+      if (profile.error) throw new Error(`Failed to load the weekend profile: ${profile.error.message}`);
+      if (!beach.data) return null;
+      return { beach: beach.data as Beach, experienceLevel: profile.data?.experience_level ?? null };
+    },
+    writeBodyV2: (() => {
+      // One set of reads per run, as the Daily Call keeps them.
+      let bodyDeps: ReturnType<typeof createDailyCallBodyV2Deps> | null = null;
+      return (request, summary) => {
+        bodyDeps ??= createDailyCallBodyV2Deps(supabase);
+        return writeWeekendWindowBody(request, bodyDeps, summary);
+      };
+    })(),
   };
 }
 
@@ -194,6 +233,35 @@ function skipKey(
   return keys[status];
 }
 
+/** The v2 copy, or null for today's copy; a failed read or writer costs only the v2 body, never the push. */
+async function weekendBodyV2(args: {
+  deps: WeekendScoutCronDependencies;
+  summary: WeekendScoutRunSummary;
+  userId: string;
+  beachId: string;
+  request: Omit<WeekendWindowBodyRequest, 'beach' | 'profile'>;
+}): Promise<{ title: string; body: string } | null> {
+  const { deps, summary } = args;
+  if (!deps.loadBodyV2Context || !deps.writeBodyV2) return null;
+  try {
+    const context = await deps.loadBodyV2Context(args.userId, args.beachId);
+    if (!context) return null;
+    const result = await deps.writeBodyV2({
+      ...args.request,
+      beach: context.beach,
+      profile: { id: args.userId, experienceLevel: context.experienceLevel },
+    }, summary as unknown as { skippedCounts: Record<string, number> });
+    if (result.status === 'written') return result.copy;
+    const key = `bodyV2_${result.status}`;
+    const counts = summary.skippedCounts as unknown as Record<string, number>;
+    counts[key] = (counts[key] ?? 0) + 1;
+    return null;
+  } catch (error) {
+    console.warn(`[weekend-scout] v2 body failed for ${args.userId}:`, error);
+    return null;
+  }
+}
+
 export async function runWeekendScoutCron(
   request: Request,
   dependencies?: WeekendScoutCronDependencies,
@@ -229,6 +297,10 @@ export async function runWeekendScoutCron(
     summary.durationMs = Date.now() - startedAt;
     return respond(summary);
   }
+
+  // Read once: off sends today's payload with no alert_date, so the event takes no slot and does not wait.
+  const bodyV2On = deps.isBodyV2Enabled?.() === true;
+  if (bodyV2On) summary.bodyV2Fallback = 0;
 
   try {
     const allowlist = parseAllowlist();
@@ -291,6 +363,24 @@ export async function runWeekendScoutCron(
           ? [bestWindow.displayWindowStart, bestWindow.displayWindowEnd]
           : [bestWindow.start, bestWindow.end];
 
+        const v2 = bodyV2On && leadWindowTimezone
+          ? await weekendBodyV2({
+              deps,
+              summary,
+              userId: profile.id,
+              beachId: created.leadBeachId,
+              request: {
+                window: { start, end },
+                peakTime: bestWindow.peakTime,
+                shown: { waveHeight: bestWindow.waveHeight, period: bestWindow.period, windSpeed: bestWindow.windSpeed },
+                timezone: leadWindowTimezone,
+                qualifyingCount: created.snapshot.qualifyingCount,
+                now: deps.now,
+              },
+            })
+          : null;
+        if (bodyV2On && !v2) summary.bodyV2Fallback = (summary.bodyV2Fallback ?? 0) + 1;
+
         let enqueueResult: EnqueueResult;
         try {
           enqueueResult = await deps.enqueue({
@@ -322,6 +412,9 @@ export async function runWeekendScoutCron(
                 starts_at: bestWindow.start,
                 ends_at: bestWindow.end,
               },
+              // The slot date is the send's local date where the surfer is, the Daily Call's alert_date.
+              ...(bodyV2On ? { alert_date: localDateOf(deps.now, origin.timezone) } : {}),
+              ...(v2 ? { title: v2.title, body: v2.body, body_version: 'v2' as const } : {}),
             },
           });
         } catch (error) {
