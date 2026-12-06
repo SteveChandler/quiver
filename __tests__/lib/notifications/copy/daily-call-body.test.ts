@@ -339,13 +339,15 @@ describe("writeDailyCallBody", () => {
 
   it("leaves out a comparison that names no reason", () => {
     expect(body({ comparison: "Rated higher than Blacks today" })).not.toContain("Rated higher");
-    expect(body({ comparison: "Less wind than Blacks today" })).toMatch(/ Less wind than Blacks today\.$/);
+    expect(writeDailyCallBody(input({ comparison: "Less wind than Blacks today" }))!.clauses).toContain("Less wind than Blacks today.");
   });
 
   it("puts the comparison after the size, wind and tide, as its own sentence", () => {
-    const text = body({ comparison: "Bigger than Blacks today" });
-    expect(text).toMatch(/^Shoulder high, 4–5 ft, /);
-    expect(text.indexOf("Bigger than Blacks today.")).toBeGreaterThan(text.indexOf("tide"));
+    const { clauses } = writeDailyCallBody(input({ comparison: "Bigger than Blacks today", boardClass: "fish" }))!;
+    const tideIndex = clauses.findIndex((clause) => /tide/.test(clause));
+    expect(clauses[0]).toMatch(/^Shoulder high, 4–5 ft, /);
+    expect(tideIndex).toBeGreaterThan(0);
+    expect(clauses.indexOf("Bigger than Blacks today.")).toBe(tideIndex + 1);
   });
 
   it("returns null when wave size or wind is missing", () => {

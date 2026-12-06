@@ -351,7 +351,7 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
   if (conditions === null) return null;
   const limitAndTide = limitAndTideClauses(input);
   // Size and wind, then the tide, then the comparison: the iOS banner shows about two lines, so the
-  // tide time must come before a comparison (decided by Steven on 2026-12-06).
+  // tide time must come before a comparison.
   const clauses: Array<{ kind: ClauseKind; text: string }> = [
     { kind: "conditions", text: conditions },
     ...limitAndTide.clauses,
