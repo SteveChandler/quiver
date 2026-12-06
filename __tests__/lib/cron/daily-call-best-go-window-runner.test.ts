@@ -22,6 +22,7 @@ import {
   type DailyCallDeps,
   type DailyCallProfile,
   type DailyCallRankingDeps,
+  type FairRowFacts,
 } from "@/lib/cron/daily-call-runner";
 import { buildCanonicalSessionDecision } from "@/lib/recommendations/canonical-decision";
 import { getRecommendationLabel } from "@/lib/services/discovery/response-formatter";
@@ -193,6 +194,20 @@ function mockVerdicts(score: number): void {
 
 type Deps = Partial<DailyCallDeps & DailyCallRankingDeps>;
 
+/** The fair path's inputs for a morning fair window: a short-swell weak part and a tide that rises through it. */
+const fairMorningInputs: Deps = {
+  fairRowFacts: jest.fn(({ score }: { score: number }): FairRowFacts => ({
+    bandLabel: getRecommendationLabel(score),
+    characterLabel: getRecommendationLabel(score),
+    learnerLabel: getRecommendationLabel(score),
+    facts: { components: { waveFit: 45, period: (9 / 13) * 18, wind: 25, tide: 9 }, appliedEffects: [], idealMinFt: 3, idealMaxFt: 8 },
+  })),
+  loadStationTideTurns: jest.fn(async () => [
+    { at: "2026-12-06T12:00:00.000Z", type: "low" as const },
+    { at: "2026-12-06T18:30:00.000Z", type: "high" as const },
+  ]),
+};
+
 const silentMorningDay = (): WeekScoutDayResponse => scoutDay([fairMorning(), goAfternoon()]);
 
 function deps(day: WeekScoutDayResponse = silentMorningDay(), overrides: Deps = {}): Deps {
@@ -345,6 +360,24 @@ describe("best go window Daily Call", () => {
       }));
       expect(payloads).toEqual([]);
       expect(summary.skippedCounts.no_go_window).toBe(1);
+    });
+
+    it("keeps the fair push, with both flags on, when no go window is open", async () => {
+      mockVerdicts(62);
+      const fairOnly = scoutDay([fairMorning(shoresId, { isBeachDayBest: true })]);
+      const { payloads, summary } = await run(deps(fairOnly, fairMorningInputs));
+      expect(payloads[0]).toMatchObject({ beach_id: shoresId, call_kind: "fair" });
+      expect(summary.skippedCounts).toMatchObject({ fair_sent: 1 });
+      expect(summary.skippedCounts).not.toHaveProperty("best_go_window_sent");
+    });
+
+    it("lets the fair push run, with both flags on, when the only go window is inside the close buffer", async () => {
+      mockVerdicts(62);
+      const closing = goAfternoon(shoresId, { end: "2026-12-06T15:20:00.000Z", displayWindowEnd: "2026-12-06T15:20:00.000Z" });
+      const { payloads, summary } = await run(deps(scoutDay([fairMorning(shoresId, { isBeachDayBest: true }), closing]), fairMorningInputs));
+      expect(payloads[0]).toMatchObject({ beach_id: shoresId, call_kind: "fair", window_start: MORNING_START });
+      expect(summary.skippedCounts).not.toHaveProperty("best_go_window_sent");
+      expect(summary.skippedCounts).not.toHaveProperty("fair_go_window_open");
     });
 
     it("does not name a go window at a beach outside the pool", async () => {
