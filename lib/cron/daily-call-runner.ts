@@ -319,7 +319,7 @@ export interface DailyCallRankingDeps {
   usesSharedRanking: (userId: string) => boolean;
 }
 
-interface EvaluatedCandidate extends DailyCallCandidate {
+export interface EvaluatedCandidate extends DailyCallCandidate {
   sourceForecast: EnhancedForecastEntity;
   timezone: string;
   /** Every row serving the window, for the v2 body's whole-window claims. */
@@ -353,7 +353,7 @@ function skippedCounts(): Record<string, number> {
   };
 }
 
-function increment(summary: DailyCallRunSummary, key: string): void {
+function increment(summary: Pick<DailyCallRunSummary, "skippedCounts">, key: string): void {
   summary.skippedCounts[key] = (summary.skippedCounts[key] ?? 0) + 1;
 }
 
@@ -581,7 +581,7 @@ export function forecastRowEnds(rows: readonly EnhancedForecastEntity[]): Map<nu
   return forecastRowLiveEnds(times);
 }
 
-function forecastsServingWindow(
+export function forecastsServingWindow(
   forecasts: EnhancedForecastEntity[],
   window: RefinedWindow,
   now: Date,
@@ -1589,7 +1589,7 @@ export function createDailyCallStationTideLoader(): NonNullable<DailyCallDeps["l
 class ReadBudgetError extends Error {}
 
 /** Rejects when the hazard budget runs out first; the abandoned read is left to settle on its own. */
-function withinReadBudget<T>(read: Promise<T>): Promise<T> {
+export function withinReadBudget<T>(read: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -1670,30 +1670,40 @@ export function createDailyCallHistoryLoader(
   };
 }
 
-function defaultDeps(
+interface SlotTimezoneProfile {
+  location: (LocationSnapshot & { timezone?: string | null }) | null;
+  timezone: string | null;
+  homeBeach: { lat: number | null; lon: number | null; timezone?: string | null } | null;
+}
+
+/**
+ * The Daily Call's clock zone. A trusted fix sets the clock too: a surfer in Philadelphia gets a 6 AM
+ * call at 6 AM Eastern, not 6 AM at their Pacific home. Then the profile's zone, then the home beach's.
+ */
+export function resolveDailyCallTimezone(profile: SlotTimezoneProfile): string {
+  return resolveBeachTimezone(profile.location?.timezone ?? profile.timezone ?? profile.homeBeach?.timezone);
+}
+
+/**
+ * The one-surf-push-a-day slot date for a send at `now`, as the Daily Call dates it: the fix counts
+ * only when the Daily Call would trust it (DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS).
+ */
+export function dailyCallSlotDate(now: Date, profile: SlotTimezoneProfile): string {
+  const { source } = resolveLocationAnchor(profile.location, now, profile.homeBeach, DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS);
+  return getLocalDateString(now, resolveDailyCallTimezone({ ...profile, location: source === "location" ? profile.location : null }));
+}
+
+/** The reads behind a v2 body, one set per run; the Daily Call and the weekend push share them. */
+export type DailyCallBodyV2Deps =
+  Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns"> & Pick<DailyCallRankingDeps, "loadBeachDay">;
+
+export function createDailyCallBodyV2Deps(
   supabase: SupabaseClient<Database>,
-): DailyCallDeps & DailyCallRankingDeps {
-  const tideCache = new TideCache();
+  tideCache: TideCache = new TideCache(),
+): Required<DailyCallBodyV2Deps> {
   // One NWS reader per run, so a zone outage costs one push its hazard sentence, not every push.
   const runNwsLoader = createDailyCallNwsLoader();
-  const loadRecentCalls = createDailyCallHistoryLoader(supabase);
   return {
-    isEnabled: isDailyCallEnabled,
-    isUserAllowed: isDailyCallUserAllowed,
-    loadProfiles,
-    // A trusted fix sets the clock too: a surfer in Philadelphia gets a 6 AM call
-    // at 6 AM Eastern, not 6 AM at their Pacific home.
-    resolveTimezone: (profile) => resolveBeachTimezone(
-      profile.location?.timezone ?? profile.timezone ?? profile.homeBeach?.timezone,
-    ),
-    getSunrise: (profile, now) => {
-      const lat = profile.location?.lat ?? profile.homeBeach?.lat;
-      const lon = profile.location?.lon ?? profile.homeBeach?.lon;
-      return lat == null || lon == null ? null : getDaylightWindow(lat, lon, now).sunrise;
-    },
-    loadPool: loadUserPool,
-    rankDay: rankDayWithWeekScout,
-    usesSharedRanking: (userId) => isSharedCallRankingEnabled() && isSharedCallRankingUserAllowed(userId),
     loadBeachDay: async ({ beach, timezone, localDate }) => {
       const { start, end, forecastStart } = beachDayRange(beach, localDate, timezone);
       const { data, error } = await supabase
@@ -1716,6 +1726,36 @@ function defaultDeps(
         tideSamples,
       };
     },
+    loadHazard: async ({ beachId, timezone, now, span }) => {
+      // Loaded at call time: the swell runner imports this module, so a static import would be a cycle.
+      const swellRunner = await import("@/lib/cron/swell-alert-runner");
+      return swellRunner.loadFirstSightingHazard(supabase, beachId, timezone, now, span, runNwsLoader);
+    },
+    loadBoardsForPicks: async (userId) => (await fetchUserBoardContext(supabase, userId)).boardsForPicks,
+    loadStationTideTurns: createDailyCallStationTideLoader(),
+  };
+}
+
+function defaultDeps(
+  supabase: SupabaseClient<Database>,
+): DailyCallDeps & DailyCallRankingDeps {
+  const tideCache = new TideCache();
+  const bodyV2Deps = createDailyCallBodyV2Deps(supabase, tideCache);
+  const loadRecentCalls = createDailyCallHistoryLoader(supabase);
+  return {
+    isEnabled: isDailyCallEnabled,
+    isUserAllowed: isDailyCallUserAllowed,
+    loadProfiles,
+    resolveTimezone: resolveDailyCallTimezone,
+    getSunrise: (profile, now) => {
+      const lat = profile.location?.lat ?? profile.homeBeach?.lat;
+      const lon = profile.location?.lon ?? profile.homeBeach?.lon;
+      return lat == null || lon == null ? null : getDaylightWindow(lat, lon, now).sunrise;
+    },
+    loadPool: loadUserPool,
+    rankDay: rankDayWithWeekScout,
+    usesSharedRanking: (userId) => isSharedCallRankingEnabled() && isSharedCallRankingUserAllowed(userId),
+    loadBeachDay: bodyV2Deps.loadBeachDay,
     buildCandidates: (args) => buildCandidates(supabase, tideCache, args),
     resolveHeldBeaches: resolveHeldPushBeaches,
     alreadySentToday: async (userId, alertDate) => {
@@ -1748,13 +1788,9 @@ function defaultDeps(
     enqueue: enqueueNotification,
     isBodyV2Enabled: isDailyCallBodyV2Enabled,
     isFairDayEnabled: isDailyCallFairDayEnabled,
-    loadHazard: async ({ beachId, timezone, now, span }) => {
-      // Loaded at call time: the swell runner imports this module, so a static import would be a cycle.
-      const swellRunner = await import("@/lib/cron/swell-alert-runner");
-      return swellRunner.loadFirstSightingHazard(supabase, beachId, timezone, now, span, runNwsLoader);
-    },
-    loadBoardsForPicks: async (userId) => (await fetchUserBoardContext(supabase, userId)).boardsForPicks,
-    loadStationTideTurns: createDailyCallStationTideLoader(),
+    loadHazard: bodyV2Deps.loadHazard,
+    loadBoardsForPicks: bodyV2Deps.loadBoardsForPicks,
+    loadStationTideTurns: bodyV2Deps.loadStationTideTurns,
   };
 }
 
@@ -1764,7 +1800,7 @@ function readHazard(
   windowTimezone: string,
   now: Date,
   deps: Pick<DailyCallDeps, "loadHazard">,
-  summary: DailyCallRunSummary,
+  summary: Pick<DailyCallRunSummary, "skippedCounts">,
 ): Promise<FirstSightingHazard | null> {
   return withinReadBudget(Promise.resolve(deps.loadHazard?.({
     beachId: candidate.pool.beach.id,
@@ -1784,7 +1820,7 @@ function readStationTurns(
   windowTimezone: string,
   now: Date,
   deps: Pick<DailyCallDeps, "loadStationTideTurns">,
-  summary: DailyCallRunSummary,
+  summary: Pick<DailyCallRunSummary, "skippedCounts">,
 ): Promise<Array<{ at: string; type: "high" | "low" }> | null> {
   return withinReadBudget(Promise.resolve(deps.loadStationTideTurns?.({
     beachId: candidate.pool.beach.id, timezone: windowTimezone, now,
@@ -1799,14 +1835,14 @@ function readStationTurns(
  * The v2 body for the winner, or null for the template. A failed hazard or board read only
  * costs its sentence, and a tide sentence with no tide data is left out; each is counted in the run summary.
  */
-async function writeBodyV2(args: {
+export async function writeBodyV2(args: {
   winner: DailyCallCandidate;
-  profile: DailyCallProfile;
+  profile: Pick<DailyCallProfile, "id" | "experienceLevel">;
   windowTimezone: string;
   comparison: string | null;
   now: Date;
   deps: Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns">;
-  summary: DailyCallRunSummary;
+  summary: Pick<DailyCallRunSummary, "skippedCounts">;
 }): Promise<string | null> {
   const { winner, profile, windowTimezone, deps, summary } = args;
   const details = candidateDetails(winner);
