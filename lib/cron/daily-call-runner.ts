@@ -922,7 +922,9 @@ export function selectBestOpenGoWindow(
     const miles = calculateDistanceInMiles(anchor, { lat: entry.beach.lat, lon: entry.beach.lon });
     return Number.isFinite(miles) ? miles : undefined;
   };
+  // A window with no finite ranking score has no place in Week Scout's order.
   return day.windows.filter((window) => window.personalVerdict === "go" && window.safe && window.rideable
+    && Number.isFinite(window.rankingScore)
     && isDayCallWindowOpen(window, now, WINDOW_CLOSE_BUFFER_MS)
     && pool.some((entry) => entry.beach.id === window.beachId))
     .sort((left, right) =>
@@ -977,31 +979,34 @@ async function buildSharedCall(
       : day.exclusionReasons.includes("no_forecasts") ? "no_forecast" : "no_go_window" };
   }
   const dayPick = selectDayCall(day, now, { closeBufferMs: WINDOW_CLOSE_BUFFER_MS });
-  let pick = dayPick;
-  let bestGoWindow = false;
-  if (!dayPick || dayPick.personalVerdict !== "go") {
-    if (day.exclusionReasons.includes("major_event_hold")) return { skip: "no_clear_window" };
-    const bestGo = mode.bestGoWindow ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
-    if (!bestGo) return { skip: "no_go_window", fairDay: day, fairPick: dayPick ?? null };
-    // The holds, the cron-row checks and the source row below apply to this window as to any go pick.
-    pick = bestGo;
-    bestGoWindow = true;
-  }
-  if (!pick) return { skip: "no_go_window" };
+  const dayPickIsGo = dayPick?.personalVerdict === "go";
+  if (!dayPickIsGo && day.exclusionReasons.includes("major_event_hold")) return { skip: "no_clear_window" };
+  // The holds, the cron-row checks and the source row below apply to the best go window as to any go pick.
+  const bestGo = !dayPickIsGo && mode.bestGoWindow ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
+  const pick = dayPickIsGo ? dayPick : bestGo;
+  if (!pick) return { skip: "no_go_window", fairDay: day, fairPick: dayPick ?? null };
+  const bestGoWindow = pick === bestGo;
+  // A best go window that fails a later check leaves the day to the fair path, as a day with no go pick.
+  const skipped = <T extends { skip: string }>(value: T): T =>
+    bestGoWindow ? { ...value, fairDay: day, fairPick: dayPick ?? null } : value;
+  // The day pick's companions are open by its own bucket; the best go window's may have closed.
+  const companionOpen = (window: WeekScoutWindowResponse): boolean =>
+    !bestGoWindow || isDayCallWindowOpen(window, now, WINDOW_CLOSE_BUFFER_MS);
   const entry = pool.find((value) => value.beach.id === pick.beachId);
-  if (!entry) return { skip: "ranking_beach_not_in_pool" };
+  if (!entry) return skipped({ skip: "ranking_beach_not_in_pool" });
 
   const alternatives = pick.rankedSpots.flatMap((spot) => {
     if (spot.beachId === pick.beachId || spot.personalVerdict !== "go") return [];
     const optionPool = pool.find((value) => value.beach.id === spot.beachId);
     const window = day.windows.find((value) => value.beachId === spot.beachId && value.isBeachDayBest);
-    return optionPool && window ? [{ pool: optionPool, window }] : [];
+    return optionPool && window && companionOpen(window) ? [{ pool: optionPool, window }] : [];
   }).sort((left, right) =>
     relationRank(right, profile.homeBeachId) - relationRank(left, profile.homeBeachId));
   const homePool = pool.find((value) => value.beach.id === profile.homeBeachId);
-  const homeWindow = homePool && profile.homeBeachId !== pick.beachId
+  const homeDayBest = homePool && profile.homeBeachId !== pick.beachId
     ? day.windows.find((value) => value.beachId === profile.homeBeachId && value.isBeachDayBest)
     : undefined;
+  const homeWindow = homeDayBest && companionOpen(homeDayBest) ? homeDayBest : undefined;
   const windows = [...new Set([pick, ...alternatives.map((option) => option.window), ...(homeWindow ? [homeWindow] : [])])];
   const held = await deps.resolveHeldBeaches({
     candidates: windows.map((window, index) => ({
@@ -1016,12 +1021,12 @@ async function buildSharedCall(
   const heldReason = (window: WeekScoutWindowResponse): string | undefined =>
     held.get(`daily-call:${windows.indexOf(window)}`);
   const heldReasons = [...held.values()];
-  if (heldReason(pick)) return { skip: "no_clear_window", heldReasons };
+  if (heldReason(pick)) return skipped({ skip: "no_clear_window", heldReasons });
 
   const { forecasts, tideSamples } = await deps.loadBeachDay({
     beach: entry.beach, timezone, localDate: alertDate,
   });
-  if (forecasts.length === 0) return { skip: "no_forecast", heldReasons };
+  if (forecasts.length === 0) return skipped({ skip: "no_forecast", heldReasons });
   const winner = candidateFromRankedWindow(entry, pick, forecasts, timezone, now);
   const evaluations = forecasts.map((forecast) => evaluateForecast(profile, entry, forecast, timezone, now));
   const verdictById = new Map(evaluations.map((value) => [value.forecast.id, value.verdict]));
@@ -1039,7 +1044,7 @@ async function buildSharedCall(
   const serving = forecastsServingWindow(forecasts, winner.window, now);
   const evaluation = evaluations.filter((value) => value.verdict === "go" && serving.includes(value.forecast))
     .sort((left, right) => right.score - left.score)[0];
-  if (!evaluation) return { skip: "no_in_window_row", heldReasons };
+  if (!evaluation) return skipped({ skip: "no_in_window_row", heldReasons });
   const peakMs = Date.parse(pick.peakTime);
   const peak = [...forecasts].sort((left, right) =>
     Math.abs(Date.parse(left.forecast_at) - peakMs) - Math.abs(Date.parse(right.forecast_at) - peakMs))[0];
@@ -1065,7 +1070,7 @@ async function buildSharedCall(
       cronForecastAt: cron.forecastAt,
       ...(cron.reasonCode ? { cronReasonCode: cron.reasonCode } : {}),
     }));
-    return { skip: "ranking_verdict_mismatch", heldReasons, mismatch: record };
+    return skipped({ skip: "ranking_verdict_mismatch", heldReasons, mismatch: record });
   };
   const peakVerdict = verdictById.get(peak.id);
   if (peakVerdict !== "go") {

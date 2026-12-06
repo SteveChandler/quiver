@@ -380,6 +380,52 @@ describe("best go window Daily Call", () => {
       expect(summary.skippedCounts).not.toHaveProperty("fair_go_window_open");
     });
 
+    it("leaves the day to the fair path, as before, when the best go window fails a later check", async () => {
+      mockVerdicts(20);
+      const on = await run(deps());
+      const off = await run(deps(undefined, { isBestGoWindowEnabled: () => false }));
+      expect(on.payloads).toEqual([]);
+      expect(on.summary.skippedCounts).toMatchObject({ no_in_window_row: 1, fair_go_window_open: 1 });
+      // Today's run reaches the same fair check: an open go window keeps the fair push silent.
+      expect(off.summary.skippedCounts.fair_go_window_open).toBe(1);
+      expect(on.summary.skippedCounts).not.toHaveProperty("best_go_window_sent");
+    });
+
+    it("hands a held best go window to the fair path, which sees the same open go window", async () => {
+      const mocked = deps(undefined, {
+        resolveHeldBeaches: jest.fn(async () => new Map([["daily-call:0", "water_quality_hold" as const]])),
+      });
+      const { summary } = await run(mocked);
+      expect(summary.skippedCounts).toMatchObject({ no_clear_window: 1, fair_go_window_open: 1 });
+    });
+
+    it("lists no alternative or home window that has already closed", async () => {
+      const closedMorning = { start: "2026-12-06T12:00:00.000Z", end: "2026-12-06T14:00:00.000Z",
+        displayWindowStart: "2026-12-06T12:00:00.000Z", displayWindowEnd: "2026-12-06T14:00:00.000Z" };
+      const spot = (beachId: string) => ({ beachId, beachName: beachId, conditionScore: 90, rankingScore: 90,
+        verdict: "worth_it", personalVerdict: "go", personalLabel: "GOOD", forecast: {} });
+      // The best go window is at the favorite; the home break's and a nearby's day-best windows ended at 6 AM.
+      const nearby = poolBeach(outsideId, "Scripps", "nearby");
+      const day = scoutDay([
+        fairMorning(ospreyId),
+        goAfternoon(ospreyId, { rankedSpots: [spot(shoresId), spot(outsideId)] } as Partial<WeekScoutWindowResponse>),
+        goAfternoon(shoresId, { id: "home-closed", rankingScore: 70, ...closedMorning }),
+        goAfternoon(outsideId, { id: "nearby-closed", rankingScore: 70, ...closedMorning }),
+      ]);
+      const { payloads, summary } = await run(deps(day, { loadPool: jest.fn(async () => [home, favorite, nearby]) }));
+      expect(summary.skippedCounts.best_go_window_sent).toBe(1);
+      expect(payloads[0]).toMatchObject({ beach_id: ospreyId, window_start: START, comparison: null });
+      expect(payloads[0]).not.toHaveProperty("options");
+      // An open companion is still listed.
+      const openDay = scoutDay([
+        fairMorning(ospreyId),
+        goAfternoon(ospreyId, { rankedSpots: [spot(outsideId)] } as Partial<WeekScoutWindowResponse>),
+        goAfternoon(outsideId, { id: "nearby-open", rankingScore: 70 }),
+      ]);
+      const open = await run(deps(openDay, { loadPool: jest.fn(async () => [home, favorite, nearby]) }));
+      expect(open.payloads[0].options).toEqual([expect.objectContaining({ beach_id: outsideId, window_start: START })]);
+    });
+
     it("does not name a go window at a beach outside the pool", async () => {
       const { payloads, summary } = await run(deps(scoutDay([fairMorning(), goAfternoon(outsideId)]), {
         isFairDayEnabled: () => false,
@@ -419,6 +465,15 @@ describe("best go window Daily Call", () => {
       ]);
       expect(selectBestOpenGoWindow(day, pool, null, now)?.id).toBe("far");
       expect(selectBestOpenGoWindow(day, pool, { lat: 32.86, lon: -117.25 }, now)?.id).toBe("near");
+    });
+
+    it("skips a window with no finite ranking score", () => {
+      const day = scoutDay([
+        goAfternoon(shoresId, { id: "unranked", rankingScore: null as unknown as number, conditionScore: 99 }),
+        goAfternoon(ospreyId, { id: "nan", rankingScore: Number.NaN }),
+        goAfternoon(ospreyId, { id: "ranked", rankingScore: 60 }),
+      ]);
+      expect(selectBestOpenGoWindow(day, pool, null, now)?.id).toBe("ranked");
     });
 
     it("returns null when no go window is open", () => {
