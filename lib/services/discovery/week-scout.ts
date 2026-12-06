@@ -960,7 +960,7 @@ function rankDrafts(
   return responses.map((window) => ({ ...window, rankedSpots }));
 }
 
-function compareWeekScoutWindows(
+export function compareWeekScoutWindows(
   left: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   right: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   leftDistance: number | undefined,

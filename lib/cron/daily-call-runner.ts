@@ -10,6 +10,7 @@ import { persistableSessionDecision } from "@/lib/recommendations/canonical-deci
 import { buildCanonicalSessionDecision, type CanonicalSessionDecision } from "@/lib/recommendations/canonical-decision";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  isDailyCallBestGoWindowEnabled,
   isDailyCallBodyV2Enabled,
   isDailyCallEnabled,
   isDailyCallFairDayEnabled,
@@ -39,8 +40,10 @@ import { writeDailyCallBody, type DailyCallBodyInput } from "@/lib/notifications
 import { loadNwsSwellAdvisories } from "@/lib/recommendations/major-swell-awareness/official-advisory-adapter";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { isDayCallWindowOpen, selectDayCall } from "@/lib/recommendations/day-call";
+import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { parseSessionTime, type SessionTime } from "@/lib/scoring/session-time-preference";
 import {
+  compareWeekScoutWindows,
   generateWeekScoutForecastForDays,
   weekScoutDependenciesAt,
   type CanonicalWeekScoutResponse,
@@ -226,6 +229,8 @@ export interface DailyCallDeps {
     Promise<Array<{ at: string; type: "high" | "low" }> | null>;
   /** DAILY_CALL_FAIR_DAY_ENABLED; the fair push also needs isBodyV2Enabled. */
   isFairDayEnabled?: () => boolean;
+  /** DAILY_CALL_BEST_GO_WINDOW_ENABLED: a day pick that is not a go gives way to the best open go window. */
+  isBestGoWindowEnabled?: () => boolean;
   /** The fair row's score facts and labels; injectable so tests can pin them. */
   fairRowFacts?: (args: { profile: DailyCallProfile; pool: PoolBeach; forecast: EnhancedForecastEntity; score: number }) => FairRowFacts;
   writeFairBody?: typeof writeDailyCallFairBody;
@@ -900,14 +905,49 @@ function candidateFromRankedWindow(
   };
 }
 
+/**
+ * The best go window of the day still open at a pool beach, by Week Scout's window order
+ * (ranking score; within the distance band, the nearer beach), then the earlier start and the id.
+ */
+export function selectBestOpenGoWindow(
+  day: WeekScoutDayResponse,
+  pool: PoolBeach[],
+  anchor: { lat: number; lon: number } | null,
+  now: Date,
+): WeekScoutWindowResponse | null {
+  // The distance Week Scout ranks with: from the same anchor rankDay sends as userLocation.
+  const distance = (beachId: string): number | undefined => {
+    const entry = pool.find((value) => value.beach.id === beachId);
+    if (!anchor || !entry) return undefined;
+    const miles = calculateDistanceInMiles(anchor, { lat: entry.beach.lat, lon: entry.beach.lon });
+    return Number.isFinite(miles) ? miles : undefined;
+  };
+  return day.windows.filter((window) => window.personalVerdict === "go" && window.safe && window.rideable
+    && isDayCallWindowOpen(window, now, WINDOW_CLOSE_BUFFER_MS)
+    && pool.some((entry) => entry.beach.id === window.beachId))
+    .sort((left, right) =>
+      compareWeekScoutWindows(left, right, distance(left.beachId), distance(right.beachId))
+      || Date.parse(canonicalWindowStart(left)) - Date.parse(canonicalWindowStart(right))
+      || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))[0] ?? null;
+}
+
+function canonicalWindowStart(window: WeekScoutWindowResponse): string {
+  const startMs = Date.parse(window.displayWindowStart);
+  const endMs = Date.parse(window.displayWindowEnd);
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? window.displayWindowStart : window.start;
+}
+
 async function buildSharedCall(
   args: BuildCandidatesArgs,
   deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
+  mode: { bestGoWindow: boolean } = { bestGoWindow: false },
 ): Promise<{
   winner: DailyCallCandidate;
   options: DailyCallCandidate[];
   home: DailyCallCandidate | null;
   heldReasons: string[];
+  /** The day pick was not a go; the call names the best open go window instead. */
+  bestGoWindow: boolean;
 } | {
   skip: string;
   heldReasons?: string[];
@@ -936,12 +976,18 @@ async function buildSharedCall(
     return { skip: day.exclusionReasons.includes("major_event_hold") ? "no_clear_window"
       : day.exclusionReasons.includes("no_forecasts") ? "no_forecast" : "no_go_window" };
   }
-  const pick = selectDayCall(day, now, { closeBufferMs: WINDOW_CLOSE_BUFFER_MS });
-  if (!pick || pick.personalVerdict !== "go") {
-    return day.exclusionReasons.includes("major_event_hold")
-      ? { skip: "no_clear_window" }
-      : { skip: "no_go_window", fairDay: day, fairPick: pick ?? null };
+  const dayPick = selectDayCall(day, now, { closeBufferMs: WINDOW_CLOSE_BUFFER_MS });
+  let pick = dayPick;
+  let bestGoWindow = false;
+  if (!dayPick || dayPick.personalVerdict !== "go") {
+    if (day.exclusionReasons.includes("major_event_hold")) return { skip: "no_clear_window" };
+    const bestGo = mode.bestGoWindow ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
+    if (!bestGo) return { skip: "no_go_window", fairDay: day, fairPick: dayPick ?? null };
+    // The holds, the cron-row checks and the source row below apply to this window as to any go pick.
+    pick = bestGo;
+    bestGoWindow = true;
   }
+  if (!pick) return { skip: "no_go_window" };
   const entry = pool.find((value) => value.beach.id === pick.beachId);
   if (!entry) return { skip: "ranking_beach_not_in_pool" };
 
@@ -1057,7 +1103,7 @@ async function buildSharedCall(
   }));
   const options = candidates.slice(0, clearOptions.length);
   const home = candidates.find((candidate) => candidate.pool.beach.id === profile.homeBeachId) ?? null;
-  return { winner, options, home, heldReasons };
+  return { winner, options, home, heldReasons, bestGoWindow };
 }
 
 /** The cron row behind a fair push scores at least this (the FAIR floor); there is no upper bound. */
@@ -1788,6 +1834,7 @@ function defaultDeps(
     enqueue: enqueueNotification,
     isBodyV2Enabled: isDailyCallBodyV2Enabled,
     isFairDayEnabled: isDailyCallFairDayEnabled,
+    isBestGoWindowEnabled: isDailyCallBestGoWindowEnabled,
     loadHazard: bodyV2Deps.loadHazard,
     loadBoardsForPicks: bodyV2Deps.loadBoardsForPicks,
     loadStationTideTurns: bodyV2Deps.loadStationTideTurns,
@@ -1915,6 +1962,7 @@ export async function runDailyCallCron(args: {
   const profiles = await deps.loadProfiles(supabase);
   // Both flags, read once: with either off the run sends exactly what it sent before the fair push.
   const fairDayOn = deps.isFairDayEnabled?.() === true && deps.isBodyV2Enabled?.() === true;
+  const bestGoWindowOn = deps.isBestGoWindowEnabled?.() === true;
   function countEnqueue(result: EnqueueResult, userId: string, sentKey?: string): void {
     if (result.enqueued) {
       summary.sent += 1;
@@ -1984,9 +2032,10 @@ export async function runDailyCallCron(args: {
       let winner: DailyCallCandidate;
       let options: DailyCallCandidate[];
       let home: DailyCallCandidate | null;
+      let bestGoWindowSent = false;
       const sharedRanking = deps.usesSharedRanking(profile.id);
       if (sharedRanking) {
-        const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps);
+        const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps, { bestGoWindow: bestGoWindowOn });
         for (const reason of shared.heldReasons ?? []) increment(summary, `held_${reason}`);
         if ("skip" in shared && shared.fairDay && fairDayOn) {
           const fairPayload = await buildFairCall({ profile, pool, timezone, alertDate, now: args.now, day: shared.fairDay, dayPick: shared.fairPick ?? null, summary, deps });
@@ -2013,6 +2062,7 @@ export async function runDailyCallCron(args: {
           return;
         }
         ({ winner, options, home } = shared);
+        bestGoWindowSent = shared.bestGoWindow;
       } else {
         const built = await deps.buildCandidates({
           profile,
@@ -2123,7 +2173,7 @@ export async function runDailyCallCron(args: {
           ...(fairDayOn && sharedRanking ? { callKind: "go" as const } : {}),
         }),
       }, supabase);
-      countEnqueue(enqueueResult, profile.id);
+      countEnqueue(enqueueResult, profile.id, bestGoWindowSent ? "best_go_window_sent" : undefined);
     } catch (error) {
       console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;
