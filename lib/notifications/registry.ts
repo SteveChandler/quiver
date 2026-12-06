@@ -743,6 +743,8 @@ export const NOTIFICATION_REGISTRY = {
           } : {}),
           reason: p.reason,
           decision_id: p.decision_id,
+          // The app shows a fair push's window as FAIR, never GOOD; absent on go and older events.
+          ...(p.call_kind ? { call_kind: p.call_kind } : {}),
         },
       };
     },

@@ -442,6 +442,9 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
       type: "daily_call",
       data: payload,
     });
+    expect(def.buildPushPayload!(payload).data).not.toHaveProperty("call_kind");
+    expect(def.buildPushPayload!(def.validatePayload!({ ...payload, call_kind: "fair" })).data)
+      .toMatchObject({ call_kind: "fair", window_end: payload.window_end });
     expect(def.buildPushPayload!(payload).data).not.toHaveProperty("options");
     expect(def.buildPushPayload!(payload).data).not.toHaveProperty("beaches");
     expect(def.buildPushPayload!(def.validatePayload!({ ...payload, options: [] })).data)

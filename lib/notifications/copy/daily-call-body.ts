@@ -214,6 +214,17 @@ function conditionsSentence(input: DailyCallBodyInput): string | null {
   return parts ? `${parts.size}, ${parts.wind}.` : null;
 }
 
+/** The size word the body prints for a height ("Shoulder high" for 4.3 ft); the app names the same band. */
+export function heightWordForFt(heightFt: number): string {
+  const range = rangeText(heightFt);
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
+}
+
+/** The size word for a range text the body or the app shows ("4–6 ft" reads "Shoulder to head high"). */
+export function heightWordForRange(range: string, heightFt: number): string {
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
+}
+
 /** The top band of the height word the body prints for this height ("waist" for "Waist high, 2–3 ft"). */
 export function heightWordTopBand(heightFt: number): string {
   const range = rangeText(heightFt);
