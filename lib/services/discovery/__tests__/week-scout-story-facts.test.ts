@@ -96,9 +96,9 @@ describe("candidate surf facts", () => {
     expect(faceRangeFt(["2.6-3.8 ft", "3-4 ft"])).toEqual({ min: 3, max: 4 });
     expect(faceRangeFt([null])).toBeNull();
   });
-  it("licenses every size bucket the range overlaps, and only those", () => {
-    expect([[2, 4], [3, 4], [4, 5], [4, 6], [3, 3], [12, 15]].map(([min, max]) => sizeWordsFor({ min, max })))
-      .toEqual([["waist", "chest"], ["chest"], ["chest", "shoulder"], ["chest", "shoulder", "head"], ["chest"], ["double overhead"]]);
+  it("licenses every native band from the range's low band to its high band, and only those", () => {
+    expect([[2, 4], [3, 4], [4, 5], [4, 6], [3, 3], [4, 4], [12, 15], [0, 1], [0, 0]].map(([min, max]) => sizeWordsFor({ min, max })))
+      .toEqual([["waist", "chest"], ["chest"], ["shoulder"], ["shoulder", "head"], ["waist"], ["chest"], ["double overhead"], ["ankle"], []]);
     expect(sizeWordsFor(null)).toEqual([]);
   });
   it("calls 13 s swells pitching, storms and sub-10 s crumbly, and mid-period neither", () => {
@@ -123,7 +123,7 @@ describe("candidate surf facts", () => {
   it("sizes an event from its reached beaches on the peak day, standouts only when bigger", () => {
     const built = build();
     expect(eventFactsFromBuild(built, event)).toEqual({ faceFt: { min: 3, max: 4 }, sizes: ["chest"],
-      standoutFt: { min: 4, max: 6 }, standoutSizes: ["chest", "shoulder", "head"],
+      standoutFt: { min: 4, max: 6 }, standoutSizes: ["shoulder", "head"],
       breaker: { character: "pitching", feel: null, closingOut: false } });
     built.rowsByBeach = Object.fromEntries(built.beaches.map((beach) => [beach.id, [row("3-4")]]));
     expect(eventFactsFromBuild(built, event)).not.toHaveProperty("standoutFt");
