@@ -40,6 +40,10 @@ export const dailyCallPayloadSchema = z.object({
   reason: z.string().min(1),
   /** "v2" when the v2 body writer wrote `reason`; absent for the template body. */
   body_version: z.string().min(1).optional(),
+  /** "fair" for a fair-day push; "go" only while the fair push is on; absent on older events (go). */
+  call_kind: z.enum(["go", "fair"]).optional(),
+  /** The fair body's part ids, so the next fair push rotates them. */
+  fair_parts: z.array(z.string()).optional(),
   title: z.string().min(1).max(40),
   title_id: z.string(),
   comparison: z.string().nullable(),

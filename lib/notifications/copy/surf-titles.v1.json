@@ -85,5 +85,17 @@
     { "id": "s46", "title": "Dust off the wetsuit. {beach1}, {peak_day}.", "body": "Back on: {dir} {size} @ {period}, peak {peak_day} {peak_part}. {call} {rarity}.", "tags": ["first-after-flat", "generic"], "film": false },
     { "id": "s47", "title": "Clear {peak_day}. {beach1} has plans.", "body": "Back on: {dir} {size} @ {period}, peak {peak_day} {peak_part}. {call} {rarity}.", "tags": ["first-after-flat", "weekend"], "film": false },
     { "id": "s48", "title": "Your board forgives you. {beach1}.", "body": "Back on: {dir} {size} @ {period}, peak {peak_day} {peak_part}. {call} {rarity}.", "tags": ["first-after-flat", "generic"], "film": false }
+  ],
+  "daily_fair": [
+    { "id": "f01", "title": "Good enough. {beach} {window}", "body": "", "tags": ["generic"], "film": false },
+    { "id": "f02", "title": "Decent one. {beach} {window}", "body": "", "tags": ["generic"], "film": false },
+    { "id": "f03", "title": "Fun, not epic. {beach} {window}", "body": "", "tags": ["generic"], "film": false },
+    { "id": "f04", "title": "Get a few. {beach} {window}", "body": "", "tags": ["generic"], "film": false },
+    { "id": "f05", "title": "Quick one. {beach} {window}", "body": "", "tags": ["quick"], "film": false },
+    { "id": "f06", "title": "Okay at home. {beach} {window}", "body": "", "tags": ["home-beach"], "film": false },
+    { "id": "f07", "title": "Fun size. {beach} {window}", "body": "", "tags": ["fun-size"], "film": false },
+    { "id": "f08", "title": "Early or never. {beach} {window}", "body": "", "tags": ["early-wind"], "film": false },
+    { "id": "f09", "title": "Mid tide only. {beach} {window}", "body": "", "tags": ["mid-tide"], "film": false },
+    { "id": "f10", "title": "Beats the desk. {beach} {window}", "body": "", "tags": ["weekday"], "film": false }
   ]
 }
