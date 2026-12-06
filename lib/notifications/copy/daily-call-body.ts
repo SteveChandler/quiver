@@ -9,7 +9,7 @@ import {
 } from "@/lib/domains/conditions/display-swell";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
-import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
+import { bandRangeLabel, forecastBandRange, sizeWordBands } from "@/lib/formatters/wave-height-bands";
 import {
   comparisonNamesReason, formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
@@ -110,9 +110,9 @@ export function rangeText(heightFt: number): string {
  * "0–1 ft" spans native's flat and ankle bands; a push names the ankle band alone.
  */
 function heightWord(range: string, heightFt: number): string {
-  const bands = forecastBandRange(range, heightFt);
-  if (!bands || bands.high === "flat") return "Flat";
-  const label = bandRangeLabel(bands.low === "flat" ? { low: bands.high, high: bands.high } : bands);
+  const bands = sizeWordBands(range, heightFt);
+  if (!bands) return "Flat";
+  const label = bandRangeLabel(bands);
   return bands.high === "overhead" || bands.high === "double_overhead" ? label : `${label} high`;
 }
 

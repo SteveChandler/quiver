@@ -3,13 +3,14 @@ import { exposureDirectionOf, exposureFactor, exposureLabel, swellWindowForBeach
 import type { InternalRegionEvent, RatingRow, RegionBuild } from "@/lib/alerts/swell-events/regional";
 import { CLOSING_OUT_FACE_FT, ratingWindow } from "@/lib/alerts/swell-events/regional-rating";
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
+import { bandIdsInRange, sizeWordBands, sizeWordBandsForFt, WAVE_HEIGHT_BANDS, type WaveHeightBandId } from "@/lib/formatters/wave-height-bands";
 import { resolveWindOrientation, type WindOrientationSource } from "@/lib/domains/shared/wind-orientation";
 import { median } from "@/lib/utils/median";
 import { parseWindSpeedOrNull } from "@/lib/utils/number-parsing";
 import { getLocalDateStr, getLocalHour } from "./window-selector/time-slot-utils";
 import type { RegionalSwellEvent } from "./week-scout-story-candidates";
 
-export type SizeWord = "knee" | "waist" | "chest" | "shoulder" | "head" | "overhead" | "double overhead";
+export type SizeWord = "ankle" | "knee" | "waist" | "chest" | "shoulder" | "head" | "overhead" | "double overhead";
 export interface FaceRange { min: number; max: number }
 export interface WindHour { hour: number; relation: "offshore" | "onshore" | "cross" | null; mph: number | null }
 export interface BreakerFacts { character: "pitching" | "crumbly" | null; feel: "punchy" | "soft" | null; closingOut: boolean }
@@ -22,10 +23,14 @@ export interface CandidateFacts {
   breaker: BreakerFacts | null;
 }
 
-export const SIZE_BUCKETS: ReadonlyArray<readonly [SizeWord, number, number]> = [
-  ["knee", 0, 2], ["waist", 2, 3], ["chest", 3, 5], ["shoulder", 4, 5],
-  ["head", 5, 7], ["overhead", 7, 12], ["double overhead", 12, 100],
-];
+/** The story's word for each native band (`lib/formatters/wave-height-bands.ts`); flat has none. */
+const SIZE_WORD: Record<Exclude<WaveHeightBandId, "flat">, SizeWord> = {
+  ankle: "ankle", knee: "knee", waist: "waist", chest: "chest", shoulder: "shoulder", head: "head",
+  overhead: "overhead", double_overhead: "double overhead",
+};
+/** Native's bands as [word, minFt, maxFt], the table the push and the app name sizes from. */
+export const SIZE_BUCKETS: ReadonlyArray<readonly [SizeWord, number, number]> = WAVE_HEIGHT_BANDS
+  .flatMap((band) => band.id === "flat" ? [] : [[SIZE_WORD[band.id], band.minFt, band.maxFt] as const]);
 export const LIGHT_WIND_MPH = 8;
 
 export function faceRangeFt(waveHeights: ReadonlyArray<string | null>): FaceRange | null {
@@ -34,11 +39,15 @@ export function faceRangeFt(waveHeights: ReadonlyArray<string | null>): FaceRang
   return { min: Math.round(Math.min(...ranges.map((range) => range.min))), max: Math.round(Math.max(...ranges.map((range) => range.max))) };
 }
 
+/**
+ * Every band word from the range's low band to its high band, read with the push's band functions,
+ * so the story and the push name one band for one range. A single face height reads as the push
+ * reads one height: from the range the app shows for it (4 ft is "3–4 ft", chest).
+ */
 export function sizeWordsFor(range: FaceRange | null): SizeWord[] {
   if (!range) return [];
-  return SIZE_BUCKETS.filter(([, lo, hi]) => range.min === range.max
-    ? lo <= range.min && hi > range.min
-    : lo < range.max && hi > range.min).map(([word]) => word);
+  const bands = range.min === range.max ? sizeWordBandsForFt(range.min) : sizeWordBands(`${range.min}–${range.max} ft`, range.max);
+  return bands ? bandIdsInRange(bands).flatMap((id) => id === "flat" ? [] : [SIZE_WORD[id]]) : [];
 }
 
 export function breakerCharacter(kind: "swell" | "storm", periodS: number | null): BreakerFacts["character"] {
