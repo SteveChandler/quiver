@@ -743,6 +743,8 @@ export const NOTIFICATION_REGISTRY = {
           } : {}),
           reason: p.reason,
           decision_id: p.decision_id,
+          // "fair" or "go" when the fair-day writer ran; absent on older events. The app caps only "fair" at FAIR.
+          ...(p.call_kind ? { call_kind: p.call_kind } : {}),
         },
       };
     },
