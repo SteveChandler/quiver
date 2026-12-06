@@ -339,12 +339,13 @@ describe("writeDailyCallBody", () => {
 
   it("leaves out a comparison that names no reason", () => {
     expect(body({ comparison: "Rated higher than Blacks today" })).not.toContain("Rated higher");
-    expect(body({ comparison: "Less wind than Blacks today" })).toMatch(/^Less wind than Blacks today\. /);
+    expect(body({ comparison: "Less wind than Blacks today" })).toMatch(/ Less wind than Blacks today\.$/);
   });
 
-  it("puts the comparison first as its own sentence", () => {
-    expect(body({ comparison: "Bigger than Blacks today" }))
-      .toMatch(/^Bigger than Blacks today\. Shoulder high, 4–5 ft, /);
+  it("puts the comparison after the size, wind and tide, as its own sentence", () => {
+    const text = body({ comparison: "Bigger than Blacks today" });
+    expect(text).toMatch(/^Shoulder high, 4–5 ft, /);
+    expect(text.indexOf("Bigger than Blacks today.")).toBeGreaterThan(text.indexOf("tide"));
   });
 
   it("returns null when wave size or wind is missing", () => {
@@ -360,7 +361,7 @@ describe("writeDailyCallBody", () => {
     };
     const shortComparison = "Bigger than Blacks today";
     const base = writeDailyCallBody(input({ ...full, comparison: shortComparison }))!;
-    const [comparison, conditions, limit, tide, board, hazard] = base.clauses;
+    const [conditions, limit, tide, comparison, board, hazard] = base.clauses;
     // A comparison that makes the whole body exactly `total` characters long.
     const comparisonFor = (total: number): string =>
       `Bigger than ${"B".repeat(total - base.body.length + shortComparison.length - "Bigger than  today".length)} today`;
@@ -379,7 +380,7 @@ describe("writeDailyCallBody", () => {
     it("drops the board first, then the comparison", () => {
       expect(base.clauses).toHaveLength(6);
       expect(board).toBe("Good size for your fish.");
-      expect(overBy(1).clauses).toEqual([expect.stringMatching(/^Bigger than B+ today\.$/), conditions, limit, tide, hazard]);
+      expect(overBy(1).clauses).toEqual([conditions, limit, tide, expect.stringMatching(/^Bigger than B+ today\.$/), hazard]);
       // Any comparison long enough to need a second drop goes itself, which always fits.
       expect(overBy(board.length + 2).clauses).toEqual([conditions, limit, tide, hazard]);
       for (const extra of [1, 50, 400]) expect(overBy(extra).body.length).toBeLessThanOrEqual(240);

@@ -350,12 +350,14 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
   const conditions = conditionsSentence(input);
   if (conditions === null) return null;
   const limitAndTide = limitAndTideClauses(input);
+  // Size and wind, then the tide, then the comparison: the iOS banner shows about two lines, so the
+  // tide time must come before a comparison (decided by Steven on 2026-12-06).
   const clauses: Array<{ kind: ClauseKind; text: string }> = [
+    { kind: "conditions", text: conditions },
+    ...limitAndTide.clauses,
     // "Rated higher than X today" names no reason, so as its own sentence it says nothing the surfer can use.
     ...(input.comparison && comparisonNamesReason(input.comparison)
       ? [{ kind: "comparison" as const, text: `${input.comparison}.` }] : []),
-    { kind: "conditions", text: conditions },
-    ...limitAndTide.clauses,
     ...(input.boardClass ? [{ kind: "board" as const, text: boardSizeSentence(input.boardClass) }] : []),
     ...(input.hazardSentence ? [{ kind: "hazard" as const, text: input.hazardSentence }] : []),
   ];
