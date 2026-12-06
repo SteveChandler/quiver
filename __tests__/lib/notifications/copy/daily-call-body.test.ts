@@ -412,3 +412,22 @@ describe("writeDailyCallBody", () => {
     });
   });
 });
+
+describe("the swell period the app shows", () => {
+  // La Jolla Shores, Sun Dec 6: peak column 14s, display swell 9s WNW.
+  const ljs = row({
+    wave_height: "3.9", wave_period: "14s", wave_direction: "W",
+    swell_1_height: "2", swell_1_period: "9s", swell_1_direction: "WNW",
+  });
+  const beach = { ...BEACH, swell_window_center_deg: 270, swell_window_halfwidth_deg: 60 };
+
+  it("does not print the raw 14s when the app shows a 9s swell", () => {
+    const text = body({ sourceForecast: ljs, beach });
+    expect(text).not.toContain("at 14s");
+    expect(text).toMatch(/^Chest high, 3–4 ft, /);
+  });
+
+  it("prints the raw wave_period when the row has no swell_1 fields", () => {
+    expect(body({ sourceForecast: row({ wave_height: "3.9", wave_period: "14", wave_direction: "W" }), beach })).toContain("3–4 ft at 14s");
+  });
+});

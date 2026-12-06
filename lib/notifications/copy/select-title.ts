@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import titlePool from "./surf-titles.v1.json";
 import { pushTitle } from "./push-title";
 
-export type Pool = "daily" | "swell";
+export type Pool = "daily" | "swell" | "daily_fair";
 
 export interface TitleVars {
   [key: string]: string;
@@ -18,6 +18,20 @@ export interface SelectTitleArgs {
   recentFilmCount: number;
   vars: TitleVars;
 }
+
+/**
+ * The fair-day pool's tags, most specific first. A fit tag goes out only when its fact holds (the runner
+ * passes it); "generic" is always passed.
+ */
+export const DAILY_FAIR_TAG_PRIORITY = [
+  "mid-tide",
+  "early-wind",
+  "fun-size",
+  "quick",
+  "home-beach",
+  "weekday",
+  "generic",
+] as const;
 
 export interface SelectedTitle {
   id: string;
@@ -85,7 +99,7 @@ function hashIndex(value: string, length: number): number {
 
 function fallbackTitle(pool: Pool, vars: TitleVars): string {
   const rendered = pushTitle(renderTemplate(
-    pool === "daily" ? "{beach} {window}" : "Swell peaks {peak_day}",
+    pool === "swell" ? "Swell peaks {peak_day}" : "{beach} {window}",
     vars,
   ));
   if (titleLength(rendered) <= TITLE_MAX_CHARS) return rendered;
@@ -107,6 +121,12 @@ function fallbackTitle(pool: Pool, vars: TitleVars): string {
   return titleLength(window) <= TITLE_MAX_CHARS ? window : truncateTitle(window);
 }
 
+/** How far back the title was last sent: its first index in a most-recent-first list; never sent sorts last. */
+function lastUse(recentTitleIds: readonly string[], id: string): number {
+  const index = recentTitleIds.indexOf(id);
+  return index === -1 ? Number.POSITIVE_INFINITY : index;
+}
+
 export function selectTitle(args: SelectTitleArgs): SelectedTitle {
   const entries: readonly TitleEntry[] = titlePool[args.pool];
   const recentIds = new Set(args.recentTitleIds);
@@ -120,7 +140,8 @@ export function selectTitle(args: SelectTitleArgs): SelectedTitle {
     candidates = candidates.filter((entry) => !entry.film);
   }
 
-  const priority = args.pool === "swell" ? SWELL_TAG_PRIORITY : DAILY_TAG_PRIORITY;
+  const priority: readonly string[] = args.pool === "swell" ? SWELL_TAG_PRIORITY
+    : args.pool === "daily_fair" ? DAILY_FAIR_TAG_PRIORITY : DAILY_TAG_PRIORITY;
   const rankOf = (entry: TitleEntry): number => {
     const rank = priority.findIndex((tag) => entry.tags.includes(tag));
     return rank === -1 ? priority.length : rank;
@@ -133,6 +154,24 @@ export function selectTitle(args: SelectTitleArgs): SelectedTitle {
   const selected = topRanked.length > 0
     ? topRanked[hashIndex(`${args.userId}${args.eventKey}`, topRanked.length)]
     : undefined;
+
+  // Fair days come often, so a fair pool with no fitting unspent title reuses the least recently sent
+  // tag match that renders within the limit, rather than the bare "{beach} {window}".
+  // recentTitleIds is most recent first for this pool.
+  const fairReuse = (): SelectedTitle | null => {
+    if (args.pool !== "daily_fair") return null;
+    const reuse = [...tagMatches]
+      .sort((left, right) => lastUse(args.recentTitleIds, right.id) - lastUse(args.recentTitleIds, left.id))
+      .map((entry) => ({ entry, title: pushTitle(renderTemplate(entry.title, args.vars)) }))
+      .find(({ title }) => titleLength(title) <= TITLE_MAX_CHARS);
+    return reuse
+      ? { id: reuse.entry.id, title: reuse.title, body: renderTemplate(reuse.entry.body, args.vars), fallback: false }
+      : null;
+  };
+  if (!selected) {
+    const reused = fairReuse();
+    if (reused) return reused;
+  }
 
   if (!selected) {
     // Rotation spent every title, but the body text is the same for each title
@@ -173,6 +212,8 @@ export function selectTitle(args: SelectTitleArgs): SelectedTitle {
       fallback: false,
     };
   }
+  const reused = fairReuse();
+  if (reused) return reused;
 
   return {
     id: "fallback",
