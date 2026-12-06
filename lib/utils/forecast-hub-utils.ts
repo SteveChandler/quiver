@@ -266,7 +266,10 @@ export function createEmptyRegionalSummary(
 /**
  * Get a full forecast summary for one region only.
  *
- * Reject failed batch reads so revalidation can keep the last good page data.
+ * The /forecast hub uses this path after resolving the active region so a
+ * single page request does not aggregate every Quiver forecast region.
+ * Failed batch reads throw (unless allowForecastReadFailure) so revalidation
+ * keeps the last good page data instead of caching a page with no forecasts.
  */
 export async function getRegionalSummary(
   region: ForecastRegion,
@@ -294,7 +297,9 @@ export async function getRegionalSummary(
   for (const beach of regionBeaches) {
     const result = forecastMap.get(beach.id);
     if (!options.allowForecastReadFailure && result?.metadata.readFailed) {
-      throw new Error(`Unable to load forecasts for region: ${region.slug}`);
+      throw new Error(
+        `Unable to load forecasts for region: ${region.slug} (${result.metadata.reason ?? "unknown reason"})`,
+      );
     }
     if (result && result.forecasts.length > 0) {
       regionForecastMap.set(beach.id, result.forecasts);
@@ -395,7 +400,8 @@ export async function getCachedRegionalForecastPageData(
 }
 
 /**
- * The /forecast hub renders an empty summary when the cached regional loader fails.
+ * The /forecast hub's summary for its active region. The cached regional payload throws when beaches can't
+ * load, a region has none, or the batch forecast read fails; the hub renders an empty summary instead.
  * The catch stays outside unstable_cache so a transient failure isn't cached for the whole window.
  */
 export async function getHubRegionalSummary(
