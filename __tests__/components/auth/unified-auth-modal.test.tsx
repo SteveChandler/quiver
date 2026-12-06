@@ -4,13 +4,27 @@
  */
 
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { AppHeader } from "@/components/app-header";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
+import { useRoutePathname } from "@/hooks/use-route-pathname";
 
 // Mock dependencies
 jest.mock("@/context/auth-context", () => ({
   useAuth: jest.fn(),
+}));
+
+jest.mock("@/hooks/use-route-pathname", () => ({
+  useRoutePathname: jest.fn(),
+}));
+
+jest.mock("@/hooks/use-cached-profile", () => ({
+  useCachedProfile: () => ({ profile: null, profileLoading: false }),
+}));
+
+jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({
+  trackSignupCtaClick: jest.fn(),
 }));
 
 jest.mock("@/lib/auth/auth-utils", () => ({
@@ -60,6 +74,7 @@ describe("UnifiedAuthModal", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(useRoutePathname).mockReturnValue("/");
 
     // Mock useAuth
     (useAuth as jest.Mock).mockReturnValue({
@@ -110,6 +125,24 @@ describe("UnifiedAuthModal", () => {
   });
 
   describe("Modal rendering", () => {
+    it("opens in signup mode on the first click of the beach header CTA", async () => {
+      const user = userEvent.setup();
+      jest.mocked(useRoutePathname).mockReturnValue("/ca/huntington-beach/huntington-beach-pier");
+      render(<AppHeader />);
+
+      await user.click(screen.getByRole("button", { name: /see your forecast/i }));
+
+      const dialog = within(screen.getByRole("dialog"));
+      expect(dialog.getByText(/already have an account/i)).toBeVisible();
+
+      await user.click(dialog.getByRole("button", { name: "Continue with Google" }));
+      expect(authEvents.trackSignupStarted).toHaveBeenCalledWith(
+        "google",
+        expect.objectContaining({ source: "app-header" }),
+      );
+      expect(authEvents.trackLoginStarted).not.toHaveBeenCalled();
+    });
+
     it("does not overwrite the return destination while the header modal is closed", () => {
       render(<UnifiedAuthModal isOpen={false} onClose={mockOnClose} mode="signup" returnTo="/auth/sign-up" />);
       expect(authUtils.setAuthRedirect).not.toHaveBeenCalled();
