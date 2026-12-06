@@ -101,7 +101,7 @@ export function shownPeriodSeconds(row: DailyCallBodyRow, beach: DailyCallBodyBe
 }
 
 /** "4–5 ft", the range swellPhrase and the app show; "Flat" at or below zero. */
-function rangeText(heightFt: number): string {
+export function rangeText(heightFt: number): string {
   return formatWaveHeightRange(heightFt).replace("-", "–").replace(/ft$/, " ft");
 }
 
@@ -212,6 +212,17 @@ export function conditionsParts(input: DailyCallBodyInput): { size: string; wind
 function conditionsSentence(input: DailyCallBodyInput): string | null {
   const parts = conditionsParts(input);
   return parts ? `${parts.size}, ${parts.wind}.` : null;
+}
+
+/** The size word the body prints for a height ("Shoulder high" for 4.3 ft); the app names the same band. */
+export function heightWordForFt(heightFt: number): string {
+  const range = rangeText(heightFt);
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
+}
+
+/** The size word for a range text the body or the app shows ("4–6 ft" reads "Shoulder to head high"). */
+export function heightWordForRange(range: string, heightFt: number): string {
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
 }
 
 /** The top band of the height word the body prints for this height ("waist" for "Waist high, 2–3 ft"). */
