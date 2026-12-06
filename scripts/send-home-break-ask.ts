@@ -6,12 +6,14 @@
  * Dry run by default: prints the Supabase host, the stage counts and the first ids. `--send`
  * enqueues one event per target with dedupe key `home_break_ask:<user_id>`.
  *
+ * `--send` also needs `--native-route-live`. Pass it only when the native OTA that has the
+ * `home_break_ask` tap route and EXPO_PUBLIC_HOME_BREAK_SIGN_ENABLED=true is live with good uptake;
+ * before that, a tap opens the app where it was and shows no sign.
+ *
  * Reads process.env only (no .env.local), so it uses the database the shell points at. A host
  * that is not local needs HOME_BREAK_ASK_ALLOW_REMOTE=1.
  *
- * Hold: send only after the native update that routes `home_break_ask` to the Home sign is live.
- *
- *   SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_SERVICE_ROLE_KEY=... npx tsx scripts/send-home-break-ask.ts
+ *   SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_SERVICE_ROLE_KEY=... node --import tsx scripts/send-home-break-ask.ts
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -26,8 +28,11 @@ import type { EnqueueResult } from "@/lib/notifications/types";
 
 const HOME_BREAK_ASK_TYPE = "home_break_ask";
 const PREVIEW_ID_COUNT = 5;
-const CHUNK = 200;
+const ID_CHUNK = 200;
+const PAGE_SIZE = 1000;
+const POOL_CONCURRENCY = 5;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+const OK_OUTCOMES = new Set(["enqueued", "duplicate"]);
 
 export interface AskCandidateProfile {
   id: string;
@@ -54,9 +59,11 @@ interface SelectionResult {
     push_on_real: number;
     with_device: number;
     no_home_break: number;
+    pool_errors: number;
     no_pool: number;
     not_already_asked: number;
   };
+  firstPoolError: string | null;
   targetIds: string[];
 }
 
@@ -66,17 +73,39 @@ function isRealUser(profile: AskCandidateProfile): boolean {
     && profile.analytics_exclusion_reason === null;
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function mapWithLimit<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 export async function selectHomeBreakAskTargets(deps: SelectionDeps): Promise<SelectionResult> {
   const pushOnReal = (await deps.loadProfiles())
     .filter((profile) => profile.notif_push_enabled === true && isRealUser(profile));
   const withDevice = await deps.loadUsersWithDevice(pushOnReal.map((profile) => profile.id));
   const reachable = pushOnReal.filter((profile) => withDevice.has(profile.id));
   const noHomeBreak = reachable.filter((profile) => profile.home_beach_id === null);
-  const noPool: AskCandidateProfile[] = [];
-  for (const profile of noHomeBreak) {
-    if (!(await deps.hasRankablePool(profile))) noPool.push(profile);
-  }
-  // The dedupe index covers only pending/processing events, so a delivered ask must be excluded here.
+  // Fail closed: a profile whose pool check fails is not asked.
+  const poolChecks = await mapWithLimit(noHomeBreak, POOL_CONCURRENCY, async (profile) => {
+    try {
+      return { profile, hasPool: await deps.hasRankablePool(profile), error: null };
+    } catch (error) {
+      return { profile, hasPool: true, error: errorMessage(error) };
+    }
+  });
+  const poolErrors = poolChecks.filter((check) => check.error !== null);
+  const noPool = poolChecks.filter((check) => check.error === null && !check.hasPool).map((check) => check.profile);
   const asked = await deps.loadAlreadyAsked(noPool.map((profile) => profile.id));
   const targetIds = noPool.filter((profile) => !asked.has(profile.id)).map((profile) => profile.id).sort();
   return {
@@ -84,9 +113,11 @@ export async function selectHomeBreakAskTargets(deps: SelectionDeps): Promise<Se
       push_on_real: pushOnReal.length,
       with_device: reachable.length,
       no_home_break: noHomeBreak.length,
+      pool_errors: poolErrors.length,
       no_pool: noPool.length,
       not_already_asked: targetIds.length,
     },
+    firstPoolError: poolErrors[0]?.error ?? null,
     targetIds,
   };
 }
@@ -95,17 +126,41 @@ export function homeBreakAskDedupeKey(userId: string): string {
   return `${HOME_BREAK_ASK_TYPE}:${userId}`;
 }
 
+interface SendResult {
+  outcomes: Record<string, number>;
+  firstErrors: Record<string, string>;
+  ok: boolean;
+}
+
 export async function sendHomeBreakAsks(
   targetIds: string[],
   enqueue: (userId: string) => Promise<EnqueueResult>,
-): Promise<Record<string, number>> {
+): Promise<SendResult> {
   const outcomes: Record<string, number> = { enqueued: 0 };
+  const firstErrors: Record<string, string> = {};
   for (const userId of targetIds) {
-    const result = await enqueue(userId);
-    const key = result.enqueued ? "enqueued" : result.reason;
+    let key: string;
+    let message: string | undefined;
+    try {
+      const result = await enqueue(userId);
+      key = result.enqueued ? "enqueued" : result.reason;
+      message = result.enqueued ? undefined : result.message;
+    } catch (error) {
+      key = "exception";
+      message = errorMessage(error);
+    }
     outcomes[key] = (outcomes[key] ?? 0) + 1;
+    if (!OK_OUTCOMES.has(key) && !(key in firstErrors)) firstErrors[key] = message ?? key;
   }
-  return outcomes;
+  const ok = Object.entries(outcomes).every(([key, count]) => OK_OUTCOMES.has(key) || count === 0);
+  return { outcomes, firstErrors, ok };
+}
+
+/** Why `--send` must not run, or null when it may. A dry run is never blocked. */
+export function sendBlockReason(argv: string[]): string | null {
+  if (!argv.includes("--send") || argv.includes("--native-route-live")) return null;
+  return "Refusing --send without --native-route-live: the native OTA with the home_break_ask tap route and "
+    + "EXPO_PUBLIC_HOME_BREAK_SIGN_ENABLED=true must be live with good uptake, or a tap shows no sign.";
 }
 
 export function resolveTarget(env: NodeJS.ProcessEnv): { url: string; key: string; local: boolean } {
@@ -120,15 +175,32 @@ export function resolveTarget(env: NodeJS.ProcessEnv): { url: string; key: strin
   return { url, key, local };
 }
 
-async function inChunks<T>(ids: string[], load: (chunk: string[]) => Promise<T[]>): Promise<T[]> {
+type PageQuery<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+
+/** Reads every row: one id chunk at a time, each paged past the 1,000-row cap. */
+async function selectAllForIds<T>(ids: string[], label: string, query: (chunk: string[]) => PageQuery<T>): Promise<T[]> {
   const rows: T[] = [];
-  for (let index = 0; index < ids.length; index += CHUNK) rows.push(...await load(ids.slice(index, index + CHUNK)));
+  for (let index = 0; index < ids.length; index += ID_CHUNK) {
+    const page = query(ids.slice(index, index + ID_CHUNK));
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await page(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(`Failed to load ${label}: ${error.message}`);
+      rows.push(...(data ?? []));
+      if ((data ?? []).length < PAGE_SIZE) break;
+    }
+  }
   return rows;
 }
 
-type UserPoolModule = typeof import("@/lib/alerts/user-pool");
+type UserPoolModule = Pick<typeof import("@/lib/alerts/user-pool"), "capNearbyPool" | "loadUserPool">;
 
-function supabaseDeps(
+interface AskEventRow {
+  id: string;
+  recipient_user_id: string;
+  status: string;
+}
+
+export function supabaseDeps(
   supabase: SupabaseClient<Database>,
   now: Date,
   { capNearbyPool, loadUserPool }: UserPoolModule,
@@ -136,29 +208,43 @@ function supabaseDeps(
   return {
     loadProfiles: async () => {
       const rows: AskCandidateProfile[] = [];
-      for (let from = 0; ; from += 1000) {
+      for (let from = 0; ; from += PAGE_SIZE) {
         const { data, error } = await supabase
           .from("profiles")
           .select("id, home_beach_id, notif_push_enabled, deleted_at, is_mock, is_system_account, analytics_is_real_user, analytics_exclusion_reason, experience_level, max_drive_minutes")
           .eq("notif_push_enabled", true)
           .order("id", { ascending: true })
-          .range(from, from + 999);
+          .range(from, from + PAGE_SIZE - 1);
         if (error) throw new Error(`Failed to load profiles: ${error.message}`);
         rows.push(...(data ?? []) as AskCandidateProfile[]);
-        if ((data ?? []).length < 1000) return rows;
+        if ((data ?? []).length < PAGE_SIZE) return rows;
       }
     },
-    loadUsersWithDevice: async (userIds) => new Set((await inChunks(userIds, async (chunk) => {
-      const { data, error } = await supabase.from("user_devices").select("user_id").in("user_id", chunk).is("retired_at", null);
-      if (error) throw new Error(`Failed to load devices: ${error.message}`);
-      return data ?? [];
-    })).map((row) => row.user_id)),
-    loadAlreadyAsked: async (userIds) => new Set((await inChunks(userIds, async (chunk) => {
-      const { data, error } = await supabase.from("notification_events").select("recipient_user_id")
-        .eq("type", HOME_BREAK_ASK_TYPE).in("recipient_user_id", chunk);
-      if (error) throw new Error(`Failed to load earlier asks: ${error.message}`);
-      return data ?? [];
-    })).map((row) => row.recipient_user_id)),
+    loadUsersWithDevice: async (userIds) => new Set((await selectAllForIds<{ user_id: string }>(userIds, "devices",
+      (chunk) => (from, to) => supabase.from("user_devices").select("user_id").in("user_id", chunk)
+        .is("retired_at", null).order("id", { ascending: true }).range(from, to),
+    )).map((row) => row.user_id)),
+    // Asked = an ask still pending/processing, or a processed ask with a sent push. A failed,
+    // cancelled or undelivered ask may be asked again; the dedupe index covers only active events.
+    loadAlreadyAsked: async (userIds) => {
+      const events = await selectAllForIds<AskEventRow>(userIds, "earlier asks",
+        (chunk) => (from, to) => supabase.from("notification_events").select("id, recipient_user_id, status")
+          .eq("type", HOME_BREAK_ASK_TYPE).in("recipient_user_id", chunk).order("id", { ascending: true }).range(from, to));
+      const asked = new Set(events
+        .filter((event) => event.status === "pending" || event.status === "processing")
+        .map((event) => event.recipient_user_id));
+      const processed = events.filter((event) => event.status === "processed");
+      const sentEventIds = new Set((await selectAllForIds<{ notification_event_id: string }>(
+        processed.map((event) => event.id), "delivery attempts",
+        (chunk) => (from, to) => supabase.from("notification_delivery_attempts").select("notification_event_id")
+          .in("notification_event_id", chunk).eq("channel", "push").eq("status", "sent")
+          .order("id", { ascending: true }).range(from, to),
+      )).map((row) => row.notification_event_id));
+      for (const event of processed) {
+        if (sentEventIds.has(event.id)) asked.add(event.recipient_user_id);
+      }
+      return asked;
+    },
     // The same anchor and capped pool as the Daily Call runner, so "no pool" means its `no_pool`.
     hasRankablePool: async (profile) => {
       const { data, error } = await supabase.from("user_location_snapshots").select("lat, lon, captured_at")
@@ -190,6 +276,12 @@ function allowServerOnlyImports(): void {
 }
 
 async function main(argv: string[]): Promise<void> {
+  const blocked = sendBlockReason(argv);
+  if (blocked) {
+    console.error(blocked);
+    process.exitCode = 1;
+    return;
+  }
   const send = argv.includes("--send");
   const target = resolveTarget(process.env);
   console.log(`Supabase: ${new URL(target.url).host} (${target.local ? "local" : "REMOTE"})`);
@@ -200,22 +292,25 @@ async function main(argv: string[]): Promise<void> {
   allowServerOnlyImports();
   const userPool = await import("@/lib/alerts/user-pool");
   const { enqueueNotification } = await import("@/lib/notifications/enqueue");
-  const { stages, targetIds } = await selectHomeBreakAskTargets(supabaseDeps(supabase, new Date(), userPool));
+  const { stages, firstPoolError, targetIds } = await selectHomeBreakAskTargets(supabaseDeps(supabase, new Date(), userPool));
   console.log("Stages:", JSON.stringify(stages));
+  console.log(`Pool check errors: ${stages.pool_errors}${firstPoolError ? ` (first: ${firstPoolError})` : ""}`);
   console.log(`Targets: ${targetIds.length}; first ids: ${targetIds.slice(0, PREVIEW_ID_COUNT).join(", ") || "(none)"}`);
   if (!send) return;
-  const outcomes = await sendHomeBreakAsks(targetIds, (userId) => enqueueNotification({
+  const { outcomes, firstErrors, ok } = await sendHomeBreakAsks(targetIds, (userId) => enqueueNotification({
     type: HOME_BREAK_ASK_TYPE,
     recipientUserId: userId,
     payload: {},
     dedupeKey: homeBreakAskDedupeKey(userId),
   }, supabase as never));
   console.log("Outcomes:", JSON.stringify(outcomes));
+  for (const [reason, message] of Object.entries(firstErrors)) console.log(`First ${reason}: ${message}`);
+  if (!ok) process.exitCode = 1;
 }
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessage(error));
     process.exit(1);
   });
 }
