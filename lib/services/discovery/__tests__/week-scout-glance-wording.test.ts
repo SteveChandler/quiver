@@ -11,8 +11,8 @@ const build = (events: readonly RegionalSwellEvent[] = stored, facts = factsFor)
   buildGlance({ stored: events, tail: [], timezone, today, now, todayCovered: true, factsFor: facts });
 
 const salad = "Expect crumbly, crumbling, crumbles, spilling, soft, mushy, or peaky waves.";
-const reworded1 = "A fresh south-southwest groundswell arrives Sunday morning and peaks that afternoon, and a west-northwest mid-period swell follows Monday afternoon, both chest-high at most spots.";
-const reworded2 = "A week from Friday looks likely to bring a bigger west swell, with a south-southwest groundswell behind it, head-high at most spots and overhead at the standouts.";
+const reworded1 = "A fresh south-southwest groundswell arrives Sunday morning and peaks that afternoon, and a west-northwest mid-period swell follows Monday afternoon, both chest-to-shoulder at most spots.";
+const reworded2 = "A week from Friday looks likely to bring a bigger west swell, with a south-southwest groundswell behind it, head-high at most spots and overhead to double overhead at the standouts.";
 
 describe("checkGlanceWording", () => {
   it("refuses the Nov 5 word salad", () => { expect(checkGlanceWording(salad, S[0]).ok).toBe(false); });
