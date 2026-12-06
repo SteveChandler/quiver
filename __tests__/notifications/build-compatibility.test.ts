@@ -75,7 +75,7 @@ describe("notification presentation build compatibility", () => {
     });
   });
 
-  it.each(["like", "follow", "daily_digest"])(
+  it.each(["like", "follow", "daily_digest", "home_break_ask"])(
     "keeps ordinary %s notifications ordinary on eligible builds",
     (notificationType) => {
       expect(resolve({ notificationType })).toEqual({

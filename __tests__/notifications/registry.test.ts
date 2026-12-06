@@ -215,6 +215,22 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     expect(NOTIFICATION_REGISTRY).not.toHaveProperty("home_morning_call");
   });
 
+  it("home_break_ask is a push-only ask that routes on type alone", () => {
+    const def = NOTIFICATION_REGISTRY.home_break_ask;
+    expect(def.channels).toEqual(["push"]);
+    expect(def.prefs).toEqual({ master: { push: "notif_push_enabled" }, perType: {} });
+    expect(def.quietHours).toEqual({ mode: "defer", windowStart: 22, windowEnd: 4 });
+    expect(def.suppressSelfNotify).toBe(false);
+    expect(def).not.toHaveProperty("surfAlertPriority");
+    expect(() => def.validatePayload!({ beach_id: "x" })).toThrow();
+    const payload = def.validatePayload!({});
+    expect(def.buildPushPayload!(payload)).toEqual({
+      title: "Where do you surf?",
+      body: "Pick your home break and we'll tell you when it's on.",
+      data: { type: "home_break_ask" },
+    });
+  });
+
   it("weekend_window is registered as a push-only reminder", () => {
     const def = NOTIFICATION_REGISTRY.weekend_window;
     expect(def.channels).toEqual(["push"]);
