@@ -101,7 +101,7 @@ export function shownPeriodSeconds(row: DailyCallBodyRow, beach: DailyCallBodyBe
 }
 
 /** "4–5 ft", the range swellPhrase and the app show; "Flat" at or below zero. */
-function rangeText(heightFt: number): string {
+export function rangeText(heightFt: number): string {
   return formatWaveHeightRange(heightFt).replace("-", "–").replace(/ft$/, " ft");
 }
 
