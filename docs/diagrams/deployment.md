@@ -460,7 +460,7 @@ cd android && ./gradlew bundleRelease
     },
     {
       "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-      "schedule": "5 * * * *"
+      "schedule": "37 * * * *"
     },
     {
       "path": "/api/cron/update-user-preferences",
@@ -468,7 +468,7 @@ cd android && ./gradlew bundleRelease
     },
     {
       "path": "/api/monitoring/forecast-health",
-      "schedule": "12 * * * *"
+      "schedule": "17 * * * *"
     }
   ],
   "headers": [

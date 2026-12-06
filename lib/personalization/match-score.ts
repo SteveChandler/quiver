@@ -21,6 +21,10 @@ export const STARTER_MATCH_BODY =
 const AVOIDANCE_BODY =
   "We know what you tend to avoid. Rate a few good sessions to sharpen your match.";
 
+/** Neutral profile: no rated good or bad session at this beach's break type. */
+export const NEW_BREAK_TYPE_BODY =
+  "Not enough rated sessions at this kind of break yet. Rate one here and this gets personal.";
+
 const DEGRADED_BODY =
   "Forecasts are still available. Retry personal match when you are ready.";
 
@@ -447,10 +451,13 @@ export function resolveMatchScoreState({
       rpcResult.profile_kind === "neutral" ||
       isAvoidanceLearnedMatchState(rpcResult.state))
   ) {
+    // "Tend to avoid" is true only with bad sessions; a neutral profile has none at this break type.
+    const neutral =
+      rpcResult.profile_kind === "neutral" && rpcResult.reason !== "no_positive_sessions";
     return {
       state: "avoidance_learned",
       fit_label: "Need a few more ratings",
-      reason_bullets: [AVOIDANCE_BODY],
+      reason_bullets: [neutral ? NEW_BREAK_TYPE_BODY : AVOIDANCE_BODY],
       session_count: sessionCount,
       sessions_needed: 0,
       source: "session_history",

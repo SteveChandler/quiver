@@ -36,7 +36,7 @@
     },
     {
       "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-      "schedule": "5 * * * *"
+      "schedule": "37 * * * *"
     },
     {
       "path": "/api/cron/forecasts/refresh?source=tide&maxBeaches=261",
@@ -60,7 +60,7 @@
     },
     {
       "path": "/api/monitoring/forecast-health",
-      "schedule": "12 * * * *"
+      "schedule": "17 * * * *"
     },
     {
       "path": "/api/cron/system-cards",
@@ -124,7 +124,7 @@
     },
     {
       "path": "/api/cron/rainfall-runoff",
-      "schedule": "0 */3 * * *"
+      "schedule": "14 */3 * * *"
     },
     {
       "path": "/api/cron/week-scout-story-staleness",
