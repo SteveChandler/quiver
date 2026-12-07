@@ -324,7 +324,7 @@ The landing page and authenticated app share the same visual language:
 
 ### Exception: guest home page v2 (approved by Steven 2026-12-03)
 
-The guest home page at `/` with `NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED=true` (`components/landing-page/v2/`) uses a clean, photo-led look instead of the zine layer. It applies to that page only.
+The guest home page at `/` (`components/landing-page/v2/`) uses a clean, photo-led look instead of the zine layer. It applies to that page only.
 
 | Token | Value | Use |
 |---|---|---|

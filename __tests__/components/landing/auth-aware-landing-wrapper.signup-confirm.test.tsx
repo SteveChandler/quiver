@@ -18,18 +18,13 @@ jest.mock("@/context/auth-context", () => ({
 jest.mock("@/components/oracle/oracle-home-screen", () => ({
   OracleHomeScreen: () => <div data-testid="home-screen" />,
 }));
-jest.mock(
-  "@/components/landing-page/field-guide/quiver-field-guide-landing",
-  () => ({
-    QuiverFieldGuideLanding: ({ platform }: { platform?: string }) => (
-      <div data-testid="quiver-field-guide-landing" data-platform={platform} />
-    ),
-  }),
-);
-jest.mock("@/components/landing-page/navbar", () => ({
-  Navbar: ({ position }: { position?: string }) => (
-    <nav data-position={position} data-testid="landing-navbar" />
+jest.mock("@/components/landing-page/v2/landing-v2", () => ({
+  LandingV2: ({ platform }: { platform?: string }) => (
+    <div data-testid="landing-v2" data-platform={platform} />
   ),
+}));
+jest.mock("@/components/landing-page/v2/landing-nav", () => ({
+  LandingNav: () => <nav data-testid="landing-v2-nav" />,
 }));
 jest.mock("@/components/landing-page/cta-section", () => ({
   CTASection: () => <div data-testid="cta" />,
@@ -68,11 +63,8 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     ).not.toBeInTheDocument();
 
     // Should render unauth landing sections even while auth is initializing.
-    expect(screen.getByTestId("landing-navbar")).toHaveAttribute(
-      "data-position",
-      "static"
-    );
-    expect(screen.getByTestId("quiver-field-guide-landing")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2-nav")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2")).toBeInTheDocument();
 
     // Should show the email confirmation modal
     await waitFor(() => {
@@ -209,8 +201,8 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     render(<AuthAwareLandingWrapper />);
 
     // Should render landing page
-    expect(screen.getByTestId("landing-navbar")).toBeInTheDocument();
-    expect(screen.getByTestId("quiver-field-guide-landing")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2-nav")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2")).toBeInTheDocument();
 
     // Should NOT show modal
     expect(screen.queryByText("Check your email")).not.toBeInTheDocument();
@@ -219,14 +211,14 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("threads app-first platform props to the guest field guide", () => {
+  it("threads app-first platform props to the guest home page", () => {
     (useAuth as jest.Mock).mockReturnValue({ user: null, isLoading: false });
     (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams());
 
     // Platform is resolved from the client's own user agent after mount —
     // reading it from the request server-side forced the whole route to render
     // dynamically. `initialPlatform` is only the pre-hydration default now, so
-    // the browser's UA is the value that must reach the field guide.
+    // the browser's UA is the value that must reach the guest home page.
     const realUa = window.navigator.userAgent;
     Object.defineProperty(window.navigator, "userAgent", {
       value:
@@ -237,7 +229,7 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     try {
       render(<AuthAwareLandingWrapper />);
 
-      expect(screen.getByTestId("quiver-field-guide-landing")).toHaveAttribute(
+      expect(screen.getByTestId("landing-v2")).toHaveAttribute(
         "data-platform",
         "ios",
       );
@@ -262,9 +254,9 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     });
 
     // Should NOT show landing page elements
-    expect(screen.queryByTestId("landing-navbar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("landing-v2-nav")).not.toBeInTheDocument();
     expect(
-      screen.queryByTestId("quiver-field-guide-landing"),
+      screen.queryByTestId("landing-v2"),
     ).not.toBeInTheDocument();
 
     // Should NOT show modal
@@ -278,8 +270,8 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     render(<AuthAwareLandingWrapper />);
 
     // Should render landing page, not redirect to sign-in
-    expect(screen.getByTestId("landing-navbar")).toBeInTheDocument();
-    expect(screen.getByTestId("quiver-field-guide-landing")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2-nav")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2")).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
 
     // Should NOT show modal
@@ -297,7 +289,7 @@ describe("AuthAwareLandingWrapper post-signup confirm email", () => {
     render(<AuthAwareLandingWrapper />);
 
     // Should render landing page
-    expect(screen.getByTestId("landing-navbar")).toBeInTheDocument();
+    expect(screen.getByTestId("landing-v2-nav")).toBeInTheDocument();
 
     // Should NOT show modal
     expect(screen.queryByText("Check your email")).not.toBeInTheDocument();

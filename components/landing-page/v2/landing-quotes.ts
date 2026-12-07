@@ -2,8 +2,8 @@
  * Five quotes from user emails, word for word, with the label approved on
  * 2026-12-03. Do not edit a word, add a name, a photo or a new label.
  *
- * PERMISSION: each person must agree to the quote and to the label before
- * NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED turns on.
+ * PERMISSION: each person must agree to the quote and to the label before it
+ * shows on the page.
  */
 interface LandingQuote {
   quote: string;
