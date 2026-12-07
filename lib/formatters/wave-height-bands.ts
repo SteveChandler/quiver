@@ -38,7 +38,7 @@ const WAVE_HEIGHT_BANDS: readonly WaveHeightBand[] = [
   { id: "double_overhead", label: "2× overhead", phrase: "2× overhead", minFt: 10, maxFt: 12 },
 ];
 
-export interface WaveHeightBandRange {
+interface WaveHeightBandRange {
   low: WaveHeightBandId;
   high: WaveHeightBandId;
 }

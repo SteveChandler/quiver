@@ -62,7 +62,7 @@ export interface ModelBlock {
   peaks: ModelDayPeak[];
 }
 
-export interface Breadcrumb {
+interface Breadcrumb {
   name: string;
   path: string;
 }
@@ -203,7 +203,7 @@ async function loadHubLinks(source: BuoyPageSource, station: HubStation): Promis
   };
 }
 
-export function buildStationBreadcrumbs(
+function buildStationBreadcrumbs(
   station: Pick<WaveStationRow, "name" | "slug" | "country_code" | "region">,
   hubs: HubLinks,
 ): Breadcrumb[] {

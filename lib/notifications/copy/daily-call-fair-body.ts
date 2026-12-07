@@ -66,7 +66,7 @@ export interface DailyCallFairBodyInput extends DailyCallBodyInput {
   seed: string;
 }
 
-export interface DailyCallFairBody {
+interface DailyCallFairBody {
   body: string;
   /** The ids of the shape, verdict, reason and close the body kept. */
   parts: string[];
@@ -76,7 +76,7 @@ export interface DailyCallFairBody {
 
 export type FairShapeId = "s-verdict" | "s-reason" | "s-size";
 
-export interface FairPartChoice {
+interface FairPartChoice {
   shape: FairShapeId;
   verdict: string;
   reason: string | null;

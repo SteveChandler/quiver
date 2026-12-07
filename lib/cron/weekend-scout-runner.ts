@@ -142,7 +142,7 @@ export function homeBeachFromProfileRow(row: { home_beach?: unknown }): HomeBeac
   return { id: beach.id, name: beach.name, lat: beach.lat, lon: beach.lon, timezone: beach.timezone } as HomeBeach;
 }
 
-export function defaultDependencies(now: Date): WeekendScoutCronDependencies {
+function defaultDependencies(now: Date): WeekendScoutCronDependencies {
   const supabase = createSupabaseServiceRoleClient();
   // Filled by loadProfiles so the hourly run makes no per-user beach query.
   const homeBeaches = new Map<string, HomeBeach>();
