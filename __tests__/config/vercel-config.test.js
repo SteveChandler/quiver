@@ -230,7 +230,9 @@ describe("vercel.json", () => {
       if (!schedule || minutes.some(Number.isNaN)) throw new Error(`${route}: cannot read minutes from "${schedule}"`);
       return minutes;
     };
-    const dispatchMinutes = minutesOf("/api/cron/enhanced-forecast-sync-dispatch");
+    const dispatchMinutes = [0, 1, 2, 3].flatMap((shard) =>
+      minutesOf(`/api/cron/enhanced-forecast-sync-dispatch?shard=${shard}&shardCount=4`),
+    );
 
     for (const minute of minutesOf("/api/cron/forecasts/refresh?source=marine&maxBeaches=130")) {
       // The refresh runs about 2 minutes: start it after minute 30's dispatch and end before minute 45's wind update.
