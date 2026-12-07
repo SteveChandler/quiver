@@ -129,14 +129,14 @@ const REGION_GROUP_STEP_ZOOM_TOLERANCE = 0.05;
 // map.project() also places dots on the far side of the planet; those are hidden.
 const NEAR_SIDE_MAX_DEGREES = 90;
 
-export interface ProjectedRegionDot {
+interface ProjectedRegionDot {
   id: string;
   x: number;
   y: number;
   center: { lat: number; lon: number };
 }
 
-export type RegionDotTapPlan =
+type RegionDotTapPlan =
   | { kind: "region-dive" }
   | { kind: "group-step"; center: { lat: number; lon: number }; zoom: number };
 
@@ -292,7 +292,7 @@ export function timelineIndexForHour(timestamps: readonly string[], hour: string
   return index >= 0 ? index : null;
 }
 
-export interface MapViewPadding {
+interface MapViewPadding {
   top: number;
   right: number;
   bottom: number;

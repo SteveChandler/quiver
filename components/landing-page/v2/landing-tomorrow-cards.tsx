@@ -17,7 +17,7 @@ type CardsState =
   | { status: "ready"; regionSlug: string | null; payload: LandingTomorrowPayload }
   | { status: "failed" };
 
-export async function fetchTomorrowCards(regionSlug: string): Promise<LandingTomorrowPayload> {
+async function fetchTomorrowCards(regionSlug: string): Promise<LandingTomorrowPayload> {
   const response = await fetch(`/api/landing/tomorrow?region=${encodeURIComponent(regionSlug)}`);
   if (!response.ok) throw new Error(`landing tomorrow ${response.status}`);
   return (await response.json()) as LandingTomorrowPayload;
