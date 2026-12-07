@@ -18,7 +18,7 @@ import { track } from "@/lib/analytics";
 import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 
-export const LANDING_NAV_LINKS = [
+const LANDING_NAV_LINKS = [
   { key: "forecasts", label: "Forecasts", href: "/forecast" },
   { key: "map", label: "Map", href: "/map" },
   { key: "tides", label: "Tides", href: "/tides" },

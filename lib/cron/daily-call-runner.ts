@@ -1138,7 +1138,7 @@ function isWindowOpen(window: WeekScoutWindowResponse, now: Date): boolean {
  * The row's score parts, and the labels its verdict came from, by the same scoring path evaluateForecast
  * uses (boards and the learner gate only on the go-check path).
  */
-export function readFairRowFacts(args: {
+function readFairRowFacts(args: {
   profile: DailyCallProfile;
   pool: PoolBeach;
   forecast: EnhancedForecastEntity;
@@ -1731,7 +1731,7 @@ interface SlotTimezoneProfile {
  * The Daily Call's clock zone. A trusted fix sets the clock too: a surfer in Philadelphia gets a 6 AM
  * call at 6 AM Eastern, not 6 AM at their Pacific home. Then the profile's zone, then the home beach's.
  */
-export function resolveDailyCallTimezone(profile: SlotTimezoneProfile): string {
+function resolveDailyCallTimezone(profile: SlotTimezoneProfile): string {
   return resolveBeachTimezone(profile.location?.timezone ?? profile.timezone ?? profile.homeBeach?.timezone);
 }
 

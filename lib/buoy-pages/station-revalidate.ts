@@ -20,7 +20,7 @@ export const REPORTING_REVALIDATE_SECONDS = 3_600;
  */
 export const OFFLINE_REVALIDATE_SECONDS = 86_400;
 
-export type StationRevalidateSeconds =
+type StationRevalidateSeconds =
   | typeof DEGRADED_REVALIDATE_SECONDS
   | typeof REPORTING_REVALIDATE_SECONDS
   | typeof OFFLINE_REVALIDATE_SECONDS;
