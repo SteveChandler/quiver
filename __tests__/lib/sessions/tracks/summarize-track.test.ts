@@ -149,7 +149,7 @@ describe("summarizeTrack", () => {
   });
 });
 
-describe("summarizeTrack for a quiver_watch recording", () => {
+describe("summarizeTrack for watch and FIT recordings", () => {
   // Synthetic surf at a made-up point; one metre east is about 1.12e-5 degrees at 37 N.
   // Recorded from summarizeTrack before the watch span rules existed; a normal surf must not move.
   const EXPECTED_NORMAL_WATCH = {
@@ -198,13 +198,61 @@ describe("summarizeTrack for a quiver_watch recording", () => {
     expect(summary.waterTempC).toBe(19);
   });
 
-  it("keeps the fix-only span for a non-watch track of the same shape", () => {
+  it("keeps the fix-only span for a GPX track of the same shape", () => {
     const samples = sparseGpsSamples();
-    const summary = summarizeTrack(track(samples));
+    const input = track(samples);
+    input.meta.format = "gpx";
+    const summary = summarizeTrack(input);
     expect(summary.inWaterStart).toBe(samples[3803].t);
     expect(summary.inWaterEnd).toBe(samples[3930].t);
     expect(summary.gpsCoverage).toBe(1);
     expect(summary.waterTempC).toBeNull();
+  });
+
+  it("starts a FIT surf at the first record when GPS was silent for the first hour", () => {
+    const samples = sparseGpsSamples();
+    const summary = summarizeTrack(track(samples));
+    expect(summary.inWaterStart).toBe(samples[0].t);
+    expect(summary.inWaterEnd).toBe(samples[3930].t);
+    expect(summary.gpsCoverage).toBeCloseTo(128 / 3931, 6);
+    expect(summary.maxGapS).toBe(3803);
+    expect(summary.centroid?.lat).toBeCloseTo(LAT, 4);
+    expect(summary.waterTempC).toBe(19);
+  });
+
+  it("ends a FIT surf at the last record when GPS went silent for the last 20 minutes", () => {
+    const samples = Array.from({ length: 3600 }, (_, second) => {
+      const fix = second <= 2400;
+      const metres = Math.min(second, 60) * 3.5 + (second > 60 ? 30 * Math.sin(second / 60) : 0);
+      return sample(second, fix ? LAT : null, fix ? east(metres) : null);
+    });
+    const summary = summarizeTrack(track(samples));
+    expect(summary.inWaterEnd).toBe(samples[3599].t);
+    // The start keeps the 40 m shore trim because GPS locked at once.
+    expect(Date.parse(summary.inWaterStart)).toBeGreaterThan(Date.parse(samples[0].t));
+  });
+
+  it.each(["fit", "gpx"] as const)("keeps the 40 m shore trim for a %s surf that starts and ends on the sand", format => {
+    const samples = Array.from({ length: 1800 }, (_, second) => {
+      const out = Math.min(second, 120) * 1.5;
+      const back = Math.max(0, second - 1680) * 1.5;
+      const metres = Math.max(0, out - back) + (second > 120 && second < 1680 ? 20 * Math.sin(second / 45) : 0);
+      return sample(second, LAT, east(metres));
+    });
+    const input = track(samples);
+    input.meta.format = format;
+    const summary = summarizeTrack(input);
+    expect(Date.parse(summary.inWaterStart) - START).toBeGreaterThan(20_000);
+    expect(START + 1799_000 - Date.parse(summary.inWaterEnd)).toBeGreaterThan(20_000);
+    expect(summary.gpsCoverage).toBe(1);
+  });
+
+  it("does not stretch a short FIT span to the recording, because file imports have no minimum", () => {
+    const samples = Array.from({ length: 1200 }, (_, second) => {
+      const moved = Math.max(0, Math.min(100, (second - 900) * 5));
+      return sample(second, LAT + ((second % 7) - 3) * 1e-5, east(moved + (second % 5)));
+    });
+    expect(spanS(summarizeTrack(track(samples)))).toBeLessThan(30);
   });
 
   it("ends at the last sample when GPS went silent for the last 20 minutes", () => {

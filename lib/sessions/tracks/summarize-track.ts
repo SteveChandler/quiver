@@ -7,8 +7,8 @@ import { TrackFileError } from "./types";
 type Fix = TrackSample & { lat: number; lon: number };
 type Window = { start: string; end: string };
 
-// The watch records from the moment the surfer starts it; a long GPS silence is a missing lock, not dry land.
-const WATCH_GPS_SILENCE_MS = 300_000;
+// A recording runs from the moment the surfer starts it; a long GPS silence is a missing lock, not dry land.
+const GPS_SILENCE_MS = 300_000;
 
 export type TrackSummary = {
   inWaterStart: string;
@@ -97,15 +97,17 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   const fixEnd = (waterFixes[waterFixes.length - 1] ?? last).t;
   let inWaterStart = fixStart;
   let inWaterEnd = fixEnd;
-  if (track.meta.format === "quiver_watch") {
+  // FIT records, like watch samples, keep logging time without a fix; GPX points always carry a position.
+  if (track.meta.format === "quiver_watch" || track.meta.format === "fit") {
     const samples = [...track.samples].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
     const sampleStart = samples[0].t;
     const sampleEnd = samples[samples.length - 1].t;
-    if (Date.parse(first.t) - Date.parse(sampleStart) > WATCH_GPS_SILENCE_MS) inWaterStart = sampleStart;
-    if (Date.parse(sampleEnd) - Date.parse(last.t) > WATCH_GPS_SILENCE_MS) inWaterEnd = sampleEnd;
+    if (Date.parse(first.t) - Date.parse(sampleStart) > GPS_SILENCE_MS) inWaterStart = sampleStart;
+    if (Date.parse(sampleEnd) - Date.parse(last.t) > GPS_SILENCE_MS) inWaterEnd = sampleEnd;
     // The watch drops recordings under the minimum, so a shorter span here is the 40 m trim misfiring.
+    // File imports have no minimum, so a short FIT span is not evidence of a trim error.
     const minimumMs = WATCH_CONTRACT.minInWaterSeconds * 1000;
-    if (Date.parse(inWaterEnd) - Date.parse(inWaterStart) < minimumMs
+    if (track.meta.format === "quiver_watch" && Date.parse(inWaterEnd) - Date.parse(inWaterStart) < minimumMs
       && Date.parse(sampleEnd) - Date.parse(sampleStart) >= minimumMs) {
       inWaterStart = sampleStart;
       inWaterEnd = sampleEnd;
