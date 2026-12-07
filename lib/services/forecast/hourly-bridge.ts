@@ -10,6 +10,7 @@
  */
 
 import { pickDominantSwell, type SwellPartition } from "@/lib/domains/conditions/dominant-swell";
+import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { extractTideSchedule } from "@/lib/services/discovery/window-selector/tide-boundary-calculator";
 import type { TideSeriesSample } from "@/lib/services/tide-series-loader";
 import { degreeToCardinal } from "@/lib/utils/geo-utils";
@@ -203,14 +204,9 @@ function readPartition(row: EnhancedForecastEntity, slot: PartitionSlot): Stored
   return { slot, height, period, direction, heightText, periodText, directionText };
 }
 
-function angularDistance(a: number, b: number): number {
-  const delta = Math.abs((((a - b) % 360) + 360) % 360);
-  return Math.min(delta, 360 - delta);
-}
-
 /** How far apart two partitions are, or null when they are different swell trains. */
 function trainDistance(a: StoredPartition, b: StoredPartition): number | null {
-  const angle = angularDistance(a.direction, b.direction);
+  const angle = angleDifference(a.direction, b.direction);
   const ratio = Math.max(a.period, b.period) / Math.min(a.period, b.period);
   if (angle > SAME_TRAIN_MAX_ANGLE_DEG || ratio > SAME_TRAIN_MAX_PERIOD_RATIO) return null;
   return angle / SAME_TRAIN_MAX_ANGLE_DEG + Math.log(ratio) / Math.log(SAME_TRAIN_MAX_PERIOD_RATIO);
