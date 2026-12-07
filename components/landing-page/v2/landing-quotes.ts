@@ -5,7 +5,7 @@
  * PERMISSION: each person must agree to the quote and to the label before
  * NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED turns on.
  */
-export interface LandingQuote {
+interface LandingQuote {
   quote: string;
   label: string;
 }

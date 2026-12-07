@@ -45,7 +45,7 @@ export function faceRangeFt(waveHeights: ReadonlyArray<string | null>): FaceRang
  * push's flat rule holds; across several rows or beaches the low end is the lowest non-zero height,
  * so one flat row does not start the span at 0.
  */
-export function sizeSpanFt(ranges: ReadonlyArray<FaceRange>): FaceRange | null {
+function sizeSpanFt(ranges: ReadonlyArray<FaceRange>): FaceRange | null {
   if (ranges.length === 0) return null;
   if (ranges.length === 1) return ranges[0];
   const max = Math.max(...ranges.map((range) => range.max));
