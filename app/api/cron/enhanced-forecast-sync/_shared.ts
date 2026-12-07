@@ -79,19 +79,16 @@ function parseShardParams(url: URL): { shard?: number; shardCount?: number } {
 }
 
 /**
- * Time-based shard resolver used by the consolidated dispatch route
- * (`enhanced-forecast-sync-dispatch`), which fires at `0,30 * * * *`
- * and picks the shard from the current UTC hour/minute.
+ * Time-based shard resolver: the fallback for dispatch calls that send no
+ * `?shard=N&shardCount=M` (manual calls). Scheduled runs pass the shard in
+ * the URL, so lateness cannot change it.
  *
- * The four original `vercel.json` shard schedules were:
+ * The per-shard schedules (vercel.json, Vercel cron runs in UTC) are:
  *   shard 0: every even hour at :00
  *   shard 1: every even hour at :30
  *   shard 2: every odd hour at :00
  *   shard 3: every odd hour at :30
- *
- * This preserves the same per-shard firing cadence (every 2h) while
- * collapsing four cron entries into one, freeing slots below the 40/40
- * Vercel Pro cap. Vercel cron schedules in UTC.
+ * This function gives the same shard for an on-time run of each entry.
  */
 export function resolveShardFromTime(
   now: Date,
@@ -114,8 +111,7 @@ export function resolveShardFromTime(
 interface RunEnhancedForecastSyncOptions {
   /**
    * When true and URL has no shard query params, fall back to
-   * time-based shard resolution (the consolidated dispatch entry-point).
-   * Existing URL-parameterised callers keep working unchanged.
+   * time-based shard resolution (manual calls to the dispatch route).
    */
   resolveShardFromTime?: boolean;
 }
@@ -127,9 +123,8 @@ export async function runEnhancedForecastSync(
   const startTime = Date.now();
   const executionId = crypto.randomUUID();
 
-  // Parse shard parameters from URL first. Time-based resolution is a
-  // fallback so manual `?shard=N&shardCount=M` invocations still work
-  // (preserved for the existing test suite + ad-hoc debugging).
+  // Scheduled runs pass `?shard=N&shardCount=M`. Time-based resolution is
+  // only the fallback for calls without them.
   const url = new URL(request.url);
   let { shard, shardCount } = parseShardParams(url);
   if (
