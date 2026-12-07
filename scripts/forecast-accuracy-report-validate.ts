@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isRecord } from "../lib/utils/guards";
+import { isFiniteNumber, isRecord } from "../lib/utils/guards";
 
 type Verdict = "non-regressing" | "regressed";
 type SliceGroupBy = "region" | "beach";
@@ -1954,10 +1954,6 @@ function parseNonNegativeInteger(value: string, flagName: string): number {
     throw new Error(`${flagName} must be a non-negative integer.`);
   }
   return parsed;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function isNonNegativeInteger(value: unknown): value is number {

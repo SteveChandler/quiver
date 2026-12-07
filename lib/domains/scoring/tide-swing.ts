@@ -15,6 +15,7 @@ import {
   tideBackInRangeCopy,
   tideLeavesRangeCopy,
 } from './tide-copy';
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 /** Band edges are approximate; ignore the first quarter foot outside them. */
 export const TIDE_BAND_TOLERANCE_FT = 0.25;
@@ -169,10 +170,6 @@ function curatedSensitivityMultiplier(
   return SENSITIVITY_MULTIPLIER[sensitivity];
 }
 
-function finiteOrNull(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function tideSwingEffect(ceiling: number, message: string): ScoringDecisionEffect {
   return {
     code: 'tide_swing',
@@ -209,7 +206,7 @@ export function assessTideSwing(
     : null;
   const excessFt = band && side ? (side === 'high' ? heightFt - band.maxFt : band.minFt - heightFt) : 0;
 
-  const rate = finiteOrNull(tide.rateFtPerHour);
+  const rate = finiteNumberOrNull(tide.rateFtPerHour);
   // Rate-less rows (most 3-hourly rows until the bridge lands) score exactly as today.
   if (rate === null) return { ...EMPTY_ASSESSMENT, excessFt, side };
 
