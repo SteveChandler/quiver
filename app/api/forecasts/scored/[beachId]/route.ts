@@ -16,6 +16,7 @@ import {
   type ScoredForecastSlotBinding,
 } from "@/lib/recommendations/major-event-hold/adapters/bulk-forecast";
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
+import { resolveMajorEventHoldBoundary } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import { calculateRideableWaves } from "@/lib/domains/wave-frequency/calculator";
 import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
 import { scoreWindowConditionDetails } from "@/lib/services/discovery/window-selector/window-scorer";
@@ -42,7 +43,8 @@ import { readEntitlementRow, UNKNOWN_PLAN_FEATURE_ACCESS } from "@/lib/subscript
 import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
 import { bridgeForecastsHourly } from "@/lib/services/forecast/hourly-bridge";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
-import { aggregateOutlookDays } from "@/lib/utils/ecmwf-outlook-days";
+import { aggregateOutlookDays, type OutlookDay } from "@/lib/utils/ecmwf-outlook-days";
+import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { rateOutlookDays, type RatedOutlookDay } from "@/lib/utils/outlook-size-rating";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import {
@@ -432,6 +434,50 @@ function buildGoldenBindings(
 }
 
 
+interface OutlookDayCandidate {
+  candidateId: string;
+  beachId: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+/**
+ * One hold candidate per outlook day, from its first stored slot to the end of
+ * its last. No model slot reaches these days, so a hold there clears nothing else.
+ */
+function buildOutlookCandidates(
+  beachId: string,
+  days: readonly OutlookDay[],
+  rows: readonly EnhancedForecastEntity[],
+  timezone: string
+): Map<string, OutlookDayCandidate> {
+  const wanted = new Set(days.map((day) => day.localDate));
+  const spans = new Map<string, { startMs: number; endMs: number }>();
+  for (const row of rows) {
+    if (!row.forecast_at || !isFallbackForecastRow(row)) continue;
+    const date = extractForecastDate(row.forecast_at, timezone);
+    if (!wanted.has(date)) continue;
+    const ms = Date.parse(row.forecast_at);
+    if (!Number.isFinite(ms)) continue;
+    const span = spans.get(date);
+    spans.set(date, {
+      startMs: Math.min(span?.startMs ?? ms, ms),
+      endMs: Math.max(span?.endMs ?? ms, ms + SLOT_DURATION_MS),
+    });
+  }
+  const candidates = new Map<string, OutlookDayCandidate>();
+  for (const [localDate, { startMs, endMs }] of spans) {
+    const startsAt = new Date(startMs).toISOString();
+    candidates.set(localDate, {
+      candidateId: `scored-outlook:${beachId}:${localDate}`,
+      beachId,
+      startsAt,
+      endsAt: new Date(endMs).toISOString(),
+    });
+  }
+  return candidates;
+}
+
 /**
  * The beach's hourly tide series for the bridged span, one hour either side so the rate has
  * neighbours at its edges. A failed read leaves the response 3-hourly (undefined); a beach with
@@ -631,13 +677,29 @@ const handleGet = withNoStore(withAuth(
     const holdClearedScores =
       sanitized.recommendationAvailability.state === "none" ||
       sanitized.timeSlots.some((slot) => slot.compositeScore === null);
-    const outlookDays: RatedOutlookDay[] = rateOutlookDays(
-      aggregateOutlookDays(
-        (forecasts ?? []) as EnhancedForecastEntity[],
-        beach.timezone || DEFAULT_TIMEZONE
-      ),
-      holdClearedScores ? null : ratingSkillLevel
-    );
+    const storedRows = (forecasts ?? []) as EnhancedForecastEntity[];
+    const outlookTimezone = beach.timezone || DEFAULT_TIMEZONE;
+    const days = aggregateOutlookDays(storedRows, outlookTimezone);
+    const rated = rateOutlookDays(days, holdClearedScores ? null : ratingSkillLevel);
+    // A hold on a day past the model reaches no slot, so each rated day gets its own check.
+    const outlookCandidates = buildOutlookCandidates(validBeachId, days, storedRows, outlookTimezone);
+    const candidateList = [...outlookCandidates.values()];
+    const outlookBoundary = rated.some((day) => day.sizeLabel !== null) && candidateList.length > 0
+      ? resolveMajorEventHoldBoundary(
+          candidateList,
+          candidateList,
+          await evaluateMajorEventHoldCandidates({
+            candidates: candidateList,
+            profileExperience: userSkillLevel,
+          })
+        )
+      : null;
+    const outlookDays: RatedOutlookDay[] = rated.map((day) => {
+      const candidate = outlookCandidates.get(day.localDate);
+      const allowed = candidate !== undefined &&
+        outlookBoundary?.allowedCandidateIds.has(candidate.candidateId) === true;
+      return allowed ? day : { ...day, sizeLabel: null };
+    });
     return createSuccessResponse({ ...sanitized, outlookDays });
   },
   { optional: true, rejectInvalidCredentials: true, errorMessage: "Failed to fetch scored forecast" }

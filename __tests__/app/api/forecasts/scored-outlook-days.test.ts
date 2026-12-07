@@ -2,7 +2,7 @@
  * @jest-environment node
  *
  * range=14day sends the outlook days past the model forecast with a rating
- * from size and the stated level, so web and native print one label.
+ * from size and the rating skill; a hold on a day clears its rating.
  */
 
 import { NextRequest } from "next/server";
@@ -168,6 +168,48 @@ it("clears the labels when a hold clears the slot scores", async () => {
     { localDate: "2099-09-24", lowFt: 2, highFt: 3, sizeLabel: null },
     { localDate: "2099-09-25", lowFt: 4, highFt: 6, sizeLabel: null },
   ]);
+});
+
+it("clears only the label of an outlook day that a hold past the model covers", async () => {
+  mockGetProfileExperienceLevel.mockResolvedValue("advanced");
+  const heldDay = "2099-09-25";
+  mockEvaluateHolds.mockImplementation(async ({ candidates }: { candidates: Array<{ candidateId: string; startsAt: string }> }) =>
+    candidates.map(({ candidateId, startsAt }) => {
+      const held = candidateId.startsWith("scored-outlook:") && startsAt.startsWith(heldDay);
+      return held
+        ? {
+            candidateId,
+            evaluation: {
+              outcome: "explicit_none", reasonCode: "major_event_hold", holdIds: ["hold"],
+              expiresAt: "2099-09-30T00:00:00.000Z", holdEpoch: "epoch",
+            },
+            recommendationAvailability: {
+              state: "none", reasonCode: "major_event_hold", expiresAt: "2099-09-30T00:00:00.000Z", holdEpoch: "epoch",
+            },
+          }
+        : {
+            candidateId,
+            evaluation: { outcome: "allow", holdIds: [], holdEpoch: "epoch" },
+            recommendationAvailability: { state: "available", holdEpoch: "epoch" },
+          };
+    }));
+  const data = await get();
+  expect((data.timeSlots as Array<{ compositeScore: unknown }>).every((slot) => slot.compositeScore !== null)).toBe(true);
+  expect((data.outlookDays as Array<{ sizeLabel: unknown }>).map((day) => day.sizeLabel)).toEqual(["RIDEABLE", null]);
+});
+
+it("clears the outlook labels when the outlook hold state is unknown", async () => {
+  mockGetProfileExperienceLevel.mockResolvedValue("beginner");
+  mockEvaluateHolds.mockImplementation(async ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+    candidates[0]?.candidateId.startsWith("scored-outlook:")
+      ? []
+      : candidates.map(({ candidateId }) => ({
+          candidateId,
+          evaluation: { outcome: "allow", holdIds: [], holdEpoch: "epoch" },
+          recommendationAvailability: { state: "available", holdEpoch: "epoch" },
+        })));
+  const data = await get();
+  expect((data.outlookDays as Array<{ sizeLabel: unknown }>).map((day) => day.sizeLabel)).toEqual([null, null]);
 });
 
 it("sends an empty list when no outlook day is stored", async () => {
