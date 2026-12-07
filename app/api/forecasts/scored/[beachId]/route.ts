@@ -627,7 +627,7 @@ const handleGet = withNoStore(withAuth(
     if (!extended) return createSuccessResponse(sanitized);
 
     // Days past the model forecast, from the FALLBACK rows scoring leaves out.
-    // A hold that clears any slot score clears these ratings too.
+    // They take the slots' rating skill; a hold that clears any slot score clears them too.
     const holdClearedScores =
       sanitized.recommendationAvailability.state === "none" ||
       sanitized.timeSlots.some((slot) => slot.compositeScore === null);
@@ -636,7 +636,7 @@ const handleGet = withNoStore(withAuth(
         (forecasts ?? []) as EnhancedForecastEntity[],
         beach.timezone || DEFAULT_TIMEZONE
       ),
-      holdClearedScores ? null : userSkillLevel
+      holdClearedScores ? null : ratingSkillLevel
     );
     return createSuccessResponse({ ...sanitized, outlookDays });
   },

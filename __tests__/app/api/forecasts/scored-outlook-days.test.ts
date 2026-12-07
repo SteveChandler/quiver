@@ -122,6 +122,25 @@ it("gives no label to a signed-in surfer with no stated level", async () => {
   expect((data.outlookDays as Array<{ sizeLabel: unknown }>).map((day) => day.sizeLabel)).toEqual([null, null]);
 });
 
+describe("with skill-aware go checks on", () => {
+  beforeEach(() => {
+    process.env.SKILL_AWARE_GO_CHECKS_ENABLED = "true";
+  });
+  afterEach(() => {
+    delete process.env.SKILL_AWARE_GO_CHECKS_ENABLED;
+  });
+
+  it("rates a surfer with no stated level as a beginner, as the slot scores do", async () => {
+    const data = await get();
+    expect((data.outlookDays as Array<{ sizeLabel: unknown }>).map((day) => day.sizeLabel)).toEqual(["GOOD", "MEH"]);
+  });
+
+  it("still gives a guest no label", async () => {
+    const data = await get("?range=14day", null);
+    expect((data.outlookDays as Array<{ sizeLabel: unknown }>).map((day) => day.sizeLabel)).toEqual([null, null]);
+  });
+});
+
 it.each([
   ["beginner", ["GOOD", "MEH"]],
   ["advanced", ["RIDEABLE", "GOOD"]],

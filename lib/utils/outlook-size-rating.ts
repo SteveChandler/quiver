@@ -13,8 +13,8 @@ export interface RatedOutlookDay {
 }
 
 /**
- * A rating for an outlook day from its size range and the surfer's stated
- * level, the same in web and native. No stated level gives no rating: a
+ * A rating for an outlook day from its size range and the surfer's rating
+ * skill, the same skill the slot scores use. No level gives no rating: a
  * general forecast never assumes one.
  */
 export function outlookSizeRating(
