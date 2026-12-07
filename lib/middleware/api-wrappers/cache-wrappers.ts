@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import type { RouteHandler } from "./types";
 
 /**
@@ -18,4 +19,28 @@ export function withNoStore(handler: RouteHandler): RouteHandler {
     response.headers.set("Cache-Control", NO_STORE_CACHE_CONTROL);
     return response;
   };
+}
+
+/**
+ * Bare `no-store`, kept for the Apple recovery and recommendation-hold routes
+ * whose wire contract predates NO_STORE_CACHE_CONTROL. Do not swap them onto
+ * `withNoStore` without accepting the header change.
+ */
+const PLAIN_NO_STORE_CACHE_CONTROL = "no-store";
+
+/** Like `withNoStore`, but sets exactly `Cache-Control: no-store`. */
+export function withPlainNoStore(handler: RouteHandler): RouteHandler {
+  return async (request, context) => {
+    const response = await handler(request, context);
+    response.headers.set("Cache-Control", PLAIN_NO_STORE_CACHE_CONTROL);
+    return response;
+  };
+}
+
+/** JSON response with exactly `Cache-Control: no-store`. */
+export function jsonPlainNoStore(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": PLAIN_NO_STORE_CACHE_CONTROL },
+  });
 }

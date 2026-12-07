@@ -761,4 +761,64 @@ describe("/api/admin/recommendation-holds", () => {
       expect(serialized).not.toContain(secret);
     }
   });
+
+  it("keeps every response byte-identical with Cache-Control: no-store", async () => {
+    const traceId = "00000000-0000-4000-8000-0000000000aa";
+    const wire = async (response: Response) => ({
+      status: response.status,
+      headers: [...response.headers.entries()],
+      body: await response.text(),
+    });
+    const expectedHeaders = [
+      ["cache-control", "no-store"],
+      ["content-type", "application/json"],
+    ];
+    const { authenticateAdmin } = await import("@/lib/auth/admin");
+    const { createSupabaseServiceRoleClient } =
+      await import("@/lib/supabase/server");
+    const { GET, POST } = await import(
+      "@/app/api/admin/recommendation-holds/route"
+    );
+
+    jest.mocked(authenticateAdmin).mockResolvedValue({
+      success: false,
+      error: "Admin access required",
+      status: 403,
+    });
+    // withAdminAuth builds this response, so the outer wrapper appends the header.
+    expect(await wire(await POST(request({ operation: "cancel" })))).toEqual({
+      status: 403,
+      headers: [
+        ["content-type", "application/json"],
+        ["cache-control", "no-store"],
+      ],
+      body: '{"error":"Admin access required"}',
+    });
+
+    jest.mocked(authenticateAdmin).mockResolvedValue({
+      success: true,
+      user: adminUser(),
+    });
+    jest.mocked(createSupabaseServiceRoleClient).mockReturnValue({
+      from: jest.fn(() => queryResult([])),
+      rpc: jest.fn(),
+    } as never);
+    expect(
+      await wire(await GET(request(undefined, { "X-Request-ID": traceId }))),
+    ).toEqual({
+      status: 200,
+      headers: expectedHeaders,
+      body: `{"success":true,"data":{"holds":[]},"requestId":"${traceId}"}`,
+    });
+
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const rejected = await wire(
+      await POST(request({ operation: "nope" }, { "X-Request-ID": traceId })),
+    );
+    expect(rejected).toEqual({
+      status: 400,
+      headers: expectedHeaders,
+      body: `{"success":false,"error":{"code":"invalid_request"},"requestId":"${traceId}"}`,
+    });
+  });
 });
