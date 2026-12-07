@@ -7,12 +7,18 @@ import { TrackFileError } from "./types";
 type Fix = TrackSample & { lat: number; lon: number };
 type Window = { start: string; end: string };
 
-// The watch records from the moment the surfer starts it; a long GPS silence is a missing lock, not dry land.
-const WATCH_GPS_SILENCE_MS = 300_000;
+// A recording runs from the moment the surfer starts it; a long GPS silence is a missing lock, not dry land.
+const GPS_SILENCE_MS = 300_000;
+// Real watch surfs: first/last fixes in the lineup sat 3-87 m from the surf centroid, on the sand 152-337 m.
+const WATCH_LINEUP_RADIUS_M = 120;
 
 export type TrackSummary = {
+  /** Wave span: trimmed to GPS evidence of surfing. Wave detection and every track stat use it. */
   inWaterStart: string;
   inWaterEnd: string;
+  /** Session span: the surf the user sees (arrival time, duration, claim and attach windows). Contains the wave span. */
+  sessionStart: string;
+  sessionEnd: string;
   centroid: { lat: number; lon: number } | null;
   gpsCoverage: number;
   maxGapS: number;
@@ -83,7 +89,7 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
     const temperatures = samples.filter(sample => Date.parse(sample.t) >= midpoint && sample.tempC !== null)
       .map(sample => sample.tempC as number);
     return {
-      inWaterStart, inWaterEnd, centroid: null, gpsCoverage: 0, maxGapS: 0,
+      inWaterStart, inWaterEnd, sessionStart: inWaterStart, sessionEnd: inWaterEnd, centroid: null, gpsCoverage: 0, maxGapS: 0,
       sampleCount: track.samples.length, waterTempC: temperatures.length ? median(temperatures) : null,
       ...waterTempEndpoints(samples, Date.parse(inWaterStart), Date.parse(inWaterEnd)),
       speedReliable: false, trackGeojson: { type: "LineString", coordinates: [] }, speedSeries: [],
@@ -97,15 +103,17 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   const fixEnd = (waterFixes[waterFixes.length - 1] ?? last).t;
   let inWaterStart = fixStart;
   let inWaterEnd = fixEnd;
-  if (track.meta.format === "quiver_watch") {
-    const samples = [...track.samples].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-    const sampleStart = samples[0].t;
-    const sampleEnd = samples[samples.length - 1].t;
-    if (Date.parse(first.t) - Date.parse(sampleStart) > WATCH_GPS_SILENCE_MS) inWaterStart = sampleStart;
-    if (Date.parse(sampleEnd) - Date.parse(last.t) > WATCH_GPS_SILENCE_MS) inWaterEnd = sampleEnd;
+  const samples = [...track.samples].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  const sampleStart = samples[0].t;
+  const sampleEnd = samples[samples.length - 1].t;
+  // FIT records, like watch samples, keep logging time without a fix; GPX points always carry a position.
+  if (track.meta.format === "quiver_watch" || track.meta.format === "fit") {
+    if (Date.parse(first.t) - Date.parse(sampleStart) > GPS_SILENCE_MS) inWaterStart = sampleStart;
+    if (Date.parse(sampleEnd) - Date.parse(last.t) > GPS_SILENCE_MS) inWaterEnd = sampleEnd;
     // The watch drops recordings under the minimum, so a shorter span here is the 40 m trim misfiring.
+    // File imports have no minimum, so a short FIT span is not evidence of a trim error.
     const minimumMs = WATCH_CONTRACT.minInWaterSeconds * 1000;
-    if (Date.parse(inWaterEnd) - Date.parse(inWaterStart) < minimumMs
+    if (track.meta.format === "quiver_watch" && Date.parse(inWaterEnd) - Date.parse(inWaterStart) < minimumMs
       && Date.parse(sampleEnd) - Date.parse(sampleStart) >= minimumMs) {
       inWaterStart = sampleStart;
       inWaterEnd = sampleEnd;
@@ -124,6 +132,18 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
     return time >= startMs + 180_000 && time <= endMs - 180_000;
   });
   const centroidFixes = interiorFixes.length ? interiorFixes : spanFixes;
+  const centroid = {
+    lat: median(centroidFixes.map((fix) => fix.lat)),
+    lon: median(centroidFixes.map((fix) => fix.lon)),
+  };
+  let sessionStart = inWaterStart;
+  let sessionEnd = inWaterEnd;
+  if (track.meta.format === "quiver_watch") {
+    // A watch started or stopped this close to the surf was in the lineup, not on the sand. That time counts
+    // toward the session length, but not toward waves: the 40 m trim still guards detection against the walk.
+    if (haversineM(first, centroid) <= WATCH_LINEUP_RADIUS_M) sessionStart = sampleStart;
+    if (haversineM(last, centroid) <= WATCH_LINEUP_RADIUS_M) sessionEnd = sampleEnd;
+  }
   const midpoint = startMs + (endMs - startMs) / 2;
   const fixTemperatures = spanFixes
     .filter((fix) => Date.parse(fix.t) >= midpoint && fix.tempC !== null)
@@ -160,10 +180,9 @@ export function summarizeTrack(track: NormalizedTrack, keepWindows: Window[] = [
   return {
     inWaterStart,
     inWaterEnd,
-    centroid: {
-      lat: median(centroidFixes.map((fix) => fix.lat)),
-      lon: median(centroidFixes.map((fix) => fix.lon)),
-    },
+    sessionStart,
+    sessionEnd,
+    centroid,
     gpsCoverage: coveredSeconds.size / totalSeconds,
     maxGapS: Math.ceil(maxGapS),
     sampleCount: track.samples.length,
