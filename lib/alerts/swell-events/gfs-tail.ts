@@ -1,5 +1,6 @@
 import { pointAlongBearing } from "@/lib/utils/geo-utils";
 import type { SwellEventForecastRow } from "./detector";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 // GFS-Wave carries swell partitions to day 16. The stored forecast's default model stops near day 10.
 const GFS_MODEL = "ncep_gfswave025";
@@ -56,10 +57,6 @@ export function regionOffshorePoint(
   return pointAlongBearing(lat, lon, facingDeg, stepDeg);
 }
 
-function finite(value: number | null | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 function partition(heightM: number | null, periodS: number | null, directionDeg: number | null) {
   if (heightM === null || heightM <= 0) return { height: null, period: null, direction: null };
   return {
@@ -75,20 +72,20 @@ function partition(heightM: number | null, periodS: number | null, directionDeg:
  */
 export function gfsRowsFromHourly(hourly: GfsHourly | undefined): SwellEventForecastRow[] | null {
   const times = hourly?.time ?? [];
-  if (!times.some((_, index) => (finite(hourly?.swell_wave_height?.[index]) ?? 0) > 0)) return null;
+  if (!times.some((_, index) => (finiteNumberOrNull(hourly?.swell_wave_height?.[index]) ?? 0) > 0)) return null;
 
   return times.flatMap((seconds, index): SwellEventForecastRow[] => {
     const at = new Date(seconds * 1000);
     if (at.getUTCHours() % ROW_STEP_HOURS !== 0) return [];
     const primary = partition(
-      finite(hourly?.swell_wave_height?.[index]),
-      finite(hourly?.swell_wave_peak_period?.[index]) ?? finite(hourly?.swell_wave_period?.[index]),
-      finite(hourly?.swell_wave_direction?.[index]),
+      finiteNumberOrNull(hourly?.swell_wave_height?.[index]),
+      finiteNumberOrNull(hourly?.swell_wave_peak_period?.[index]) ?? finiteNumberOrNull(hourly?.swell_wave_period?.[index]),
+      finiteNumberOrNull(hourly?.swell_wave_direction?.[index]),
     );
     const secondary = partition(
-      finite(hourly?.secondary_swell_wave_height?.[index]),
-      finite(hourly?.secondary_swell_wave_period?.[index]),
-      finite(hourly?.secondary_swell_wave_direction?.[index]),
+      finiteNumberOrNull(hourly?.secondary_swell_wave_height?.[index]),
+      finiteNumberOrNull(hourly?.secondary_swell_wave_period?.[index]),
+      finiteNumberOrNull(hourly?.secondary_swell_wave_direction?.[index]),
     );
     return [{
       forecast_at: at.toISOString(),

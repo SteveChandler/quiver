@@ -13,7 +13,7 @@ import { config } from "./load-env.mjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { getForecastAccuracyHorizonBucket } from "../lib/services/forecast/accuracy-metrics";
-import { isRecord } from "../lib/utils/guards";
+import { isFiniteNumber, isRecord } from "../lib/utils/guards";
 
 config({ path: ".env.local" });
 config({ path: ".env.production.local" });
@@ -2637,10 +2637,6 @@ function renderHorizonCoverageTable(
 
 function isPositive(value: number | null): boolean {
   return isFiniteNumber(value) && value > 0;
-}
-
-function isFiniteNumber(value: number | null): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function computeForecastEchoRisk(

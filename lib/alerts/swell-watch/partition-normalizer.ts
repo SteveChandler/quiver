@@ -1,4 +1,5 @@
 import type { ForecastProvider } from "@/lib/services/noaa-wavewatch/types";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 const FORECAST_PROVIDERS = new Set<ForecastProvider>(["noaa", "open_meteo"]);
 
@@ -30,10 +31,6 @@ type SwellPartitionNormalization =
       reason: "unknown_provider" | "incomplete_tuple" | "contradictory_tuple";
     };
 
-function finiteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
 export function normalizeSwellPartitions(
   inputs: SwellPartitionInput[]
 ): SwellPartitionNormalization {
@@ -45,9 +42,9 @@ export function normalizeSwellPartitions(
       return { kind: "suppressed", reason: "unknown_provider" };
     }
     if (
-      !finiteNumber(input.heightM) ||
-      !finiteNumber(input.periodS) ||
-      !finiteNumber(input.directionDeg)
+      !isFiniteNumber(input.heightM) ||
+      !isFiniteNumber(input.periodS) ||
+      !isFiniteNumber(input.directionDeg)
     ) {
       return { kind: "suppressed", reason: "incomplete_tuple" };
     }
