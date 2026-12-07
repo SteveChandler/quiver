@@ -7,6 +7,7 @@ import {
   useTerrainFactors,
   TERRAIN_BINS,
 } from '@/types/terrain';
+import { angleDifference } from '@/lib/domains/shared/angle-utils';
 import { METERS_TO_FEET } from '@/lib/utils/unit-conversions';
 
 /** Minimum wind exposure floor (prevents "perfect wind" in extreme shelter) */
@@ -86,19 +87,6 @@ function toKnots(ms: number | null): number {
   return ms == null ? 0 : ms * 1.94384449;
 }
 
-function normalizeDeg(deg: number): number {
-  // Normalize any number to [0,360)
-  const d = ((deg % 360) + 360) % 360;
-  return d;
-}
-
-function angularDistance(aDeg: number, bDeg: number): number {
-  const a = normalizeDeg(aDeg);
-  const b = normalizeDeg(bDeg);
-  const diff = Math.abs(((a - b + 540) % 360) - 180);
-  return diff; // 0..180
-}
-
 function computeWindScore(
   windDirectionDeg: number | null,
   windSpeedMs: number | null,
@@ -106,7 +94,7 @@ function computeWindScore(
   crossOkKts: number
 ): number {
   if (windDirectionDeg == null) return 0;
-  const offBy = angularDistance(windDirectionDeg, offshoreDeg);
+  const offBy = angleDifference(windDirectionDeg, offshoreDeg);
   // Cosine falloff: 0° off = 1, 180° off = 0
   const facing = (1 + Math.cos((offBy * Math.PI) / 180)) / 2;
   // Penalize high onshore speed beyond threshold
@@ -139,10 +127,10 @@ function computeSwellDirScore(
   const span = ((windowMaxDeg - windowMinDeg + 360) % 360);
   const min = windowMinDeg;
   const center = min + span / 2;
-  // Circular distance from the window center (0..180). Reuse angularDistance —
+  // Circular distance from the window center (0..180). Reuse angleDifference —
   // the previous inline `(center + 540)` wrap math was wrong and returned a
   // value >180 for every direction, zeroing swellDirScore even at window center.
-  const offFromCenter = angularDistance(waveDirectionDeg, center);
+  const offFromCenter = angleDifference(waveDirectionDeg, center);
   const inside = Math.max(0, span / 2 - offFromCenter);
   // Fade to 0 in the next 30° beyond the window
   const beyond = Math.max(0, offFromCenter - span / 2);
