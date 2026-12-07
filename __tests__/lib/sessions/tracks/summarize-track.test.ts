@@ -154,6 +154,8 @@ describe("summarizeTrack for watch and FIT recordings", () => {
   // Recorded from summarizeTrack before the watch span rules existed; a normal surf must not move.
   const EXPECTED_NORMAL_WATCH = {
     inWaterStart: "2026-10-17T12:00:28.000Z", inWaterEnd: "2026-10-17T12:29:45.000Z",
+    // Both ends are on the sand, so the session span is the wave span.
+    sessionStart: "2026-10-17T12:00:28.000Z", sessionEnd: "2026-10-17T12:29:45.000Z",
     centroid: { lat: 37, lon: -121.99797994748914 }, gpsCoverage: 1, maxGapS: 1, sampleCount: 1800,
     waterTempC: 17, waterTempStartC: 18, waterTempEndC: 17, speedReliable: true,
   };
@@ -300,5 +302,73 @@ describe("summarizeTrack for watch and FIT recordings", () => {
     expect(scalars).toEqual(EXPECTED_NORMAL_WATCH);
     expect(createHash("sha256").update(JSON.stringify({ trackGeojson, speedSeries })).digest("hex"))
       .toBe(EXPECTED_NORMAL_WATCH_GEOMETRY_SHA256);
+  });
+
+  // Started in the lineup: 5 min sitting at 0 m, the surf drifts around 70 m, then a walk to the sand at -250 m.
+  function lineupThenSandMetres(second: number): number {
+    if (second < 300) return (second % 7) - 3;
+    if (second < 330) return (second - 300) * (70 / 30);
+    if (second < 1500) return 70 + 20 * Math.sin((second - 330) / 45);
+    if (second < 1700) return 70 - (second - 1500) * 1.6;
+    return -250 + (second % 5) - 2;
+  }
+
+  function metresTrack(metres: (second: number) => number, lockAfterS: number = 0): TrackSample[] {
+    return Array.from({ length: 1800 }, (_, second) => second < lockAfterS
+      ? sample(second, null, null)
+      : sample(second, LAT, east(metres(second))));
+  }
+
+  function asGpx(samples: TrackSample[]): NormalizedTrack {
+    const input = track(samples);
+    input.meta.format = "gpx";
+    return input;
+  }
+
+  it("counts a lineup start toward the session but not the wave span", () => {
+    const samples = metresTrack(lineupThenSandMetres);
+    const summary = summarizeTrack(watchTrack(samples));
+    expect(summary.sessionStart).toBe(samples[0].t);
+    expect(Date.parse(summary.inWaterStart)).toBeGreaterThan(Date.parse(samples[300].t));
+    // The walk to the sand is more than 120 m from the surf, so the end stays trimmed.
+    expect(summary.sessionEnd).toBe(summary.inWaterEnd);
+    expect(Date.parse(summary.sessionEnd)).toBeLessThan(Date.parse(samples[1700].t));
+  });
+
+  it("counts a lineup end toward the session but not the wave span", () => {
+    const samples = metresTrack(second => lineupThenSandMetres(1799 - second));
+    const summary = summarizeTrack(watchTrack(samples));
+    expect(summary.sessionEnd).toBe(samples[1799].t);
+    expect(Date.parse(summary.inWaterEnd)).toBeLessThan(Date.parse(samples[1499].t));
+    expect(summary.sessionStart).toBe(summary.inWaterStart);
+    expect(Date.parse(summary.sessionStart)).toBeGreaterThan(Date.parse(samples[100].t));
+  });
+
+  it("starts a lineup session at the first sample when GPS locks a few minutes in", () => {
+    const samples = metresTrack(lineupThenSandMetres, 140);
+    const summary = summarizeTrack(watchTrack(samples));
+    expect(summary.sessionStart).toBe(samples[0].t);
+    expect(Date.parse(summary.inWaterStart)).toBeGreaterThan(Date.parse(samples[300].t));
+  });
+
+  it("keeps every wave-span field of a lineup start equal to the 40 m trim", () => {
+    for (const samples of [metresTrack(lineupThenSandMetres),
+      metresTrack(second => lineupThenSandMetres(1799 - second))]) {
+      const { sessionStart: _watchStart, sessionEnd: _watchEnd, ...watchWaveSpan } = summarizeTrack(watchTrack(samples));
+      const { sessionStart: _fileStart, sessionEnd: _fileEnd, ...fileWaveSpan } = summarizeTrack(asGpx(samples));
+      expect(watchWaveSpan).toEqual(fileWaveSpan);
+    }
+  });
+
+  it.each(["fit", "gpx"] as const)("gives a %s surf no session span beyond its wave span", format => {
+    for (const samples of [metresTrack(lineupThenSandMetres),
+      metresTrack(second => lineupThenSandMetres(1799 - second))]) {
+      const input = track(samples);
+      input.meta.format = format;
+      const summary = summarizeTrack(input);
+      expect([summary.sessionStart, summary.sessionEnd]).toEqual([summary.inWaterStart, summary.inWaterEnd]);
+      expect(summary.sessionStart).not.toBe(samples[0].t);
+      expect(summary.sessionEnd).not.toBe(samples[1799].t);
+    }
   });
 });
