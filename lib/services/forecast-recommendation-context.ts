@@ -13,6 +13,7 @@ import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { getDirectionDegrees } from "@/lib/utils/number-parsing";
 import { currentHourForecastRow, designateCurrentRow } from "@/lib/services/current-conditions/current-row";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 export type ForecastRecommendationType =
   | "best_window"
@@ -139,17 +140,12 @@ function normalizePeriod(value: string | null | undefined): string | null {
   return trimmed.toLowerCase().endsWith("s") ? trimmed : `${trimmed}s`;
 }
 
-function toFiniteNumber(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return value;
-}
-
 function displaySwellWindow(beach?: Beach): DisplaySwellWindow | null {
   if (!beach) return null;
-  const center = toFiniteNumber(
+  const center = finiteNumberOrNull(
     (beach as { swell_window_center_deg?: number | null }).swell_window_center_deg,
   );
-  const halfwidth = toFiniteNumber(
+  const halfwidth = finiteNumberOrNull(
     (beach as { swell_window_halfwidth_deg?: number | null }).swell_window_halfwidth_deg,
   );
   return center === null || halfwidth === null

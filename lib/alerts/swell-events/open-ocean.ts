@@ -1,6 +1,7 @@
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
 
 import { regionOffshorePoint } from "./gfs-tail";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 /**
  * The open-ocean swells behind a region's beach detections. Near-beach partitions (CDIP MOP points,
@@ -88,10 +89,6 @@ interface BeachRunShape {
   heightFt: number;
 }
 
-function finite(value: number | null | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 /** Points along the region beaches' mean facing, far enough out to be past the islands. */
 export function regionOpenOceanPoint(
   beaches: ReadonlyArray<{ lat: number; lon: number; aspect_deg: number | null; swell_window_center_deg?: number | null }>,
@@ -106,9 +103,9 @@ export function samplesFromHourly(hourly: OpenOceanHourly | undefined): OpenOcea
     const atMs = seconds * 1000;
     if (new Date(atMs).getUTCHours() % SAMPLE_STEP_HOURS !== 0) return [];
     const parts = PARTITIONS.flatMap(([heightKey, periodKey, directionKey]): OpenOceanPart[] => {
-      const heightM = finite(hourly?.[heightKey]?.[index]);
-      const periodS = finite(hourly?.[periodKey]?.[index]);
-      const directionDeg = finite(hourly?.[directionKey]?.[index]);
+      const heightM = finiteNumberOrNull(hourly?.[heightKey]?.[index]);
+      const periodS = finiteNumberOrNull(hourly?.[periodKey]?.[index]);
+      const directionDeg = finiteNumberOrNull(hourly?.[directionKey]?.[index]);
       if (heightM === null || periodS === null || directionDeg === null || periodS <= 0) return [];
       const heightFt = heightM * FEET_PER_METER;
       return heightFt >= MIN_PART_HEIGHT_FT ? [{ heightFt, periodS, directionDeg }] : [];

@@ -5,6 +5,7 @@
  */
 
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 /** intro: planet with the idle turn. intro-still: planet, no turn (reduced motion). */
 export type MapGlobeMode = "off" | "projection" | "intro" | "intro-still";
@@ -333,8 +334,6 @@ function latOfY(y: number, worldSize: number): number {
   const n = Math.PI * (1 - (2 * y) / worldSize);
   return (Math.atan(Math.sinh(n)) * 180) / Math.PI;
 }
-
-const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /**
  * The centre a region dive flies to, at the region's own zoom. A fixed centre can leave
