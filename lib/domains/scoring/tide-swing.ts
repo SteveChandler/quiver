@@ -5,6 +5,7 @@
  * Tide alone never takes a call below FAIR: every ceiling here is >= 55.
  */
 
+import { finiteNumberOrNull } from '@/lib/utils/guards';
 import { zonedFormatter } from '@/lib/utils/zoned-formatter';
 import type { ConditionsSnapshot } from '../conditions/types';
 import type { SpotProfile, TidePreferences } from '../spot-profile/types';
@@ -15,7 +16,6 @@ import {
   tideBackInRangeCopy,
   tideLeavesRangeCopy,
 } from './tide-copy';
-import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 /** Band edges are approximate; ignore the first quarter foot outside them. */
 export const TIDE_BAND_TOLERANCE_FT = 0.25;

@@ -8,7 +8,10 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/** The value when it is a finite number, else null. Strings are not parsed. */
+/**
+ * The value when it is a finite number, else null. Strings are not parsed, so
+ * this does not replace the helpers that call Number() or parseFloat().
+ */
 export function finiteNumberOrNull(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return isFiniteNumber(value) ? value : null;
 }
