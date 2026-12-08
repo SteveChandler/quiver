@@ -631,7 +631,8 @@ export class EnhancedForecastService {
         continue;
       }
 
-      // A thrown fetch rejects here, as before: only a missing or stale reading moves on.
+      // fetchWaterTemperature returns null on a request error, so a timeout also
+      // moves on to the next station; only a throw from elsewhere rejects here.
       const observation = await withRetry(() => this.readCOOPSWaterTemp(beach, stationId, stationKm));
       if (observation) return observation;
     }
