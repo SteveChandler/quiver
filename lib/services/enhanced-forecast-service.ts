@@ -3,6 +3,8 @@ import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { fetchWaterTemperature } from "@/lib/services/noaa-coops/api-client";
 import { getStationDistanceKm } from "@/lib/services/noaa-coops/station-resolver";
 import { COOPS_STATION_DETAILS } from "@/lib/services/noaa-coops/constants/station-coordinates";
+import { COOPS_WATER_TEMP_FALLBACKS } from "@/lib/services/noaa-coops/constants/water-temp-fallbacks";
+import { isWaterTempStationFallbackEnabled } from "@/lib/flags/water-temp-station-fallback";
 import type { Coordinates } from "@/lib/types/coordinates";
 import { bearingFromTo, calculateDistance } from "@/lib/utils/distance-utils";
 import { getNearestTideStation } from "@/lib/services/noaa-tide-service";
@@ -600,61 +602,78 @@ export class EnhancedForecastService {
 
   /**
    * Fetch the latest CO-OPS water temperature for a beach.
-   * Uses the CO-OPS station resolver to find the mapped station,
-   * then fetches the latest water_temperature reading.
+   * Reads the tide station from the CO-OPS resolver, then, when it gives no
+   * reading, each station COOPS_WATER_TEMP_FALLBACKS lists for it.
    */
   private async fetchCOOPSWaterTemp(beach: Beach): Promise<WaterTempObservation | null> {
     const { lat, lon } = beach;
     if (lat == null || lon == null) return null;
     if (!hasNoaaTideCoverage(beach)) return null;
 
-    const stationId = this.dataSourceManager
+    const tideStationId = this.dataSourceManager
       .getCOOPSService()
       .getStationForLocation(beach.name, lat, lon);
+    // The tide station can lack a water sensor or lose it for weeks (Newport Bay
+    // Entrance, Golden Gate); without a next station the row fell to the estimate.
+    const stationIds = isWaterTempStationFallbackEnabled()
+      ? [tideStationId, ...(COOPS_WATER_TEMP_FALLBACKS[tideStationId] ?? [])]
+      : [tideStationId];
 
-    // Past its name matches the resolver falls back to the nearest region at
-    // any range: Scorpion Bay (San Juanico) resolves to San Diego, 850 km
-    // north. A station too far away to share this beach's water is no reading.
-    const stationKm = getStationDistanceKm(stationId, lat, lon);
-    if (stationKm === null || stationKm > EnhancedForecastService.COOPS_WATER_TEMP_MAX_KM) {
+    for (const stationId of stationIds) {
+      // Past its name matches the resolver falls back to the nearest region at
+      // any range: Scorpion Bay (San Juanico) resolves to San Diego, 850 km
+      // north. A station too far away to share this beach's water is no reading.
+      const stationKm = getStationDistanceKm(stationId, lat, lon);
+      if (stationKm === null || stationKm > EnhancedForecastService.COOPS_WATER_TEMP_MAX_KM) {
+        log.debug(
+          `CO-OPS station ${stationId} is ${stationKm === null ? "unlocated" : `${Math.round(stationKm)} km`} from ${beach.name}, skipping water temp`
+        );
+        continue;
+      }
+
+      // fetchWaterTemperature returns null on a request error, so a timeout also
+      // moves on to the next station; only a throw from elsewhere rejects here.
+      const observation = await withRetry(() => this.readCOOPSWaterTemp(beach, stationId, stationKm));
+      if (observation) return observation;
+    }
+    return null;
+  }
+
+  private async readCOOPSWaterTemp(
+    beach: Beach,
+    stationId: string,
+    stationKm: number,
+  ): Promise<WaterTempObservation | null> {
+    const result = await fetchWaterTemperature(stationId);
+
+    if (!result) {
+      return null;
+    }
+
+    // Staleness check
+    const observedAtMs = new Date(result.observedAt).getTime();
+    const obsAge = Date.now() - observedAtMs;
+    const stalenessMs =
+      EnhancedForecastService.COOPS_STALENESS_HOURS * 60 * 60 * 1000;
+    if (obsAge > stalenessMs) {
       log.debug(
-        `CO-OPS station ${stationId} is ${stationKm === null ? "unlocated" : `${Math.round(stationKm)} km`} from ${beach.name}, skipping water temp`
+        `CO-OPS water temp for ${beach.name} from ${stationId} is stale (${Math.round(obsAge / 3600000)}h old), skipping`
       );
       return null;
     }
 
-    return withRetry(async () => {
-      const result = await fetchWaterTemperature(stationId);
-
-      if (!result) {
-        return null;
-      }
-
-      // Staleness check
-      const observedAtMs = new Date(result.observedAt).getTime();
-      const obsAge = Date.now() - observedAtMs;
-      const stalenessMs =
-        EnhancedForecastService.COOPS_STALENESS_HOURS * 60 * 60 * 1000;
-      if (obsAge > stalenessMs) {
-        log.debug(
-          `CO-OPS water temp for ${beach.name} is stale (${Math.round(obsAge / 3600000)}h old), skipping`
-        );
-        return null;
-      }
-
-      const station = COOPS_STATION_DETAILS[stationId];
-      return {
-        tempC: result.tempC,
-        station: {
-          water_temp_station_id: stationId,
-          ...(station?.name && { water_temp_station_name: station.name }),
-          ...getWaterTempStationLocation(beach, station, stationKm),
-          ...(Number.isFinite(observedAtMs) && {
-            water_temp_observed_at: new Date(observedAtMs).toISOString(),
-          }),
-        },
-      };
-    });
+    const station = COOPS_STATION_DETAILS[stationId];
+    return {
+      tempC: result.tempC,
+      station: {
+        water_temp_station_id: stationId,
+        ...(station?.name && { water_temp_station_name: station.name }),
+        ...getWaterTempStationLocation(beach, station, stationKm),
+        ...(Number.isFinite(observedAtMs) && {
+          water_temp_observed_at: new Date(observedAtMs).toISOString(),
+        }),
+      },
+    };
   }
 
   /**
