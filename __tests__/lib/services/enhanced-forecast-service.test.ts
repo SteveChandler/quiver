@@ -521,4 +521,37 @@ describe("observed water temperature station fields", () => {
       station: { water_temp_station_bearing: direction.split(" ")[0] },
     });
   });
+
+  describe("when only the mapped NDBC buoy has a reading", () => {
+    const buoyStation = {
+      water_temp_station_id: "44099",
+      water_temp_station_name: "Cape Henry, VA",
+      water_temp_station_km: 23.5,
+      water_temp_station_bearing: "NE",
+      water_temp_observed_at: "2026-09-03T11:26:00.000Z",
+    };
+
+    it("saves the buoy reading and its own station fields in every row", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("57°F", {
+        water_temp_source: "ndbc",
+        ...buoyStation,
+      }));
+    });
+
+    it("keeps a CO-OPS reading and its station over the buoy", async () => {
+      mockCOOPS(coopsObservedAt);
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", expectedCOOPS));
+    });
+
+    it("logs a failed buoy read and keeps the estimate", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockRejectedValue(new Error("wave_station_observations read failed"));
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+      expectConsoleErrors([/wave_station_observations read failed/]);
+    });
+  });
 });
