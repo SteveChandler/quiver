@@ -93,7 +93,7 @@ const emptyBulkForecastResponse = {
 };
 
 const HOURLY_TIMELINE_SELECT =
-  "beach_id, forecast_at, swell_height_om, swell_period_om, swell_direction_om, wave_direction_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_speed, wind_direction_deg" as const;
+  "beach_id, forecast_at, swell_height_om, swell_period_om, swell_direction_om, wave_direction_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, wind_speed, wind_direction_deg" as const;
 
 const SWELL_TIMELINE_HOUR_OFFSETS = [0, 3, 6, 9, 12] as const;
 const HOURLY_SWELL_TIMELINE_HOUR_OFFSETS = Array.from(

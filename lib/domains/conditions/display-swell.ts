@@ -1,6 +1,7 @@
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { angleDifference } from "@/lib/domains/shared";
 import { cardinalToDegrees } from "@/lib/services/forecast/forecast-transformer";
+import { pickDominantSwell, rowSwellPartitions } from "./dominant-swell";
 
 
 export type DisplaySwellRow = {
@@ -12,6 +13,12 @@ export type DisplaySwellRow = {
   swell_1_height?: string | null;
   swell_1_period?: string | null;
   swell_1_direction?: string | null;
+  swell_2_height?: string | null;
+  swell_2_period?: string | null;
+  swell_2_direction?: string | null;
+  wind_wave_height?: string | null;
+  wind_wave_period?: string | null;
+  wind_wave_direction?: string | null;
   swell_height_om?: number | null;
   swell_period_om?: number | null;
   swell_direction_om?: number | null;
@@ -76,11 +83,16 @@ export function resolveDisplaySwell(
   row: DisplaySwellRow | null,
   window: DisplaySwellWindow | null,
 ): DisplaySwell {
-  const namedPeriod = parseNumber(row?.swell_1_period ?? row?.wave_period);
-  const namedDirection = cardinalToDegrees(
+  // The named swell is the dominant partition, the one the score reads
+  // (forecastToSnapshot). NOAA orders partitions by period, not energy, so
+  // swell_1 can be a small groundswell under a bigger windswell (quiver#644).
+  // Period, direction and height come from that one partition.
+  const dominant = pickDominantSwell(rowSwellPartitions(row));
+  const namedPeriod = dominant?.period ?? parseNumber(row?.swell_1_period ?? row?.wave_period);
+  const namedDirection = dominant?.direction ?? cardinalToDegrees(
     row?.swell_1_direction ?? row?.wave_direction,
   );
-  const namedHeight = parseNumber(row?.swell_1_height ?? row?.wave_height);
+  const namedHeight = dominant?.height ?? parseNumber(row?.swell_1_height ?? row?.wave_height);
   const waveDirectionOm = cardinalToDegrees(row?.wave_direction_om);
   const offshoreDirection = parseNumber(row?.swell_direction_om);
   const offshorePeriod = parseNumber(row?.swell_period_om);
