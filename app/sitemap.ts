@@ -24,6 +24,7 @@ import {
 import { slugifyAscii } from "@/lib/utils/text-utils";
 import { buildCitySlug } from "@/lib/seo/city-slug-utils";
 import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
+import { isMetroArea } from "@/lib/constants/metro-areas";
 import {
   getAllBlogPosts,
   getLatestBlogModifiedDate,
@@ -51,6 +52,7 @@ import {
   evaluateBeachIndexability,
   evaluateCityDataIntentIndexability,
   evaluateCityEditorialIndexability,
+  evaluateCityHubIndexability,
   isDataBackedCityIntent,
   toBeachEditorialInput,
   toCityEditorialInput,
@@ -803,15 +805,26 @@ async function getLocationRoutes(
         // valid beaches, even if no city page there passes the editorial gate.
         usaStates.add(stateSlug);
         const canonicalPath = `/${stateSlug}/${citySlug}`;
-        if (
-          !isCityRouteIndexable(
-            editorial,
-            null,
-            canonicalPath,
-            (location.beachCount ?? 0) >= 1 ||
-              Boolean((location as any).isMetro),
-          )
-        ) {
+        // The page renders a metro slug as the metro aggregate even when this
+        // row is the plain city, so only plain city hubs get the data rule.
+        // beachCount is the count the page shows: both read the same public
+        // beach rows for this city.
+        const rendersAsMetro =
+          Boolean((location as any).isMetro) || isMetroArea(citySlug);
+        const indexable = rendersAsMetro
+          ? isCityRouteIndexable(
+              editorial,
+              null,
+              canonicalPath,
+              (location.beachCount ?? 0) >= 1 ||
+                Boolean((location as any).isMetro),
+            )
+          : evaluateCityHubIndexability(
+              toCityEditorialInput(editorial?.editorial),
+              canonicalPath,
+              { beachCount: location.beachCount ?? 0, usCityHub: true },
+            ).indexable;
+        if (!indexable) {
           continue;
         }
         const locationUrl = `${baseUrl}${canonicalPath}`;
