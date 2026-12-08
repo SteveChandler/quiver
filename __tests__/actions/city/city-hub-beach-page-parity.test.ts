@@ -8,6 +8,8 @@ import type { Beach } from "@/types/database";
 
 jest.mock("server-only", () => ({}));
 jest.mock("next/server", () => ({ connection: jest.fn(async () => undefined) }));
+// Real unstable_rethrow and DynamicServerError, not the jest.setup mock.
+jest.mock("next/navigation", () => jest.requireActual("next/navigation"));
 // A cache window under the hub would lower its hourly ISR window.
 jest.mock("next/cache", () => ({ unstable_cache: jest.fn((fn: () => unknown) => fn) }));
 jest.mock("react", () => ({
@@ -132,6 +134,8 @@ import {
 } from "@/lib/utils/public-forecast-facts";
 import { formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { unstable_cache } from "next/cache";
+import { connection } from "next/server";
+import { DynamicServerError } from "next/dist/client/components/hooks-server-context";
 
 async function pageAndHub(): Promise<{ pageHeadline: string | null; hub: Awaited<ReturnType<typeof getCitySurfReport>> }> {
   const page = await getSpotSurfReportPublic(beachRow(BEACH_ID, "Pleasure Point"));
@@ -256,6 +260,15 @@ describe("city hub heights equal the beach page headline", () => {
       expect(error).toHaveBeenCalledWith("[getCitySurfReport] Query error:", {
         message: `Beach ${BEACH_ID} report unavailable`,
       });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("lets Next's dynamic-usage signal through instead of logging it", async () => {
+      const dynamicUsage = new DynamicServerError("Route /hi/waimea-kauai used `connection`");
+      (connection as jest.Mock).mockRejectedValueOnce(dynamicUsage);
+
+      await expect(getCitySurfReport("Santa Cruz", "CA")).rejects.toBe(dynamicUsage);
+      expect(error).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     });
   });

@@ -1,6 +1,7 @@
 "use server";
 
 import { cache } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { rankBeaches } from "@/lib/recommendations/selection";
@@ -329,6 +330,8 @@ async function fetchCitySurfReport(
       updatedAt,
     };
   } catch (err) {
+    // Next.js render-control errors (dynamic usage from the page report's connection()) must reach Next, not the log.
+    unstable_rethrow(err);
     logCitySurfReportError(err);
     return null;
   }
