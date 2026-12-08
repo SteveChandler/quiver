@@ -449,7 +449,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ),
       getBeachSubPageCoverage(allBeaches.map((beach) => beach.id)),
     ]);
-  const reviewedCityEditorial = await getReviewedCityEditorialContent();
+  const reviewedCityEditorialRows = await getReviewedCityEditorialContent();
+  // With the rows unknown, a rejection cannot be seen, so the city hub data
+  // rule stays off for this build.
+  const cityEditorialReadFailed = reviewedCityEditorialRows === null;
+  const reviewedCityEditorial = reviewedCityEditorialRows ?? [];
   const cityEditorialRoutes = new Map<string, CityEditorialRoute>();
   const selectedCityEditorial = new Map<
     string,
@@ -533,7 +537,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         beachSubPageCoverage,
       ),
     ),
-    getLocationRoutes(validCitySlugs, cityEditorialRoutes),
+    getLocationRoutes(validCitySlugs, cityEditorialRoutes, cityEditorialReadFailed),
     buildIntentRoutes(cityEditorialRoutes),
     Promise.resolve(getGuideRoutes()),
     Promise.resolve(
@@ -719,6 +723,7 @@ export function buildBeachRoutes(
 async function getLocationRoutes(
   validCitySlugs: Set<string>,
   cityEditorialRoutes: Map<string, CityEditorialRoute>,
+  cityEditorialReadFailed = false,
 ): Promise<MetadataRoute.Sitemap> {
   const response = await getAllBeachLocations();
   if (!response.success || !response.data) {
@@ -822,7 +827,11 @@ async function getLocationRoutes(
           : evaluateCityHubIndexability(
               toCityEditorialInput(editorial?.editorial),
               canonicalPath,
-              { beachCount: location.beachCount ?? 0, usCityHub: true },
+              {
+                beachCount: location.beachCount ?? 0,
+                usCityHub: true,
+                editorialReadFailed: cityEditorialReadFailed,
+              },
             ).indexable;
         if (!indexable) {
           continue;

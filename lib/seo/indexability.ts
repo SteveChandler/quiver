@@ -399,6 +399,11 @@ interface CityHubCoverage {
    * beaches in a way the sitemap does not reproduce, so they stay editorial.
    */
   usCityHub: boolean;
+  /**
+   * The editorial lookup failed. A rejection could be hidden, so the data rule
+   * does not apply and the hub keeps its editorial decision.
+   */
+  editorialReadFailed?: boolean;
 }
 
 /**
@@ -429,6 +434,7 @@ export function evaluateCityHubIndexability(
 
   if (
     !hub.usCityHub ||
+    hub.editorialReadFailed ||
     process.env.CITY_HUB_DATA_INDEX?.trim() === "false" ||
     hub.beachCount < CITY_HUB_DATA_INDEX_MIN_BEACHES
   ) {

@@ -34,7 +34,7 @@ jest.mock("@/actions/city/best-time-actions", () => ({
 
 jest.mock("@/actions/city/city-editorial-actions", () => ({
   getReviewedCityEditorialContent: jest.fn(),
-  getCityEditorialContent: jest.fn(),
+  getCityEditorialRead: jest.fn(),
 }));
 
 jest.mock("@/lib/seo/forecast-indexability", () => ({
@@ -71,7 +71,7 @@ import {
 } from "@/actions/beach/beach-location-list-actions";
 import { getBeaches } from "@/actions/beach/beach-query-actions";
 import {
-  getCityEditorialContent,
+  getCityEditorialRead,
   getReviewedCityEditorialContent,
 } from "@/actions/city/city-editorial-actions";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -147,7 +147,7 @@ describe("US city hub data rule: page metadata and sitemap agree", () => {
       from: jest.fn(() => emptyCoverageQuery()),
     });
     (getReviewedCityEditorialContent as jest.Mock).mockResolvedValue([]);
-    (getCityEditorialContent as jest.Mock).mockResolvedValue(null);
+    (getCityEditorialRead as jest.Mock).mockResolvedValue({ editorial: null, readFailed: false });
     (getBeaches as jest.Mock).mockResolvedValue({
       success: true,
       data: HUBS.flatMap(beachesFor),
@@ -227,6 +227,22 @@ describe("US city hub data rule: page metadata and sitemap agree", () => {
 
     expect(paths.has(hubPath(THREE_BEACH_HUB))).toBe(false);
     expect(metadata.robots).toMatchObject({ index: false });
+  });
+
+  it("keeps a three-beach hub noindex when its editorial read fails", async () => {
+    (getCityEditorialRead as jest.Mock).mockResolvedValue({ editorial: null, readFailed: true });
+
+    const metadata = await hubMetadata(THREE_BEACH_HUB);
+
+    expect(metadata.robots).toMatchObject({ index: false });
+  });
+
+  it("leaves the three-beach hub out of the sitemap when the editorial read fails", async () => {
+    (getReviewedCityEditorialContent as jest.Mock).mockResolvedValue(null);
+
+    const paths = await sitemapPaths();
+
+    expect(paths.has(hubPath(THREE_BEACH_HUB))).toBe(false);
   });
 
   it.each([[true], [false]])(

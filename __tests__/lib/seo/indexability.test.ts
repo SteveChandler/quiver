@@ -271,6 +271,26 @@ describe("evaluateCityHubIndexability", () => {
     ).toEqual({ indexable: true, reason: "city-hub-data" });
   });
 
+  it("skips the data rule when the editorial read failed", () => {
+    expect(
+      evaluateCityHubIndexability(null, unprotectedPath, {
+        beachCount: 10,
+        usCityHub: true,
+        editorialReadFailed: true,
+      }),
+    ).toEqual({ indexable: false, reason: "unproven" });
+  });
+
+  it("keeps GSC protection when the editorial read failed", () => {
+    expect(
+      evaluateCityHubIndexability(null, protectedPath, {
+        beachCount: 10,
+        usCityHub: true,
+        editorialReadFailed: true,
+      }),
+    ).toEqual({ indexable: true, reason: "gsc-protected" });
+  });
+
   it("keeps a two-beach hub unproven", () => {
     expect(
       evaluateCityHubIndexability(null, unprotectedPath, {
