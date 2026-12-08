@@ -79,3 +79,12 @@ describe('call words come from each beach page call', () => {
     expect(screen.queryByText(/Surf score/i)).not.toBeInTheDocument();
   });
 });
+
+it('counts one spot in the singular', () => {
+  const only = report.beaches[0];
+  render(view({ ...report, bestBeach: only, beaches: [only] }));
+  expect(screen.getByText('Best of 1 San Diego spot')).toBeInTheDocument();
+  cleanup();
+  render(view({ ...report, bestBeach: only, beaches: [only, { ...only, beachId: 'b' }] }));
+  expect(screen.getByText('Best of 2 San Diego spots')).toBeInTheDocument();
+});

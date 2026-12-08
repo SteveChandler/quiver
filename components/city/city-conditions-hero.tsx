@@ -10,6 +10,7 @@ import { AlertCaptureCta } from "@/components/seo/alert-capture-cta";
 import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
 import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
+import { pluralize } from "@/lib/seo/content-helpers";
 import { SCORE_LABEL_INK, SCORE_LABEL_PAPER_WASH } from "@/components/forecast/score-band-call";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import type { CitySurfReportSummary, CityBeachCondition } from "@/actions/city/city-conditions-actions";
@@ -113,7 +114,7 @@ export function CityConditionsHero({
           <div className="rounded-xl border border-ocean-blue/25 bg-gradient-to-br from-[#E8EDF5] via-[#FBF6E8] to-[#F7E8C7] p-4 shadow-sm">
             <div className="mb-4 min-w-0">
               <span className="mb-2 inline-flex rounded-full bg-ocean-blue/10 px-2.5 py-1 text-xs font-semibold text-ocean-blue">
-                Best of {report.beaches.length} {cityName} spots
+                Best of {report.beaches.length} {cityName} {pluralize("spot", report.beaches.length)}
               </span>
               <h3 className="text-lg font-bold text-gray-900">
                 {best.beachName}
