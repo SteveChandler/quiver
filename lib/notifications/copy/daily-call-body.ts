@@ -2,9 +2,14 @@ import { resolveWindDirection } from "@/lib/alerts/degree-utils";
 import { boardSizeSentence } from "@/lib/alerts/swell-outlook/first-sighting";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
+import {
+  displaySwellPeriodSeconds,
+  type DisplaySwellBeach,
+  type DisplaySwellRow,
+} from "@/lib/domains/conditions/display-swell";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
-import { bandRangeLabel, forecastBandRange } from "@/lib/formatters/wave-height-bands";
+import { bandRangeLabel, forecastBandRange, sizeWordBands } from "@/lib/formatters/wave-height-bands";
 import {
   comparisonNamesReason, formatClock12, LIGHT_WIND_MPH, limitSentence, windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
@@ -19,7 +24,7 @@ import { zonedFormatter } from "@/lib/utils/zoned-formatter";
  * missing is left out.
  */
 
-const DAILY_CALL_BODY_MAX_CHARS = 240;
+export const DAILY_CALL_BODY_MAX_CHARS = 240;
 /** Below this a period is not named in the push. */
 const NAMED_PERIOD_S = 10;
 const NOON_MINUTES = 12 * 60;
@@ -30,7 +35,7 @@ const TIDE_ROW_EDGE_MS = 60 * 60_000;
 const FIRST_LIGHT_BEFORE_SUNRISE_MS = 30 * 60_000;
 const LAST_LIGHT_AFTER_SUNSET_MS = 20 * 60_000;
 
-export interface DailyCallBodyRow {
+export interface DailyCallBodyRow extends Omit<DisplaySwellRow, "wave_height" | "wave_period"> {
   forecast_at: string;
   wave_height?: string | number | null;
   wave_period?: string | number | null;
@@ -40,7 +45,7 @@ export interface DailyCallBodyRow {
   tide_status?: string | null;
 }
 
-export interface DailyCallBodyBeach {
+export interface DailyCallBodyBeach extends DisplaySwellBeach {
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
   aspect_deg: number | null;
@@ -88,8 +93,15 @@ function numberOf(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** The swell period the app shows for this row at this beach (not the raw wave_period column). */
+export function shownPeriodSeconds(row: DailyCallBodyRow, beach: DailyCallBodyBeach): number | null {
+  const text = (value: string | number | null | undefined): string | null =>
+    value === null || value === undefined ? null : String(value);
+  return displaySwellPeriodSeconds({ ...row, wave_height: text(row.wave_height), wave_period: text(row.wave_period) }, beach);
+}
+
 /** "4–5 ft", the range swellPhrase and the app show; "Flat" at or below zero. */
-function rangeText(heightFt: number): string {
+export function rangeText(heightFt: number): string {
   return formatWaveHeightRange(heightFt).replace("-", "–").replace(/ft$/, " ft");
 }
 
@@ -98,9 +110,9 @@ function rangeText(heightFt: number): string {
  * "0–1 ft" spans native's flat and ankle bands; a push names the ankle band alone.
  */
 function heightWord(range: string, heightFt: number): string {
-  const bands = forecastBandRange(range, heightFt);
-  if (!bands || bands.high === "flat") return "Flat";
-  const label = bandRangeLabel(bands.low === "flat" ? { low: bands.high, high: bands.high } : bands);
+  const bands = sizeWordBands(range, heightFt);
+  if (!bands) return "Flat";
+  const label = bandRangeLabel(bands);
   return bands.high === "overhead" || bands.high === "double_overhead" ? label : `${label} high`;
 }
 
@@ -112,7 +124,7 @@ function isOffshore(row: DailyCallBodyRow, beach: DailyCallBodyBeach): boolean {
 
 const minuteFormatter = zonedFormatter("en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
 
-function localMinutes(iso: string, timezone: string): number {
+export function localMinutes(iso: string, timezone: string): number {
   const parts = minuteFormatter(timezone).formatToParts(new Date(iso));
   const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
   return hour * 60 + Number(parts.find((part) => part.type === "minute")?.value ?? 0);
@@ -181,16 +193,49 @@ function windClause(input: DailyCallBodyInput): string | null {
   return speed < LIGHT_WIND_MPH ? "with light offshore wind" : `with ${Math.round(speed)} mph offshore wind`;
 }
 
-function conditionsSentence(input: DailyCallBodyInput): string | null {
+/**
+ * The conditions sentence's two halves: the size ("Chest high, 3–4 ft at 12s") and the wind clause
+ * ("with light offshore wind all morning"). Null when the wave size or the wind is missing.
+ */
+export function conditionsParts(input: DailyCallBodyInput): { size: string; wind: string } | null {
   const height = numberOf(input.sourceForecast.wave_height);
   if (height === null) return null;
   const wind = windClause(input);
   if (wind === null) return null;
-  const period = numberOf(input.sourceForecast.wave_period);
+  const period = shownPeriodSeconds(input.sourceForecast, input.beach);
   const periodText = period !== null && period >= NAMED_PERIOD_S ? ` at ${Math.round(period)}s` : "";
   const range = rangeText(height);
-  if (range === "Flat") return `Flat${periodText}, ${wind}.`;
-  return `${heightWord(range, height)}, ${range}${periodText}, ${wind}.`;
+  if (range === "Flat") return { size: `Flat${periodText}`, wind };
+  return { size: `${heightWord(range, height)}, ${range}${periodText}`, wind };
+}
+
+function conditionsSentence(input: DailyCallBodyInput): string | null {
+  const parts = conditionsParts(input);
+  return parts ? `${parts.size}, ${parts.wind}.` : null;
+}
+
+/** The size word the body prints for a height ("Shoulder high" for 4.3 ft); the app names the same band. */
+export function heightWordForFt(heightFt: number): string {
+  const range = rangeText(heightFt);
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
+}
+
+/** The size word for a range text the body or the app shows ("4–6 ft" reads "Shoulder to head high"). */
+export function heightWordForRange(range: string, heightFt: number): string {
+  return range === "Flat" ? "Flat" : heightWord(range, heightFt);
+}
+
+/** The top band of the height word the body prints for this height ("waist" for "Waist high, 2–3 ft"). */
+export function heightWordTopBand(heightFt: number): string {
+  const range = rangeText(heightFt);
+  if (range === "Flat") return "flat";
+  return forecastBandRange(range, heightFt)?.high ?? "flat";
+}
+
+/** The beach's own reading of a row's wind, by the classification the body uses for "offshore". */
+export function rowWindSide(row: DailyCallBodyRow, beach: DailyCallBodyBeach): "offshore" | "onshore" | "cross-shore" | null {
+  if (row.wind_direction_deg == null) return null;
+  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, beach.wind_offshore_tol_deg, beach.aspect_deg);
 }
 
 interface TideTurn {
@@ -274,6 +319,11 @@ function tideFromRows(rows: readonly DailyCallBodyRow[] | null, window: DailyCal
   return null;
 }
 
+/** The tide through the window, from the station table, then the samples, then the serving rows; null when none can say it. */
+export function tideStatement(input: DailyCallBodyInput): string | null {
+  return tideFromStation(input) ?? tideFromSamples(input) ?? tideFromRows(input.servingForecasts, input.window);
+}
+
 /**
  * An end driver is a real cause, so its limitSentence stays; a tide driver already speaks for the tide.
  * Otherwise the window's end is only the end of a display block, so no "Good until" is written.
@@ -285,7 +335,7 @@ function limitAndTideClauses(input: DailyCallBodyInput): { clauses: Array<{ kind
     return { clauses: [{ kind: "tide", text: limitSentence(window.drivers, window.end, timezone) }], tideMissing: false };
   }
   const limit = end ? [{ kind: "limit" as const, text: limitSentence(window.drivers, window.end, timezone) }] : [];
-  const tide = tideFromStation(input) ?? tideFromSamples(input) ?? tideFromRows(input.servingForecasts, window);
+  const tide = tideStatement(input);
   return {
     clauses: [...limit, ...(tide ? [{ kind: "tide" as const, text: tide }] : [])],
     tideMissing: tide === null,
@@ -300,12 +350,14 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
   const conditions = conditionsSentence(input);
   if (conditions === null) return null;
   const limitAndTide = limitAndTideClauses(input);
+  // Size and wind, then the tide, then the comparison: the iOS banner shows about two lines, so the
+  // tide time must come before a comparison.
   const clauses: Array<{ kind: ClauseKind; text: string }> = [
+    { kind: "conditions", text: conditions },
+    ...limitAndTide.clauses,
     // "Rated higher than X today" names no reason, so as its own sentence it says nothing the surfer can use.
     ...(input.comparison && comparisonNamesReason(input.comparison)
       ? [{ kind: "comparison" as const, text: `${input.comparison}.` }] : []),
-    { kind: "conditions", text: conditions },
-    ...limitAndTide.clauses,
     ...(input.boardClass ? [{ kind: "board" as const, text: boardSizeSentence(input.boardClass) }] : []),
     ...(input.hazardSentence ? [{ kind: "hazard" as const, text: input.hazardSentence }] : []),
   ];

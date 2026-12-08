@@ -80,7 +80,6 @@ import { getBeachesForRegion } from "@/lib/utils/regional-forecast-utils";
 import { buildBuoySitemapEntries } from "@/lib/buoy-pages/sitemap-routes";
 import { listStations } from "@/lib/services/wave-stations";
 import { isLiveCamBeach } from "@/lib/media/cam-directory";
-import { isLandingRefreshV2Enabled } from "@/lib/flags/landing-refresh-v2";
 
 const baseUrl = (
   process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
@@ -610,9 +609,9 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
 
   return [
     ...staticRoutes,
-    // With the v2 home page on, /download redirects to /.
+    // /download redirects to /.
     ...SITEMAP_ACQUISITION_ROUTES.filter(
-      (route) => route.path !== "/download" || !isLandingRefreshV2Enabled(),
+      (route) => route.path !== "/download",
     ).map((route) => ({
       url: `${baseUrl}${route.path}`,
       lastModified: route.lastModified,

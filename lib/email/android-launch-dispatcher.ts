@@ -10,7 +10,7 @@ import { generateEmailUnsubscribeToken } from "@/lib/alerts/email-token";
 // Skips are cheap, but one run must still end well inside the route's time limit.
 const MAX_CLAIMS_PER_RUN = 200;
 
-export function androidLaunchEnabled(): boolean {
+function androidLaunchEnabled(): boolean {
   return process.env.ANDROID_LAUNCH_EMAIL_ENABLED === "true";
 }
 

@@ -7,7 +7,7 @@ import {
   validateForecastAccuracyReport,
   type ForecastAccuracyReport,
 } from "./forecast-accuracy-report-validate";
-import { isRecord } from "../lib/utils/guards";
+import { finiteNumberOrNull, isRecord } from "../lib/utils/guards";
 
 const DEFAULT_MIN_GATE_SAMPLES = 75;
 const DEFAULT_MAX_REPORT_AGE_HOURS = 24;
@@ -625,7 +625,7 @@ function normalizeSubsetMetadata(
 
   const summary = isRecord(output.summary) ? output.summary : null;
   if (summary) {
-    const avgTimePerBeachMs = parseFiniteNumber(
+    const avgTimePerBeachMs = finiteNumberOrNull(
       summary.avg_time_per_beach_ms
     );
     output.summary = {
@@ -656,10 +656,6 @@ function normalizeSubsetMetadata(
   }
 
   return output;
-}
-
-function parseFiniteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function isNonNegativeInteger(value: unknown): value is number {

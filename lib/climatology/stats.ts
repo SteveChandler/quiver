@@ -1,3 +1,4 @@
+import { angleDifference as angularDistance } from "@/lib/domains/shared/angle-utils";
 import { METERS_TO_FEET as M_TO_FT } from "@/lib/utils/unit-conversions";
 import { MIN_STATION_MONTHS } from "./coverage";
 import {
@@ -40,14 +41,11 @@ export function percentile(values: number[], p: number): number {
   return sorted[rank - 1];
 }
 
+export { angularDistance };
+
 export function sectorOf(deg: number): Sector {
   const normalized = ((deg % 360) + 360) % 360;
   return SECTORS[Math.round(normalized / 45) % SECTORS.length];
-}
-
-export function angularDistance(a: number, b: number): number {
-  const diff = (((a - b) % 360) + 360) % 360;
-  return diff > 180 ? 360 - diff : diff;
 }
 
 /** Wind direction is where it blows from; the shore normal points out to sea. */

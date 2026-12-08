@@ -17,13 +17,13 @@ import { LandingStoreButtons, LandingStoreTextButtons } from "./store-badge";
  * Captures from the live Android app (Pixel 8 Pro, 2026-12-04), cropped below
  * the status bar. Layout does not depend on their pixel size.
  */
-export const LANDING_TOUR_SCREENS = {
+const LANDING_TOUR_SCREENS = {
   whenToGo: "/images/landing-v2/when-to-go.webp",
   weekScout: "/images/landing-v2/week-scout.webp",
   yourForecast: "/images/landing-v2/your-forecast.webp",
 } as const;
 
-export const LANDING_TOUR_SLIDES = [
+const LANDING_TOUR_SLIDES = [
   {
     tab: "When to go",
     title: "Know when to go.",
@@ -50,7 +50,7 @@ export const LANDING_TOUR_SLIDES = [
   },
 ] as const;
 
-export const LANDING_TOUR_PRO_MARK = "Pro · 14-day free trial";
+const LANDING_TOUR_PRO_MARK = "Pro · 14-day free trial";
 
 function prefersReducedMotion(): boolean {
   return (

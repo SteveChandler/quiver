@@ -6,6 +6,7 @@
  */
 
 import type { EnhancedForecastEntity } from "@/types/forecast";
+import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import {
   resolveWindOrientation,
   type WindOrientationSource,
@@ -102,16 +103,6 @@ export function parseNumericValue(
 // ---------------------------------------------------------------------------
 // classifyWindDirection
 // ---------------------------------------------------------------------------
-
-/**
- * Angular difference between two compass bearings, capped at 180°.
- * Mirrors `angleDifference` in lib/scoring/surf-conditions-scorer.ts.
- */
-function angleDifference(a: number, b: number): number {
-  let diff = Math.abs(a - b) % 360;
-  if (diff > 180) diff = 360 - diff;
-  return diff;
-}
 
 /**
  * Classify observed wind direction relative to a beach's offshore bearing.

@@ -255,11 +255,11 @@ export function UnifiedAuthModal({
 
   // Reset form when modal opens/closes
   useEffect(() => {
+    setActiveMode(initialMode);
     if (isOpen) {
       authActionTakenRef.current = false;
     } else {
       setView("providers");
-      setActiveMode(initialMode);
       setEmail("");
       setPassword("");
       setDisplayName("");

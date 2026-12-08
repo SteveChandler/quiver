@@ -6,7 +6,7 @@
 import type { LatestWaveReading } from "@/lib/services/wave-stations/lookup";
 import type { WaveStationRow } from "@/lib/services/wave-stations/types";
 import { countryName, regionName } from "./geo-names";
-import { orEmptyWhenMissing, type BuoyPageSource } from "./source";
+import type { BuoyPageSource } from "./source";
 import { classifyStationStatus, evaluateStationIndexability, liveLimitMs, type StationStatus } from "./status";
 
 export interface HubStation {
@@ -54,7 +54,7 @@ interface RootHub {
 }
 
 export async function loadRootHub(source: BuoyPageSource, now: Date): Promise<RootHub | null> {
-  const stations = await orEmptyWhenMissing(() => source.listStations({}), []);
+  const stations = await source.listStations({});
   if (stations.length === 0) return null;
   const nowMs = now.getTime();
   const counts = new Map<string, CountrySummary>();
@@ -100,10 +100,7 @@ export async function loadAreaHub(
 ): Promise<AreaHub | null> {
   const country = countryCode.toUpperCase();
   const region = regionCode?.toUpperCase() ?? null;
-  const stations = await orEmptyWhenMissing(
-    () => source.listStations({ country, ...(region ? { region } : {}) }),
-    [],
-  );
+  const stations = await source.listStations({ country, ...(region ? { region } : {}) });
   if (stations.length === 0) return null;
   const nowMs = now.getTime();
   const latest = await source.getLatestWaveObservations(stations);

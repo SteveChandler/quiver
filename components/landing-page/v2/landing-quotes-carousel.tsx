@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } fr
 
 import { LANDING_QUOTES } from "./landing-quotes";
 
-export const LANDING_QUOTE_INTERVAL_MS = 6000;
+const LANDING_QUOTE_INTERVAL_MS = 6000;
 
 /**
  * Changes every 6 s. Waits while the pointer or focus is on it. Stops for good

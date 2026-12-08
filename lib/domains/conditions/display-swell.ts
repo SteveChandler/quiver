@@ -41,6 +41,32 @@ function isInWindow(directionDeg: number | null, window: DisplaySwellWindow): bo
     && angleDifference(directionDeg, window.centerDeg) <= window.halfwidthDeg;
 }
 
+/** The beach fields that hold its swell window. */
+export interface DisplaySwellBeach {
+  swell_window_center_deg?: number | null;
+  swell_window_halfwidth_deg?: number | null;
+}
+
+/** The beach's swell window, or null when either field is not a finite number. */
+export function beachDisplaySwellWindow(beach: DisplaySwellBeach): DisplaySwellWindow | null {
+  const centerDeg = beach.swell_window_center_deg;
+  const halfwidthDeg = beach.swell_window_halfwidth_deg;
+  return typeof centerDeg === "number" && Number.isFinite(centerDeg)
+    && typeof halfwidthDeg === "number" && Number.isFinite(halfwidthDeg)
+    ? { centerDeg, halfwidthDeg }
+    : null;
+}
+
+/**
+ * The swell period (seconds) the app shows for a row at a beach: the display swell's period, or the
+ * raw wave_period when that resolution has no period (the same fallback as Week Scout's swell fields).
+ */
+export function displaySwellPeriodSeconds(row: DisplaySwellRow, beach: DisplaySwellBeach): number | null {
+  const display = resolveDisplaySwell(row, beachDisplaySwellWindow(beach));
+  if (formatDisplaySwellPeriod(display.periodSeconds) !== null) return display.periodSeconds;
+  return parseNumber(row.wave_period);
+}
+
 export function formatDisplaySwellPeriod(periodSeconds: number | null): string | null {
   if (periodSeconds === null || !Number.isFinite(periodSeconds) || periodSeconds <= 0) return null;
   return `${Math.round(periodSeconds * 10) / 10}s`;

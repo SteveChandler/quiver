@@ -168,7 +168,7 @@ describe("narrateRegionEvents", () => {
       ...Object.fromEntries(stormLines),
       a: "Sheltered from the west storm swell, with light wind in its window.",
       c: "Sheltered from the west storm swell, with light wind in its window.",
-      d: "Faces the west storm swell at an angle: knee-high and crumbly, with light wind in its window.",
+      d: "Faces the west storm swell at an angle: ankle-high and crumbly, with light wind in its window.",
     });
     // The early look has its hedged sentence and no beach lines.
     const early = byKey(events, EARLY.key);
@@ -479,7 +479,7 @@ describe("regional watch", () => {
       { beachId: "missing", exposure: "open", reason: null },
     ]);
     expect(watch[0]).toEqual({ beachId: "a", beachName: "Ocean Beach", exposure: "open", reason: null, days: [
-      { localDate: "2026-10-29", faceFt: "3 ft", why: "Faces the south-southwest groundswell dead on: chest-high, with light wind in its window." },
+      { localDate: "2026-10-29", faceFt: "3 ft", why: "Faces the south-southwest groundswell dead on: waist-high, with light wind in its window." },
       { localDate: "2026-10-30", faceFt: "3-4 ft", why: "Faces the south-southwest groundswell dead on: chest-high, with light wind in its window." },
     ] });
     expect(watch.find((item) => item.beachId === "d")!.days.map((day) => day.why)).toEqual(Array(3).fill(SSW_WHY.d));

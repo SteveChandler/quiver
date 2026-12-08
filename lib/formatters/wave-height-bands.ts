@@ -4,7 +4,9 @@
  * web sentence names the same band the app shows for the same range. Keep the two in step.
  */
 
-type WaveHeightBandId =
+import { bracketFaceHeightFeet } from "@/lib/formatters/surf-data";
+
+export type WaveHeightBandId =
   | "flat"
   | "ankle"
   | "knee"
@@ -101,4 +103,27 @@ export function forecastBandRange(
   }
   const band = bandForFt(forecastFt);
   return band ? { low: band, high: band } : null;
+}
+
+/**
+ * The bands a size word names for a range text: null when it is flat, and a range that starts flat
+ * names its top band alone ("0–1 ft" is ankle). The push body and the Home story both read this.
+ */
+export function sizeWordBands(range: string, heightFt: number): WaveHeightBandRange | null {
+  const bands = forecastBandRange(range, heightFt);
+  if (!bands || bands.high === "flat") return null;
+  return bands.low === "flat" ? { low: bands.high, high: bands.high } : bands;
+}
+
+/**
+ * The bands for a face span, read from the range the app shows for it (`bracketFaceHeightFeet`:
+ * 3.6–4.4 ft shows 3–5 ft; one height, 4 ft, shows 3–4 ft), as the push reads its range.
+ */
+export function sizeWordBandsForSpan(minFt: number, maxFt: number): WaveHeightBandRange | null {
+  return sizeWordBands(bracketFaceHeightFeet(minFt, maxFt), maxFt);
+}
+
+/** Every band from the range's low band to its high band, in size order. */
+export function bandIdsInRange(range: WaveHeightBandRange): WaveHeightBandId[] {
+  return WAVE_HEIGHT_BANDS.slice(bandIndex(range.low), bandIndex(range.high) + 1).map((band) => band.id);
 }

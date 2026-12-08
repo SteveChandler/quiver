@@ -14,6 +14,7 @@ import {
   isLearnedMatchState,
   isStarterMatchState,
 } from "@/lib/personalization/match-state-compat";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 export const STARTER_MATCH_BODY =
   "Your forecast gets more personal as you rate sessions.";
@@ -129,10 +130,6 @@ type MatchScoreRpcClient = Pick<SupabaseClient, "rpc">;
 
 function coerceCount(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-function coerceScore(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function hasDebugCopy(text: string): boolean {
@@ -485,7 +482,7 @@ export function resolveMatchScoreState({
       sessions_needed: sessionsNeeded,
       source: sourceForEligible(eligibilitySource, false),
       quality_band: "starter",
-      score: coerceScore(rpcResult.score),
+      score: finiteNumberOrNull(rpcResult.score),
       reason_type: "starter_preferences",
       reason_facts: reasonFactsFor(
         forecast,
@@ -509,7 +506,7 @@ export function resolveMatchScoreState({
     sessions_needed: 0,
     source: sourceForEligible(eligibilitySource, true),
     quality_band: qualityBandFor(sessionCount, rpcResult),
-    score: coerceScore(rpcResult.score),
+    score: finiteNumberOrNull(rpcResult.score),
     reason_type: "session_history",
     reason_facts: reasonFactsFor(forecast, sessionCount, 0, rpcResult, boardPick),
     latency_ms: 0,
