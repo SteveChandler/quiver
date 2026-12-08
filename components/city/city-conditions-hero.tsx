@@ -172,7 +172,7 @@ export function CityConditionsHero({
               target={`beach:${best.beachSlug}`}
               eyebrow={`${bestLabel(best)} · ${best.beachName}`}
               title={`Keep ${best.beachName} in reach.`}
-              description="Open this spot's forecast in the Quiver app to keep checking the wave, wind, and score after you leave the page."
+              description="Open this spot's forecast in the Quiver app to keep checking the wave and wind after you leave the page."
               ctaLabel={`Open ${best.beachName} in the app`}
               className="mt-4"
             />
