@@ -742,7 +742,9 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
     expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
+    // Every row of the day reads the same, so the countdown runs to last light,
+    // not to the 150-minute band's 13:30 (quiver#728).
+    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
     expect(now.displayWindowEnd!.getTime()).toBeLessThanOrEqual(Date.parse(LAST_LIGHT));
     // Raw bounds and the request-time peak still drive ranking and open-window checks.
@@ -759,7 +761,32 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
 
     expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T23:30:00.000Z');
+    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+  });
+
+  it('ends the NOW countdown at the row where conditions turn, not at the band (quiver#728)', async () => {
+    mockState.forecasts = rows.map((row) => (row.id === 'wed-17' ? { ...row, wave_height: '0.2' } : row));
+    jest.setSystemTime(new Date('2026-09-23T17:27:00Z')); // 10:27 PDT
+
+    const now = (await discoverNow()).recommendations[0].window;
+    const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
+
+    expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
+    // 11:00 and 14:00 read the same; the 17:00 row turns flat. Before: the band's 13:30.
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-24T00:00:00.000Z');
+    expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
+  });
+
+  it('keeps the band end when the conditions run is shorter than the band', async () => {
+    mockState.forecasts = rows.map((row) => (row.id === 'wed-14' ? { ...row, wave_height: '0.2' } : row));
+    jest.setSystemTime(new Date('2026-09-23T19:40:00Z')); // 12:40 PDT, in the 11:00 row
+
+    const now = (await discoverNow()).recommendations[0].window;
+    const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
+
+    // The 11:00 run ends at the 14:00 row; the display never runs past it.
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
+    expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
   it.each([
@@ -795,7 +822,8 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     expect(result.isDark).toBe(true);
     expect(result.recommendations).toHaveLength(1);
     expect(rec.window.displayWindowStart?.toISOString()).toBe('2026-09-24T03:00:00.000Z');
-    expect(rec.window.displayWindowEnd?.toISOString()).toBe('2026-09-24T05:30:00.000Z');
+    // No last light in the dark: the end is the last same-band row of the local day (23:00).
+    expect(rec.window.displayWindowEnd?.toISOString()).toBe('2026-09-24T06:00:00.000Z');
   });
 });
 

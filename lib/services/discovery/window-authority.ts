@@ -195,6 +195,27 @@ export function withDisplayWindow(
   };
 }
 
+/**
+ * A NOW (or scoped "right now") window ends where its conditions change, not
+ * at the 150-minute band (quiver#728). Its raw end is where the same-band
+ * forecast rows stop (`findImmediateForecastBucket`: a worse row, a gap, a
+ * missing reading or the local day's end), so a forecast timestamp alone never
+ * closes it. The band keeps its start; while the window's own peak is in
+ * usable light the end still never runs past last light.
+ */
+export function withImmediateDisplayWindow(
+  window: PersonalizedForecastWindow,
+  sunTimes?: BeachSunTimes,
+  displaySource: PersonalizedForecastWindow = window,
+): AuthoritativeWindow {
+  const banded = withDisplayWindow(window, sunTimes, displaySource);
+  const conditionsEnd = displaySource.end;
+  if (conditionsEnd <= banded.displayWindowEnd) return banded;
+  const lastLight = lastLightWhileLit(banded.peakTime, banded.timezone, sunTimes);
+  const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
+  return end > banded.displayWindowEnd ? { ...banded, displayWindowEnd: end } : banded;
+}
+
 function daypartForLocalHour(hour: number): WindowDaypart {
   if (hour < 10) return 'morning';
   if (hour < 14) return 'midday';
