@@ -5,6 +5,7 @@ import type {
   PublicForecastHour,
 } from "@/lib/services/spot-surf-report-service";
 import { formatTimeInTimezone, formatBeachDateTime } from "@/lib/utils/date-time";
+import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { ForecastDecisionLoginLink } from "@/components/beach-detail/forecast-decision-login-link";
 import type { PublicForecastContextFacts } from "@/lib/utils/public-forecast-facts";
@@ -26,16 +27,19 @@ function join(parts: (string | null | undefined)[], separator = " "): string {
 
 /** Each swell train stays on one line, so a narrow column never splits a reading. */
 function SwellLabel({ hour }: { hour: PublicForecastHour }) {
-  const primary = [
+  const swell1 = [
     hour.swell_1_height,
     hour.swell_1_period ? `@ ${hour.swell_1_period}` : null,
     hour.swell_1_direction,
   ].filter(Boolean);
-  const secondary = [
+  const swell2 = [
     hour.swell_2_height,
     hour.swell_2_period ? `@ ${hour.swell_2_period}` : null,
     hour.swell_2_direction,
   ].filter(Boolean);
+  // quiver#644: NOAA numbers partitions by period, not energy. The train the score reads leads.
+  const swell2Leads = pickDominantSwell(rowSwellPartitions(hour))?.source === "swell_2";
+  const [primary, secondary] = swell2Leads ? [swell2, swell1] : [swell1, swell2];
 
   if (primary.length === 0 && secondary.length === 0) return <>—</>;
   return (

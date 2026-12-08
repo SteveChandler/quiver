@@ -165,4 +165,33 @@ describe("PublicForecastHourly", () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     expect(screen.queryByText("Best window")).not.toBeInTheDocument();
   });
+
+  it("leads with the swell train the score reads, not the one NOAA numbers first (quiver#644)", () => {
+    const hour = {
+      ...forecastHours[0],
+      swell_1_height: "2.1 ft",
+      swell_1_period: "9s",
+      swell_1_direction: "WNW",
+      swell_2_height: "1.9 ft",
+      swell_2_period: "13s",
+      swell_2_direction: "W",
+    };
+    render(
+      <AuthenticatedForecastDecisionProvider beachId="beach-1">
+        <PublicForecastHourly
+          beachName="Scripps"
+          forecastHours={[hour, { ...hour, forecast_at: forecastHours[1].forecast_at, swell_2_height: "1 ft" }]}
+          context={context}
+          forecastDay="today"
+          returnTo="/ca/la-jolla/scripps"
+        />
+      </AuthenticatedForecastDecisionProvider>,
+    );
+
+    const [dominantSecond, dominantFirst] = screen.getAllByTestId("public-forecast-hour");
+    // 1.9 ft is within 80 % of 2.1 ft, so the longer 13 s train is the one the score reads.
+    expect(dominantSecond).toHaveTextContent("1.9 ft @ 13s W (2.1 ft @ 9s WNW)");
+    // 1 ft is not within 80 %, so swell_1 stays first.
+    expect(dominantFirst).toHaveTextContent("2.1 ft @ 9s WNW (1 ft @ 13s W)");
+  });
 });
