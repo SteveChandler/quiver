@@ -1,10 +1,21 @@
 "use server";
 
 import { cache } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { rankBeaches } from "@/lib/recommendations/selection";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
+import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
+import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
+import { formatBeachDateTime, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
+import {
+  selectPublicDecisionWindow,
+  selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
+} from "@/lib/utils/public-forecast-facts";
+import { getSurfCallVerdictCall } from "@/components/forecast/score-band-call";
+import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -16,21 +27,28 @@ export interface CityBeachCondition {
   beachSlug: string;
   citySlug: string;
   stateSlug: string;
+  /** The beach page headline height, from the same selection as the fields below. */
   waveHeight: string | null;
+  /** When that height applies, as the beach page shows it: its best window, else the row time. */
+  forecastTimeLabel: string | null;
+  /** True only when the selected row is the current one. */
+  isNow: boolean;
+  isTomorrow: boolean;
   windDescription: string | null;
-  score: number;
+  /** The beach page's general call word for the same report; null when the page shows none. */
+  callLabel: ScoreLabel | null;
   whySentence: string | null;
 }
 
 export interface CitySurfReportSummary {
-  overallVerdict: "firing" | "good" | "fair" | "poor";
+  /** The highest page call; its callLabel is the city's word. */
   bestBeach: CityBeachCondition | null;
   beaches: CityBeachCondition[];
   updatedAt: string | null;
 }
 
 // ---------------------------------------------------------------------------
-// Scoring helpers
+// Condition helpers
 // ---------------------------------------------------------------------------
 
 /** Parse a string like "3-4 ft" or "5 ft" into a single numeric feet value. */
@@ -57,34 +75,6 @@ function parsePeriod(raw: string | null): number {
   if (!raw) return 0;
   const match = raw.match(/([\d.]+)/);
   return match ? parseFloat(match[1]) : 0;
-}
-
-/**
- * Simple heuristic score: (wave_height * period) / (wind_speed + 1).
- * Higher is better. Clamped to 0-100.
- */
-function computeBeachScore(
-  waveHeight: string | null,
-  wavePeriod: string | null,
-  windSpeed: string | null,
-): number {
-  const h = parseWaveHeightFt(waveHeight);
-  const p = parsePeriod(wavePeriod);
-  const w = parseWindSpeed(windSpeed);
-
-  if (h === 0) return 0;
-
-  // Raw score roughly 0-80 for typical surf conditions
-  const raw = (h * p) / (w + 1);
-  return Math.min(100, Math.round(raw * 2));
-}
-
-/** Map a numeric score to a human-friendly verdict. */
-function scoreToVerdict(score: number): CitySurfReportSummary["overallVerdict"] {
-  if (score >= 70) return "firing";
-  if (score >= 45) return "good";
-  if (score >= 20) return "fair";
-  return "poor";
 }
 
 /** Build a short descriptive sentence from conditions. */
@@ -135,6 +125,107 @@ function logCitySurfReportError(error: unknown): void {
   console.error("[getCitySurfReport] Query error:", { message });
 }
 
+/**
+ * One beach as its page headline shows it: the page's own report, full beach
+ * row and selectors, so value, time and wind come from one selected row. Null
+ * when the page has no selected row, so the hub never shows a height without
+ * its time. A failed read throws; readBeachPageHeadline drops that beach.
+ */
+async function resolveBeachPageHeadline(
+  beachId: string,
+  stateSlug: string,
+  now: Date,
+): Promise<{ condition: CityBeachCondition; pageScore: number | null; sourceUpdatedAt: string | null } | null> {
+  const beachResult = await getBeachByIdFromDb(beachId);
+  if (!beachResult.success || !beachResult.data) {
+    throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
+  }
+  const beach = beachResult.data;
+
+  // Null only when the report itself failed; it logs its own error.
+  const result = await getSpotSurfReportPublic(beach);
+  if (!result) throw new Error(`Beach ${beachId} report unavailable`);
+  const context = result.forecastContext;
+  if (!context) return null;
+
+  const waveHeight = selectPublicHeadlineWaveHeight(context, result.report);
+  if (!waveHeight) return null;
+
+  const timezone = beach.timezone ?? context.timezone ?? "UTC";
+  const window = selectPublicDecisionWindow(context, result.report);
+  // The page's current row can be the next slot; only a started row today is "now".
+  const selectedRowMs = Date.parse(context.selectedRowTime ?? "");
+  const isNow =
+    context.source === "current_conditions" &&
+    !result.isTomorrow &&
+    selectedRowMs <= now.getTime();
+  // The page prints its best window, else the selected row's valid time.
+  const time =
+    formatTimeRangeInTimezone(window.start, window.end, timezone) ??
+    (context.selectedRowTime ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a") : null);
+  // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
+  const generalCall = selectPublicGeneralCall(result.report);
+  const call = generalCall
+    ? getSurfCallVerdictCall(
+        generalCall.verdict,
+        generalCall.score,
+        result.isTomorrow ? "upcoming" : "now",
+        { beachId: beach.id, instantIso: window.start ?? context.selectedRowTime },
+      )
+    : null;
+  // The sentence reads the selected row's own height; the band is for display.
+  const sentenceHeight = context.waveHeight ?? waveHeight;
+
+  return {
+    condition: {
+      beachId: beach.id,
+      beachName: beach.name,
+      beachSlug: beach.slug ?? "",
+      citySlug: beach.city ?? "",
+      stateSlug,
+      waveHeight,
+      forecastTimeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
+      isNow,
+      isTomorrow: result.isTomorrow,
+      windDescription: describeWind(context.windSpeed),
+      callLabel: call?.label ?? null,
+      whySentence: buildWhySentence(sentenceHeight, context.windSpeed, context.swellPeriod),
+    },
+    pageScore: generalCall?.score ?? null,
+    sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
+  };
+}
+
+/** Reads per hub render; a large city must not open dozens of report reads at once. */
+const BEACH_PAGE_READ_CONCURRENCY = 6;
+
+/**
+ * One beach for the hub, or null. A failed read drops only that beach (and
+ * logs it): one timeout must not hide the whole hub until the next revalidate.
+ */
+async function readBeachPageHeadline(
+  beachId: string,
+  stateSlug: string,
+  now: Date,
+): ReturnType<typeof resolveBeachPageHeadline> {
+  try {
+    return await resolveBeachPageHeadline(beachId, stateSlug, now);
+  } catch (err) {
+    // Next.js render-control errors (dynamic usage from the page report's connection()) must reach Next, not the log.
+    unstable_rethrow(err);
+    logCitySurfReportError(err);
+    return null;
+  }
+}
+
+async function mapInBatches<T, R>(items: T[], size: number, map: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map(map))));
+  }
+  return results;
+}
+
 async function fetchCitySurfReport(
   cityName: string,
   stateSlug: string,
@@ -159,11 +250,6 @@ async function fetchCitySurfReport(
           `
         beach_id,
         forecast_at,
-        updated_at,
-        wave_height,
-        wave_period,
-        wind_speed,
-        wind_direction,
         beaches!inner (
           id,
           name,
@@ -187,9 +273,11 @@ async function fetchCitySurfReport(
         .limit(200 + WATER_QUALITY_HOLD_PREFETCH_BUFFER);
     };
 
+    // These rows only find the city's beaches. Heights come from each beach
+    // page's own report below.
     let { data: forecasts, error } = await queryForecasts(narrowStart, narrowEnd);
     if (!error && !forecasts?.length) {
-      // Older cached forecasts remain useful when the current window is empty.
+      // A late model run can empty the current window; older rows still name the beaches.
       const recentStart = new Date(now);
       recentStart.setUTCDate(recentStart.getUTCDate() - 3);
       const tomorrowStart = new Date(now);
@@ -210,85 +298,40 @@ async function fetchCitySurfReport(
     // We match on the slugified city name from the DB.
     const cityNameLower = cityName.toLowerCase();
 
-    // Group by beach_id and keep only the most recent forecast per beach
-    const latestByBeach = new Map<
-      string,
-      {
-        beach_id: string;
-        wave_height: string | null;
-        wave_period: string | null;
-        wind_speed: string | null;
-        wind_direction: string | null;
-        forecast_at: string;
-        updated_at: string | null;
-        beach: { id: string; name: string; slug: string | null; city: string | null; state: string | null };
-      }
-    >();
-
+    const cityBeachIds = new Set<string>();
     for (const row of forecasts) {
       // beaches is returned as a single object via !inner join
-      const beach = row.beaches as unknown as {
-        id: string;
-        name: string;
-        slug: string | null;
-        city: string | null;
-        state: string | null;
-      };
-
-      if (!beach || !beach.city) continue;
-
-      // Match city name (case-insensitive)
-      if (beach.city.toLowerCase() !== cityNameLower) continue;
-
-      // Keep latest forecast per beach (results are ordered desc by forecast_at)
-      if (!latestByBeach.has(row.beach_id)) {
-        latestByBeach.set(row.beach_id, {
-          beach_id: row.beach_id,
-          wave_height: row.wave_height,
-          wave_period: row.wave_period,
-          wind_speed: row.wind_speed,
-          wind_direction: row.wind_direction,
-          forecast_at: row.forecast_at,
-          updated_at: row.updated_at,
-          beach,
-        });
-      }
+      const beach = row.beaches as unknown as { city: string | null };
+      if (!beach?.city || beach.city.toLowerCase() !== cityNameLower) continue;
+      cityBeachIds.add(row.beach_id);
     }
 
-    if (latestByBeach.size === 0) return null;
+    if (cityBeachIds.size === 0) return null;
 
-    // Build conditions array, score, and sort
-    const conditions: CityBeachCondition[] = [];
-    for (const [, forecast] of latestByBeach) {
-      const score = computeBeachScore(
-        forecast.wave_height,
-        forecast.wave_period,
-        forecast.wind_speed,
-      );
+    const resolved = await mapInBatches([...cityBeachIds], BEACH_PAGE_READ_CONCURRENCY, (beachId) =>
+      readBeachPageHeadline(beachId, stateSlug, now),
+    );
+    const headlines = resolved.flatMap((entry) => (entry ? [entry] : []));
+    const sourceUpdatedAt = new Map(
+      headlines.map((entry) => [entry.condition.beachId, entry.sourceUpdatedAt] as const),
+    );
 
-      conditions.push({
-        beachId: forecast.beach.id,
-        beachName: forecast.beach.name,
-        beachSlug: forecast.beach.slug ?? "",
-        citySlug: forecast.beach.city ?? "",
-        stateSlug,
-        waveHeight: forecast.wave_height,
-        windDescription: describeWind(forecast.wind_speed),
-        score,
-        whySentence: buildWhySentence(
-          forecast.wave_height,
-          forecast.wind_speed,
-          forecast.wave_period,
-        ),
-      });
-    }
+    if (headlines.length === 0) return null;
 
+    // Best page call first, then the page's score; ties keep discovery order.
+    // A beach the page gives no call goes last.
+    const callRank = (label: ScoreLabel | null): number => (label ? SCORE_THRESHOLDS[label] : -1);
     const rankedConditions = await rankBeaches(
-      conditions.map((condition) => ({
+      headlines.map(({ condition, pageScore }) => ({
         id: condition.beachId,
         condition,
+        pageScore,
       })),
-      { compare: (left, right) => right.condition.score - left.condition.score },
+      {
+        compare: (left, right) =>
+          callRank(right.condition.callLabel) - callRank(left.condition.callLabel) ||
+          (right.pageScore ?? -1) - (left.pageScore ?? -1),
+      },
     );
     const limited = rankedConditions
       .slice(0, 15)
@@ -298,7 +341,7 @@ async function fetchCitySurfReport(
     // Report source freshness, never the time we regenerated the page. Use the
     // oldest displayed source so one fresh beach cannot mask stale neighbours.
     const sourceTimes = limited.map(({ beachId }) => {
-      const updatedAt = latestByBeach.get(beachId)?.updated_at;
+      const updatedAt = sourceUpdatedAt.get(beachId);
       return updatedAt ? Date.parse(updatedAt) : NaN;
     });
     const updatedAt = sourceTimes.length > 0 && sourceTimes.every(Number.isFinite)
@@ -306,12 +349,13 @@ async function fetchCitySurfReport(
       : null;
 
     return {
-      overallVerdict: bestBeach ? scoreToVerdict(bestBeach.score) : "poor",
       bestBeach,
       beaches: limited,
       updatedAt,
     };
   } catch (err) {
+    // Next.js render-control errors (dynamic usage from the page report's connection()) must reach Next, not the log.
+    unstable_rethrow(err);
     logCitySurfReportError(err);
     return null;
   }

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { Beach } from "@/types/database";
 import type { CityMapSpot } from "@/lib/utils/map-client-props";
 import { createBeachWithDefaults } from "@/lib/utils/beach-defaults";
+import { pluralize } from "@/lib/seo/content-helpers";
 import type { IntentForecastSummary } from "@/actions/forecast/intent-forecast-actions";
 
 // Simple Error Boundary for map component
@@ -312,7 +313,7 @@ export function CityMapView({
               <MapPin className="h-5 w-5 text-sky-600" />
               <div>
                 <h2 className="font-semibold text-slate-900">Featured Beaches</h2>
-                <p className="text-xs text-slate-500">{spots.length} spots</p>
+                <p className="text-xs text-slate-500">{spots.length} {pluralize("spot", spots.length)}</p>
               </div>
             </div>
           </div>
