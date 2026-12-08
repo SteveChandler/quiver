@@ -194,4 +194,32 @@ describe("PublicForecastHourly", () => {
     // 1 ft is not within 80 %, so swell_1 stays first.
     expect(dominantFirst).toHaveTextContent("2.1 ft @ 9s WNW (1 ft @ 13s W)");
   });
+
+  it("leads with a dominant wind wave, then swell_1, as native does (quiver#644)", () => {
+    const hour = {
+      ...forecastHours[0],
+      swell_1_height: "1 ft",
+      swell_1_period: "14s",
+      swell_1_direction: "SSW",
+      swell_2_height: "1.2 ft",
+      swell_2_period: "9s",
+      swell_2_direction: "W",
+      wind_wave_height: "3 ft",
+      wind_wave_period: "5s",
+      wind_wave_direction: "WNW",
+    };
+    render(
+      <AuthenticatedForecastDecisionProvider beachId="beach-1">
+        <PublicForecastHourly
+          beachName="Scripps"
+          forecastHours={[hour]}
+          context={context}
+          forecastDay="today"
+          returnTo="/ca/la-jolla/scripps"
+        />
+      </AuthenticatedForecastDecisionProvider>,
+    );
+
+    expect(screen.getByTestId("public-forecast-hour")).toHaveTextContent("3 ft @ 5s WNW (1 ft @ 14s SSW)");
+  });
 });
