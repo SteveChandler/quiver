@@ -363,3 +363,70 @@ describe("ranks by each beach page's general call", () => {
     expect(report?.bestBeach?.beachId).toBe("good-72");
   });
 });
+
+type ReportMock = jest.Mock<Promise<unknown>, [{ id: string }]>;
+
+function reportMock(): ReportMock {
+  return jest.requireMock<{ getSpotSurfReportPublic: ReportMock }>("@/lib/services/spot-surf-report-service")
+    .getSpotSurfReportPublic;
+}
+
+function serveCityBeaches(ids: string[]): void {
+  for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+  mockChain.then = (resolve: (value: unknown) => unknown) => resolve({ data: ids.map((id) => ({
+    beach_id: id, forecast_at: "2026-09-15T16:00:00Z", updated_at: "2026-09-15T12:00:00Z",
+    wave_height: "3 ft", wave_period: "10 s", wind_speed: "5 mph", wind_direction: "W",
+    beaches: { id, name: id, slug: id, city: "San Diego", state: "CA" },
+  })), error: null });
+}
+
+describe("hub reads of each beach page report", () => {
+  const defaultReport = reportMock().getMockImplementation();
+  afterEach(() => {
+    if (defaultReport) reportMock().mockImplementation(defaultReport);
+  });
+
+  it("builds the why sentence from the selected row's own height, not the display band", async () => {
+    serveCityBeaches(["flat-row", "surf-row"]);
+    const rowHeights: Record<string, { waveHeight: string; waveHeightRangeLabel: string }> = {
+      // A 0 ft row shows the "0-1 ft" band; the band must not make it read as surf.
+      "flat-row": { waveHeight: "0 ft", waveHeightRangeLabel: "0-1 ft" },
+      "surf-row": { waveHeight: "3 ft", waveHeightRangeLabel: "2-3 ft" },
+    };
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      const result = (await defaultReport!(beach)) as { forecastContext: Record<string, unknown> };
+      return { ...result, forecastContext: { ...result.forecastContext, ...rowHeights[beach.id] } };
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+    const byId = new Map(report?.beaches.map((beach) => [beach.beachId, beach]));
+
+    expect(byId.get("flat-row")?.waveHeight).toBe("0-1 ft");
+    expect(byId.get("flat-row")?.whySentence).toBeNull();
+    expect(byId.get("surf-row")?.waveHeight).toBe("2-3 ft");
+    expect(byId.get("surf-row")?.whySentence).toBe("Medium-period swell, light winds");
+  });
+
+  it("reads at most 6 beach page reports at a time and still reads every beach", async () => {
+    const ids = Array.from({ length: 13 }, (_, index) => `beach-${index + 1}`);
+    serveCityBeaches(ids);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const read: string[] = [];
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      read.push(beach.id);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      // Hold each read past the microtask queue so every read started together overlaps.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+      return defaultReport!(beach);
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+
+    expect(maxInFlight).toBe(6);
+    expect([...read].sort()).toEqual([...ids].sort());
+    expect(report?.beaches.map(({ beachId }) => beachId).sort()).toEqual([...ids].sort());
+  });
+});

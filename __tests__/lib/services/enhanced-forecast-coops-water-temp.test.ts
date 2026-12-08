@@ -103,6 +103,8 @@ describe("EnhancedForecastService CO-OPS water temperature", () => {
   describe("fallback stations", () => {
     const HB_PIER = { id: "hb-pier", name: "Huntington Beach Pier", lat: 33.655118, lon: -118.004126 };
     const KAMAKAHONU = { id: "kamakahonu", name: "Kamakahonu Beach", lat: 19.63934, lon: -155.99748 };
+    const PORT_ARANSAS_PIER = { id: "port-aransas-pier", name: "Port Aransas – Horace Caldwell Pier", lat: 27.826, lon: -97.051 };
+    const OCEAN_BEACH_SF = { id: "ob-sf", name: "Ocean Beach SF – Middle", lat: 37.7601, lon: -122.5123 };
     const originalFlag = process.env.WATER_TEMP_STATION_FALLBACK_ENABLED;
 
     function readingsByStation(readings: Record<string, { tempC: number; observedAt: string } | null>) {
@@ -188,6 +190,52 @@ describe("EnhancedForecastService CO-OPS water temperature", () => {
 
       expect(temp).toBeNull();
       expect(mockFetchWaterTemperature.mock.calls.map(([id]) => id)).toEqual(["8639208"]);
+    });
+
+    it("reads Port Aransas when the Aransas Pass station and Bob Hall Pier have no reading", async () => {
+      // Aransas Pass (8775241) has been offline since 2026-10-24; Bob Hall Pier had a 17-day outage.
+      mockGetStationForLocation.mockReturnValue("8775241");
+      readingsByStation({ "8775237": { tempC: 19.4, observedAt: new Date().toISOString() } });
+
+      const temp = await fetchWaterTemp(PORT_ARANSAS_PIER);
+
+      expect(mockFetchWaterTemperature.mock.calls.map(([id]) => id)).toEqual(["8775241", "8775870", "8775237"]);
+      expect(temp?.tempC).toBe(19.4);
+      expect(temp?.station).toEqual(expect.objectContaining({
+        water_temp_station_id: "8775237",
+        water_temp_station_name: "Port Aransas, TX",
+      }));
+      expect(Number(temp?.station.water_temp_station_km)).toBeCloseTo(2.6, 0);
+    });
+
+    it("reads Bob Hall Pier before Port Aransas when both report", async () => {
+      mockGetStationForLocation.mockReturnValue("8775241");
+      readingsByStation({
+        "8775870": { tempC: 18.9, observedAt: new Date().toISOString() },
+        "8775237": { tempC: 19.4, observedAt: new Date().toISOString() },
+      });
+
+      const temp = await fetchWaterTemp(PORT_ARANSAS_PIER);
+
+      expect(mockFetchWaterTemperature.mock.calls.map(([id]) => id)).toEqual(["8775241", "8775870"]);
+      expect(temp?.tempC).toBe(18.9);
+      expect(temp?.station.water_temp_station_id).toBe("8775870");
+    });
+
+    it("reads Point Reyes for Ocean Beach SF when the Golden Gate sensor is offline", async () => {
+      // Golden Gate (9414290) has had no water reading since at least 2026-10-24.
+      mockGetStationForLocation.mockReturnValue("9414290");
+      readingsByStation({ "9415020": { tempC: 12.6, observedAt: new Date().toISOString() } });
+
+      const temp = await fetchWaterTemp(OCEAN_BEACH_SF);
+
+      expect(mockFetchWaterTemperature.mock.calls.map(([id]) => id)).toEqual(["9414290", "9415020"]);
+      expect(temp?.tempC).toBe(12.6);
+      expect(temp?.station).toEqual(expect.objectContaining({
+        water_temp_station_id: "9415020",
+        water_temp_station_name: "Point Reyes, CA",
+      }));
+      expect(Number(temp?.station.water_temp_station_km)).toBeCloseTo(48, 0);
     });
 
     it("reads only the tide station when the flag is off", async () => {

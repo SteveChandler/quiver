@@ -136,6 +136,58 @@ function isIndexable(metadata: Metadata): boolean {
   return metadata.robots === undefined;
 }
 
+interface HubPageParams {
+  country: string;
+  state: string;
+  city: string;
+}
+
+interface HubPageResponseInput {
+  country: string;
+  state: string;
+  city: string;
+  beachCount: number;
+  islandSlug?: string;
+}
+
+// A getLocationPageData result for a hub outside HUBS, so the shared
+// beforeEach mock and the parity loop stay unchanged.
+function hubPageResponse(input: HubPageResponseInput): unknown {
+  const hub: HubFixture = { city: input.city, state: input.state, beachCount: input.beachCount };
+  const beaches = beachesFor(hub).map((beach, index) => ({
+    ...beach,
+    country: input.country,
+    rank: index + 1,
+  }));
+  return {
+    success: true,
+    data: {
+      location: { country: input.country, state: input.state, city: input.city },
+      stats: {
+        locationName: input.city,
+        stateName: input.state,
+        countryName: input.country,
+        totalBeaches: beaches.length,
+        averageRating: 0,
+        totalReviews: 0,
+        topBeaches: 0,
+      },
+      beaches,
+      ...(input.islandSlug ? { islandSlug: input.islandSlug } : {}),
+    },
+  };
+}
+
+async function pageMetadata(params: HubPageParams): Promise<Metadata> {
+  return generateMetadata({ params: Promise.resolve(params) } as never);
+}
+
+// The not-found and error fallbacks also skip the index decision; a canonical
+// URL proves the page reached the hub rule.
+function canonicalOf(metadata: Metadata): string {
+  return String(metadata.alternates?.canonical ?? "");
+}
+
 describe("US city hub data rule: page metadata and sitemap agree", () => {
   const originalSwitch = process.env.CITY_HUB_DATA_INDEX;
 
@@ -243,6 +295,59 @@ describe("US city hub data rule: page metadata and sitemap agree", () => {
     const paths = await sitemapPaths();
 
     expect(paths.has(hubPath(THREE_BEACH_HUB))).toBe(false);
+  });
+
+  it("keeps a three-beach Hawaii island hub noindex without an editorial row", async () => {
+    const params: HubPageParams = { country: "usa", state: "hi", city: "waimea-kauai" };
+    const islandResponse = hubPageResponse({
+      country: "USA",
+      state: "HI",
+      city: "Waimea",
+      beachCount: 3,
+      islandSlug: "kauai",
+    });
+    (getLocationPageData as jest.Mock).mockResolvedValue(islandResponse);
+
+    const metadata = await pageMetadata(params);
+
+    expect(canonicalOf(metadata).endsWith("/hi/waimea-kauai")).toBe(true);
+    expect(metadata.robots).toMatchObject({ index: false });
+
+    // Control: the same three beaches without the island split take the data rule.
+    (getLocationPageData as jest.Mock).mockResolvedValue(
+      hubPageResponse({ country: "USA", state: "HI", city: "Waimea", beachCount: 3 }),
+    );
+    const plainMetadata = await pageMetadata(params);
+
+    expect(canonicalOf(plainMetadata).endsWith("/hi/waimea-kauai")).toBe(true);
+    expect(isIndexable(plainMetadata)).toBe(true);
+  });
+
+  it("keeps a three-beach Mexico hub noindex without an editorial row", async () => {
+    const params: HubPageParams = {
+      country: "mexico",
+      state: "baja-california",
+      city: "rosarito",
+    };
+    (getLocationPageData as jest.Mock).mockResolvedValue(
+      hubPageResponse({
+        country: "Mexico",
+        state: "Baja California",
+        city: "Rosarito",
+        beachCount: 3,
+      }),
+    );
+
+    const metadata = await pageMetadata(params);
+
+    expect(canonicalOf(metadata).endsWith("/mexico/baja-california/rosarito")).toBe(true);
+    expect(metadata.robots).toMatchObject({ index: false });
+
+    // Control: the same response under the usa route takes the data rule.
+    const usaMetadata = await pageMetadata({ ...params, country: "usa" });
+
+    expect(canonicalOf(usaMetadata).endsWith("/baja-california/rosarito")).toBe(true);
+    expect(isIndexable(usaMetadata)).toBe(true);
   });
 
   it.each([[true], [false]])(
