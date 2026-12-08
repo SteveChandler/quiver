@@ -65,6 +65,26 @@ function fetchWaterTemp(beach: { id: string; name: string; lat: number | null; l
   return service.fetchNDBCWaterTemp(beach);
 }
 
+type GuardTestBeach = {
+  id: string;
+  name: string;
+  lat: number | null;
+  lon: number | null;
+  country?: string | null;
+};
+
+function fetchWaterTempForBeach(
+  beach: GuardTestBeach,
+): Promise<{ tempC: number; station: WaterTempStationFields } | null> {
+  const service = new EnhancedForecastService() as unknown as NdbcWaterTempService;
+  return service.fetchNDBCWaterTemp(beach);
+}
+
+const capeHenryReading: QueryResult = {
+  data: { water_temp_c: 13.9, observed_at: "2026-12-08T16:26:00Z" },
+  error: null,
+};
+
 describe("EnhancedForecastService NDBC buoy water temperature", () => {
   const originalFlag = process.env.WATER_TEMP_NDBC_BUOY_ENABLED;
 
@@ -163,5 +183,56 @@ describe("EnhancedForecastService NDBC buoy water temperature", () => {
     );
 
     await expect(fetchWaterTemp(vbOceanfront)).rejects.toThrow(/statement timeout/);
+  });
+
+  it("reads no buoy for a beach with no latitude or longitude, even when its tide station has one", async () => {
+    // Pin the resolver to Virginia Beach so only the coordinate guard can stop the read.
+    mockGetStationForLocation.mockReturnValue("8639208");
+    mockTables({ data: capeHenry, error: null }, capeHenryReading);
+
+    await expect(fetchWaterTempForBeach({ ...vbOceanfront, id: "no-lat", lat: null })).resolves.toBeNull();
+    await expect(fetchWaterTempForBeach({ ...vbOceanfront, id: "no-lon", lon: null })).resolves.toBeNull();
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("reads no buoy for a Canadian beach outside NOAA tide coverage", async () => {
+    mockTables({ data: capeHenry, error: null }, capeHenryReading);
+    const canadianBeach: GuardTestBeach = { ...vbOceanfront, id: "vb-canada", country: "Canada" };
+
+    await expect(fetchWaterTempForBeach(canadianBeach)).resolves.toBeNull();
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("gives no reading when the buoy station row is missing", async () => {
+    mockTables({ data: null, error: null }, capeHenryReading);
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toBeNull();
+  });
+
+  it("gives no reading when the buoy water temperature is not a number", async () => {
+    mockTables(
+      { data: capeHenry, error: null },
+      { data: { water_temp_c: "MM", observed_at: "2026-12-08T16:26:00Z" }, error: null },
+    );
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toBeNull();
+  });
+
+  it("gives no reading when the buoy observation time is not a date", async () => {
+    mockTables(
+      { data: capeHenry, error: null },
+      { data: { water_temp_c: 13.9, observed_at: "not a date" }, error: null },
+    );
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toBeNull();
+  });
+
+  it("gives no reading when the buoy station coordinates give no distance", async () => {
+    mockTables(
+      { data: { name: "Cape Henry, VA", lat: "unknown", lon: -75.722 }, error: null },
+      capeHenryReading,
+    );
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toBeNull();
   });
 });
