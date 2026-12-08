@@ -343,7 +343,7 @@ describe("city hub heights equal the beach page headline", () => {
     });
   });
 
-  describe("a failed read is an error, not a beach without a headline", () => {
+  describe("a failed read drops that beach and is logged", () => {
     let warn: jest.SpyInstance;
     let error: jest.SpyInstance;
     beforeEach(() => {
@@ -355,20 +355,48 @@ describe("city hub heights equal the beach page headline", () => {
       error.mockRestore();
     });
 
-    it("hides the report when a beach row read fails", async () => {
+    it("drops a beach whose row read fails and keeps the rest", async () => {
+      mockForecastRows.set(QUIET_ID, DAY_ROWS.map((row) => ({ ...row, beach_id: QUIET_ID })));
+      mockSelectBestWindow.mockImplementation(() => ({
+        start: new Date("2026-12-08T21:00:00Z"),
+        end: new Date("2026-12-08T23:30:00Z"),
+        peakTime: new Date("2026-12-08T21:00:00Z"),
+        score: 60,
+        waveHeight: "5.1 ft",
+      }));
       mockGetBeachById.mockResolvedValueOnce({ success: false, error: "connection reset" } as never);
 
-      expect(await getCitySurfReport("Santa Cruz", "CA")).toBeNull();
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      expect(hub?.beaches.map((beach) => beach.beachId)).toEqual([QUIET_ID]);
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
       expect(error).toHaveBeenCalledWith("[getCitySurfReport] Query error:", {
         message: `Beach ${BEACH_ID} read failed: connection reset`,
       });
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it("hides the report when the page's report fails (hold check unavailable)", async () => {
-      mockEvaluateHolds.mockRejectedValueOnce(new Error("hold lookup unavailable"));
+    it("hides the report only when every beach read fails", async () => {
+      mockGetBeachById
+        .mockResolvedValueOnce({ success: false, error: "connection reset" } as never)
+        .mockResolvedValueOnce({ success: false, error: "connection reset" } as never);
 
       expect(await getCitySurfReport("Santa Cruz", "CA")).toBeNull();
+      expect(error).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops a beach whose page report fails (hold check unavailable)", async () => {
+      mockForecastRows.set(QUIET_ID, DAY_ROWS.map((row) => ({ ...row, beach_id: QUIET_ID })));
+      mockSelectBestWindow.mockImplementation(() => ({
+        start: new Date("2026-12-08T21:00:00Z"),
+        end: new Date("2026-12-08T23:30:00Z"),
+        peakTime: new Date("2026-12-08T21:00:00Z"),
+        score: 60,
+        waveHeight: "5.1 ft",
+      }));
+      mockEvaluateHolds.mockRejectedValueOnce(new Error("hold lookup unavailable"));
+
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      expect(hub?.beaches.map((beach) => beach.beachId)).not.toContain(BEACH_ID);
       expect(error).toHaveBeenCalledWith("[getCitySurfReport] Query error:", {
         message: `Beach ${BEACH_ID} report unavailable`,
       });

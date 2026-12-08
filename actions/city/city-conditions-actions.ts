@@ -129,7 +129,7 @@ function logCitySurfReportError(error: unknown): void {
  * One beach as its page headline shows it: the page's own report, full beach
  * row and selectors, so value, time and wind come from one selected row. Null
  * when the page has no selected row, so the hub never shows a height without
- * its time. A failed read throws: a partial list would change the best pick.
+ * its time. A failed read throws; readBeachPageHeadline drops that beach.
  */
 async function resolveBeachPageHeadline(
   beachId: string,
@@ -194,6 +194,36 @@ async function resolveBeachPageHeadline(
     pageScore: generalCall?.score ?? null,
     sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
   };
+}
+
+/** Reads per hub render; a large city must not open dozens of report reads at once. */
+const BEACH_PAGE_READ_CONCURRENCY = 6;
+
+/**
+ * One beach for the hub, or null. A failed read drops only that beach (and
+ * logs it): one timeout must not hide the whole hub until the next revalidate.
+ */
+async function readBeachPageHeadline(
+  beachId: string,
+  stateSlug: string,
+  now: Date,
+): ReturnType<typeof resolveBeachPageHeadline> {
+  try {
+    return await resolveBeachPageHeadline(beachId, stateSlug, now);
+  } catch (err) {
+    // Next.js render-control errors (dynamic usage from the page report's connection()) must reach Next, not the log.
+    unstable_rethrow(err);
+    logCitySurfReportError(err);
+    return null;
+  }
+}
+
+async function mapInBatches<T, R>(items: T[], size: number, map: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map(map))));
+  }
+  return results;
 }
 
 async function fetchCitySurfReport(
@@ -278,8 +308,8 @@ async function fetchCitySurfReport(
 
     if (cityBeachIds.size === 0) return null;
 
-    const resolved = await Promise.all(
-      [...cityBeachIds].map((beachId) => resolveBeachPageHeadline(beachId, stateSlug, now)),
+    const resolved = await mapInBatches([...cityBeachIds], BEACH_PAGE_READ_CONCURRENCY, (beachId) =>
+      readBeachPageHeadline(beachId, stateSlug, now),
     );
     const headlines = resolved.flatMap((entry) => (entry ? [entry] : []));
     const sourceUpdatedAt = new Map(
