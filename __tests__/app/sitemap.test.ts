@@ -709,7 +709,8 @@ describe("Sitemap Generation", () => {
       });
       (getAllBeachLocations as jest.Mock).mockResolvedValue({
         success: true,
-        data: [{ city: "Jacksonville", state: "FL", country: "USA", beachCount: 3 }],
+        // Two beaches: below the data rule, so the city page stays unproven.
+        data: [{ city: "Jacksonville", state: "FL", country: "USA", beachCount: 2 }],
       });
 
       const result = await sitemap();

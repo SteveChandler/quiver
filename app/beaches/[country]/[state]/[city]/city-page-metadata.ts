@@ -20,10 +20,10 @@ import {
 } from "./city-page-utils";
 import type { LocationPageProps } from "./city-page-utils";
 import { expandStateForMeta, truncateTitleForSEO } from "@/lib/seo/meta";
-import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
+import { getCityEditorialRead } from "@/actions/city/city-editorial-actions";
 import {
   applyIndexabilityToMetadata,
-  evaluateCityEditorialIndexability,
+  evaluateCityHubIndexability,
   toCityEditorialInput,
 } from "@/lib/seo/indexability";
 
@@ -245,18 +245,22 @@ export async function generateMetadata(props: LocationPageProps) {
       },
     };
 
-    const cityEditorial = await getCityEditorialContent(
+    const { editorial: cityEditorial, readFailed } = await getCityEditorialRead(
       response.data.islandSlug ? params.city : cityToSlug(location.city),
       params.state,
       params.country,
       null,
       !response.data.islandSlug,
     );
-    const decision = evaluateCityEditorialIndexability(
+    const decision = evaluateCityHubIndexability(
       toCityEditorialInput(cityEditorial),
-      null,
       canonicalPath,
-      stats.totalBeaches > 0,
+      {
+        beachCount: stats.totalBeaches,
+        usCityHub:
+          params.country === "usa" && !metroConfig && !response.data.islandSlug,
+        editorialReadFailed: readFailed,
+      },
     );
 
     return applyIndexabilityToMetadata(metadata, decision);
