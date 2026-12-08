@@ -152,33 +152,42 @@ function logCitySurfReportError(error: unknown): void {
  * One beach as its page headline shows it: the page's own report, full beach
  * row and selectors, so value, time and wind come from one selected row. Null
  * when the page has no selected row, so the hub never shows a height without
- * its time.
+ * its time. A failed read throws: a partial list would change the best pick.
  */
 async function resolveBeachPageHeadline(
   beachId: string,
   stateSlug: string,
+  now: Date,
 ): Promise<{ condition: CityBeachCondition; sourceUpdatedAt: string | null } | null> {
   const beachResult = await getBeachByIdFromDb(beachId);
-  if (!beachResult.success || !beachResult.data) return null;
+  if (!beachResult.success || !beachResult.data) {
+    throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
+  }
   const beach = beachResult.data;
 
+  // Null only when the report itself failed; it logs its own error.
   const result = await getSpotSurfReportPublic(beach);
-  const context = result?.forecastContext ?? null;
-  if (!result || !context) return null;
+  if (!result) throw new Error(`Beach ${beachId} report unavailable`);
+  const context = result.forecastContext;
+  if (!context) return null;
 
   const waveHeight = selectPublicHeadlineWaveHeight(context, result.report);
   if (!waveHeight) return null;
 
   const timezone = beach.timezone ?? context.timezone ?? "UTC";
   const window = selectPublicDecisionWindow(context, result.report);
-  const isNow = context.source === "current_conditions";
+  // The page's current row can be the next slot; only a started row today is "now".
+  const selectedRowMs = Date.parse(context.selectedRowTime ?? "");
+  const isNow =
+    context.source === "current_conditions" &&
+    !result.isTomorrow &&
+    selectedRowMs <= now.getTime();
+  // The page prints its best window, else the selected row's valid time.
   const time =
     formatTimeRangeInTimezone(window.start, window.end, timezone) ??
-    (isNow
-      ? "Now"
-      : context.selectedRowTime
-        ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a")
-        : null);
+    (context.selectedRowTime ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a") : null);
+  // The heuristic reads the selected row's own height; the band is for display.
+  const scoreHeight = context.waveHeight ?? waveHeight;
 
   return {
     condition: {
@@ -192,8 +201,8 @@ async function resolveBeachPageHeadline(
       isNow,
       isTomorrow: result.isTomorrow,
       windDescription: describeWind(context.windSpeed),
-      score: computeBeachScore(waveHeight, context.swellPeriod, context.windSpeed),
-      whySentence: buildWhySentence(waveHeight, context.windSpeed, context.swellPeriod),
+      score: computeBeachScore(scoreHeight, context.swellPeriod, context.windSpeed),
+      whySentence: buildWhySentence(scoreHeight, context.windSpeed, context.swellPeriod),
     },
     sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
   };
@@ -282,7 +291,7 @@ async function fetchCitySurfReport(
     if (cityBeachIds.size === 0) return null;
 
     const resolved = await Promise.all(
-      [...cityBeachIds].map((beachId) => resolveBeachPageHeadline(beachId, stateSlug)),
+      [...cityBeachIds].map((beachId) => resolveBeachPageHeadline(beachId, stateSlug, now)),
     );
     const conditions = resolved.flatMap((entry) => (entry ? [entry.condition] : []));
     const sourceUpdatedAt = new Map(
