@@ -4659,14 +4659,14 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "answer",
         heading: "The Short Answer",
-        content: `<p>Malibu works for a beginner only on a small, quiet day: about 1 to 2 ft, a soft-top or longboard, and the inside whitewater away from the main takeoff. For a first session, the sandy beaches are easier: Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place, at 0.5 to 2 ft with light morning wind and a low to mid tide. Check today's size on <a href="/beginner/los-angeles">Quiver's Los Angeles beginner page</a>, then watch 10 minutes of sets from shore before you paddle out.</p>`,
+        content: `<p>Malibu works for a beginner only on a small, quiet day: about 1 to 2 ft, a soft-top or longboard, and the inside whitewater away from the main takeoff. For a first session, the sandy beaches are easier: Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place, at 0.5 to 2 ft with light morning wind and a low to mid tide. Check today's size and wind at <a href="/beginner/santa-monica">Santa Monica's beginner page</a>, compare the full <a href="/beginner/los-angeles">Los Angeles beginner list</a>, then watch 10 minutes of sets from shore before you paddle out.</p>`,
         keyTakeaway:
           "First session: a sandy LA beach at 0.5 to 2 ft. Malibu waits for a small, empty day.",
       },
       {
         id: "malibu",
         heading: "Why Malibu is a second-step wave",
-        content: `<p>Malibu First Point at Surfrider Beach is a slow right-hand point that peels for a long way. That is why longboarders love it, and why people ask if it suits beginners. The catch is everything around the wave. The bottom is rocks and cobbles, not sand. The takeoff is packed with longboarders who already own the peak. And a beginner who loses a board there sends it into a lineup of people riding toward them.</p><p>On a small summer morning, a learner can stay on the inside, ride the whitewater over the cobbles and keep out of the way. Check the <a href="/surf-report/malibu-today">Malibu surf report</a> first. If the sets are over about 2 ft or the inside is crowded, drive east to Will Rogers or Santa Monica instead.</p>`,
+        content: `<p>Malibu First Point at Surfrider Beach is a slow right-hand point that peels for a long way. That is why longboarders love it, and why people ask if it suits beginners. The catch is everything around the wave. It is a point break, not one of the sandy beaches on Quiver's LA beginner list. It is one of the most famous waves in California, so expect company at the takeoff. And a beginner who loses a board on a point sends it down the line into people riding toward them.</p><p>On a small summer morning, a learner can stay on the inside, ride the whitewater and keep out of the way. Check the <a href="/surf-report/malibu-today">Malibu surf report</a> first. If the sets are over about 2 ft or the inside is busy, drive east to Will Rogers or Santa Monica instead.</p>`,
         keyTakeaway:
           "Surf Malibu's inside only at 2 ft or less, and never the main peak.",
         image: {
@@ -4678,7 +4678,7 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "sandy-beaches",
         heading: "Where LA beginners learn: the sandy beaches",
-        content: `<p>Santa Monica and Will Rogers are the usual first stops. They sit inside Santa Monica Bay, the waves on most days are small and soft, and a sand bottom means a fall costs you nothing but a mouthful of water. Venice and Dockweiler, south toward the airport, are open beach breaks with room to spread out. In the South Bay, 72nd Place in Playa del Rey and Torrance/RAT Beach are the gentler checks.</p><p>Look for a patch of soft whitewater with gaps between sets and nobody else on it. Use the hourly view on <a href="/best-time-to-surf/santa-monica">best time to surf in Santa Monica</a> to find the smallest, cleanest window.</p>`,
+        content: `<p>Santa Monica and Will Rogers are the usual first stops. They sit inside Santa Monica Bay, the waves on most days are small and soft, and a sand bottom is kinder than rock when you fall. Venice and Dockweiler, south toward the airport, are open beach breaks with room to spread out. Farther south, Torrance/RAT Beach and 72nd Place in Long Beach are the gentler checks.</p><p>Look for a patch of soft whitewater with gaps between sets and nobody else on it. Use the hourly view on <a href="/best-time-to-surf/santa-monica">best time to surf in Santa Monica</a> to find the smallest, cleanest window.</p>`,
         keyTakeaway:
           "Start at Santa Monica or Will Rogers; Venice and Dockweiler give you more room.",
         image: {
@@ -4697,14 +4697,14 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "water-rain",
         heading: "Water temperature and the rain rule",
-        content: `<p>LA water is coldest from December to February, around 56 to 58°F, which means a 4/3 full suit. Check today's number on <a href="/water-temp/santa-monica">Santa Monica water temperature</a> before you pick a suit.</p><p>After rain, stay out. The Los Angeles County Department of Public Health advises avoiding ocean water for at least 72 hours after significant rain, because storm drains and creek mouths carry runoff to the beach. Malibu Lagoon empties right next to Surfrider, and Santa Monica Pier sits near a storm drain outlet. Heal the Bay's Beach Report Card grades both. Read <a href="/learn/is-it-safe-to-surf-after-rain">surfing after rain</a> for the full checklist.</p>`,
+        content: `<p>LA water is coldest from December to February, around 56 to 58°F, which means a 4/3 full suit. Check today's number on <a href="/water-temp/santa-monica">Santa Monica water temperature</a> before you pick a suit.</p><p>After rain, stay out. The Los Angeles County Department of Public Health tells beach users to avoid water contact for at least 72 hours after rainfall, especially near storm drains, creeks and other waterways. Malibu Creek empties through Malibu Lagoon right at Surfrider Beach. Read <a href="/learn/is-it-safe-to-surf-after-rain">surfing after rain</a> for the full checklist.</p>`,
         keyTakeaway:
           "Wear a 4/3 in winter and wait 72 hours after rain.",
       },
       {
         id: "safety-etiquette",
         heading: "Lifeguards, rips and lineup rules",
-        content: `<p>Lifeguards staff towers along every beach in this guide. Set up in front of an open tower, and ask the guard where learners should practice and where the <a href="/learn/what-is-a-rip-current">rip currents</a> are running today. Rips form next to piers and in the gaps between sandbars, the same places that look calm.</p><p>Keep the board beside you, not between you and a wave. Don't paddle into a peak where people are already riding, and give the longboarders at Malibu their room. The <a href="/learn/surf-etiquette-rules">surf etiquette guide</a> covers the rest. If you're not sure about the size, don't go out.</p>`,
+        content: `<p>Set up in front of an open lifeguard tower when there is one, and ask the guard where learners should practice and where the <a href="/learn/what-is-a-rip-current">rip currents</a> are running today. Rips form next to piers and in the gaps between sandbars, the same places that look calm.</p><p>Keep the board beside you, not between you and a wave. Don't paddle into a peak where people are already riding, and give the longboarders at Malibu their room. The <a href="/learn/surf-etiquette-rules">surf etiquette guide</a> covers the rest. If you're not sure about the size, don't go out.</p>`,
         keyTakeaway:
           "Practice in front of an open lifeguard tower and ask where the rips are.",
       },
@@ -4713,7 +4713,7 @@ export const learnArticles: LearnArticle[] = [
       {
         question: "Is Malibu good for beginner surfers?",
         answer:
-          "Only on small, quiet days. Malibu First Point is a slow, long wave, but it breaks over rocks and cobbles and the takeoff is crowded with experienced longboarders. A beginner should stay on the inside at 2 ft or less, or start at a sandy beach like Santa Monica or Will Rogers.",
+          "Only on small, quiet days. Malibu First Point is a slow, long wave, but it is a point break with a busy takeoff, not a sandy beach. A beginner should stay on the inside at 2 ft or less, or start at a sandy beach like Santa Monica or Will Rogers.",
       },
       {
         question: "Where should beginners surf in Los Angeles?",
@@ -4728,7 +4728,7 @@ export const learnArticles: LearnArticle[] = [
       {
         question: "Is Santa Monica good for learning to surf?",
         answer:
-          "Yes, on small days. It sits inside Santa Monica Bay, the bottom is sand, and lifeguard towers line the beach. Stay away from the pier pilings and stay out for 72 hours after rain.",
+          "Yes, on small days. It sits inside Santa Monica Bay, the bottom is sand, and there is room to spread out along the sand. Stay away from the pier pilings and stay out for 72 hours after rainfall.",
       },
       {
         question: "What wetsuit do I need to surf in LA?",
@@ -4738,9 +4738,9 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
-        label: "Los Angeles Beginner Surf Call",
+        label: "Los Angeles Beginner Spots Today",
         href: "/beginner/los-angeles",
-        description: "Today's learner read for Santa Monica, Venice and the South Bay.",
+        description: "Today's size and wind at the LA beginner beaches.",
       },
       {
         label: "Malibu Beginner Spots",
