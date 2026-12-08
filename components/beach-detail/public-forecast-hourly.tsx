@@ -27,19 +27,18 @@ function join(parts: (string | null | undefined)[], separator = " "): string {
 
 /** Each swell train stays on one line, so a narrow column never splits a reading. */
 function SwellLabel({ hour }: { hour: PublicForecastHour }) {
-  const swell1 = [
-    hour.swell_1_height,
-    hour.swell_1_period ? `@ ${hour.swell_1_period}` : null,
-    hour.swell_1_direction,
-  ].filter(Boolean);
-  const swell2 = [
-    hour.swell_2_height,
-    hour.swell_2_period ? `@ ${hour.swell_2_period}` : null,
-    hour.swell_2_direction,
-  ].filter(Boolean);
-  // quiver#644: NOAA numbers partitions by period, not energy. The train the score reads leads.
-  const swell2Leads = pickDominantSwell(rowSwellPartitions(hour))?.source === "swell_2";
-  const [primary, secondary] = swell2Leads ? [swell2, swell1] : [swell1, swell2];
+  const train = (height?: string | null, period?: string | null, direction?: string | null) =>
+    [height, period ? `@ ${period}` : null, direction].filter(Boolean);
+  const trains = {
+    swell_1: train(hour.swell_1_height, hour.swell_1_period, hour.swell_1_direction),
+    swell_2: train(hour.swell_2_height, hour.swell_2_period, hour.swell_2_direction),
+    wind_wave: train(hour.wind_wave_height, hour.wind_wave_period, hour.wind_wave_direction),
+  };
+  // quiver#644: NOAA numbers partitions by period, not energy. The train the score reads leads,
+  // then swell_1 (or swell_2 when swell_1 leads), as native Beach Detail shows them.
+  const lead = pickDominantSwell(rowSwellPartitions(hour))?.source ?? "swell_1";
+  const primary = trains[lead];
+  const secondary = lead === "swell_1" ? trains.swell_2 : trains.swell_1;
 
   if (primary.length === 0 && secondary.length === 0) return <>—</>;
   return (
