@@ -9,6 +9,7 @@ import {
 import { FALLBACK_IMAGE_BY_NAME } from "@/lib/constants/featured-beaches-config";
 import { getProxiedImageUrl } from "@/lib/utils/image-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 import { getBeachLocation } from "@/lib/utils/beach-card-utils";
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
 import { HalftonePhoto, DoodleStar } from "./atoms";
@@ -97,6 +98,7 @@ export function ZineNearbySpots({
         </div>
         <Link
           href={mapLink}
+          rel={getMapLinkRel(mapLink)}
           style={{
             fontFamily: "var(--font-mono), monospace",
             fontSize: 12,

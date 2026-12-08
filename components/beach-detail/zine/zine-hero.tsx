@@ -130,7 +130,10 @@ export function ZineHero({
 
         {webCamUnavailable ? (
           <Button asChild variant="link" className="mt-2 px-0 underline">
-            <a href={forecastSlot ? "#beach-forecast" : "?tab=forecast#operational-forecast"}>
+            <a
+              href={forecastSlot ? "#beach-forecast" : "?tab=forecast#operational-forecast"}
+              rel={forecastSlot ? undefined : "nofollow"}
+            >
               View forecast
             </a>
           </Button>
