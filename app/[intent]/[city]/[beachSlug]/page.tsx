@@ -579,6 +579,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
         name: beach.name,
+        slug: beach.slug,
         city: beach.city,
         state: beach.state,
         break_type: beach.break_type,
