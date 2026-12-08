@@ -88,6 +88,18 @@ export function ContinueExploring({
             </Link>
           </li>
         )}
+        {/* The US Open runs at Huntington Beach; the city hub is noindex, so
+            these indexed intent pages carry the crawl path to its forecast. */}
+        {citySlug === "huntington-beach" && (
+          <li>
+            <Link
+              href="/us-open-of-surfing-forecast"
+              className="underline-offset-2 hover:underline"
+            >
+              US Open of Surfing forecast
+            </Link>
+          </li>
+        )}
         <li>
           <Link
             href="/forecast"
