@@ -1077,10 +1077,13 @@ export class ForecastBuilder {
       : displayedWavePoint
         ? (displayedWavePoint.data_source ?? "FALLBACK")
         : (guardrailAnchor || buoyData ? "NOAA_BUOY" : "FALLBACK");
+    // One availability rule for the bonus and the sky/air fields. Wind keeps the
+    // unfiltered point on its own path (getWindSpeed / getWindDirection).
+    const hourWeather = this.weatherForHour(weatherPoint, forecastTime);
     const confidenceScore = calculateConfidenceScore({
       hasWaveData: !!displayedWavePoint,
       hasTideData: !!tideInfo,
-      hasWeatherData: !!weatherPoint,
+      hasWeatherData: !!hourWeather,
       hasBuoyData: !!(guardrailAnchor || buoyData),
       hasCDIPData: useCdipWaveFields,
       forecastHoursAhead,
@@ -1448,9 +1451,9 @@ export class ForecastBuilder {
       // No cloud % for the hour: the NWS text for the same hour; neither: null.
       weather_condition: resolveSkyCondition(
         cloudPoint ?? null,
-        this.weatherForHour(weatherPoint, forecastTime)?.shortForecast,
+        hourWeather?.shortForecast,
       ),
-      air_temperature: this.getAirTemperature(this.weatherForHour(weatherPoint, forecastTime)),
+      air_temperature: this.getAirTemperature(hourWeather),
 
       beach_id: beach.id,
       confidence_score: effectiveConfidence,
