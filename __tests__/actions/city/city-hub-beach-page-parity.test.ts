@@ -2,14 +2,28 @@
  * @jest-environment node
  */
 
-// One truth: each hub height is the beach page headline for the same beach and
-// clock, read through the page's own report (getSpotSurfReportPublic).
+// One truth: each hub height and call word is the beach page's for the same
+// beach and clock, read through the page's own report (getSpotSurfReportPublic).
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 import type { Beach } from "@/types/database";
 
 jest.mock("server-only", () => ({}));
 jest.mock("next/server", () => ({ connection: jest.fn(async () => undefined) }));
-// Real unstable_rethrow and DynamicServerError, not the jest.setup mock.
-jest.mock("next/navigation", () => jest.requireActual("next/navigation"));
+// Real unstable_rethrow and DynamicServerError, not the jest.setup mock. The
+// page component reads search params; a crawler's visit has none.
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/navigation"),
+  useSearchParams: () => new URLSearchParams(),
+}));
+// Client-only pieces of the two rendered surfaces; neither prints a call word.
+jest.mock("@/components/beach-detail/rip-current-warning", () => ({ RipCurrentWarning: () => null }));
+jest.mock("@/context/auth-context", () => ({ useAuth: jest.fn() }));
+jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
+jest.mock("@/components/seo/alert-capture-cta", () => ({ AlertCaptureCta: () => null }));
+jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({ ContentPageAppHandoffCta: () => null }));
+jest.mock("@/components/app-store/install-bar-owned-slot", () => ({ HideWhenInstallBarOwns: () => null }));
 // A cache window under the hub would lower its hourly ISR window.
 jest.mock("next/cache", () => ({ unstable_cache: jest.fn((fn: () => unknown) => fn) }));
 jest.mock("react", () => ({
@@ -98,8 +112,10 @@ const mockGetBeachById = jest.fn(async (id: string) => ({
 jest.mock("@/lib/services/beach-query-service", () => ({
   getBeachByIdFromDb: (id: string) => mockGetBeachById(id),
 }));
+// The real ranker with no holds: a stable sort by the caller's compare.
 jest.mock("@/lib/recommendations/selection", () => ({
-  rankBeaches: jest.fn(async (beaches: unknown[]) => beaches),
+  rankBeaches: jest.fn(async (beaches: unknown[], opts: { compare: (a: unknown, b: unknown) => number }) =>
+    [...beaches].sort(opts.compare)),
 }));
 jest.mock("@/lib/services/discovery", () => ({
   getBatchSunTimes: jest.fn(async () => new Map()),
@@ -128,14 +144,54 @@ jest.mock("@/lib/services/discovery/window-selector", () => ({
 
 import { getCitySurfReport } from "@/actions/city/city-conditions-actions";
 import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
+import { CityConditionsHero } from "@/components/city/city-conditions-hero";
+import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import {
   selectPublicDecisionWindow,
+  selectPublicForecastContextFacts,
+  selectPublicForecastReportFacts,
+  selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 import { formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { unstable_cache } from "next/cache";
 import { connection } from "next/server";
 import { DynamicServerError } from "next/dist/client/components/hooks-server-context";
+
+/** The call word the beach page prints for a signed-out visitor, wired as app/[intent]/[city]/[beachSlug]/page.tsx does. */
+async function renderPageCallWord(beach: Beach): Promise<string | null> {
+  const page = await getSpotSurfReportPublic(beach);
+  const html = renderToStaticMarkup(
+    createElement(PublicForecastAnswer, {
+      beach,
+      report: selectPublicForecastReportFacts(page?.report ?? null),
+      context: selectPublicForecastContextFacts(page?.forecastContext ?? null),
+      generalCall: selectPublicGeneralCall(page?.report ?? null),
+      isTomorrow: page?.isTomorrow ?? false,
+      publicDecisionWindow: selectPublicDecisionWindow(page?.forecastContext, page?.report),
+      headingLevel: "h1",
+      returnTo: `/ca/santa-cruz/${beach.slug}`,
+    }),
+  );
+  const doc = new JSDOM(html).window.document;
+  return doc.querySelector('[data-testid="public-general-call"] dd')?.textContent?.trim() ?? null;
+}
+
+function renderHub(report: NonNullable<Awaited<ReturnType<typeof getCitySurfReport>>>): Document {
+  const html = renderToStaticMarkup(
+    createElement(CityConditionsHero, { cityName: "Santa Cruz", stateSlug: "ca", citySlug: "santa-cruz", report }),
+  );
+  return new JSDOM(html).window.document;
+}
+
+/** The word in the hub's "All Beaches" row for one beach: its last cell. */
+function hubRowWord(doc: Document, beachName: string): string {
+  const row = [...doc.querySelectorAll("tbody tr")].find(
+    (tr) => tr.querySelector("a")?.textContent?.trim() === beachName,
+  );
+  if (!row) throw new Error(`No hub row for ${beachName}`);
+  return row.querySelector("td:last-child")?.textContent?.trim() ?? "";
+}
 
 async function pageAndHub(): Promise<{ pageHeadline: string | null; hub: Awaited<ReturnType<typeof getCitySurfReport>> }> {
   const page = await getSpotSurfReportPublic(beachRow(BEACH_ID, "Pleasure Point"));
@@ -228,6 +284,62 @@ describe("city hub heights equal the beach page headline", () => {
       expect(hub?.bestBeach?.isTomorrow).toBe(true);
       expect(hub?.bestBeach?.isNow).toBe(false);
       expect(hub?.bestBeach?.forecastTimeLabel).toBe("Tomorrow 1:00 AM");
+    });
+  });
+
+  describe("call words: the page's general call, row by row", () => {
+    // The Hook: smaller, shorter-period rows (the old height x period / wind
+    // score ranked it below Pleasure Point) but a better page call.
+    const HOOK_ROWS = DAY_ROWS.map((row) => ({
+      ...row,
+      beach_id: QUIET_ID,
+      wave_height: "3 ft",
+      wave_period: "10 s",
+      swell_1_height: "3 ft",
+      swell_1_period: "10s",
+    }));
+
+    beforeEach(() => {
+      mockForecastRows.set(QUIET_ID, HOOK_ROWS);
+      mockSelectBestWindow.mockImplementation(({ beach }: { beach: Beach }) => ({
+        start: new Date("2026-12-08T21:00:00Z"),
+        end: new Date("2026-12-08T23:30:00Z"),
+        peakTime: new Date("2026-12-08T21:00:00Z"),
+        // The page reads 60 as FAIR and 75 as GOOD.
+        score: beach.id === BEACH_ID ? 60 : 75,
+        waveHeight: beach.id === BEACH_ID ? "5.1 ft" : "3 ft",
+      }));
+    });
+
+    it("prints each row's word as the beach page prints it", async () => {
+      const pleasurePointWord = await renderPageCallWord(beachRow(BEACH_ID, "Pleasure Point"));
+      const hookWord = await renderPageCallWord(beachRow(QUIET_ID, "The Hook"));
+      expect([pleasurePointWord, hookWord]).toEqual(["FAIR", "GOOD"]);
+
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      const doc = renderHub(hub!);
+
+      expect(hubRowWord(doc, "Pleasure Point")).toBe(pleasurePointWord);
+      expect(hubRowWord(doc, "The Hook")).toBe(hookWord);
+    });
+
+    it("picks the beach with the best page call and badges the city with its word", async () => {
+      const hookWord = await renderPageCallWord(beachRow(QUIET_ID, "The Hook"));
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      const doc = renderHub(hub!);
+
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
+      expect(hub?.beaches.map((beach) => beach.beachId)).toEqual([QUIET_ID, BEACH_ID]);
+      expect(doc.querySelector("h3")?.textContent).toBe("The Hook");
+      expect(doc.querySelector('[data-testid="city-hub-best-call"]')?.textContent?.trim()).toBe(hookWord);
+    });
+
+    it("shows no rating the page does not show", async () => {
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      const doc = renderHub(hub!);
+
+      expect(doc.body.textContent).not.toMatch(/\d+\/100/);
+      expect(doc.body.textContent).not.toMatch(/Surf score/i);
     });
   });
 

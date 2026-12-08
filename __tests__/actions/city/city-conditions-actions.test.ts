@@ -14,8 +14,9 @@ const mockChain = {
   then: undefined as unknown,
 };
 const mockCacheKeys: unknown[][] = [];
-const mockRankBeaches = jest.fn(async (beaches: Array<{ id: string }>) =>
-  beaches.filter((beach) => beach.id !== "held-beach"),
+const mockRankBeaches = jest.fn(
+  async (beaches: Array<{ id: string }>, opts: { compare: (a: unknown, b: unknown) => number }) =>
+    beaches.filter((beach) => beach.id !== "held-beach").sort(opts.compare),
 );
 
 jest.mock("next/cache", () => ({
@@ -32,10 +33,13 @@ jest.mock("@/lib/supabase/server", () => ({
   createPublicReadClient: jest.fn(() => mockChain),
 }));
 jest.mock("@/lib/recommendations/selection", () => ({
-  rankBeaches: (beaches: Array<{ id: string }>) => mockRankBeaches(beaches),
+  rankBeaches: (beaches: Array<{ id: string }>, opts: { compare: (a: unknown, b: unknown) => number }) =>
+    mockRankBeaches(beaches, opts),
 }));
 // The hub reads each beach's page report; these tests cover which beaches it reads.
 const mockSourceUpdatedAt = new Map<string, string | null>();
+// The page's general call per beach; a beach without one has no verdict.
+const mockGeneralCalls = new Map<string, { verdict: "YES" | "MAYBE" | "NO"; score: number | null }>();
 const mockBeachNames: Record<string, string> = {
   "kauai-beach": "Kekaha / Pakala (Infinities)",
   "big-island-beach": "Hapuna Beach (Kohala)",
@@ -48,7 +52,7 @@ jest.mock("@/lib/services/beach-query-service", () => ({
 }));
 jest.mock("@/lib/services/spot-surf-report-service", () => ({
   getSpotSurfReportPublic: jest.fn(async (beach: { id: string }) => ({
-    report: { waveHeight: "3 ft", bestWindowStart: null, bestWindowEnd: null },
+    report: { waveHeight: "3 ft", bestWindowStart: null, bestWindowEnd: null, ...mockGeneralCalls.get(beach.id) },
     isTomorrow: false,
     forecastContext: {
       waveHeight: "3 ft",
@@ -327,4 +331,35 @@ it.each([
   const report = await getCitySurfReport("San Diego", "CA");
   expect(report?.beaches.map(beach => beach.beachId)).toEqual(["one", "two"]);
   expect(report?.updatedAt).toBe(expected);
+});
+
+describe("ranks by each beach page's general call", () => {
+  const ids = ["no-call", "fair-60", "good-72", "fair-66", "fair-66-later"];
+  beforeEach(() => {
+    for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+    mockGeneralCalls.clear();
+    mockGeneralCalls.set("fair-60", { verdict: "MAYBE", score: 60 });
+    mockGeneralCalls.set("good-72", { verdict: "YES", score: 72 });
+    mockGeneralCalls.set("fair-66", { verdict: "MAYBE", score: 66 });
+    mockGeneralCalls.set("fair-66-later", { verdict: "MAYBE", score: 66 });
+    mockChain.then = (resolve: (value: unknown) => unknown) => resolve({ data: ids.map((id) => ({
+      beach_id: id, forecast_at: "2026-09-15T16:00:00Z", updated_at: "2026-09-15T12:00:00Z",
+      wave_height: "3 ft", wave_period: "10 s", wind_speed: "5 mph", wind_direction: "W",
+      beaches: { id, name: id, slug: id, city: "San Diego", state: "CA" },
+    })), error: null });
+  });
+  afterEach(() => mockGeneralCalls.clear());
+
+  it("puts the best page call first, then the page score, keeps ties in order, and a beach without a call last", async () => {
+    const report = await getCitySurfReport("San Diego", "CA");
+
+    expect(report?.beaches.map(({ beachId, callLabel }) => [beachId, callLabel])).toEqual([
+      ["good-72", "GOOD"],
+      ["fair-66", "FAIR"],
+      ["fair-66-later", "FAIR"],
+      ["fair-60", "FAIR"],
+      ["no-call", null],
+    ]);
+    expect(report?.bestBeach?.beachId).toBe("good-72");
+  });
 });

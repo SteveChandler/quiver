@@ -11,8 +11,11 @@ import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service
 import { formatBeachDateTime, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import {
   selectPublicDecisionWindow,
+  selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
+import { getSurfCallVerdictCall } from "@/components/forecast/score-band-call";
+import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,19 +35,20 @@ export interface CityBeachCondition {
   isNow: boolean;
   isTomorrow: boolean;
   windDescription: string | null;
-  score: number;
+  /** The beach page's general call word for the same report; null when the page shows none. */
+  callLabel: ScoreLabel | null;
   whySentence: string | null;
 }
 
 export interface CitySurfReportSummary {
-  overallVerdict: "firing" | "good" | "fair" | "poor";
+  /** The highest page call; its callLabel is the city's word. */
   bestBeach: CityBeachCondition | null;
   beaches: CityBeachCondition[];
   updatedAt: string | null;
 }
 
 // ---------------------------------------------------------------------------
-// Scoring helpers
+// Condition helpers
 // ---------------------------------------------------------------------------
 
 /** Parse a string like "3-4 ft" or "5 ft" into a single numeric feet value. */
@@ -71,34 +75,6 @@ function parsePeriod(raw: string | null): number {
   if (!raw) return 0;
   const match = raw.match(/([\d.]+)/);
   return match ? parseFloat(match[1]) : 0;
-}
-
-/**
- * Simple heuristic score: (wave_height * period) / (wind_speed + 1).
- * Higher is better. Clamped to 0-100.
- */
-function computeBeachScore(
-  waveHeight: string | null,
-  wavePeriod: string | null,
-  windSpeed: string | null,
-): number {
-  const h = parseWaveHeightFt(waveHeight);
-  const p = parsePeriod(wavePeriod);
-  const w = parseWindSpeed(windSpeed);
-
-  if (h === 0) return 0;
-
-  // Raw score roughly 0-80 for typical surf conditions
-  const raw = (h * p) / (w + 1);
-  return Math.min(100, Math.round(raw * 2));
-}
-
-/** Map a numeric score to a human-friendly verdict. */
-function scoreToVerdict(score: number): CitySurfReportSummary["overallVerdict"] {
-  if (score >= 70) return "firing";
-  if (score >= 45) return "good";
-  if (score >= 20) return "fair";
-  return "poor";
 }
 
 /** Build a short descriptive sentence from conditions. */
@@ -159,7 +135,7 @@ async function resolveBeachPageHeadline(
   beachId: string,
   stateSlug: string,
   now: Date,
-): Promise<{ condition: CityBeachCondition; sourceUpdatedAt: string | null } | null> {
+): Promise<{ condition: CityBeachCondition; pageScore: number | null; sourceUpdatedAt: string | null } | null> {
   const beachResult = await getBeachByIdFromDb(beachId);
   if (!beachResult.success || !beachResult.data) {
     throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
@@ -187,8 +163,18 @@ async function resolveBeachPageHeadline(
   const time =
     formatTimeRangeInTimezone(window.start, window.end, timezone) ??
     (context.selectedRowTime ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a") : null);
-  // The heuristic reads the selected row's own height; the band is for display.
-  const scoreHeight = context.waveHeight ?? waveHeight;
+  // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
+  const generalCall = selectPublicGeneralCall(result.report);
+  const call = generalCall
+    ? getSurfCallVerdictCall(
+        generalCall.verdict,
+        generalCall.score,
+        result.isTomorrow ? "upcoming" : "now",
+        { beachId: beach.id, instantIso: window.start ?? context.selectedRowTime },
+      )
+    : null;
+  // The sentence reads the selected row's own height; the band is for display.
+  const sentenceHeight = context.waveHeight ?? waveHeight;
 
   return {
     condition: {
@@ -202,9 +188,10 @@ async function resolveBeachPageHeadline(
       isNow,
       isTomorrow: result.isTomorrow,
       windDescription: describeWind(context.windSpeed),
-      score: computeBeachScore(scoreHeight, context.swellPeriod, context.windSpeed),
-      whySentence: buildWhySentence(scoreHeight, context.windSpeed, context.swellPeriod),
+      callLabel: call?.label ?? null,
+      whySentence: buildWhySentence(sentenceHeight, context.windSpeed, context.swellPeriod),
     },
+    pageScore: generalCall?.score ?? null,
     sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
   };
 }
@@ -294,19 +281,27 @@ async function fetchCitySurfReport(
     const resolved = await Promise.all(
       [...cityBeachIds].map((beachId) => resolveBeachPageHeadline(beachId, stateSlug, now)),
     );
-    const conditions = resolved.flatMap((entry) => (entry ? [entry.condition] : []));
+    const headlines = resolved.flatMap((entry) => (entry ? [entry] : []));
     const sourceUpdatedAt = new Map(
-      resolved.flatMap((entry) => (entry ? [[entry.condition.beachId, entry.sourceUpdatedAt] as const] : [])),
+      headlines.map((entry) => [entry.condition.beachId, entry.sourceUpdatedAt] as const),
     );
 
-    if (conditions.length === 0) return null;
+    if (headlines.length === 0) return null;
 
+    // Best page call first, then the page's score; ties keep discovery order.
+    // A beach the page gives no call goes last.
+    const callRank = (label: ScoreLabel | null): number => (label ? SCORE_THRESHOLDS[label] : -1);
     const rankedConditions = await rankBeaches(
-      conditions.map((condition) => ({
+      headlines.map(({ condition, pageScore }) => ({
         id: condition.beachId,
         condition,
+        pageScore,
       })),
-      { compare: (left, right) => right.condition.score - left.condition.score },
+      {
+        compare: (left, right) =>
+          callRank(right.condition.callLabel) - callRank(left.condition.callLabel) ||
+          (right.pageScore ?? -1) - (left.pageScore ?? -1),
+      },
     );
     const limited = rankedConditions
       .slice(0, 15)
@@ -324,7 +319,6 @@ async function fetchCitySurfReport(
       : null;
 
     return {
-      overallVerdict: bestBeach ? scoreToVerdict(bestBeach.score) : "poor",
       bestBeach,
       beaches: limited,
       updatedAt,
