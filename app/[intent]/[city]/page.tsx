@@ -101,10 +101,17 @@ export const dynamic = "force-static";
 export const revalidate = 3600;
 
 // generateMetadata and the page body share one tide series per render, so the
-// title's "Next Low" is the same low the page shows.
+// <title> and the WebPage JSON-LD name pick the same tide title.
 const getTidePageData = cache(
   (cityName: string, state: string): Promise<CityTideDataExpanded | null> => getCityTideDataExpanded(cityName, state)
 );
+
+// The chart and 7-day table draw only from `view`, so without it the title and
+// description get no tide times and fall back to the no-data copy.
+function toTideTemplateData(data: CityTideDataExpanded): { nextTideType: string | null; nextTideTime: string | null; nextTideHeight: string | null } | null {
+  if (!data.view) return null;
+  return { nextTideType: data.nextTideType, nextTideTime: data.nextTideTime, nextTideHeight: data.nextTideHeight };
+}
 
 // Next.js lowers this page's revalidate to the shortest unstable_cache window a
 // render reads, so the beach-list window is the page window. Tide, water-temp,
@@ -337,7 +344,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
   }
 
   // For tide/water-temp intents, fetch live data to inject into meta description
-  let tideDataForMeta: CityTideData | null = null;
+  let tideDataForMeta: CityTideDataExpanded | null = null;
   let waterTempDataForMeta: CityWaterTempData | null = null;
   let beginnerSpotNamesForMeta: string[] | null = null;
   let intentDataAvailability: CityIntentDataAvailability = "available";
@@ -345,7 +352,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
     const beginnerBeaches = await getBeginnerBeachesForPage(params.city, cityMetadata.state.toLowerCase());
     beginnerSpotNamesForMeta = beginnerBeaches.map((beach) => beach.name);
   } else if (params.intent === "tide") {
-    // Same series as the page body, so the title names the low the page shows.
+    // Same series as the page body, so the title matches the page's WebPage name.
     tideDataForMeta = await getTidePageData(cityMetadata.cityName, cityMetadata.state);
     intentDataAvailability = tideDataForMeta
       ? "available"
@@ -361,7 +368,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
     params.intent as SurfIntentSlug,
     cityMetadata,
     {
-      tideData: tideDataForMeta ? { nextTideType: tideDataForMeta.nextTideType, nextTideTime: tideDataForMeta.nextTideTime, nextTideHeight: tideDataForMeta.nextTideHeight } : null,
+      tideData: tideDataForMeta ? toTideTemplateData(tideDataForMeta) : null,
       waterTempData: waterTempDataForMeta ? { currentTemp: waterTempDataForMeta.currentTemp, source: waterTempDataForMeta.source } : null,
       beginnerSpotNames: beginnerSpotNamesForMeta,
     }
@@ -716,7 +723,6 @@ export default async function IntentPage(props: IntentPageParams) {
   if (params.intent === "tide") {
     const stateSlugLower = cityMetadata.state.toLowerCase();
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
-    const tidePageContent = buildIntentPageContent("tide", cityMetadata);
 
     const [expandedTideData, tideBeachesResult, bestTimeToSurfUrl, excludeIntents] = await Promise.all([
       getTidePageData(cityMetadata.cityName, cityMetadata.state),
@@ -729,6 +735,9 @@ export default async function IntentPage(props: IntentPageParams) {
 
     // If expanded data unavailable, fall through to generic intent flow
     if (expandedTideData) {
+      const tidePageContent = buildIntentPageContent("tide", cityMetadata, {
+        tideData: toTideTemplateData(expandedTideData),
+      });
       const tideBeaches = tideBeachesResult.success && tideBeachesResult.data
         ? tideBeachesResult.data
         : [];

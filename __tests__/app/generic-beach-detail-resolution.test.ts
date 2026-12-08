@@ -946,6 +946,22 @@ describe("GenericBeachDetailPage slug resolution", () => {
     });
   });
 
+  it("titles a beach whose short name collides from its slug, in <title>, og and twitter", async () => {
+    (getBeachesBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ name: "Mission Beach (Central)", slug: "mission-beach-central", city: "San Diego" })],
+    });
+    (getSpotSurfReportPublic as jest.Mock).mockResolvedValueOnce(freshForecastResult());
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "ca", city: "san-diego", beachSlug: "mission-beach-central" }),
+    });
+
+    expect(metadata.title).toBe("Mission Beach (Central): 2-3 ft Surf Report");
+    expect(metadata.openGraph?.title).toBe(metadata.title);
+    expect(metadata.twitter?.title).toBe(metadata.title);
+  });
+
   it("preserves exact no-forecast metadata and noindex robots", async () => {
     (getBeachesBySlug as jest.Mock).mockResolvedValue({
       success: true,
