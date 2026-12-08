@@ -29,8 +29,10 @@ export function pickWaterTempStationFields({
   return Object.values(fields).some((value) => value != null) ? fields : undefined;
 }
 
+type StationSource = "ioos" | "coops" | "ndbc";
+
 interface WaterTempStation {
-  source: "ioos" | "coops";
+  source: StationSource;
   id: string | undefined;
   name: string | undefined;
   km: number | undefined;
@@ -48,7 +50,7 @@ export function parseWaterTempStation(
   row: WaterTempStationRow & { water_temp_source?: string | null },
   now: Date,
 ): WaterTempStation | null {
-  if (row.water_temp_source !== "ioos" && row.water_temp_source !== "coops") return null;
+  if (row.water_temp_source !== "ioos" && row.water_temp_source !== "coops" && row.water_temp_source !== "ndbc") return null;
   const id = row.water_temp_station_id?.trim() || undefined;
   const name = row.water_temp_station_name?.trim() || undefined;
   const observedAt = row.water_temp_observed_at;
@@ -82,10 +84,14 @@ function nameFromIoosSlug(slug: string): string {
   return `Station ${slug}`;
 }
 
+function stationIdLabel(stationId: string, source: StationSource): string {
+  return source === "ndbc" ? `NDBC buoy ${stationId}` : `Station ${stationId}`;
+}
+
 export function formatWaterTempStationName(
   raw?: string | null,
   stationId?: string,
-  source: "ioos" | "coops" = "coops",
+  source: StationSource = "coops",
 ): { full: string; short: string } {
   const name = raw?.trim();
   if (source === "ioos" && (name ? name === stationId || MACHINE_SLUG.test(name) : MACHINE_SLUG.test(stationId ?? ""))) {
@@ -93,7 +99,7 @@ export function formatWaterTempStationName(
     return { full: label, short: label };
   }
   if (!name) {
-    const label = stationId ? `Station ${stationId}` : "";
+    const label = stationId ? stationIdLabel(stationId, source) : "";
     return { full: label, short: label };
   }
   const withoutState = name.replace(STATE_SUFFIX, "");
@@ -227,6 +233,9 @@ export function getWaterTempDisplay(
   if (source === "coops" && station.id && full !== `Station ${station.id}`) {
     metaParts.push(`NOAA ${station.id}`);
   }
+  if (source === "ndbc" && station.id && full !== stationIdLabel(station.id, "ndbc")) {
+    metaParts.push(stationIdLabel(station.id, "ndbc"));
+  }
   if (measured && distance) metaParts.push(`${distance} from ${beachName}`);
   metaParts.push({ ...time, label: `${old ? "last read" : "read"} ${time.label}` });
   if (surface === "beach" && !old && !measured) metaParts.push(`not a reading at ${beachName}`);
@@ -293,7 +302,8 @@ export function getWaterTempComparisonDisplay(
   const stationTags = stations.map((station) => {
     if (!station) return null;
     const { short } = formatWaterTempStationName(station.name, station.id, station.source);
-    return (/\b(?:station|buoy)\b/i.test(short) ? short : `${short} station`).toUpperCase();
+    const noun = station.source === "ndbc" ? "buoy" : "station";
+    return (/\b(?:station|buoy)\b/i.test(short) ? short : `${short} ${noun}`).toUpperCase();
   });
   const first = stations[0];
   // The cron builds a city's beaches in different shards, so one station gives them different reading times.
