@@ -194,11 +194,12 @@ function getIntentTemplates(
       heading: `Tide conditions for ${cityName} surf spots`,
       intro: tideIntro,
       // The page shows predicted tides ("Not live water levels"), so the
-      // "live buoy data" suffix stays off both descriptions.
+      // "live buoy data" suffix stays off both descriptions. With no tide
+      // series the page shows no times, so that description names none.
       metaDescription: truncateMetaDescription(
         hasTideTimes
           ? `${cityName}, ${stateName} tide chart with high and low tide times for the next 7 days. Covers ${totalBeaches} ${breakNoun(totalBeaches)} including ${topSpotNames}.`
-          : `${cityName}, ${stateName} tide charts today. High and low times for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. Times come from NOAA tide predictions.`
+          : `${cityName}, ${stateName} tide charts for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. Pick a break for its tide and surf forecast.`
       ),
     },
     "water-temp": {
