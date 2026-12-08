@@ -273,6 +273,76 @@
         "heightFt": 2,
         "source": "partition"
       }
+    },
+    {
+      "name": "CDIP check compares against the dominant partition, not swell_1",
+      "row": {
+        "data_source": "CDIP",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "S",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "W",
+        "wave_direction_om": 280
+      },
+      "window": null,
+      "expected": {
+        "periodSeconds": 8,
+        "directionDeg": 270,
+        "heightFt": 3,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "offshore check compares against the dominant partition, not swell_1",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "S",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "W",
+        "swell_height_om": 1,
+        "swell_period_om": 9,
+        "swell_direction_om": 260
+      },
+      "window": {
+        "centerDeg": 270,
+        "halfwidthDeg": 30
+      },
+      "expected": {
+        "periodSeconds": 8,
+        "directionDeg": 270,
+        "heightFt": 3,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "offshore tuple when the dominant partition is outside the window and swell_1 is inside",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "W",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "E",
+        "swell_height_om": 1,
+        "swell_period_om": 9,
+        "swell_direction_om": 260
+      },
+      "window": {
+        "centerDeg": 270,
+        "halfwidthDeg": 30
+      },
+      "expected": {
+        "periodSeconds": 9,
+        "directionDeg": 260,
+        "heightFt": 3.281,
+        "source": "offshore"
+      }
     }
   ]
 }
