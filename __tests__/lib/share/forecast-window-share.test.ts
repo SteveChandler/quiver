@@ -1,9 +1,17 @@
+import fixture from "@/__tests__/fixtures/display-swell-parity.json";
+import { formatDisplaySwellPeriod } from "@/lib/domains/conditions/display-swell";
 import {
   buildForecastWindowOgImagePath,
   buildForecastWindowShareMetadata,
   loadForecastWindowShareMetadata,
   normalizeForecastWindowParam,
 } from "@/lib/share/forecast-window-share";
+import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
+import { degreeToCardinal } from "@/lib/utils/geo-utils";
+
+jest.mock("@/lib/supabase/server", () => ({
+  createSupabaseServiceRoleClient: jest.fn(),
+}));
 
 const BEACH_ID = "11111111-1111-4111-8111-111111111111";
 const FORECAST_AT = "2026-06-03T16:15:00.000Z";
@@ -342,4 +350,76 @@ test.each([null, 'Invalid/Zone'])('labels UTC explicitly when the beach timezone
   expect(metadata.title).toBe('Server Beach surf forecast for Wed 3 Jun, 4:15 PM UTC');
   expect(metadata.isFallback).toBe(true);
   expect(metadata.forecastAt).toBeNull();
+});
+
+// quiver#644: the shared link names the swell Beach Detail names. The real loader runs against a
+// client that returns only the columns it selects, so a column the select leaves out reads as missing.
+describe("share swell segment (display-swell parity fixture)", () => {
+  const selectedColumns: string[] = [];
+
+  function mockForecastTable(row: Record<string, unknown>) {
+    const query: Record<string, jest.Mock> = {};
+    query.select = jest.fn((columns: string) => {
+      selectedColumns.splice(0, selectedColumns.length, ...columns.split(","));
+      return query;
+    });
+    query.eq = jest.fn(() => query);
+    query.limit = jest.fn(() => query);
+    query.maybeSingle = jest.fn(async () => ({
+      data: Object.fromEntries(selectedColumns.map((column) => [column, row[column] ?? null])),
+      error: null,
+    }));
+    (createSupabaseServiceRoleClient as jest.Mock).mockResolvedValue({ from: jest.fn(() => query) });
+  }
+
+  function expectedSegment(expected: { periodSeconds: number | null; directionDeg: number | null }): string | null {
+    const period = formatDisplaySwellPeriod(expected.periodSeconds);
+    if (!period) return null;
+    return expected.directionDeg === null ? period : `${period} ${degreeToCardinal(expected.directionDeg)}`;
+  }
+
+  it.each(fixture.cases)("$name", async ({ row, window, expected }) => {
+    mockForecastTable({
+      beach_id: BEACH_ID,
+      forecast_at: FORECAST_AT,
+      wind_speed: "10",
+      wind_direction: "SW",
+      tide_height: "2.7 ft",
+      tide_status: "Rising",
+      ...row,
+    });
+    const { loadForecast: _injected, ...dependencies } = shareDependencies({
+      beach: {
+        ...beach,
+        swell_window_center_deg: window?.centerDeg ?? null,
+        swell_window_halfwidth_deg: window?.halfwidthDeg ?? null,
+      } as never,
+    });
+
+    const metadata = await loadWith(dependencies as never);
+
+    const segment = expectedSegment(expected);
+    const rest = "10 mph SW · 2.7 ft rising";
+    expect(metadata.isFallback).toBe(false);
+    expect(metadata.conditionRow).toBe(segment ? `${segment} · ${rest}` : rest);
+    expect(metadata.conditionRow).not.toMatch(/null|undefined|NaN/);
+  });
+
+  it("names the dominant windswell, not a smaller long-period swell_1", async () => {
+    mockForecastTable({
+      beach_id: BEACH_ID,
+      forecast_at: FORECAST_AT,
+      wave_height: "4 ft",
+      swell_1_height: "1.2 ft", swell_1_period: "17s", swell_1_direction: "SSW",
+      swell_2_height: "3 ft", swell_2_period: "7s", swell_2_direction: "WNW",
+      wind_speed: "10",
+      wind_direction: "SW",
+    });
+    const { loadForecast: _injected, ...dependencies } = shareDependencies();
+
+    const metadata = await loadWith(dependencies as never);
+
+    expect(metadata.conditionRow).toBe("7s WNW · 10 mph SW");
+    expect(metadata.description).not.toContain("17s");
+  });
 });
