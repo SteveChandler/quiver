@@ -14,6 +14,7 @@ import {
   resolveBeachTimezone,
 } from "@/lib/utils/timezone-utils";
 import { cn } from "@/lib/utils";
+import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
 
 interface DetailedForecastTableProps {
   forecasts: EnhancedForecastEntity[];
@@ -58,6 +59,25 @@ function formatDayLabel(date: string, today: string): string {
 function formatSignal(...parts: Array<string | null | undefined>): string {
   const present = parts.filter(Boolean);
   return present.length > 0 ? present.join(" ") : "-";
+}
+
+/**
+ * quiver#644: NOAA numbers partitions by period, not energy. Primary is the partition the score
+ * reads, then swell_1 (or swell_2 when swell_1 leads), as native Beach Detail lists them. A leading
+ * wind wave is not listed twice.
+ */
+function swellColumns(forecast: EnhancedForecastEntity): { primary: string; secondary: string; windWave: string } {
+  const trains = {
+    swell_1: formatSignal(forecast.swell_1_height, forecast.swell_1_period, forecast.swell_1_direction),
+    swell_2: formatSignal(forecast.swell_2_height, forecast.swell_2_period, forecast.swell_2_direction),
+    wind_wave: formatSignal(forecast.wind_wave_height, forecast.wind_wave_period, forecast.wind_wave_direction),
+  };
+  const lead = pickDominantSwell(rowSwellPartitions(forecast))?.source ?? "swell_1";
+  return {
+    primary: trains[lead],
+    secondary: lead === "swell_1" ? trains.swell_2 : trains.swell_1,
+    windWave: lead === "wind_wave" ? "-" : trains.wind_wave,
+  };
 }
 
 function formatSource(source: string | null | undefined): string {
@@ -123,6 +143,7 @@ function MobileRow({
   forecast: EnhancedForecastEntity;
   timezone: string;
 }) {
+  const swell = swellColumns(forecast);
   return (
     <div className="rounded-[8px] border-2 border-[#11100D] bg-[#F4EBD8] p-3 shadow-[2px_2px_0_#11100D]">
       <div className="flex items-start justify-between gap-3">
@@ -146,9 +167,9 @@ function MobileRow({
         </span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <Signal label="Primary" value={formatSignal(forecast.swell_1_height, forecast.swell_1_period, forecast.swell_1_direction)} />
-        <Signal label="Secondary" value={formatSignal(forecast.swell_2_height, forecast.swell_2_period, forecast.swell_2_direction)} />
-        <Signal label="Wind Wave" value={formatSignal(forecast.wind_wave_height, forecast.wind_wave_period, forecast.wind_wave_direction)} />
+        <Signal label="Primary" value={swell.primary} />
+        <Signal label="Secondary" value={swell.secondary} />
+        <Signal label="Wind Wave" value={swell.windWave} />
         <Signal label="Wind" value={formatSignal(forecast.wind_speed, forecast.wind_direction)} />
         <Signal label="Tide" value={formatSignal(forecast.tide_height, forecast.tide_status)} />
         <Signal label="Water" value={forecast.water_temp ?? "-"} />
@@ -288,15 +309,9 @@ export function DetailedForecastTable({
                               isCalibrated={forecast.isCalibrated}
                             />
                           </DataCell>
-                          <DataCell label="Swell">
-                            {formatSignal(forecast.swell_1_height, forecast.swell_1_period, forecast.swell_1_direction)}
-                          </DataCell>
-                          <DataCell label="Swell">
-                            {formatSignal(forecast.swell_2_height, forecast.swell_2_period, forecast.swell_2_direction)}
-                          </DataCell>
-                          <DataCell label="Wind sea">
-                            {formatSignal(forecast.wind_wave_height, forecast.wind_wave_period, forecast.wind_wave_direction)}
-                          </DataCell>
+                          <DataCell label="Swell">{swellColumns(forecast).primary}</DataCell>
+                          <DataCell label="Swell">{swellColumns(forecast).secondary}</DataCell>
+                          <DataCell label="Wind sea">{swellColumns(forecast).windWave}</DataCell>
                           <DataCell label="Wind">
                             {formatSignal(forecast.wind_speed, forecast.wind_direction)}
                           </DataCell>
