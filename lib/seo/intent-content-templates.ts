@@ -9,7 +9,7 @@ import type { CityMetadata } from "@/types/location";
 import type { WaterTempSource } from "@/types/forecast";
 import type { SurfIntentSlug } from "@/lib/data/surf-spots";
 import { getClimateZone } from "@/lib/seo/regional-surf-data";
-import { truncateTitleForSEO } from "@/lib/seo/meta";
+import { MAX_TITLE_LENGTH_BEFORE_SUFFIX, truncateTitleForSEO } from "@/lib/seo/meta";
 import { truncateMetaDescription } from "@/lib/utils/seo-utils";
 import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import { describeWaterFeel } from "@/lib/utils/wetsuit-utils";
@@ -152,6 +152,15 @@ function getIntentTemplates(
     waterTempData?.currentTemp != null
       ? Math.round(waterTempData.currentTemp)
       : null;
+  // Google keeps a title for days, so tide titles and descriptions name no tide
+  // time or height; the page body shows the live ones.
+  const hasTideTimes = Boolean(tideData?.nextTideType && tideData?.nextTideTime);
+  const tideTitleTail = " Tide Chart Today: High & Low Tide Times";
+  // Measure the name the title shows: buildIntentPageContent adds the state to shared city names.
+  const tideTitle =
+    `${getCitySeoName(cityName, stateSlug)}${tideTitleTail}`.length <= MAX_TITLE_LENGTH_BEFORE_SUFFIX
+      ? `${cityName}${tideTitleTail}`
+      : `${cityName} Tide Chart Today`;
 
   return {
     beginner: {
@@ -178,15 +187,17 @@ function getIntentTemplates(
     },
     tide: {
       title: truncateTitleForSEO(
-        tideData?.nextTideType && tideData?.nextTideTime
-          ? `${cityName} Tide Chart Today: Next ${tideData.nextTideType} ${tideData.nextTideTime}`
+        hasTideTimes
+          ? tideTitle
           : `${cityName} Tide Charts Today | ${totalBeaches} Surf Spots`
       ),
       heading: `Tide conditions for ${cityName} surf spots`,
       intro: tideIntro,
+      // The page shows predicted tides ("Not live water levels"), so the
+      // "live buoy data" suffix stays off this description.
       metaDescription: truncateMetaDescription(
-        tideData?.nextTideType && tideData?.nextTideTime && tideData?.nextTideHeight
-          ? `${cityName}, ${stateName} tides today: Next ${tideData.nextTideType} ${tideData.nextTideTime} (${tideData.nextTideHeight}). Charts for ${totalBeaches} ${breakNoun(totalBeaches)} including ${topSpotNames}. ${DATA_FRESHNESS_SUFFIX}`
+        hasTideTimes
+          ? `${cityName}, ${stateName} tide chart with high and low tide times for the next 7 days. Covers ${totalBeaches} ${breakNoun(totalBeaches)} including ${topSpotNames}.`
           : `${cityName}, ${stateName} tide charts today. High and low times for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. ${DATA_FRESHNESS_SUFFIX}`
       ),
     },

@@ -100,8 +100,10 @@ function shouldIndex(): boolean {
  */
 const MAX_TITLE_LENGTH = 60;
 const QUIVER_TITLE_SUFFIX = " | Quiver";
-const MAX_DYNAMIC_BEACH_TITLE_LENGTH =
+/** Room for a page title before Next's global " | Quiver" suffix. */
+export const MAX_TITLE_LENGTH_BEFORE_SUFFIX =
   MAX_TITLE_LENGTH - QUIVER_TITLE_SUFFIX.length;
+const MAX_DYNAMIC_BEACH_TITLE_LENGTH = MAX_TITLE_LENGTH_BEFORE_SUFFIX;
 const MAX_META_DESCRIPTION_LENGTH = 160;
 
 /**
