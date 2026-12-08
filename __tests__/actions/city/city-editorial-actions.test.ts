@@ -11,6 +11,7 @@ import { unstable_cache } from "next/cache";
 
 import {
   getCityEditorialContent,
+  getCityEditorialRead,
   getReviewedCityEditorialContent,
 } from "@/actions/city/city-editorial-actions";
 import { createPublicReadClient } from "@/lib/supabase/server";
@@ -576,9 +577,53 @@ describe("City Editorial Actions", () => {
       const result = await getReviewedCityEditorialContent();
 
       expect(result).toHaveLength(1);
-      expect(result[0]?.editorial_sources).toEqual([]);
-      expect(result[0]?.session_timing).toEqual([]);
-      expect(result[0]?.quick_links).toEqual([]);
+      expect(result?.[0]?.editorial_sources).toEqual([]);
+      expect(result?.[0]?.session_timing).toEqual([]);
+      expect(result?.[0]?.quick_links).toEqual([]);
+    });
+
+    it("returns null, not an empty list, when the read fails", async () => {
+      const consoleSpy = jest.spyOn(console, "error").mockImplementation();
+      tableChain.select.mockResolvedValue({ data: null, error: { message: "timeout" } });
+
+      await expect(getReviewedCityEditorialContent()).resolves.toBeNull();
+
+      consoleSpy.mockRestore();
+    });
+
+    it("returns an empty list when the read works and has no rows", async () => {
+      tableChain.select.mockResolvedValue({ data: [], error: null });
+
+      await expect(getReviewedCityEditorialContent()).resolves.toEqual([]);
+    });
+  });
+
+  describe("getCityEditorialRead", () => {
+    it("tells a missing row apart from a failed read", async () => {
+      mockSupabaseClient.rpc.mockResolvedValue(mockRpcNotFoundResponse);
+
+      await expect(getCityEditorialRead("example-cove")).resolves.toEqual({
+        editorial: null,
+        readFailed: false,
+      });
+    });
+
+    it("reports a failed read", async () => {
+      const consoleSpy = jest.spyOn(console, "error").mockImplementation();
+      mockSupabaseClient.rpc.mockResolvedValue(mockRpcErrorResponse);
+
+      await expect(getCityEditorialRead("san-diego")).resolves.toEqual({
+        editorial: null,
+        readFailed: true,
+      });
+
+      consoleSpy.mockRestore();
+    });
+
+    it("still throws an unrelated error", async () => {
+      mockSupabaseClient.rpc.mockRejectedValue(new Error("Network error"));
+
+      await expect(getCityEditorialRead("san-diego")).rejects.toThrow("Network error");
     });
   });
 
