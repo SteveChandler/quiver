@@ -15,10 +15,11 @@ import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
 import { CARDINAL_TO_DEGREES } from "@/lib/domains/shared/angle-utils";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
-import type {
-  PublicForecastContextFacts,
-  PublicForecastReportFacts,
-  PublicGeneralCall,
+import {
+  selectPublicHeadlineWaveHeight,
+  type PublicForecastContextFacts,
+  type PublicForecastReportFacts,
+  type PublicGeneralCall,
 } from "@/lib/utils/public-forecast-facts";
 
 const DECK_LABEL =
@@ -173,7 +174,7 @@ export function PublicForecastAnswer({
     context?.timezone ??
     "UTC";
   const forecastDate = formatForecastDate(context?.localDate, timezone);
-  const waveHeight = context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight;
+  const waveHeight = selectPublicHeadlineWaveHeight(context, report);
   // Once the authenticated decision resolves, its selection owns the answer
   // deck. Before then, keep the crawlable public window as context only.
   const [windowStart, windowEnd] = hasResolvedAuthenticatedDecision

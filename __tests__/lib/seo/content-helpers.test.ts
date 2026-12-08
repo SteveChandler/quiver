@@ -36,6 +36,11 @@ describe("pluralize", () => {
     expect(pluralize("city", 2)).toBe("cities");
     expect(pluralize("city", 10)).toBe("cities");
   });
+
+  it("handles 'beach' -> 'beaches'", () => {
+    expect(pluralize("beach", 1)).toBe("beach");
+    expect(pluralize("beach", 2)).toBe("beaches");
+  });
 });
 
 describe("joinList", () => {
