@@ -5,6 +5,13 @@ import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { rankBeaches } from "@/lib/recommendations/selection";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
+import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
+import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
+import { formatBeachDateTime, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
+import {
+  selectPublicDecisionWindow,
+  selectPublicHeadlineWaveHeight,
+} from "@/lib/utils/public-forecast-facts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -16,7 +23,13 @@ export interface CityBeachCondition {
   beachSlug: string;
   citySlug: string;
   stateSlug: string;
+  /** The beach page headline height, from the same selection as the fields below. */
   waveHeight: string | null;
+  /** When that height applies, as the beach page shows it: its best window, else the row time. */
+  forecastTimeLabel: string | null;
+  /** True only when the selected row is the current one. */
+  isNow: boolean;
+  isTomorrow: boolean;
   windDescription: string | null;
   score: number;
   whySentence: string | null;
@@ -135,6 +148,57 @@ function logCitySurfReportError(error: unknown): void {
   console.error("[getCitySurfReport] Query error:", { message });
 }
 
+/**
+ * One beach as its page headline shows it: the page's own report, full beach
+ * row and selectors, so value, time and wind come from one selected row. Null
+ * when the page has no selected row, so the hub never shows a height without
+ * its time.
+ */
+async function resolveBeachPageHeadline(
+  beachId: string,
+  stateSlug: string,
+): Promise<{ condition: CityBeachCondition; sourceUpdatedAt: string | null } | null> {
+  const beachResult = await getBeachByIdFromDb(beachId);
+  if (!beachResult.success || !beachResult.data) return null;
+  const beach = beachResult.data;
+
+  const result = await getSpotSurfReportPublic(beach);
+  const context = result?.forecastContext ?? null;
+  if (!result || !context) return null;
+
+  const waveHeight = selectPublicHeadlineWaveHeight(context, result.report);
+  if (!waveHeight) return null;
+
+  const timezone = beach.timezone ?? context.timezone ?? "UTC";
+  const window = selectPublicDecisionWindow(context, result.report);
+  const isNow = context.source === "current_conditions";
+  const time =
+    formatTimeRangeInTimezone(window.start, window.end, timezone) ??
+    (isNow
+      ? "Now"
+      : context.selectedRowTime
+        ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a")
+        : null);
+
+  return {
+    condition: {
+      beachId: beach.id,
+      beachName: beach.name,
+      beachSlug: beach.slug ?? "",
+      citySlug: beach.city ?? "",
+      stateSlug,
+      waveHeight,
+      forecastTimeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
+      isNow,
+      isTomorrow: result.isTomorrow,
+      windDescription: describeWind(context.windSpeed),
+      score: computeBeachScore(waveHeight, context.swellPeriod, context.windSpeed),
+      whySentence: buildWhySentence(waveHeight, context.windSpeed, context.swellPeriod),
+    },
+    sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
+  };
+}
+
 async function fetchCitySurfReport(
   cityName: string,
   stateSlug: string,
@@ -159,11 +223,6 @@ async function fetchCitySurfReport(
           `
         beach_id,
         forecast_at,
-        updated_at,
-        wave_height,
-        wave_period,
-        wind_speed,
-        wind_direction,
         beaches!inner (
           id,
           name,
@@ -187,9 +246,11 @@ async function fetchCitySurfReport(
         .limit(200 + WATER_QUALITY_HOLD_PREFETCH_BUFFER);
     };
 
+    // These rows only find the city's beaches. Heights come from each beach
+    // page's own report below.
     let { data: forecasts, error } = await queryForecasts(narrowStart, narrowEnd);
     if (!error && !forecasts?.length) {
-      // Older cached forecasts remain useful when the current window is empty.
+      // A late model run can empty the current window; older rows still name the beaches.
       const recentStart = new Date(now);
       recentStart.setUTCDate(recentStart.getUTCDate() - 3);
       const tomorrowStart = new Date(now);
@@ -210,78 +271,25 @@ async function fetchCitySurfReport(
     // We match on the slugified city name from the DB.
     const cityNameLower = cityName.toLowerCase();
 
-    // Group by beach_id and keep only the most recent forecast per beach
-    const latestByBeach = new Map<
-      string,
-      {
-        beach_id: string;
-        wave_height: string | null;
-        wave_period: string | null;
-        wind_speed: string | null;
-        wind_direction: string | null;
-        forecast_at: string;
-        updated_at: string | null;
-        beach: { id: string; name: string; slug: string | null; city: string | null; state: string | null };
-      }
-    >();
-
+    const cityBeachIds = new Set<string>();
     for (const row of forecasts) {
       // beaches is returned as a single object via !inner join
-      const beach = row.beaches as unknown as {
-        id: string;
-        name: string;
-        slug: string | null;
-        city: string | null;
-        state: string | null;
-      };
-
-      if (!beach || !beach.city) continue;
-
-      // Match city name (case-insensitive)
-      if (beach.city.toLowerCase() !== cityNameLower) continue;
-
-      // Keep latest forecast per beach (results are ordered desc by forecast_at)
-      if (!latestByBeach.has(row.beach_id)) {
-        latestByBeach.set(row.beach_id, {
-          beach_id: row.beach_id,
-          wave_height: row.wave_height,
-          wave_period: row.wave_period,
-          wind_speed: row.wind_speed,
-          wind_direction: row.wind_direction,
-          forecast_at: row.forecast_at,
-          updated_at: row.updated_at,
-          beach,
-        });
-      }
+      const beach = row.beaches as unknown as { city: string | null };
+      if (!beach?.city || beach.city.toLowerCase() !== cityNameLower) continue;
+      cityBeachIds.add(row.beach_id);
     }
 
-    if (latestByBeach.size === 0) return null;
+    if (cityBeachIds.size === 0) return null;
 
-    // Build conditions array, score, and sort
-    const conditions: CityBeachCondition[] = [];
-    for (const [, forecast] of latestByBeach) {
-      const score = computeBeachScore(
-        forecast.wave_height,
-        forecast.wave_period,
-        forecast.wind_speed,
-      );
+    const resolved = await Promise.all(
+      [...cityBeachIds].map((beachId) => resolveBeachPageHeadline(beachId, stateSlug)),
+    );
+    const conditions = resolved.flatMap((entry) => (entry ? [entry.condition] : []));
+    const sourceUpdatedAt = new Map(
+      resolved.flatMap((entry) => (entry ? [[entry.condition.beachId, entry.sourceUpdatedAt] as const] : [])),
+    );
 
-      conditions.push({
-        beachId: forecast.beach.id,
-        beachName: forecast.beach.name,
-        beachSlug: forecast.beach.slug ?? "",
-        citySlug: forecast.beach.city ?? "",
-        stateSlug,
-        waveHeight: forecast.wave_height,
-        windDescription: describeWind(forecast.wind_speed),
-        score,
-        whySentence: buildWhySentence(
-          forecast.wave_height,
-          forecast.wind_speed,
-          forecast.wave_period,
-        ),
-      });
-    }
+    if (conditions.length === 0) return null;
 
     const rankedConditions = await rankBeaches(
       conditions.map((condition) => ({
@@ -298,7 +306,7 @@ async function fetchCitySurfReport(
     // Report source freshness, never the time we regenerated the page. Use the
     // oldest displayed source so one fresh beach cannot mask stale neighbours.
     const sourceTimes = limited.map(({ beachId }) => {
-      const updatedAt = latestByBeach.get(beachId)?.updated_at;
+      const updatedAt = sourceUpdatedAt.get(beachId);
       return updatedAt ? Date.parse(updatedAt) : NaN;
     });
     const updatedAt = sourceTimes.length > 0 && sourceTimes.every(Number.isFinite)

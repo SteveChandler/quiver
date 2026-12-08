@@ -1,0 +1,193 @@
+/**
+ * @jest-environment node
+ */
+
+// One truth: each hub height is the beach page headline for the same beach and
+// clock, read through the page's own report (getSpotSurfReportPublic).
+import type { Beach } from "@/types/database";
+
+jest.mock("server-only", () => ({}));
+jest.mock("next/server", () => ({ connection: jest.fn(async () => undefined) }));
+jest.mock("react", () => ({
+  ...jest.requireActual("react"),
+  cache: (fn: (...args: unknown[]) => unknown) => fn,
+}));
+
+const BEACH_ID = "cdfb7e59-ce4e-4112-acc5-15fe56a8b6a3";
+const QUIET_ID = "f3e1216f-2a17-47be-8c2e-67d8588ab065";
+const NOW = new Date("2026-12-08T17:13:00Z");
+
+// Pleasure Point, Dec 8 2026 (prod rows, 3-hourly). 18:00Z is one hour ahead of NOW.
+const DAY_ROWS = [
+  ["2026-12-08T09:00:00Z", "6.6 ft"],
+  ["2026-12-08T12:00:00Z", "6.6 ft"],
+  ["2026-12-08T15:00:00Z", "6.8 ft"],
+  ["2026-12-08T18:00:00Z", "7.2 ft"],
+  ["2026-12-08T21:00:00Z", "5.1 ft"],
+  ["2026-12-09T00:00:00Z", "7.8 ft"],
+  ["2026-12-09T03:00:00Z", "8 ft"],
+  ["2026-12-09T06:00:00Z", "8.3 ft"],
+].map(([forecastAt, waveHeight]) => ({
+  beach_id: BEACH_ID,
+  forecast_at: forecastAt,
+  updated_at: "2026-12-08T13:50:53.319Z",
+  wave_height: waveHeight,
+  wave_period: "13 s",
+  swell_1_height: waveHeight,
+  swell_1_period: "13s",
+  swell_1_direction: "WNW",
+  wind_speed: "2 mph",
+  wind_direction: "N",
+  data_source: "OPEN_METEO",
+  confidence_score: 80,
+}));
+
+const beachRow = (id: string, name: string) => ({
+  id,
+  name,
+  slug: name.toLowerCase().replace(/\s+/g, "-"),
+  city: "Santa Cruz",
+  state: "CA",
+  country: "USA",
+  lat: 36.9603,
+  lon: -121.9711,
+  timezone: "America/Los_Angeles",
+}) as unknown as Beach;
+
+const mockForecastRows = new Map<string, unknown[]>();
+const mockDiscoveryRows = jest.fn(() => [
+  // The newest row inside [now-6h, now+3h): the 18:00Z row.
+  { ...DAY_ROWS[3], beaches: { id: BEACH_ID, name: "Pleasure Point", slug: "pleasure-point", city: "Santa Cruz", state: "CA" } },
+  { ...DAY_ROWS[3], beach_id: QUIET_ID, beaches: { id: QUIET_ID, name: "The Hook", slug: "the-hook", city: "Santa Cruz", state: "CA" } },
+]);
+
+function thenable<T>(value: () => T) {
+  const chain: Record<string, unknown> = {};
+  for (const key of ["from", "select", "ilike", "in", "eq", "gte", "lt", "order", "limit"]) {
+    chain[key] = jest.fn(() => chain);
+  }
+  chain.then = (resolve: (result: { data: T; error: null }) => unknown) =>
+    Promise.resolve({ data: value(), error: null }).then(resolve);
+  return chain;
+}
+
+jest.mock("@/lib/supabase/server", () => ({
+  createPublicReadClient: jest.fn(() => thenable(() => mockDiscoveryRows())),
+  createSupabaseServiceRoleClient: jest.fn(() => {
+    let beachId = "";
+    const chain = thenable(() => mockForecastRows.get(beachId) ?? []);
+    chain.eq = jest.fn((_column: string, value: string) => {
+      beachId = value;
+      return chain;
+    });
+    return chain;
+  }),
+}));
+
+const mockGetBeachById = jest.fn(async (id: string) => ({
+  success: true,
+  data: id === BEACH_ID ? beachRow(BEACH_ID, "Pleasure Point") : beachRow(QUIET_ID, "The Hook"),
+}));
+jest.mock("@/lib/services/beach-query-service", () => ({
+  getBeachByIdFromDb: (id: string) => mockGetBeachById(id),
+}));
+jest.mock("@/lib/recommendations/selection", () => ({
+  rankBeaches: jest.fn(async (beaches: unknown[]) => beaches),
+}));
+jest.mock("@/lib/services/discovery", () => ({
+  getBatchSunTimes: jest.fn(async () => new Map()),
+}));
+jest.mock("@/lib/utils/timezone-utils.server", () => ({
+  getTimezoneFromCoords: jest.fn(() => "America/Los_Angeles"),
+}));
+jest.mock("@/lib/services/forecast/v5-display-gate", () => ({
+  applyV51DisplayOverrideToForecasts: jest.fn(async (rows: unknown[]) => rows),
+}));
+jest.mock("@/lib/recommendations/major-event-hold/service", () => ({
+  evaluateMajorEventHoldCandidates: jest.fn(async ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+    candidates.map(({ candidateId }) => ({
+      candidateId,
+      evaluation: { outcome: "allow", holdIds: [], holdEpoch: "test-epoch" },
+      recommendationAvailability: { state: "available", holdEpoch: "test-epoch" },
+    })),
+  ),
+}));
+// The page picks Pleasure Point's best window at 13:00 PT (21:00Z), a 5.1 ft row.
+const mockSelectBestWindow = jest.fn();
+jest.mock("@/lib/services/discovery/window-selector", () => ({
+  selectBestWindow: (...args: unknown[]) => mockSelectBestWindow(...args),
+}));
+
+import { getCitySurfReport } from "@/actions/city/city-conditions-actions";
+import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
+import {
+  selectPublicDecisionWindow,
+  selectPublicHeadlineWaveHeight,
+} from "@/lib/utils/public-forecast-facts";
+import { formatTimeRangeInTimezone } from "@/lib/utils/date-time";
+
+describe("city hub heights equal the beach page headline", () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW);
+    mockForecastRows.clear();
+    mockForecastRows.set(BEACH_ID, DAY_ROWS);
+    mockGetBeachById.mockClear();
+    mockSelectBestWindow.mockImplementation(({ beach }: { beach: Beach }) =>
+      beach.id === BEACH_ID
+        ? {
+            start: new Date("2026-12-08T21:00:00Z"),
+            end: new Date("2026-12-08T23:30:00Z"),
+            peakTime: new Date("2026-12-08T21:00:00Z"),
+            score: 60,
+            waveHeight: "5.1 ft",
+          }
+        : null,
+    );
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("shows the page's headline band and best window, not the next hour's raw row", async () => {
+    const page = await getSpotSurfReportPublic(beachRow(BEACH_ID, "Pleasure Point"));
+    const pageHeadline = selectPublicHeadlineWaveHeight(page?.forecastContext, page?.report);
+    const pageWindow = selectPublicDecisionWindow(page?.forecastContext, page?.report);
+    expect(pageHeadline).toBe("5-6 ft");
+
+    const hub = await getCitySurfReport("Santa Cruz", "CA");
+    const pleasurePoint = hub?.beaches.find((beach) => beach.beachId === BEACH_ID);
+
+    expect(pleasurePoint?.waveHeight).toBe(pageHeadline);
+    expect(pleasurePoint?.waveHeight).not.toBe("7.2 ft");
+    expect(pleasurePoint?.forecastTimeLabel).toBe(
+      formatTimeRangeInTimezone(pageWindow.start, pageWindow.end, "America/Los_Angeles"),
+    );
+    expect(hub?.updatedAt).toBe("2026-12-08T13:50:53.319Z");
+  });
+
+  it("never calls a later best window 'now'", async () => {
+    const hub = await getCitySurfReport("Santa Cruz", "CA");
+
+    expect(hub?.bestBeach?.beachId).toBe(BEACH_ID);
+    expect(hub?.bestBeach?.isNow).toBe(false);
+    expect(hub?.bestBeach?.isTomorrow).toBe(false);
+  });
+
+  it("leaves out a beach whose page has no selected row instead of showing a raw row", async () => {
+    const hub = await getCitySurfReport("Santa Cruz", "CA");
+
+    expect(hub?.beaches.map((beach) => beach.beachId)).toEqual([BEACH_ID]);
+  });
+
+  it("logs an unexpected resolver failure as an error, not as a missing headline or a timeout", async () => {
+    mockGetBeachById.mockRejectedValueOnce(new TypeError("unexpected"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getCitySurfReport("Santa Cruz", "CA")).toBeNull();
+      expect(error).toHaveBeenCalledWith("[getCitySurfReport] Query error:", { message: "unexpected" });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+});

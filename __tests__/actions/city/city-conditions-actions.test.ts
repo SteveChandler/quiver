@@ -34,6 +34,38 @@ jest.mock("@/lib/supabase/server", () => ({
 jest.mock("@/lib/recommendations/selection", () => ({
   rankBeaches: (beaches: Array<{ id: string }>) => mockRankBeaches(beaches),
 }));
+// The hub reads each beach's page report; these tests cover which beaches it reads.
+const mockSourceUpdatedAt = new Map<string, string | null>();
+const mockBeachNames: Record<string, string> = {
+  "kauai-beach": "Kekaha / Pakala (Infinities)",
+  "big-island-beach": "Hapuna Beach (Kohala)",
+};
+jest.mock("@/lib/services/beach-query-service", () => ({
+  getBeachByIdFromDb: jest.fn(async (id: string) => ({
+    success: true,
+    data: { id, name: mockBeachNames[id] ?? id, slug: id, city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+  })),
+}));
+jest.mock("@/lib/services/spot-surf-report-service", () => ({
+  getSpotSurfReportPublic: jest.fn(async (beach: { id: string }) => ({
+    report: { waveHeight: "3 ft", bestWindowStart: null, bestWindowEnd: null },
+    isTomorrow: false,
+    forecastContext: {
+      waveHeight: "3 ft",
+      waveHeightRangeLabel: "2-3 ft",
+      swellPeriod: "10s",
+      windSpeed: "5 mph",
+      source: "current_conditions",
+      selectedRowTime: "2026-09-15T16:00:00.000Z",
+      displayWindowStart: null,
+      displayWindowEnd: null,
+      timezone: "America/Los_Angeles",
+      sourceDataUpdatedAt: mockSourceUpdatedAt.has(beach.id)
+        ? mockSourceUpdatedAt.get(beach.id)
+        : "2026-09-15T12:00:00Z",
+    },
+  })),
+}));
 
 import { getCitySurfReport } from "@/actions/city/city-conditions-actions";
 
@@ -280,6 +312,10 @@ it.each([
   { second: "invalid", expected: null },
 ])("uses the oldest displayed source or unknown freshness: $second", async ({second, expected}) => {
   for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+  mockSourceUpdatedAt.clear();
+  mockSourceUpdatedAt.set("one", "2026-09-15T12:00:00Z");
+  mockSourceUpdatedAt.set("two", second);
+  mockSourceUpdatedAt.set("held-beach", "2026-09-13T01:00:00Z");
   mockChain.then = (resolve: (value: unknown) => unknown) => resolve({data: [
     {id: "one", updated_at: "2026-09-15T12:00:00Z"}, {id: "two", updated_at: second},
     {id: "held-beach", updated_at: "2026-09-13T01:00:00Z"},

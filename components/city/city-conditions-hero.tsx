@@ -85,6 +85,12 @@ function beachUrl(beach: CityBeachCondition): string {
   });
 }
 
+// "Right now" only for the current row; a later best window is not now.
+function bestLabel(best: CityBeachCondition): string {
+  if (best.isNow) return "Best Right Now";
+  return best.isTomorrow ? "Best Tomorrow" : "Best Today";
+}
+
 function rowVerdict(score: number): CitySurfReportSummary["overallVerdict"] {
   if (score >= 70) return "firing";
   if (score >= 45) return "good";
@@ -153,7 +159,7 @@ export function CityConditionsHero({
       {best && (
         <div className="mb-6">
           <p className="text-sm font-medium text-gray-500 mb-2">
-            Best Right Now
+            {bestLabel(best)}
           </p>
           <div className="rounded-xl border border-ocean-blue/25 bg-gradient-to-br from-[#E8EDF5] via-[#FBF6E8] to-[#F7E8C7] p-4 shadow-sm">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -183,6 +189,9 @@ export function CityConditionsHero({
                 <p className="text-sm font-semibold text-gray-900">
                   {best.waveHeight ?? "No read"}
                 </p>
+                {best.forecastTimeLabel && (
+                  <p className="text-xs text-gray-500">{best.forecastTimeLabel}</p>
+                )}
               </div>
               <div className="rounded-lg border border-gray-200 bg-[#FBF6E8]/70 p-3">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">
@@ -220,7 +229,7 @@ export function CityConditionsHero({
               surface="city_hub"
               placement="best_right_now"
               target={`beach:${best.beachSlug}`}
-              eyebrow={`Best right now · ${best.beachName}`}
+              eyebrow={`${bestLabel(best)} · ${best.beachName}`}
               title={`Keep ${best.beachName} in reach.`}
               description="Open this spot's forecast in the Quiver app to keep checking the wave, wind, and score after you leave the page."
               ctaLabel={`Open ${best.beachName} in the app`}
@@ -265,6 +274,11 @@ export function CityConditionsHero({
                       </td>
                       <td className="py-2 pr-4 text-gray-700">
                         {beach.waveHeight ?? "—"}
+                        {beach.forecastTimeLabel && (
+                          <span className="block text-xs text-gray-500">
+                            {beach.forecastTimeLabel}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 pr-4 text-gray-700">
                         {beach.windDescription ?? "—"}
