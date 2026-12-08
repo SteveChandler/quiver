@@ -54,6 +54,7 @@ import {
 import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import { sanitizeBeachEditorialContent } from "@/lib/seo/editorial-integrity";
 import {
+  selectPublicDecisionWindow,
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
@@ -256,10 +257,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
     Date.now(),
   );
-  const publicDecisionWindow = {
-    start: forecastContext?.displayWindowStart ?? surfCallReport?.bestWindowStart ?? null,
-    end: forecastContext?.displayWindowEnd ?? surfCallReport?.bestWindowEnd ?? null,
-  };
+  const publicDecisionWindow = selectPublicDecisionWindow(forecastContext, surfCallReport);
   const returnTo = buildBeachUrl(publicBeach);
   // Copy B of the install asks: tomorrow's height from the hero's own rows,
   // only when it is bigger than the hero's figure today. Null means copy A.
