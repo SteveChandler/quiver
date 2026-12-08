@@ -39,7 +39,9 @@ export interface RecommendedBoard {
   /** Class the rule scored this board as (a specific name such as "twin pin" beats a generic shortboard type). */
   boardClass: BoardClass;
   reason: string;
-  alternates: Omit<RecommendedBoard, 'alternates'>[];
+  alternates: Omit<RecommendedBoard, 'alternates' | 'runnerUp'>[];
+  /** A second board that fits almost as well ("Twin pin works too"); null when the pick is clear or a stretch. */
+  runnerUp: Pick<RecommendedBoard, 'id' | 'name' | 'type' | 'boardClass'> | null;
 }
 
 // Included in the existing board read; filters on the embedded sessions preserve ownership.
@@ -129,6 +131,8 @@ const EVIDENCE_SIMILARITY = 0.35;
 const FIT_SENTIMENT: Readonly<Record<string, number>> = { right: 1, wrong_type: -1, too_small: -0.75, too_much_board: -0.75, not_right: -0.75 };
 const PICK_FLOOR = 40;
 const GOOD_FIT = 60;
+// Points out of ~100: inside this, the order is decided by the ±5 history nudge, not the conditions.
+const RUNNER_UP_MARGIN = 3;
 
 function sessionSentiment(session: BoardSession): number {
   const fit = FIT_SENTIMENT[sessionBoardFit(session) ?? ''];
@@ -189,5 +193,10 @@ export function recommendBoard(
     id: board.id, name: board.name, type: board.board_type, boardClass,
     reason: pickReasonText(conditions, skill, board.name, boardClass, score < GOOD_FIT),
   });
-  return { ...toBoard(pick), alternates: rest.filter((entry) => entry.score >= PICK_FLOOR).slice(0, 2).map(toBoard) };
+  const second = rest[0];
+  // Only a near-tie between two good fits: a stretch pick or a clear winner names one board.
+  const runnerUp = second && pick.score >= GOOD_FIT && second.score >= GOOD_FIT && pick.score - second.score <= RUNNER_UP_MARGIN
+    ? { id: second.board.id, name: second.board.name, type: second.board.board_type, boardClass: second.boardClass }
+    : null;
+  return { ...toBoard(pick), alternates: rest.filter((entry) => entry.score >= PICK_FLOOR).slice(0, 2).map(toBoard), runnerUp };
 }

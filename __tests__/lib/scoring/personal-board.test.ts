@@ -129,6 +129,26 @@ describe('conditions-first pick', () => {
     expect(pick?.reason).toMatch(/^Ride a shortboard or step-up in \d+-\d+ ft waves\. Closest board you own: Fish/);
   });
 
+  it('names a close second board as the runner-up', () => {
+    const pick = recommendBoard([board('b', 'Twin pin', 'fish', 0, 3.5, 3), board('a', 'Machadocado', 'fish', 0, 3.5, 3)], allRounderDay, beach, 'advanced');
+    expect(pick?.name).toBe('Machadocado');
+    expect(pick?.runnerUp).toEqual({ id: 'b', name: 'Twin pin', type: 'fish', boardClass: 'fish' });
+  });
+
+  it('names no runner-up when the pick clearly beats the next board', () => {
+    const pick = recommendBoard([board('lb', 'Southpoint', 'longboard', 0, 2, 3), board('mid', 'Ghombra', 'midlength', 0, 2, 3)], smallCleanDay, beach, 'advanced');
+    expect(pick?.name).toBe('Southpoint');
+    expect(pick?.alternates.length).toBeGreaterThan(0);
+    expect(pick?.runnerUp).toBeNull();
+  });
+
+  it('names no runner-up beside a stretch pick, even when the two boards tie', () => {
+    const bigger = { ...forecast, wave_height: '6 ft', wave_period: '10s' } as EnhancedForecastEntity;
+    const pick = recommendBoard([board('f', 'Fish', 'fish', 0, 6, 3), board('g', 'Fish two', 'fish', 0, 6, 3)], bigger, beach, 'advanced');
+    expect(pick?.reason).toMatch(/Closest board you own: Fish/);
+    expect(pick?.runnerUp).toBeNull();
+  });
+
   it('returns no pick when no board reaches the fit floor', () => {
     expect(recommendBoard([board('lb', 'Log', 'longboard', 0, 12, 3)], { ...forecast, wave_height: '12 ft' } as EnhancedForecastEntity, beach, 'advanced')).toBeNull();
   });
