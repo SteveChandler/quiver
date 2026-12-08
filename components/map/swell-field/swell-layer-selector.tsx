@@ -12,14 +12,16 @@ import {
   type SwellLayerId,
 } from "@/components/map/swell-map-theme";
 
+// s1 draws the offshore tuple (mapSwellPartition), not the dominant partition that Beach
+// Detail and Home call "Primary", so the chips name the layers without a rank (#644).
 const LAYERS: Array<{ id: SwellLayerId; label: string }> = [
-  { id: "s1", label: "Primary" },
-  { id: "s2", label: "Secondary" },
+  { id: "s1", label: "Swell" },
+  { id: "s2", label: "Swell 2" },
   { id: "wind", label: "Wind" },
   { id: "combined", label: "Combined" },
 ];
 
-// Combined reuses Primary's orange token (SWELL_LAYER_COLOR.combined === .s1), so a
+// Combined reuses the Swell layer's orange token (SWELL_LAYER_COLOR.combined === .s1), so a
 // flat swatch would read as a SECOND orange chip. Render its indicator as a tri-segment
 // dot of all three single-layer hues so it reads as "all layers" instead — three equal
 // vertical bands clipped to the circle. Sanctioned hues only, no new color introduced.
@@ -112,7 +114,7 @@ export function SwellLayerSelector({
             >
               {isCombined ? (
                 // Tri-segment composite so Combined reads as "all layers" rather than a
-                // second Primary-orange chip — three equal bands of the single-layer
+                // second Swell-orange chip — three equal bands of the single-layer
                 // hues clipped to the dot. Identity survives selection (no active swap).
                 <span
                   aria-hidden="true"
