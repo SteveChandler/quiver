@@ -80,6 +80,17 @@ function swellColumns(forecast: EnhancedForecastEntity): { primary: string; seco
   };
 }
 
+function SwellCells({ forecast }: { forecast: EnhancedForecastEntity }) {
+  const swell = swellColumns(forecast);
+  return (
+    <>
+      <DataCell label="Swell">{swell.primary}</DataCell>
+      <DataCell label="Swell">{swell.secondary}</DataCell>
+      <DataCell label="Wind sea">{swell.windWave}</DataCell>
+    </>
+  );
+}
+
 function formatSource(source: string | null | undefined): string {
   if (!source) return "Unknown";
   return source.replace(/_/g, " ");
@@ -309,9 +320,7 @@ export function DetailedForecastTable({
                               isCalibrated={forecast.isCalibrated}
                             />
                           </DataCell>
-                          <DataCell label="Swell">{swellColumns(forecast).primary}</DataCell>
-                          <DataCell label="Swell">{swellColumns(forecast).secondary}</DataCell>
-                          <DataCell label="Wind sea">{swellColumns(forecast).windWave}</DataCell>
+                          <SwellCells forecast={forecast} />
                           <DataCell label="Wind">
                             {formatSignal(forecast.wind_speed, forecast.wind_direction)}
                           </DataCell>
