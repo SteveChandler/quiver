@@ -195,8 +195,10 @@ export function recommendBoard(
   });
   const second = rest[0];
   // Only a near-tie between two good fits: a stretch pick or a clear winner names one board.
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const runnerUp = second && pick.score >= GOOD_FIT && second.score >= GOOD_FIT && pick.score - second.score <= RUNNER_UP_MARGIN
-    ? { id: second.board.id, name: second.board.name, type: second.board.board_type, boardClass: second.boardClass }
+    && !sameName(pick.board.name, second.board.name)
+    ?{ id: second.board.id, name: second.board.name, type: second.board.board_type, boardClass: second.boardClass }
     : null;
   return { ...toBoard(pick), alternates: rest.filter((entry) => entry.score >= PICK_FLOOR).slice(0, 2).map(toBoard), runnerUp };
 }

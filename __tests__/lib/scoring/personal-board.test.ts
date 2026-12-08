@@ -135,6 +135,11 @@ describe('conditions-first pick', () => {
     expect(pick?.runnerUp).toEqual({ id: 'b', name: 'Twin pin', type: 'fish', boardClass: 'fish' });
   });
 
+  it('names no runner-up that repeats the pick by name', () => {
+    const pick = recommendBoard([board('b', 'Fish', 'fish', 0, 3.5, 3), board('a', 'fish ', 'fish', 0, 3.5, 3)], allRounderDay, beach, 'advanced');
+    expect(pick?.runnerUp).toBeNull();
+  });
+
   it('names no runner-up when the pick clearly beats the next board', () => {
     const pick = recommendBoard([board('lb', 'Southpoint', 'longboard', 0, 2, 3), board('mid', 'Ghombra', 'midlength', 0, 2, 3)], smallCleanDay, beach, 'advanced');
     expect(pick?.name).toBe('Southpoint');
