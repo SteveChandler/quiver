@@ -8,6 +8,7 @@ import {
   trackNearbyBeachesViewed,
 } from "@/lib/analytics/engagement-tracking";
 import { getBeachLocation } from "@/lib/utils/beach-card-utils";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
 
 interface NearbyBeachesEnrichedProps {
@@ -64,6 +65,7 @@ export function NearbyBeachesEnriched({
           </h2>
           <Link
             href={mapLink}
+            rel={getMapLinkRel(mapLink)}
             className="text-sm font-medium text-sky-400 hover:text-sky-300 transition-colors"
           >
             Explore all nearby spots
