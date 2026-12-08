@@ -258,7 +258,9 @@ describe("buildIntentPageContent", () => {
         // 87-98 char problem range while accommodating truncation.
         const hasSuffix = intent === "water-temp"
           ? desc.includes("nearest noaa station or water sensor")
-          : desc.includes("updated hourly");
+          : intent === "tide"
+            ? desc.includes("noaa tide predictions")
+            : desc.includes("updated hourly");
         const isNearMax = content.metaDescription.length >= 150;
         expect(hasSuffix || isNearMax).toBe(true);
       });
@@ -364,6 +366,12 @@ describe("buildIntentPageContent", () => {
       const content = buildIntentPageContent("tide", ventura);
 
       expect(content.title).toBe("Ventura Tide Charts Today | 4 Surf Spots");
+    });
+
+    it("makes no live-data claim in the no-data tide description", () => {
+      const content = buildIntentPageContent("tide", ventura);
+
+      expect(content.metaDescription).not.toMatch(/live buoy data|Updated hourly/);
     });
   });
 
