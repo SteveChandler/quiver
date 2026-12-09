@@ -638,6 +638,16 @@ describe("SEO Meta Builder", () => {
         expect(virginia.title).toBe("1st Street Jetty Virginia Beach Surf Report");
       });
 
+      it("keeps \"& Forecast\" on a collision title that is exactly 51 characters", () => {
+        const result = buildDynamicBeachMetadata({
+          beach: { name: "Ocean Shores / North Beaches", slug: "ocean-shores-north-beaches", city: "Ocean Shores", state: "WA" },
+          forecast: null,
+        });
+
+        expect(result.title).toBe("Ocean Shores / North Beaches Surf Report & Forecast");
+        expect(result.title.length).toBe(51);
+      });
+
       it.each([
         ["Mission Beach", "mission-beach", "San Diego", "CA", "4-5 ft", "Mission Beach: 4-5 ft Surf Report & Forecast | CA"],
         ["Seaside Cove", "seaside-cove", "Seaside", "OR", "13-14 ft", "Seaside Cove: 13-14 ft Surf Report & Forecast | OR"],

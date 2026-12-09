@@ -490,6 +490,73 @@ describe("spot surf report service", () => {
     expect(result?.forecastContext).toBeNull();
   });
 
+  it("builds the shared-cache report from the canonical beach, not the full row", async () => {
+    setupDatabase();
+    const { getSpotSurfReportPublicForSharedCache } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    await getSpotSurfReportPublicForSharedCache({ ...beach, description: "full row only" });
+
+    const selectedBeach = mockSelectBestWindow.mock.calls[0][0].beach;
+    expect(selectedBeach).not.toHaveProperty("description");
+    expect(selectedBeach).toHaveProperty("country", null);
+    expect(selectedBeach).toMatchObject({ id: beachId, max_wind_any_mph: 18 });
+  });
+
+  it("applies the major event hold to the shared-cache report", async () => {
+    setupDatabase();
+    mockEvaluateMajorEventHoldCandidates.mockImplementationOnce(
+      async ({ candidates }: { candidates: MajorEventHoldCandidate[] }) =>
+        candidates.map((candidate) => ({
+          candidateId: candidate.candidateId,
+          evaluation: evaluateMajorEventHold({
+            mode: "enforce",
+            resolutionState: "resolved",
+            cohort: "unknown",
+            candidate,
+            holdEpoch: "blocked-surf-call-test-epoch",
+            holds: [{
+              recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              version: 1,
+              status: "active",
+              scopeBeachIds: [beachId],
+              validFrom: "2024-01-15T20:00:00.000Z",
+              validUntil: "2024-01-16T01:00:00.000Z",
+              affectedCohorts: ["unknown"],
+              action: "suppress_positive",
+              expiresAt: "2024-01-16T01:00:00.000Z",
+            }],
+          }),
+          recommendationAvailability: {
+            state: "none",
+            reasonCode: "major_event_hold",
+            expiresAt: "2024-01-16T01:00:00.000Z",
+            holdEpoch: "blocked-surf-call-test-epoch",
+          },
+        })),
+    );
+    const { getSpotSurfReportPublicForSharedCache } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    const result = await getSpotSurfReportPublicForSharedCache(beach);
+
+    expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledTimes(1);
+    expect(result.report).toMatchObject({
+      verdict: "NO",
+      bestWindowStart: null,
+      bestWindowEnd: null,
+      recommendationAvailability: {
+        state: "none",
+        reasonCode: "major_event_hold",
+        holdEpoch: "blocked-surf-call-test-epoch",
+      },
+    });
+    expect(result.forecastContext).toBeNull();
+  });
+
   it("keeps today's physical hourly rows when the recommendation falls tomorrow", async () => {
     setupDatabase([
       forecast,

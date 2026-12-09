@@ -553,5 +553,18 @@ describe("observed water temperature station fields", () => {
       expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
       expectConsoleErrors([/wave_station_observations read failed/]);
     });
+
+    it("logs a failed buoy read with beach id and ndbc_water_temp data source", async () => {
+      const errorLog = jest.spyOn(console, "error");
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockRejectedValue(new Error("wave_station_observations read failed"));
+
+      await build();
+
+      expect(errorLog).toHaveBeenCalledWith(
+        "[Error] wave_station_observations read failed",
+        expect.objectContaining({ beachId: beach.id, dataSource: "ndbc_water_temp" }),
+      );
+      expectConsoleErrors([/wave_station_observations read failed/]);
+    });
   });
 });

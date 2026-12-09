@@ -68,4 +68,43 @@ describe("DetailedForecastTable", () => {
     const cardSignal = (label: string) => screen.getByText(label, { selector: "p" }).nextElementSibling?.textContent;
     expect([cardSignal("Primary"), cardSignal("Secondary"), cardSignal("Wind Wave")]).toEqual([primary, secondary, windWave]);
   });
+
+  // A swell_1 with no direction is not a scored partition, so no partition is dominant.
+  it("keeps swell_1 as Primary when no partition is dominant", () => {
+    const forecast = createMockEnhancedForecastEntity({
+      forecast_at: "2026-06-04T17:00:00Z",
+      forecast_date: "2026-06-04",
+      forecast_time: "17:00",
+      swell_1_height: "2 ft", swell_1_period: "9s", swell_1_direction: null,
+      swell_2_height: null, swell_2_period: null, swell_2_direction: null,
+      wind_wave_height: null, wind_wave_period: null, wind_wave_direction: null,
+    });
+
+    const { container } = render(
+      <DetailedForecastTable forecasts={[forecast]} beachTimezone="America/Los_Angeles" />,
+    );
+
+    const cells = [...container.querySelectorAll("tbody tr td")].map((cell) => cell.textContent);
+    expect(cells.slice(2, 4)).toEqual(["Swell2 ft 9s", "Swell-"]);
+    const cardSignal = (label: string): string | null | undefined =>
+      screen.getByText(label, { selector: "p" }).nextElementSibling?.textContent;
+    expect([cardSignal("Primary"), cardSignal("Secondary")]).toEqual(["2 ft 9s", "-"]);
+  });
+
+  it("labels the desktop swell cells Swell, Swell and Wind sea", () => {
+    const forecast = createMockEnhancedForecastEntity({
+      forecast_at: "2026-06-04T17:00:00Z",
+      forecast_date: "2026-06-04",
+      forecast_time: "17:00",
+    });
+
+    const { container } = render(
+      <DetailedForecastTable forecasts={[forecast]} beachTimezone="America/Los_Angeles" />,
+    );
+
+    const labels = [...container.querySelectorAll("tbody tr td")]
+      .slice(2, 5)
+      .map((cell) => cell.querySelector("span")?.textContent);
+    expect(labels).toEqual(["Swell", "Swell", "Wind sea"]);
+  });
 });
