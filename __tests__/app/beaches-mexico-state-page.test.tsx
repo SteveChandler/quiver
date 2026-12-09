@@ -56,6 +56,28 @@ describe("Mexico state page beach links", () => {
     expect(screen.queryByRole("link", { name: "Migrino surf report" })).not.toBeInTheDocument();
   });
 
+  it("shows no featured Baja links on a state outside the featured list", async () => {
+    mockGetAllBeachLocations.mockResolvedValue({
+      success: true,
+      data: [
+        { country: "Mexico", state: "Baja California", city: "Popotla" },
+        { country: "Mexico", state: "Jalisco", city: "Puerto Vallarta" },
+      ],
+    } as Awaited<ReturnType<typeof getAllBeachLocations>>);
+
+    await renderState("jalisco");
+
+    expect(screen.getByRole("link", { name: "Puerto Vallarta" })).toHaveAttribute(
+      "href",
+      "/mexico/jalisco/puerto-vallarta",
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Featured Baja surf guides" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Alfonsos surf report" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Punta Hughes surf report" })).not.toBeInTheDocument();
+  });
+
   it("keeps the beach links when the location list fails to load", async () => {
     mockGetAllBeachLocations.mockResolvedValue({
       success: false,

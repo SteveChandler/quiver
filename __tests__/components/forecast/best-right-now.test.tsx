@@ -226,6 +226,15 @@ describe("BestRightNow", () => {
       expect(screen.getByText("4-5 ft")).toBeInTheDocument();
     });
 
+    it("renders no time line for a beach without a timeLabel", () => {
+      render(<BestRightNow />);
+      const trestles = screen.getByText("Trestles").parentElement;
+      const blacks = screen.getByText("Blacks Beach").parentElement;
+      expect(trestles?.querySelectorAll("span")).toHaveLength(2);
+      expect(blacks?.querySelectorAll("span")).toHaveLength(3);
+      expect(blacks?.querySelectorAll("span")[2]).toHaveTextContent("4:00 PM–5:04 PM");
+    });
+
     it("renders a trophy for rank #1 only and numeric ranks for the rest", () => {
       const { container } = render(<BestRightNow />);
       expect(screen.getAllByTestId("trophy-icon")).toHaveLength(1);

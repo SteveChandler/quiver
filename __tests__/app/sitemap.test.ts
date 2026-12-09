@@ -784,6 +784,31 @@ describe("Sitemap Generation", () => {
       expect(urls.has(`${baseUrl}/ca/san-diego`)).toBe(true);
     });
 
+    it("includes a metro-slug city hub with exactly one beach under the data rule", async () => {
+      (getReviewedCityEditorialContent as jest.Mock).mockResolvedValue([]);
+      (getBeaches as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [{
+          id: "san-diego-beach",
+          slug: "unproven-san-diego-break",
+          city: "San Diego",
+          state: "CA",
+          country: "USA",
+          description: "Substantive local beach content.",
+          wave_tips: "Use the forecast before choosing the peak.",
+        }],
+      });
+      (getAllBeachLocations as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [{ city: "San Diego", state: "CA", country: "USA", beachCount: 1 }],
+      });
+
+      const result = await sitemap();
+      const urls = new Set(result.map((route) => route.url));
+
+      expect(urls.has(`${baseUrl}/ca/san-diego`)).toBe(true);
+    });
+
     it("should generate intent routes for cities from database", async () => {
       const result = await sitemap();
 
