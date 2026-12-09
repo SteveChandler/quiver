@@ -113,7 +113,7 @@ function hasSources(sources: EditorialSource[] | null | undefined): boolean {
   );
 }
 
-export function parseEditorialSources(value: unknown): EditorialSource[] {
+function parseEditorialSources(value: unknown): EditorialSource[] {
   if (Array.isArray(value)) return value as EditorialSource[];
   if (typeof value !== "string") return [];
 
