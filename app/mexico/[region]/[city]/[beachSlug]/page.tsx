@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
@@ -123,9 +124,6 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
         .slice(0, 4);
     }
 
-    // Enrich nearby beaches with live conditions and photos
-    const nearbyBeaches = await enrichBeachesWithConditions(nearbyBeachesRaw);
-
     const beachPath = `/mexico/${params.region}/${params.city}/${params.beachSlug}`;
 
     // Build Mexico-specific breadcrumbs
@@ -194,12 +192,10 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
 
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
-          <NearbyBeachesEnriched
-              beaches={nearbyBeaches}
-              sourceBeachName={beach.name}
-              sourceBeachLat={beach.lat}
-              sourceBeachLon={beach.lon}
-            />
+          {/* Each card reads its linked page's report; stream it so a cold read never holds the page. */}
+          <Suspense fallback={null}>
+            <DeferredNearbyBeaches beach={beach} nearbyBeachesRaw={nearbyBeachesRaw} />
+          </Suspense>
           <RelatedGuidesSection beach={beach} />
         </div>
       </>
@@ -214,6 +210,25 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
     });
     notFound();
   }
+}
+
+async function DeferredNearbyBeaches({
+  beach,
+  nearbyBeachesRaw,
+}: {
+  beach: Beach;
+  nearbyBeachesRaw: Beach[];
+}) {
+  const nearbyBeaches = await enrichBeachesWithConditions(nearbyBeachesRaw);
+
+  return (
+    <NearbyBeachesEnriched
+      beaches={nearbyBeaches}
+      sourceBeachName={beach.name}
+      sourceBeachLat={beach.lat}
+      sourceBeachLon={beach.lon}
+    />
+  );
 }
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
