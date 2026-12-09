@@ -1,7 +1,9 @@
 \set ON_ERROR_STOP on
 -- Standalone disposable PostgreSQL fixture; run scripts/test-founding-access-postgres.sh.
 -- Proves every DB gate in 20261104160000_founding_surfer_access.sql with the switch OFF
--- (today's behavior), ON (founding users unlocked) and OFF again.
+-- (today's behavior), ON (founding users unlocked) and OFF again, with
+-- 20261209030000_founding_access_signup_cutoff.sql applied and no cutoff set; then
+-- the signup cutoff: accounts made before it keep founding access, later ones do not.
 CREATE ROLE anon;
 CREATE ROLE authenticated;
 CREATE ROLE service_role;
@@ -29,7 +31,9 @@ CREATE FUNCTION extensions.st_dwithin(extensions.geography, extensions.geography
 CREATE TABLE public.user_entitlements (
   user_id uuid PRIMARY KEY, is_pro boolean, is_trialing boolean, billing_issue boolean, expires_at timestamptz
 );
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, max_drive_minutes integer);
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY, max_drive_minutes integer, created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE public.beaches (
   id uuid PRIMARY KEY, name text, lat double precision, lon double precision,
   geog extensions.geography, deleted_at timestamptz, recommendation_eligible boolean
@@ -64,13 +68,14 @@ $$;
 RESET check_function_bodies;
 
 \ir ../migrations/20261104160000_founding_surfer_access.sql
+\ir ../migrations/20261209030000_founding_access_signup_cutoff.sql
 
 CREATE FUNCTION fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
   SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
 -- 1 free (no entitlement row), 2 Pro, 3 Pro with billing issue, 4 expired Pro mirror,
--- 5 billing issue without Pro.
-INSERT INTO public.profiles SELECT fixture_id(n), NULL FROM generate_series(1, 5) n;
+-- 5 billing issue without Pro. All made on 2026-11-01, before the cutoff used below.
+INSERT INTO public.profiles SELECT fixture_id(n), NULL, '2026-11-01T00:00:00Z' FROM generate_series(1, 5) n;
 INSERT INTO public.user_entitlements VALUES
   (fixture_id(2), true, false, false, NULL),
   (fixture_id(3), true, false, true, now() - interval '3 days'),
@@ -208,6 +213,109 @@ BEGIN
   ASSERT scout_match_count(fixture_id(1)) = 0, 'OFF again: no scout matches';
 END $$;
 
+-- Signup cutoff. 6 is a free account made after the cutoff, 7 one made exactly at it,
+-- 8 a Pro account made after it.
+INSERT INTO public.profiles VALUES
+  (fixture_id(6), NULL, '2026-12-09T05:00:00Z'),
+  (fixture_id(7), NULL, '2026-12-09T02:00:00Z'),
+  (fixture_id(8), NULL, '2026-12-09T05:00:00Z');
+INSERT INTO public.user_entitlements VALUES (fixture_id(8), true, false, false, NULL);
+INSERT INTO public.favorite_beaches (user_id, beach_id, rank, alerts_enabled)
+SELECT fixture_id(u), fixture_id(100 + n), n, false
+FROM generate_series(6, 8) u CROSS JOIN generate_series(1, 3) n;
+
+CREATE FUNCTION switch_for(p_user uuid) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM as_user(p_user);
+  RETURN public.founding_access_enabled();
+END $$;
+CREATE FUNCTION set_cutoff(p_at timestamptz) RETURNS void LANGUAGE sql AS $$
+  UPDATE public.app_runtime_flags SET accounts_created_before = p_at, updated_at = now()
+  WHERE key = 'founding_access';
+$$;
+
+-- Switch ON, no cutoff: every account is founding, as before the cutoff migration.
+SELECT set_switch(true);
+DO $$
+BEGIN
+  ASSERT (SELECT accounts_created_before FROM public.app_runtime_flags WHERE key = 'founding_access') IS NULL,
+    'the migration leaves the cutoff unset';
+  ASSERT switch_for(fixture_id(1)) = true, 'no cutoff: old account founding';
+  ASSERT switch_for(fixture_id(6)) = true, 'no cutoff: new account founding';
+  ASSERT lock_reason(fixture_id(6)) = 'unlocked', 'no cutoff: new account unlocked';
+END $$;
+
+-- Switch ON with a cutoff: only accounts made before it keep founding access.
+SELECT set_cutoff('2026-12-09T02:00:00Z');
+DO $$
+BEGIN
+  ASSERT switch_for(fixture_id(1)) = true, 'cutoff: account made before keeps founding';
+  ASSERT switch_for(fixture_id(6)) = false, 'cutoff: account made after is not founding';
+  ASSERT switch_for(fixture_id(7)) = false, 'cutoff: account made at the cutoff is not founding';
+  PERFORM as_service();
+  ASSERT public.founding_access_enabled() = true, 'cutoff: service role reads the switch alone';
+  -- Every gate that reads the switch for the signed-in user follows the cutoff.
+  ASSERT toggle_error(fixture_id(1), fixture_id(106)) = 'added', 'cutoff: old account passes the cap';
+  ASSERT toggle_error(fixture_id(6), fixture_id(104)) = 'favorite_quota_exceeded', 'cutoff: new account is capped';
+  ASSERT lock_reason(fixture_id(1)) = 'unlocked', 'cutoff: old account unlocked';
+  ASSERT lock_reason(fixture_id(6)) = 'free', 'cutoff: new account locked for free';
+  ASSERT candidate_count(fixture_id(1)) > 0, 'cutoff: old account gets candidates';
+  ASSERT candidate_count(fixture_id(6)) = 0, 'cutoff: new account gets no candidates';
+  -- Pro made after the cutoff keeps Pro.
+  ASSERT toggle_error(fixture_id(8), fixture_id(104)) = 'added', 'cutoff: new Pro has no cap';
+  ASSERT lock_reason(fixture_id(8)) = 'unlocked', 'cutoff: new Pro unlocked';
+  -- Billing issues stay locked whatever the account age.
+  ASSERT lock_reason(fixture_id(5)) = 'billing_issue', 'cutoff: billing issue lock stays';
+END $$;
+
+-- An account with no profile row is never founding under a cutoff.
+DO $$
+BEGIN
+  ASSERT switch_for(fixture_id(99)) = false, 'cutoff: unknown account is not founding';
+END $$;
+
+-- Grants are unchanged: authenticated calls the function, anon cannot, and
+-- authenticated still cannot read the table directly.
+DO $$
+DECLARE denied boolean;
+BEGIN
+  SET LOCAL ROLE authenticated;
+  PERFORM public.founding_access_enabled();
+  BEGIN
+    PERFORM accounts_created_before FROM public.app_runtime_flags;
+    denied := false;
+  EXCEPTION WHEN insufficient_privilege THEN denied := true;
+  END;
+  ASSERT denied, 'authenticated must not read the cutoff directly';
+  RESET ROLE;
+  SET LOCAL ROLE anon;
+  BEGIN
+    PERFORM public.founding_access_enabled();
+    denied := false;
+  EXCEPTION WHEN insufficient_privilege THEN denied := true;
+  END;
+  ASSERT denied, 'anon must not execute founding_access_enabled()';
+  RESET ROLE;
+END $$;
+
+-- Switch OFF with the cutoff kept: nobody is founding.
+SELECT set_switch(false);
+DO $$
+BEGIN
+  ASSERT switch_for(fixture_id(1)) = false, 'switch off: old account not founding';
+  ASSERT lock_reason(fixture_id(1)) = 'free', 'switch off: old account locked for free';
+END $$;
+
+-- Rollback: clearing the cutoff returns every account to the switch alone.
+SELECT set_switch(true);
+SELECT set_cutoff(NULL);
+DO $$
+BEGIN
+  ASSERT switch_for(fixture_id(6)) = true, 'cutoff cleared: new account founding again';
+  ASSERT lock_reason(fixture_id(6)) = 'unlocked', 'cutoff cleared: new account unlocked';
+END $$;
+SELECT set_switch(false);
+
 -- A missing row reads as off.
 DELETE FROM public.app_runtime_flags WHERE key = 'founding_access';
 DO $$
@@ -215,4 +323,4 @@ BEGIN
   ASSERT public.founding_access_enabled() = false, 'missing row reads as off';
 END $$;
 
-\echo 'founding surfer access: all assertions passed'
+\echo 'founding surfer access and signup cutoff: all assertions passed'
