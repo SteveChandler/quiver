@@ -1,5 +1,6 @@
 -- City editorial batch 2026-12-09: reviewed, sourced copy for 10 US city hubs.
--- Rows only (intent 'general'). No schema change. Safe to re-run.
+-- Rows only (intent 'general'). No schema change. Safe to re-run: a row that an editor
+-- rejected later (seo_indexable = false) is left as it is.
 -- Off switch: set seo_indexable = false on a row (an editorial rejection keeps the hub noindex).
 
 BEGIN;
@@ -29,7 +30,7 @@ WITH city_rows (
         'Most of the beach faces southwest, so it sees swell from the south through the west-northwest. South and southwest swell lights up Newport Point and The Wedge from spring into fall. The street jetties and River Jetties like a south swell mixed with a west-northwest one, and fall is when Quiver''s data shows that mix most often. Wind from the northeast or east blows offshore here, and mid tide is the safe bet at most of the sandbars.',
         'The City of Newport Beach runs the lifeguards, and they work every day of the year from 7 a.m. Ocean beaches are open 6 a.m. to 10 p.m. The city also runs Corona del Mar State Beach, where the state annual day-use pass is not accepted. Boards must be leashed. The city also keeps a designated blackball area between Towers 40 and 44, so ask a lifeguard what is open to boards that day.'
       ]::text[],
-      '[{"icon":"sun","title":"Today","summary":"Check the swell direction first. More south in it favors the Point and the peninsula end; more west spreads waves along the street jetties."},{"icon":"clock","title":"Now","summary":"Stop at a lifeguard tower before you paddle out between Towers 40 and 44. That stretch is the city''s designated blackball area."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates most Newport spots as very crowded. The city lists public lots, meters and street parking near the beaches, so have a second option picked."}]'::jsonb,
+      '[{"icon":"sun","title":"Today","summary":"Check the swell direction first. More south in it favors the Point and the peninsula end; more west spreads waves along the street jetties."},{"icon":"clock","title":"Now","summary":"Stop at a lifeguard tower before you paddle out between Towers 40 and 44. That stretch is the city''s designated blackball area."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates half of the Newport spots as very crowded. The city lists public lots, meters and street parking near the beaches, so have a second option picked."}]'::jsonb,
       '[{"label":"The Wedge","href":"/ca/newport-beach/the-wedge"},{"label":"Blackies","href":"/ca/newport-beach/blackies"},{"label":"River Jetties","href":"/ca/newport-beach/river-jetties"},{"label":"Newport Beach tide chart","href":"/tide/newport-beach"},{"label":"Newport Beach surf report","href":"/surf-report/newport-beach-today"},{"label":"Orange County forecast","href":"/forecast/orange-county"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
@@ -56,7 +57,7 @@ WITH city_rows (
       '[{"label":"La Jolla Shores","href":"/ca/la-jolla/la-jolla-shores"},{"label":"Windansea","href":"/ca/la-jolla/windansea"},{"label":"Scripps","href":"/ca/la-jolla/scripps"},{"label":"La Jolla tide chart","href":"/tide/la-jolla"},{"label":"La Jolla surf report","href":"/surf-report/la-jolla-today"},{"label":"Best time to surf La Jolla","href":"/best-time-to-surf/la-jolla"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
-        'Use NOAA''s La Jolla tide station (9410230) to time the reefs.',
+        'Time a reef session with the La Jolla tide chart, and aim for the rising half.',
         'Shuffle your feet in the sand at the Shores. Quiver lists stingrays as a hazard there.',
         'Leave everything on the bottom where you found it. The marine reserve off the Shores is no-take.',
         'Ask the lifeguards at the Shores station where boards are allowed that day.'
@@ -72,17 +73,17 @@ WITH city_rows (
       'Santa Cruz County, California',
       ARRAY[
         'Santa Cruz surf sits on the north edge of Monterey Bay and most of it looks south. On the west side, Steamer Lane breaks below the cliffs at Lighthouse Field State Beach on West Cliff Drive, with Cowell Beach just east of it and Mitchell''s Cove to the west. The east side is a run of reefs and points: Pleasure Point, 38th Avenue and The Hook.',
-        'Because the town faces south, swell has to wrap in. Steamer Lane is at its best on long-period northwest swell from October through March. The east side reefs work on southwest and west swell, and Quiver''s data puts The Hook and 38th Avenue in their best stretch from May through October. Mid tide is the common thread, with the east side better as the tide rises. Wind out of the north blows offshore.',
+        'Because the town faces south, swell has to wrap in. Steamer Lane is at its best on long-period northwest swell from October through March. The east side reefs work on southwest and west swell, and Quiver''s data puts The Hook and 38th Avenue in their best stretch from May through October. Mid tide is the common thread, with the east side better as the tide rises. On the east side, wind out of the north blows offshore.',
         'City lifeguards cover Cowell Beach to the San Lorenzo River, daily in summer and usually from 10:00 to 7:00. That stated service area stops at Cowell. All of it is inside Monterey Bay National Marine Sanctuary. Water quality is the local catch: the county posts a 72-hour health advisory after rain, and the Neary Lagoon outfall at Cowell and the San Lorenzo River mouth are posted all the time.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"West side or east side comes down to the swell. Northwest goes to the Lane; southwest and west go to Pleasure Point and The Hook."},{"icon":"clock","title":"Now","summary":"Watch a few sets from the cliff before you climb down. Rocks and a shallow reef are listed hazards at the Lane and the east side points."},{"icon":"calendar","title":"Weekend","summary":"The Lighthouse Field lot opens at 8 a.m. and closes at sunset, so plan a dawn session at the Lane around that."}]'::jsonb,
       '[{"label":"Steamer Lane","href":"/ca/santa-cruz/steamer-lane-santa-cruz-ca"},{"label":"Pleasure Point","href":"/ca/santa-cruz/pleasure-point-santa-cruz-ca"},{"label":"The Hook","href":"/ca/santa-cruz/the-hook-santa-cruz-ca"},{"label":"Santa Cruz tide chart","href":"/tide/santa-cruz"},{"label":"Santa Cruz forecast","href":"/forecast/santa-cruz"},{"label":"Best time to surf Santa Cruz","href":"/best-time-to-surf/santa-cruz"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
-        'Check NOAA''s Santa Cruz, Monterey Bay tide station (9413745) and aim for mid tide.',
+        'Check the Santa Cruz tide chart and aim for mid tide.',
         'Stay out for 72 hours after significant rain. The county advises against surfing in that window.',
         'Keep clear of the Neary Lagoon outfall at Cowell and the San Lorenzo River mouth.',
-        'Bring a full wetsuit. Quiver flags cold water, rocks and strong currents across town.'
+        'Look for the rocks and the current before you jump in. Quiver flags rocks, rip currents and strong currents across town.'
       ]::text[],
       '[{"url":"https://www.santacruzca.gov/government/city-departments/fire-department/marine-safety-division","publisher":"City of Santa Cruz Fire Department","retrievedAt":"2026-12-09T10:46:52Z"},{"url":"https://www.parks.ca.gov/?page_id=550","publisher":"California State Parks","retrievedAt":"2026-12-09T10:47:03Z"},{"url":"https://scceh.org/NewHome/Programs/WaterResources/SurfaceWaterStewardship/WaterQualityMonitoring/BeachWaterBodyAdvisories.aspx","publisher":"Santa Cruz County Environmental Health","retrievedAt":"2026-12-09T10:47:03Z"},{"url":"https://montereybay.noaa.gov/intro/welcome.html","publisher":"NOAA Monterey Bay National Marine Sanctuary","retrievedAt":"2026-12-09T10:47:15Z"}]'::jsonb,
       'Santa Cruz surf covers Steamer Lane and Cowell on the west side and the Pleasure Point reefs on the east side.',
@@ -102,7 +103,7 @@ WITH city_rows (
       '[{"label":"The Jetty","href":"/wa/westport/westport-jetty-westport-wa"},{"label":"The Groins","href":"/wa/westport/westport-groins-westport-wa"},{"label":"Half Moon Bay","href":"/wa/westport/westport-half-moon-bay-westport-wa"},{"label":"Westport tide chart","href":"/tide/westport"},{"label":"Washington forecast","href":"/forecast/washington"},{"label":"Best time to surf Westport","href":"/best-time-to-surf/westport"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
-        'Check NOAA''s Westport tide station (9441102) and plan for mid tide.',
+        'Read the Westport tide chart and plan for mid tide.',
         'Wear a thick wetsuit with boots, gloves and a hood.',
         'Stay off drift logs near the waterline. A sneaker wave can roll them.',
         'Use the marked trails and beach access points through the dunes.'
@@ -127,8 +128,8 @@ WITH city_rows (
       ARRAY[
         'Look up Los Angeles County Public Health beach advisories after any rain, most of all near the lagoon mouth.',
         'Check the State Parks pages for closure notices at Malibu Lagoon and Leo Carrillo before you drive.',
-        'Bring cash or a card for parking: Leo Carrillo day use is $12 a vehicle.',
-        'Give way on the points. Quiver lists crowds and rocks as hazards at all three.'
+        'Budget for parking: Leo Carrillo day use is $12 a vehicle.',
+        'Give way on the points. Quiver lists rocks at all three and rates them heavy to very crowded.'
       ]::text[],
       '[{"url":"https://www.parks.ca.gov/?page_id=835","publisher":"California State Parks","retrievedAt":"2026-12-09T10:46:36Z"},{"url":"https://www.parks.ca.gov/?page_id=616","publisher":"California State Parks","retrievedAt":"2026-12-09T10:46:36Z"},{"url":"https://beaches.lacounty.gov/zuma-beach/","publisher":"Los Angeles County Beaches and Harbors","retrievedAt":"2026-12-09T10:46:48Z"}]'::jsonb,
       'Malibu surf centers on the three points at Surfrider Beach, with Topanga to the east and Zuma, Leo Carrillo and County Line to the west.',
@@ -167,7 +168,7 @@ WITH city_rows (
         'This coast runs on winter swell. North and northwest swell from November through March is the season in Quiver''s data, and the breaks stay open to anything from west around to east. Light wind from the south or southeast is offshore at Jobos and Middles, and Shacks likes a northeast swell with a light southwest wind. Tide matters less here than swell size and wind.',
         'Treat the currents with respect. The National Weather Service in San Juan issues the rip current risk for these beaches, and it says life-threatening rips can still form near reefs when the risk is low. Quiver lists strong rip currents at Middles, urchins and rocks at Jobos, and sharp coral at Shacks.'
       ]::text[],
-      '[{"icon":"sun","title":"Today","summary":"Read the San Juan rip current risk each morning. At high risk the weather service calls the surf zone dangerous for all levels of swimmers."},{"icon":"clock","title":"Now","summary":"Watch where the water runs back out through the reef at Jobos before you jump in."},{"icon":"calendar","title":"Weekend","summary":"All three breaks face the same way and take the same north swell. When the rip current risk is high for this coast, it is high at each of them."}]'::jsonb,
+      '[{"icon":"sun","title":"Today","summary":"Read the San Juan rip current risk each morning. At high risk the weather service calls the surf zone dangerous for every swimmer."},{"icon":"clock","title":"Now","summary":"Watch where the water runs back out through the reef at Jobos before you jump in."},{"icon":"calendar","title":"Weekend","summary":"All three breaks face the same way and take the same north swell. When the rip current risk is high for this coast, it is high at each of them."}]'::jsonb,
       '[{"label":"Jobos","href":"/pr/isabela/jobos"},{"label":"Middles","href":"/pr/isabela/middles-isabela"},{"label":"Shacks","href":"/pr/isabela/shacks"},{"label":"Isabela tide chart","href":"/tide/isabela"},{"label":"Puerto Rico forecast","href":"/forecast/puerto-rico"},{"label":"Best time to surf Isabela","href":"/best-time-to-surf/isabela"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
@@ -178,7 +179,7 @@ WITH city_rows (
       ]::text[],
       '[{"url":"https://www.weather.gov/beach/sju","publisher":"NOAA National Weather Service San Juan","retrievedAt":"2026-12-09T10:46:38Z"},{"url":"https://www.weather.gov/safety/ripcurrent","publisher":"NOAA National Weather Service","retrievedAt":"2026-12-09T10:46:50Z"},{"url":"https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9759412.json","publisher":"NOAA CO-OPS","retrievedAt":"2026-12-09T10:47:50Z"}]'::jsonb,
       'Isabela surf is three north-facing breaks on Puerto Rico''s northwest corner: Jobos, Middles and Shacks.',
-      'The National Weather Service in San Juan issues the daily rip current risk for this coast. Even at low risk it says life-threatening rip currents may occur near reefs and structures. The bottom is reef and rock at all three breaks.'
+      'The National Weather Service in San Juan issues the daily rip current risk for this coast. Even at low risk it says life-threatening rip currents may occur near reefs and structures. There is reef or rock underfoot at all three breaks.'
     ),
     (
       'hanalei',
@@ -186,8 +187,8 @@ WITH city_rows (
       'Hanalei',
       'Kauai, Hawaii',
       ARRAY[
-        'Hanalei is the surf town of Kauai''s north shore. Hanalei Bay is the main break, a point that Quiver lists with strong currents and a competitive lineup. West of the bay is Wainiha, a reef and point setup, then Hāʻena Beach Park and Kēʻē Beach inside Hāʻena State Park.',
-        'Winter is the season. Hanalei Bay opens to swell from the northwest through the north-northeast, and Wainiha peaks from November through February on north and northwest groundswell with a rising tide. Wind from the south or southeast is offshore. Wainiha''s reef gets shallow at low tide. Quiver gives no surf guidance for Hāʻena Beach Park or Kēʻē, only the hazards: heavy shorebreak, rip currents and large winter surf.',
+        'Hanalei sits on Kauai''s north-facing shore. Hanalei Bay is the main break, a point that Quiver lists with strong currents and a competitive lineup. West of the bay is Wainiha, a reef and point setup, then Hāʻena Beach Park and Kēʻē Beach inside Hāʻena State Park.',
+        'Winter is the season. Hanalei Bay opens to swell from the northwest through the north-northeast, and Wainiha peaks from November through February on north and northwest groundswell with a rising tide. Wind from the south or southeast is offshore. Wainiha''s reef gets shallow at low tide. Quiver gives no surf guidance for Hāʻena Beach Park or Kēʻē. At Hāʻena Beach Park it lists powerful shorebreak, rip currents and large winter surf.',
         'When the weather service issues a High Surf Warning for north- and west-facing shores, the county advises no ocean activity on those shores, Hanalei Bay included. County lifeguard hours are 8 a.m. to 6 p.m. Hāʻena State Park is its own trip: visitors need a reservation or a Hawaii State ID to enter, reservations open 30 days ahead and sell out, and parking outside the park is not allowed.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Check for a High Surf Warning before anything else. If one is up for north-facing shores, stay on the sand."},{"icon":"clock","title":"Now","summary":"Stop at a staffed lifeguard tower and ask about the current in the bay."},{"icon":"calendar","title":"Weekend","summary":"Going past Hanalei to Kēʻē means booking Hāʻena State Park up to 30 days out. The park is open 7:00 a.m. to 6:45 p.m."}]'::jsonb,
@@ -195,7 +196,7 @@ WITH city_rows (
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
         'Read the county and weather service surf advisories for north-facing shores before you leave.',
-        'Call 911 for lifeguard services if a tower is empty. That is the state ocean safety guidance.',
+        'Ask at a lifeguard tower before you paddle. County towers are staffed from 8 a.m. to 6 p.m.',
         'Reserve Hāʻena State Park entry ahead of time if Kēʻē is on the plan.',
         'Keep back from the waterline on big days. The county warns that large waves endanger people on the shore as well.'
       ]::text[],
@@ -211,13 +212,13 @@ WITH city_rows (
       ARRAY[
         'Pacifica has two main surf beaches. Linda Mar, officially Pacifica State Beach, is a wide crescent of sand right off Highway 1, and the City of Pacifica operates it for the state. Rockaway Beach is the next cove over, with rocks listed among its hazards. Sharp Park Beach is in Quiver for reference only.',
         'Linda Mar faces west and takes swell from the southwest through the west-northwest. Rockaway faces a little more to the north and is open to a wider slice of swell, from the south-southwest around to the north-northwest, so it usually carries more size. Both like mid tide and an east wind, and September through February is the main season in Quiver''s data.',
-        'The Linda Mar parking lot is just south of Crespi Drive, and the state annual day-use pass is not accepted there. The water is cold all year and rip currents are a listed hazard at both beaches, along with rocks at Rockaway. Quiver has no lifeguard on record at Sharp Park and gives no surf guidance for it.'
+        'The Linda Mar parking lot is just south of Crespi Drive, and the state annual day-use pass is not accepted there. The water is cold and rip currents are a listed hazard at both beaches, along with rocks at Rockaway. Quiver has no lifeguard on record at Sharp Park and gives no surf guidance for it.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Compare the two coves. When Linda Mar looks small and soft, Rockaway is usually carrying more swell."},{"icon":"clock","title":"Now","summary":"Spot the rip currents at Linda Mar before you paddle. The weather service says they often form on calm, sunny days."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates Linda Mar as crowded. Get to the lot south of Crespi Drive early on a clean morning."}]'::jsonb,
       '[{"label":"Linda Mar","href":"/ca/pacifica/linda-mar-pacifica-ca"},{"label":"Rockaway Beach","href":"/ca/pacifica/rockaway-beach-pacifica-ca"},{"label":"Pacifica tide chart","href":"/tide/pacifica"},{"label":"Pacifica water temperature","href":"/water-temp/pacifica"},{"label":"Northern California forecast","href":"/forecast/northern-california"},{"label":"Best time to surf Pacifica","href":"/best-time-to-surf/pacifica"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
-        'Pay at the Linda Mar lot. The state annual pass does not cover it.',
+        'Do not count on the state annual day-use pass at Linda Mar. It is not accepted there.',
         'Wear a full suit and boots in any month.',
         'Keep your eyes on the ocean while you suit up near the waterline.',
         'Stay clear of the rocks at Rockaway, and give them more room as the tide drops.'
@@ -232,17 +233,17 @@ WITH city_rows (
       'Honolulu',
       'Oahu, Hawaii',
       ARRAY[
-        'Honolulu''s surf is a string of reefs along the south shore of Oahu. Waikiki holds the best-known ones: Queens and Canoes in front of the beach, Publics toward Diamond Head, and Pops, Threes and Kaisers a longer paddle out toward Ala Moana. West of those, Ala Moana Bowls and Kewalo Basin break near the harbor channel. Past Waikiki the other way, Diamond Head is open to a wider range of swell, and Sandy Beach, far to the east, is a shorebreak.',
+        'Honolulu''s surf is a string of reefs along the south shore of Oahu. Waikiki holds the best-known ones: Queens and Canoes in front of the beach, Publics toward Diamond Head, and Pops, Threes and Kaisers farther west, with a long paddle to Pops and Threes. West of those are Ala Moana Bowls and Kewalo Basin, which breaks beside a harbor channel. Past Waikiki the other way, Diamond Head is open to a wider range of swell, and Sandy Beach, far to the east, is a shorebreak.',
         'The south shore is a summer coast. The state notes that large summer swells often bring high surf to the southern shoreline, and Quiver''s data has the Waikiki reefs at their best from April into October on south and south-southwest swell. Light wind from the north, or light trades, keeps them clean, and a mid to rising tide puts enough water on the reef. Sandy Beach works on east swell instead.',
-        'Waikiki is managed water. The state reserves marked zones mainly for bathers and swimmers and tells everyone to heed the posted signs. The Waikiki Marine Life Conservation District covers part of the shoreline out to the reef edge, and no marine life may be taken from it. The state warns that waves are most dangerous at the outer edge of the reef. Quiver lists boat traffic as a hazard at Kewalo Basin and Kaisers.'
+        'Waikiki is managed water. The state reserves marked zones mainly for bathers and swimmers and tells everyone to heed the posted signs. The Waikiki Marine Life Conservation District covers part of the shoreline out to the reef edge, and no marine life may be taken from it. The state warns that waves are most dangerous at the outer edge of the reef. Quiver lists boat traffic as a hazard at Kewalo Basin, Kaisers and Threes.'
       ]::text[],
-      '[{"icon":"sun","title":"Today","summary":"South swell in the water means Waikiki and Bowls. With none, look at Diamond Head, which also takes southeast swell."},{"icon":"clock","title":"Now","summary":"Check the tide before a long paddle to Pops or Threes. Low tide leaves the reef shallow."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates the Waikiki reefs from crowded to very crowded. Paddle out at first light for the most room."}]'::jsonb,
+      '[{"icon":"sun","title":"Today","summary":"South swell in the water means Waikiki and Bowls. With none, look at Diamond Head, which also takes southeast swell."},{"icon":"clock","title":"Now","summary":"Check the tide before a long paddle to Pops or Threes. Low tide leaves the reef shallow."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates Queens and Canoes as crowded. Paddle out at first light for the most room."}]'::jsonb,
       '[{"label":"Waikiki Queens","href":"/hi/honolulu/waikiki-queens"},{"label":"Waikiki Canoes","href":"/hi/honolulu/waikiki-canoes"},{"label":"Ala Moana Bowls","href":"/hi/honolulu/ala-moana-bowls"},{"label":"Diamond Head","href":"/hi/honolulu/diamond-head-cliffs"},{"label":"Honolulu tide chart","href":"/tide/honolulu"},{"label":"Hawaii forecast","href":"/forecast/hawaii"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
         'Look up the tide at NOAA''s Honolulu station (1612340).',
         'Read the signs on the sand at Waikiki and keep boards out of the swim zones.',
-        'Watch for boats and canoes crossing the channels at Kewalo Basin and Kaisers.',
+        'Watch for boat traffic at Kewalo Basin, Kaisers and Threes, and for canoes at Pops.',
         'Take nothing from the reef inside the Waikiki conservation district.'
       ]::text[],
       '[{"url":"https://dlnr.hawaii.gov/dar/marine-managed-areas/hawaii-marine-life-conservation-districts/oahu-waikiki/","publisher":"Hawaii DLNR Division of Aquatic Resources","retrievedAt":"2026-12-09T10:47:38Z"},{"url":"https://dlnr.hawaii.gov/dobor/where-can-i-fish/","publisher":"Hawaii DLNR Division of Boating and Ocean Recreation","retrievedAt":"2026-12-09T10:48:16Z"},{"url":"https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/1612340.json","publisher":"NOAA CO-OPS","retrievedAt":"2026-12-09T10:48:16Z"}]'::jsonb,
@@ -316,12 +317,17 @@ BEGIN
   WHERE (city_slug, state_slug) IN (('newport-beach', 'ca'), ('la-jolla', 'ca'), ('santa-cruz', 'ca'), ('westport', 'wa'), ('malibu', 'ca'), ('del-mar', 'ca'), ('isabela', 'pr'), ('hanalei', 'hi'), ('pacifica', 'ca'), ('honolulu', 'hi'))
     AND country_slug = 'usa'
     AND intent = 'general'
-    AND seo_indexable
     AND editorial_reviewed_at IS NOT NULL
-    AND jsonb_array_length(editorial_sources) >= 2
-    AND COALESCE(array_length(description, 1), 0) >= 3
-    AND NULLIF(trim(seo_intro), '') IS NOT NULL
-    AND NULLIF(trim(seo_local_guidance), '') IS NOT NULL;
+    AND (
+      -- A later editorial rejection is a valid end state for a re-run.
+      NOT seo_indexable
+      OR (
+        jsonb_array_length(editorial_sources) >= 2
+        AND COALESCE(array_length(description, 1), 0) >= 3
+        AND NULLIF(trim(seo_intro), '') IS NOT NULL
+        AND NULLIF(trim(seo_local_guidance), '') IS NOT NULL
+      )
+    );
 
   IF reviewed_count <> 10 THEN
     RAISE EXCEPTION 'City editorial batch 2026-12-09 validation failed: reviewed % of 10', reviewed_count;
