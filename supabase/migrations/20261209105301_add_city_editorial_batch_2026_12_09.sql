@@ -188,7 +188,7 @@ WITH city_rows (
       'Kauai, Hawaii',
       ARRAY[
         'Hanalei sits on Kauai''s north-facing shore. Hanalei Bay is the main break, a point that Quiver lists with strong currents and a competitive lineup. West of the bay is Wainiha, a reef and point setup, then Hāʻena Beach Park and Kēʻē Beach inside Hāʻena State Park.',
-        'Winter is the season. Hanalei Bay opens to swell from the northwest through the north-northeast, and Wainiha peaks from November through February on north and northwest groundswell with a rising tide. Wind from the south or southeast is offshore. Wainiha''s reef gets shallow at low tide. Quiver gives no surf guidance for Hāʻena Beach Park or Kēʻē. At Hāʻena Beach Park it lists powerful shorebreak, rip currents and large winter surf.',
+        'Winter is the season. Hanalei Bay opens to swell from the northwest through the north-northeast, and Wainiha peaks from November through February on north and northwest groundswell with a rising tide. Offshore wind here comes out of the south or southeast. Wainiha''s reef gets shallow at low tide. Quiver gives no surf guidance for Hāʻena Beach Park or Kēʻē. At Hāʻena Beach Park it lists powerful shorebreak, rip currents and large winter surf.',
         'When the weather service issues a High Surf Warning for north- and west-facing shores, the county advises no ocean activity on those shores, Hanalei Bay included. County lifeguard hours are 8 a.m. to 6 p.m. Hāʻena State Park is its own trip: visitors need a reservation or a Hawaii State ID to enter, reservations open 30 days ahead and sell out, and parking outside the park is not allowed.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Check for a High Surf Warning before anything else. If one is up for north-facing shores, stay on the sand."},{"icon":"clock","title":"Now","summary":"Stop at a staffed lifeguard tower and ask about the current in the bay."},{"icon":"calendar","title":"Weekend","summary":"Going past Hanalei to Kēʻē means booking Hāʻena State Park up to 30 days out. The park is open 7:00 a.m. to 6:45 p.m."}]'::jsonb,
@@ -242,7 +242,7 @@ WITH city_rows (
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
         'Look up the tide at NOAA''s Honolulu station (1612340).',
-        'Read the signs on the sand at Waikiki and keep boards out of the swim zones.',
+        'Read the posted signs on the sand at Waikiki and follow them.',
         'Watch for boat traffic at Kewalo Basin, Kaisers and Threes, and for canoes at Pops.',
         'Take nothing from the reef inside the Waikiki conservation district.'
       ]::text[],
