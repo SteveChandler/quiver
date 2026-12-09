@@ -1327,6 +1327,52 @@ describe("forecast-hub-utils", () => {
       expect(result.map((b) => b.beachId)).toEqual(["beach-1"]);
       expect(getBeachByIdFromDb).toHaveBeenCalledTimes(1);
     });
+
+    it("reads at most 6 beach pages at a time and still reads and returns every beach", async () => {
+      Object.keys(FORECAST_REGIONS).forEach((key) => {
+        delete FORECAST_REGIONS[key];
+      });
+      FORECAST_REGIONS["test-region-1"] = mockRegion1;
+      (getBeachesFromDb as jest.Mock).mockResolvedValue({ success: true, data: mockBeaches });
+      (getBeachesForRegion as jest.Mock).mockReset().mockReturnValue(mockBeaches);
+      (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(new Map());
+      const ids = Array.from({ length: 13 }, (_, index) => `beach-${index + 1}`);
+      const beachConditions = ids.map((beachId, index) => ({
+        beachId,
+        beachName: `Beach ${index + 1}`,
+        beachSlug: beachId,
+        currentScore: 70,
+        currentWaveHeight: 3.5,
+        trend: "steady" as const,
+        bestDay: "Wednesday",
+        bestDayScore: 75,
+      }));
+      (aggregateRegionalForecast as jest.Mock)
+        .mockReset()
+        .mockReturnValue(createMockRegionalSummary(mockRegion1, 70, beachConditions));
+      (getBeachHrefSafe as jest.Mock).mockReturnValue("/test-url");
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const read: string[] = [];
+      // beforeEach restores the default beach read for later tests.
+      (getBeachByIdFromDb as jest.Mock).mockImplementation(async (id: string) => {
+        read.push(id);
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        // Hold each read past the microtask queue so every read started together overlaps.
+        // jsdom has no setImmediate; a zero timer also waits past the microtasks.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return { success: true, data: { id, timezone: "America/Los_Angeles" } };
+      });
+
+      const result = await getTopBeachesRightNow(20);
+
+      expect(maxInFlight).toBe(6);
+      expect([...read].sort()).toEqual([...ids].sort());
+      expect(result.map((entry) => entry.beachId).sort()).toEqual([...ids].sort());
+    });
   });
 
 
