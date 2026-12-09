@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
 import { ZineHero } from "@/components/beach-detail/zine/zine-hero";
 import { ZineSpotSummary } from "@/components/beach-detail/zine/zine-spot-summary";
@@ -9,6 +9,13 @@ import { PopularBeachesSection } from "@/components/landing-page/popular-beaches
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
 import type { EnrichedBeach } from "@/lib/data/server/featured-beaches";
 import type { SessionWithDetails } from "@/types/database";
+import { trackNearbyBeachClick } from "@/lib/analytics/engagement-tracking";
+
+jest.mock("@/lib/analytics/engagement-tracking", () => ({
+  ...jest.requireActual("@/lib/analytics/engagement-tracking"),
+  trackNearbyBeachClick: jest.fn(),
+  trackNearbyBeachesViewed: jest.fn(),
+}));
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -186,5 +193,61 @@ describe("ZineRecentSessions caption", () => {
     render(<ZineRecentSessions beachId="b1" />);
 
     expect(screen.getByText(/Fun peaks on the push/)).toBeInTheDocument();
+  });
+});
+
+describe("ZineNearbySpots card", () => {
+  function nearbyBeach(overrides: Record<string, unknown>): EnrichedNearbyBeach {
+    return {
+      id: "b1",
+      name: "Huntington Beach Pier Northside",
+      slug: "hb-pier-northside",
+      city: "Huntington Beach",
+      state: "CA",
+      country: "US",
+      skill_level: "intermediate",
+      waveHeight: "5-6 ft",
+      callLabel: "GOOD",
+      isTomorrow: false,
+      pageScore: 74,
+      ...overrides,
+    } as unknown as EnrichedNearbyBeach;
+  }
+
+  beforeEach(() => {
+    jest.mocked(trackNearbyBeachClick).mockClear();
+  });
+
+  it("click reports the linked page's score with the card position", () => {
+    render(
+      <ZineNearbySpots
+        beaches={[nearbyBeach({}), nearbyBeach({ id: "b2", name: "Bolsa Chica", slug: "bolsa-chica", pageScore: 58 })]}
+        sourceBeachName="Test"
+      />,
+    );
+    fireEvent.click(screen.getByText("Bolsa Chica"));
+
+    expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+    expect(trackNearbyBeachClick).toHaveBeenCalledWith("Bolsa Chica", 2, 58);
+  });
+
+  it("click reports a score of 0 when the page has no score", () => {
+    render(<ZineNearbySpots beaches={[nearbyBeach({ pageScore: null, callLabel: null })]} sourceBeachName="Test" />);
+    fireEvent.click(screen.getByText("Huntington Beach Pier Northside"));
+
+    expect(trackNearbyBeachClick).toHaveBeenCalledWith("Huntington Beach Pier Northside", 1, 0);
+  });
+
+  it("shows Tomorrow next to the height when the page has no call word", () => {
+    render(
+      <ZineNearbySpots
+        beaches={[nearbyBeach({ callLabel: null, isTomorrow: true, waveHeight: "2-3 ft", pageScore: null })]}
+        sourceBeachName="Test"
+      />,
+    );
+
+    expect(screen.queryByTestId("nearby-spot-call")).not.toBeInTheDocument();
+    expect(screen.getByTestId("nearby-spot-height")).toHaveTextContent("2-3 ft");
+    expect(screen.getByTestId("nearby-spot-tomorrow")).toHaveTextContent("Tomorrow");
   });
 });

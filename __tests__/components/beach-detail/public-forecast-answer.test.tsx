@@ -579,6 +579,29 @@ describe("PublicForecastAnswer", () => {
       expect([...strip().children].some((cell) => cell.classList.contains("col-span-2"))).toBe(false);
     });
 
+    it("uses a single column when only one reading is there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, tidePhase: null, tideHeight: null, nextTideType: null, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: noWindContext,
+      });
+
+      expect(strip().children).toHaveLength(1);
+      expect(strip()).toHaveClass("grid-cols-1");
+      expect(strip()).not.toHaveClass("grid-cols-2");
+    });
+
+    it("uses two columns on every screen when two readings are there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: noWindContext,
+      });
+
+      expect([...strip().children].map((cell) => cell.querySelector("dt")?.textContent)).toEqual(["Primary swell", "Tide"]);
+      expect(strip()).toHaveClass("grid-cols-2");
+      expect(strip()).not.toHaveClass("grid-cols-1");
+      expect([...strip().classList].some((name) => name.startsWith("lg:grid-cols-"))).toBe(false);
+    });
+
     it("draws no strip when no reading is there", () => {
       renderAnswer({
         answerReport: { ...noWindReport, tidePhase: null, tideHeight: null, nextTideType: null, forecastConfidence: null } as unknown as SurfCallResult,
