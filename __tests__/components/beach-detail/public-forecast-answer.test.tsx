@@ -551,6 +551,46 @@ describe("PublicForecastAnswer", () => {
     });
   });
 
+  describe("Condition strip", () => {
+    // San Antonio Del Mar North on 2026-12-08 had no wind reading; the ink
+    // ground filled the fourth slot as a solid black box.
+    const noWindReport = { ...report, windSpeed: null, windCompass: null, windType: null } as unknown as SurfCallResult;
+    const noWindContext = { ...context, windSpeed: null, windDirection: null };
+
+    function strip(): HTMLElement {
+      return screen.getByText("Primary swell").closest("dl") as HTMLElement;
+    }
+
+    it("sets one column per cell on wide screens and lets a third cell take the phone row", () => {
+      renderAnswer({ answerReport: noWindReport, answerContext: noWindContext });
+
+      const cells = [...strip().children];
+      expect(cells.map((cell) => cell.querySelector("dt")?.textContent)).toEqual(["Primary swell", "Tide", "Confidence"]);
+      expect(strip()).toHaveClass("grid-cols-2", "lg:grid-cols-3");
+      expect(strip()).not.toHaveClass("lg:grid-cols-4");
+      expect(cells[2]).toHaveClass("col-span-2", "lg:col-span-1");
+    });
+
+    it("keeps four columns when every reading is there", () => {
+      renderAnswer();
+
+      expect(strip().children).toHaveLength(4);
+      expect(strip()).toHaveClass("grid-cols-2", "lg:grid-cols-4");
+      expect([...strip().children].some((cell) => cell.classList.contains("col-span-2"))).toBe(false);
+    });
+
+    it("draws no strip when no reading is there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, tidePhase: null, tideHeight: null, nextTideType: null, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: { ...noWindContext, primarySwellHeight: null, swellPeriod: null, swellDirection: null },
+      });
+
+      expect(screen.getByText("Surf")).toBeInTheDocument();
+      expect(screen.queryByText("Primary swell")).not.toBeInTheDocument();
+      expect(document.querySelector("dl.gap-px")).toBeNull();
+    });
+  });
+
   it("uses the stored beach timezone and distinguishes today from tomorrow", () => {
     renderAnswer({
       answerBeach: { ...beach, timezone: "Pacific/Honolulu" },
