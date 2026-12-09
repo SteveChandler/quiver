@@ -185,6 +185,6 @@ export async function getPersonalizationEligibility(
   if (!notProLock) return result;
   return resolvePersonalizationEligibility({
     ...input,
-    foundingAccess: await isFoundingAccessEnabled(),
+    foundingAccess: await isFoundingAccessEnabled(userId),
   });
 }
