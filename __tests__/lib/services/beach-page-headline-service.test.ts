@@ -52,17 +52,27 @@ describe("readBeachPageHeadline", () => {
   });
 
   it("gives null for a failed beach read, and logs it", async () => {
+    const error = jest.spyOn(console, "error");
     (getBeachByIdFromDb as jest.Mock).mockResolvedValue({ success: false, error: "timeout" });
 
     await expect(readBeachPageHeadline("beach-1")).resolves.toBeNull();
     expect(getSpotSurfReportPublicForSharedCache).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith("[readBeachPageHeadline] Beach page read failed:", {
+      beachId: "beach-1",
+      message: "Beach beach-1 read failed: timeout",
+    });
     expectConsoleErrors([/Beach page read failed/]);
   });
 
   it("gives null for a failed report read, and logs it", async () => {
+    const error = jest.spyOn(console, "error");
     (getSpotSurfReportPublicForSharedCache as jest.Mock).mockRejectedValue(new Error("forecast read failed"));
 
     await expect(readBeachPageHeadline("beach-1")).resolves.toBeNull();
+    expect(error).toHaveBeenCalledWith("[readBeachPageHeadline] Beach page read failed:", {
+      beachId: "beach-1",
+      message: "forecast read failed",
+    });
     expectConsoleErrors([/Beach page read failed/]);
   });
 

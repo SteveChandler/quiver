@@ -254,6 +254,59 @@ describe("Mexico beach detail page wiring", () => {
       expect(mockBeachDetailProps).not.toHaveProperty("surfCallReport");
     });
 
+    async function renderCard(): Promise<Document> {
+      const page = await MexicoBeachDetailPage({ params });
+      renderToStaticMarkup(page);
+      expectConsoleWarnings([/sanitizeBeachEditorialContent/]);
+      return new JSDOM(renderToStaticMarkup(mockBeachDetailProps?.heroForecastSlot as ReactElement)).window.document;
+    }
+
+    function cellText(card: Document, label: string): string {
+      return text([...card.querySelectorAll("dt")].find((dt) => text(dt) === label)?.nextElementSibling);
+    }
+
+    it("marks the card as tomorrow's forecast when the report is for tomorrow", async () => {
+      const card = await renderCard();
+
+      expect([...card.querySelectorAll("p")].map(text)).toContain("Tomorrow");
+    });
+
+    it("fills the Tide and Confidence cells from the report", async () => {
+      const card = await renderCard();
+
+      expect(cellText(card, "Tide")).toBe("Falling · 3.1 ft · next low");
+      expect(cellText(card, "Confidence")).toBe("75/100");
+    });
+
+    it("links the nearby beaches as backups on the card, each to its Mexico beach page", async () => {
+      (getNearbyBeaches as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [
+          { ...beach, id: "beach-2", name: "Baja Malibu", slug: "baja-malibu" },
+          { ...beach, id: "beach-3", name: "Popotla", slug: "popotla" },
+        ],
+      });
+
+      const card = await renderCard();
+      const nearby = card.querySelector('nav[aria-label="Nearby spots"]');
+
+      expect([...(nearby?.querySelectorAll("a") ?? [])].map((a) => [text(a), a.getAttribute("href")])).toEqual([
+        ["Baja Malibu", "/mexico/baja-california/rosarito/baja-malibu"],
+        ["Popotla", "/mexico/baja-california/rosarito/popotla"],
+      ]);
+    });
+
+    it("builds the card's explore and sign-in links from the Mexico beach path", async () => {
+      const card = await renderCard();
+      const hrefOf = (name: string): string | null | undefined =>
+        [...card.querySelectorAll("a")].find((a) => text(a) === name)?.getAttribute("href");
+
+      expect(hrefOf("Explore forecast")).toBe("/mexico/baja-california/rosarito/k-38?tab=forecast#operational-forecast");
+      expect(hrefOf("Get your call")).toBe(
+        `/auth/sign-in?redirectTo=${encodeURIComponent("/mexico/baja-california/rosarito/k-38")}`,
+      );
+    });
+
     it("prints no second height above the card", async () => {
       const page = await MexicoBeachDetailPage({ params });
       const html = renderToStaticMarkup(page);
@@ -263,4 +316,43 @@ describe("Mexico beach detail page wiring", () => {
       expect(html).not.toContain("4.3 ft");
     });
   });
+
+  it("gives the streamed nearby block the source beach name and position", async () => {
+    const { enrichBeachesWithConditions } = jest.requireMock("@/lib/utils/nearby-beach-enrichment");
+    (enrichBeachesWithConditions as jest.Mock).mockResolvedValue([]);
+    (getNearbyBeaches as jest.Mock).mockResolvedValue({
+      success: true,
+      data: [{ ...beach, id: "beach-2", slug: "baja-malibu" }],
+    });
+    const page = await MexicoBeachDetailPage({
+      params: Promise.resolve({ region: "baja-california", city: "rosarito", beachSlug: "k-38" }),
+    });
+    expectConsoleWarnings([/sanitizeBeachEditorialContent/]);
+
+    const deferred = findElement(page, (el) => "nearbyBeachesRaw" in (el.props as Record<string, unknown>));
+    const render = deferred?.type as (props: unknown) => Promise<ReactElement<Record<string, unknown>>>;
+    const nearbyBlock = await render(deferred?.props);
+
+    expect(nearbyBlock.props).toMatchObject({
+      sourceBeachName: "K-38",
+      sourceBeachLat: 32.25,
+      sourceBeachLon: -117.35,
+    });
+  });
 });
+
+function findElement(
+  node: unknown,
+  match: (el: ReactElement<Record<string, unknown>>) => boolean,
+): ReactElement<Record<string, unknown>> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, match);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!React.isValidElement<Record<string, unknown>>(node)) return undefined;
+  if (match(node)) return node;
+  return findElement(node.props.children, match);
+}
