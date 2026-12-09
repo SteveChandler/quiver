@@ -8,14 +8,12 @@ import { rankBeaches } from "@/lib/recommendations/selection";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
-import { formatBeachDateTime, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import {
-  selectPublicDecisionWindow,
-  selectPublicGeneralCall,
-  selectPublicHeadlineWaveHeight,
-} from "@/lib/utils/public-forecast-facts";
-import { getSurfCallVerdictCall } from "@/components/forecast/score-band-call";
-import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
+  compareBeachPageCalls,
+  isBeachPageHeadlineNow,
+  selectBeachPageHeadline,
+} from "@/lib/utils/beach-page-headline";
+import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -146,35 +144,11 @@ async function resolveBeachPageHeadline(
   const result = await getSpotSurfReportPublic(beach);
   if (!result) throw new Error(`Beach ${beachId} report unavailable`);
   const context = result.forecastContext;
-  if (!context) return null;
+  const headline = selectBeachPageHeadline(result, beach);
+  if (!context || !headline) return null;
 
-  const waveHeight = selectPublicHeadlineWaveHeight(context, result.report);
-  if (!waveHeight) return null;
-
-  const timezone = beach.timezone ?? context.timezone ?? "UTC";
-  const window = selectPublicDecisionWindow(context, result.report);
-  // The page's current row can be the next slot; only a started row today is "now".
-  const selectedRowMs = Date.parse(context.selectedRowTime ?? "");
-  const isNow =
-    context.source === "current_conditions" &&
-    !result.isTomorrow &&
-    selectedRowMs <= now.getTime();
-  // The page prints its best window, else the selected row's valid time.
-  const time =
-    formatTimeRangeInTimezone(window.start, window.end, timezone) ??
-    (context.selectedRowTime ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a") : null);
-  // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
-  const generalCall = selectPublicGeneralCall(result.report);
-  const call = generalCall
-    ? getSurfCallVerdictCall(
-        generalCall.verdict,
-        generalCall.score,
-        result.isTomorrow ? "upcoming" : "now",
-        { beachId: beach.id, instantIso: window.start ?? context.selectedRowTime },
-      )
-    : null;
   // The sentence reads the selected row's own height; the band is for display.
-  const sentenceHeight = context.waveHeight ?? waveHeight;
+  const sentenceHeight = context.waveHeight ?? headline.waveHeight;
 
   return {
     condition: {
@@ -183,15 +157,15 @@ async function resolveBeachPageHeadline(
       beachSlug: beach.slug ?? "",
       citySlug: beach.city ?? "",
       stateSlug,
-      waveHeight,
-      forecastTimeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
-      isNow,
-      isTomorrow: result.isTomorrow,
+      waveHeight: headline.waveHeight,
+      forecastTimeLabel: headline.timeLabel,
+      isNow: isBeachPageHeadlineNow(headline, now),
+      isTomorrow: headline.isTomorrow,
       windDescription: describeWind(context.windSpeed),
-      callLabel: call?.label ?? null,
+      callLabel: headline.callLabel,
       whySentence: buildWhySentence(sentenceHeight, context.windSpeed, context.swellPeriod),
     },
-    pageScore: generalCall?.score ?? null,
+    pageScore: headline.pageScore,
     sourceUpdatedAt: context.sourceDataUpdatedAt ?? null,
   };
 }
@@ -320,7 +294,6 @@ async function fetchCitySurfReport(
 
     // Best page call first, then the page's score; ties keep discovery order.
     // A beach the page gives no call goes last.
-    const callRank = (label: ScoreLabel | null): number => (label ? SCORE_THRESHOLDS[label] : -1);
     const rankedConditions = await rankBeaches(
       headlines.map(({ condition, pageScore }) => ({
         id: condition.beachId,
@@ -329,8 +302,10 @@ async function fetchCitySurfReport(
       })),
       {
         compare: (left, right) =>
-          callRank(right.condition.callLabel) - callRank(left.condition.callLabel) ||
-          (right.pageScore ?? -1) - (left.pageScore ?? -1),
+          compareBeachPageCalls(
+            { callLabel: left.condition.callLabel, pageScore: left.pageScore },
+            { callLabel: right.condition.callLabel, pageScore: right.pageScore },
+          ),
       },
     );
     const limited = rankedConditions
