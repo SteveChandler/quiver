@@ -352,6 +352,18 @@ describe("evaluateCityHubIndexability", () => {
     ).toEqual({ indexable: false, reason: "unproven" });
   });
 
+  it("turns the data rule off when CITY_HUB_DATA_INDEX has surrounding whitespace", () => {
+    // Pasted env values often carry a trailing newline.
+    process.env.CITY_HUB_DATA_INDEX = " false\n";
+
+    expect(
+      evaluateCityHubIndexability(null, unprotectedPath, {
+        beachCount: 3,
+        usCityHub: true,
+      }),
+    ).toEqual({ indexable: false, reason: "unproven" });
+  });
+
   it("does not apply the data rule to non-US, metro or island hubs", () => {
     expect(
       evaluateCityHubIndexability(null, "/mexico/baja-california/rosarito", {

@@ -158,6 +158,53 @@ describe("EnhancedForecastService CO-OPS water temperature", () => {
       expect(temp?.tempC).toBe(21.5);
     });
 
+    it("logs which station was stale", async () => {
+      const debugLog = jest.spyOn(console, "log").mockImplementation(() => undefined);
+      mockGetStationForLocation.mockReturnValue("9410580");
+      readingsByStation({
+        "9410580": { tempC: 11, observedAt: new Date(Date.now() - 72 * 3_600_000).toISOString() },
+        "9410230": { tempC: 21.5, observedAt: new Date().toISOString() },
+      });
+
+      try {
+        await fetchWaterTemp(HB_PIER);
+
+        expect(debugLog).toHaveBeenCalledWith(
+          "[EnhancedForecastService]",
+          "CO-OPS water temp for Huntington Beach Pier from 9410580 is stale (72h old), skipping",
+        );
+      } finally {
+        debugLog.mockRestore();
+      }
+    });
+
+    it("retries a station read that throws once before it reports", async () => {
+      // withRetry makes one attempt under NODE_ENV=test; production retries.
+      const env = process.env as Record<string, string | undefined>;
+      const originalNodeEnv = env.NODE_ENV;
+      env.NODE_ENV = "development";
+      jest.useFakeTimers();
+      try {
+        mockGetStationForLocation.mockReturnValue("9410580");
+        mockFetchWaterTemperature
+          .mockRejectedValueOnce(new TypeError("socket hang up"))
+          .mockResolvedValueOnce({ tempC: 21.5, observedAt: new Date().toISOString() });
+
+        const pending = fetchWaterTemp(HB_PIER);
+        const settled = pending.then(
+          (temp) => ({ temp, error: null }),
+          (error: unknown) => ({ temp: null, error }),
+        );
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect(await settled).toEqual({ temp: expect.objectContaining({ tempC: 21.5 }), error: null });
+        expect(mockFetchWaterTemperature.mock.calls.map(([id]) => id)).toEqual(["9410580", "9410580"]);
+      } finally {
+        jest.useRealTimers();
+        env.NODE_ENV = originalNodeEnv;
+      }
+    });
+
     it("keeps the tide station when it reports", async () => {
       mockGetStationForLocation.mockReturnValue("9410580");
       readingsByStation({

@@ -345,6 +345,19 @@ describe("buildIntentPageContent", () => {
       expect(content.title).toBe("North Myrtle Beach Tide Chart Today");
     });
 
+    it("keeps the long tide title when it is exactly 51 characters", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "Pismo Beach",
+        state: "CA",
+        stateName: "California",
+        totalBeaches: 2,
+      }, { tideData });
+
+      expect(content.title).toBe("Pismo Beach Tide Chart Today: High & Low Tide Times");
+      expect(content.title.length).toBe(51);
+    });
+
     it("fits the tide title on the city name with its state, for cities that share a name", () => {
       const content = buildIntentPageContent("tide", {
         ...mockMetadata,
