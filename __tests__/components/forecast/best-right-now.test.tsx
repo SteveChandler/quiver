@@ -216,8 +216,10 @@ describe("BestRightNow", () => {
       for (const b of mockTopBeaches) {
         expect(screen.getByText(b.beachName)).toBeInTheDocument();
       }
-      expect(screen.getByText("San Diego · 4:00 PM–5:04 PM")).toBeInTheDocument();
-      expect(screen.getByText("Santa Barbara · Tomorrow 6:00 AM–8:30 AM")).toBeInTheDocument();
+      expect(screen.getByText("San Diego")).toBeInTheDocument();
+      expect(screen.getByText("4:00 PM–5:04 PM")).toBeInTheDocument();
+      expect(screen.getByText("Santa Barbara")).toBeInTheDocument();
+      expect(screen.getByText("Tomorrow 6:00 AM–8:30 AM")).toBeInTheDocument();
       expect(screen.getAllByText("Orange County")).toHaveLength(2);
       // The beach page's headline label, as given.
       expect(screen.getByText("6-7 ft")).toBeInTheDocument();

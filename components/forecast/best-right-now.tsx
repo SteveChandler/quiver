@@ -184,12 +184,18 @@ export function BestRightNow({
                 <span className="block truncate font-medium text-white">
                   {beach.beachName}
                 </span>
-                <span className="text-xs text-white/55">
-                  {beach.timeLabel ? `${beach.regionName} · ${beach.timeLabel}` : beach.regionName}
+                <span className="block truncate text-xs text-white/55">
+                  {beach.regionName}
                 </span>
+                {beach.timeLabel && (
+                  <span className="block text-xs text-white/55">
+                    {beach.timeLabel}
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center gap-3 flex-shrink-0">
+              {/* The word sits over the height so the name and time keep their width in the narrow panel. */}
+              <div className="flex flex-col-reverse items-end gap-1 flex-shrink-0">
                 <span className="flex items-center gap-1 text-sm text-white/70">
                   <Waves className="h-3.5 w-3.5" aria-hidden="true" />
                   {beach.waveHeight}

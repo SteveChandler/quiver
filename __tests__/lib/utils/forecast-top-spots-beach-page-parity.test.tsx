@@ -219,7 +219,7 @@ async function renderPage(beach: Beach): Promise<{ word: string; height: string;
 }
 
 /** The /forecast list as a visitor sees it. */
-async function renderTopSpots(): Promise<Array<{ name: string; word: string; height: string; meta: string; fill: string | null }>> {
+async function renderTopSpots(): Promise<Array<{ name: string; word: string; height: string; region: string; time: string; fill: string | null }>> {
   mockTopSpots.data = await getTopBeachesRightNow(5, SANTA_CRUZ);
   const html = renderToStaticMarkup(<BestRightNow userCoordsOverride={SANTA_CRUZ} />);
   const doc = new JSDOM(html).window.document;
@@ -230,7 +230,8 @@ async function renderTopSpots(): Promise<Array<{ name: string; word: string; hei
       name: text(li.querySelector(".font-medium")),
       word: text(badge),
       height: text(spans.find((span) => span.querySelector("svg"))),
-      meta: text(li.querySelector(".text-xs.text-white\\/55")),
+      region: text(li.querySelectorAll(".text-xs.text-white\\/55")[0] ?? null),
+      time: text(li.querySelectorAll(".text-xs.text-white\\/55")[1] ?? null),
       fill: badge?.className.match(/bg-\[(#[0-9A-F]+)\]/i)?.[1] ?? null,
     };
   });
@@ -261,7 +262,7 @@ describe("/forecast top spots equal each beach page", () => {
     const row = (name: string) => rows.find((r) => r.name === name);
 
     expect(row("Pleasure Point")).toMatchObject({ word: point.word, height: point.height, fill: "#8A5E00" });
-    expect(row("Pleasure Point")?.meta).toBe(`Santa Cruz · ${point.window}`);
+    expect(row("Pleasure Point")).toMatchObject({ region: "Santa Cruz", time: point.window });
     expect(row("The Hook")).toMatchObject({ word: hook.word, height: hook.height, fill: "#06765F" });
     expect(point.ink).toBe("color:#8A5E00");
     expect(hook.ink).toBe("color:#06765F");
