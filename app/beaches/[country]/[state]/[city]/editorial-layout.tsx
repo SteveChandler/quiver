@@ -39,6 +39,7 @@ import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { ReviewedCityEditorialSection } from "@/components/seo/reviewed-city-editorial-section";
 import type { CityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { pluralize } from "@/lib/seo/content-helpers";
 
 interface EditorialLayoutProps {
   params: LocationPageParams;
@@ -174,7 +175,7 @@ export function EditorialLayout({
             )}
             <div className="flex items-center gap-1">
               <MapPin className="h-5 w-5" />
-              <span>{stats.totalBeaches} beaches</span>
+              <span>{stats.totalBeaches} {pluralize("beach", stats.totalBeaches)}</span>
             </div>
             {stats.topBeaches > 0 && (
               <div className="inline-flex items-center gap-1 px-3 py-1 bg-ocean-blue/10 text-ocean-blue rounded-full text-sm font-medium">

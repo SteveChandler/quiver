@@ -4,6 +4,7 @@ import { getStationDistanceKm } from "@/lib/services/noaa-coops/station-resolver
 import { bearingFromTo } from "@/lib/utils/distance-utils";
 import type { Beach } from "@/types/database";
 import { TOTAL_FORECASTS, type EnhancedForecastEntity } from "@/types/forecast";
+import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 
 jest.mock("@/lib/services/noaa-coops/api-client", () => ({
   fetchWaterTemperature: jest.fn(),
@@ -429,6 +430,45 @@ describe("observed water temperature station fields", () => {
     }));
   });
 
+  describe("when the tide station has no water reading", () => {
+    // Huntington Beach Pier resolves to Newport Bay Entrance, which has no water sensor.
+    const hbPier = { ...beach, id: "hb-pier", name: "Huntington Beach Pier", lat: 33.655118, lon: -118.004126 } as Beach;
+
+    beforeEach(() => {
+      const manager = (service as any).dataSourceManager;
+      const coops = manager.getCOOPSService();
+      coops.getStationForLocation = jest.fn(() => "9410580");
+      manager.getCOOPSService.mockReturnValue(coops);
+    });
+
+    it("saves the fallback station's reading and its own station fields in every row", async () => {
+      jest.mocked(fetchWaterTemperature).mockImplementation(async (stationId: string) =>
+        stationId === "9410230" ? { tempC: 21.5, observedAt: coopsObservedAt } : null,
+      );
+
+      expect(readWaterTempRows(await build(hbPier))).toStrictEqual(expectedRows("71°F", {
+        water_temp_source: "coops",
+        water_temp_station_id: "9410230",
+        water_temp_station_name: "La Jolla (Scripps Institution Wharf), CA",
+        water_temp_station_km: Number(getStationDistanceKm("9410230", hbPier.lat!, hbPier.lon!)!.toFixed(1)),
+        water_temp_station_bearing: "SE",
+        water_temp_observed_at: "2026-09-03T11:30:00.000Z",
+      }));
+      expect(jest.mocked(fetchWaterTemperature).mock.calls.map(([id]) => id)).toEqual(["9410580", "9410230"]);
+    });
+
+    it("keeps the estimate and reads no fallback when the tide station fetch throws", async () => {
+      jest.mocked(fetchWaterTemperature).mockImplementation(async (stationId: string) => {
+        if (stationId === "9410580") throw new TypeError("socket hang up");
+        return { tempC: 21.5, observedAt: coopsObservedAt };
+      });
+
+      expect(readWaterTempRows(await build(hbPier))).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+      expect(jest.mocked(fetchWaterTemperature).mock.calls.map(([id]) => id)).toEqual(["9410580"]);
+      expectConsoleErrors([/socket hang up/]);
+    });
+  });
+
   it("keeps the IOOS temperature and location when the station has no name", async () => {
     mockIOOSStationQuery.limit.mockResolvedValue({ data: [{ ...ioosStation, name: null }], error: null });
     mockIOOS(ioosObservedAt);
@@ -479,6 +519,39 @@ describe("observed water temperature station fields", () => {
     const observation = await (service as any).fetchIOOSWaterTemp({ ...beach, lat, lon });
     expect(observation).toMatchObject({
       station: { water_temp_station_bearing: direction.split(" ")[0] },
+    });
+  });
+
+  describe("when only the mapped NDBC buoy has a reading", () => {
+    const buoyStation = {
+      water_temp_station_id: "44099",
+      water_temp_station_name: "Cape Henry, VA",
+      water_temp_station_km: 23.5,
+      water_temp_station_bearing: "NE",
+      water_temp_observed_at: "2026-09-03T11:26:00.000Z",
+    };
+
+    it("saves the buoy reading and its own station fields in every row", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("57°F", {
+        water_temp_source: "ndbc",
+        ...buoyStation,
+      }));
+    });
+
+    it("keeps a CO-OPS reading and its station over the buoy", async () => {
+      mockCOOPS(coopsObservedAt);
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", expectedCOOPS));
+    });
+
+    it("logs a failed buoy read and keeps the estimate", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockRejectedValue(new Error("wave_station_observations read failed"));
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+      expectConsoleErrors([/wave_station_observations read failed/]);
     });
   });
 });

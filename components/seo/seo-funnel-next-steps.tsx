@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Compass, Waves } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 
 export interface SeoFunnelNextStep {
   label: string;
@@ -84,6 +85,7 @@ export function SeoFunnelNextSteps({
           <Link
             key={`${step.href}-${step.label}`}
             href={step.href}
+            rel={getMapLinkRel(step.href)}
             aria-label={step.label}
             className={cn(
               "group flex min-h-[132px] flex-col justify-between rounded-lg",
