@@ -30,6 +30,7 @@ import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import type { BeachForecastMetadata } from "@/hooks/use-beach-detail-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
@@ -102,11 +103,16 @@ export function ForecastTab({
     expiredWindow,
     isLoading: decisionLoading,
     report: decisionReport,
+    context: decisionContext,
   } = useAuthenticatedForecastDecision();
   // The provider resolves a render before BeachDetailClient copies its report
   // down into surfCall; until they match, the final card is still on its way.
   const surfCallLoading =
     decisionLoading || (hasHeroDecision && decisionReport !== (surfCall ?? null));
+  // The answer deck prints this call's display window; the card prints the
+  // same pair, but only while its surfCall is that same report.
+  const surfCallDisplayWindow =
+    surfCall && decisionReport === surfCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
@@ -613,6 +619,7 @@ export function ForecastTab({
               surfCall={surfCall}
               surfCallLoading={surfCallLoading}
               surfCallIsTomorrow={surfCallIsTomorrow}
+              displayWindow={surfCallDisplayWindow}
             />
           )}
         </TabsContent>
