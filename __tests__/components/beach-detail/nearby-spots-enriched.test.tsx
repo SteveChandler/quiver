@@ -8,9 +8,10 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
+import { trackNearbyBeachClick } from "@/lib/analytics/engagement-tracking";
 
 // Mock next/image
 jest.mock("next/image", () => ({
@@ -214,6 +215,62 @@ describe("NearbyBeachesEnriched", () => {
 
       expect(screen.queryByTestId("nearby-spot-call")).not.toBeInTheDocument();
       expect(screen.getAllByTestId("nearby-spot-tomorrow").length).toBe(2);
+    });
+  });
+  describe("card click tracking", () => {
+    const twoBeaches = (): EnrichedNearbyBeach[] => [
+      createMockEnrichedBeach({ id: "b1", name: "Pipeline", slug: "pipeline", pageScore: 47 }),
+      createMockEnrichedBeach({ id: "b2", name: "Sunset", slug: "sunset", pageScore: null }),
+    ];
+
+    function getLayout(container: HTMLElement, selector: string): HTMLElement {
+      const layout = container.querySelector<HTMLElement>(selector);
+      if (!layout) throw new Error(`layout ${selector} not rendered`);
+      return layout;
+    }
+
+    function clickCardLink(layout: HTMLElement, slug: string): void {
+      const link = within(layout)
+        .getAllByRole("link")
+        .find((el) => el.getAttribute("href")?.endsWith(`/${slug}`));
+      if (!link) throw new Error(`no link for ${slug}`);
+      fireEvent.click(link);
+    }
+
+    beforeEach(() => {
+      jest.mocked(trackNearbyBeachClick).mockClear();
+    });
+
+    it("desktop grid reports the linked page's score with the card position", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:grid"), "pipeline");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Pipeline", 1, 47);
+    });
+
+    it("desktop grid reports a score of 0 when the page has no score", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:grid"), "sunset");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Sunset", 2, 0);
+    });
+
+    it("mobile carousel reports the linked page's score with the card position", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:hidden"), "pipeline");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Pipeline", 1, 47);
+    });
+
+    it("mobile carousel reports a score of 0 when the page has no score", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:hidden"), "sunset");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Sunset", 2, 0);
     });
   });
 });
