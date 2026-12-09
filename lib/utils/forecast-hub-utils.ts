@@ -23,7 +23,14 @@ import {
 } from "@/lib/recommendations/major-event-hold/adapters/regional";
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
-import { getBeachesFromDb } from "@/lib/services/beach-query-service";
+import { getBeachByIdFromDb, getBeachesFromDb } from "@/lib/services/beach-query-service";
+import { getSpotSurfReportPublicForSharedCache } from "@/lib/services/spot-surf-report-service";
+import {
+  compareBeachPageCalls,
+  selectBeachPageHeadline,
+  type BeachPageHeadline,
+} from "@/lib/utils/beach-page-headline";
+import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -33,6 +40,7 @@ import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfWindowRecommendation } from "@/types/session-intelligence";
 import { unstable_cache } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 
 const REGIONAL_FORECAST_REVALIDATE_SECONDS = 900;
 
@@ -548,8 +556,12 @@ export function getClosestRegion(
 export interface TopBeachEntry {
   beachId: string;
   beachName: string;
-  score: number;
-  waveHeight: number;
+  /** The beach page's general call word; null when the page shows none. */
+  callLabel: ScoreLabel | null;
+  /** The beach page's headline height, e.g. "2-3 ft". */
+  waveHeight: string;
+  /** When that height applies, as the beach page prints it. */
+  timeLabel: string | null;
   regionName: string;
   href: string | null;
   slug: string | null;
@@ -560,8 +572,50 @@ export interface TopBeachEntry {
   skillLevel: string | null;
 }
 
+/** Page reads per batch; a cold region must not open a report read per beach at once. */
+const BEACH_PAGE_READ_CONCURRENCY = 6;
+
 /**
- * Get the top beaches by current score.
+ * One beach's page headline, shared across requests for the regional window.
+ * Reads the full beach row, as the beach page does. A failed read throws, so
+ * the cache never keeps it; a page with no selected row caches null.
+ */
+const loadBeachPageHeadline = unstable_cache(
+  async (beachId: string): Promise<BeachPageHeadline | null> => {
+    const beachResult = await getBeachByIdFromDb(beachId);
+    if (!beachResult.success || !beachResult.data) {
+      throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
+    }
+    const beach = beachResult.data;
+    return selectBeachPageHeadline(await getSpotSurfReportPublicForSharedCache(beach), beach);
+  },
+  ["forecast-hub-beach-page-headline"],
+  {
+    revalidate: REGIONAL_FORECAST_REVALIDATE_SECONDS,
+    tags: ["regional-forecast-pages"],
+  },
+);
+
+/** A failed beach read drops only that beach, and is logged. */
+async function readBeachPageHeadline(beachId: string): Promise<BeachPageHeadline | null> {
+  try {
+    return await loadBeachPageHeadline(beachId);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[getTopBeachesRightNow] Beach page read failed:", {
+      beachId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/**
+ * Get the top beaches by their beach page's call.
+ *
+ * Candidates are the region's beaches that pass the viewer's holds. Each row
+ * shows its beach page's call word, headline height and time, and the list
+ * ranks by that call, so no row contradicts the page it links to.
  *
  * When userCoords are provided, filters to beaches from the closest region only.
  * Otherwise, returns top beaches across all regions.
@@ -636,9 +690,26 @@ export async function getTopBeachesRightNow(
     return [];
   }
 
-  // Sort by current score descending and take top N
-  const sorted = beachConditions
-    .sort((a, b) => b.currentScore - a.currentScore)
+  // A parent region shares beaches with its sub-regions; read and list each beach once.
+  const seenBeachIds = new Set<string>();
+  const candidates = beachConditions.filter((bc) => {
+    if (seenBeachIds.has(bc.beachId)) return false;
+    seenBeachIds.add(bc.beachId);
+    return true;
+  });
+  const resolved: Array<{ beachId: string; beachName: string; headline: BeachPageHeadline }> = [];
+  for (let start = 0; start < candidates.length; start += BEACH_PAGE_READ_CONCURRENCY) {
+    const batch = candidates.slice(start, start + BEACH_PAGE_READ_CONCURRENCY);
+    const headlines = await Promise.all(batch.map((bc) => readBeachPageHeadline(bc.beachId)));
+    batch.forEach((bc, index) => {
+      const headline = headlines[index];
+      if (headline) resolved.push({ beachId: bc.beachId, beachName: bc.beachName, headline });
+    });
+  }
+
+  // Array sort is stable, so beaches with the same page call keep the region's order.
+  const sorted = resolved
+    .sort((a, b) => compareBeachPageCalls(a.headline, b.headline))
     .slice(0, limit);
 
   // Batch fetch approved photos for the top beaches
@@ -664,7 +735,7 @@ export async function getTopBeachesRightNow(
     console.error("Failed to fetch beach photos for top beaches:", err);
   }
 
-  return sorted.map((bc) => {
+  return sorted.map(({ headline, ...bc }) => {
     const beach = beachMap.get(bc.beachId);
     const href = beach
       ? getBeachHrefSafe({
@@ -679,8 +750,9 @@ export async function getTopBeachesRightNow(
     return {
       beachId: bc.beachId,
       beachName: bc.beachName,
-      score: bc.currentScore,
-      waveHeight: bc.currentWaveHeight,
+      callLabel: headline.callLabel,
+      waveHeight: headline.waveHeight,
+      timeLabel: headline.timeLabel,
       regionName: beachRegionMap.get(bc.beachId) || "Unknown",
       href,
       slug: beach?.slug || null,

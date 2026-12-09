@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Best Right Now - Ranked beach leaderboard by current score
+ * Best Right Now - Ranked beach leaderboard by beach page call
  *
- * Displays the top 5 beaches by current forecast score in a compact
- * leaderboard format. Each row shows rank, beach name, score badge,
- * wave height, and region.
+ * Displays the top 5 beaches by their beach page's call in a compact
+ * leaderboard format. Each row shows rank, beach name, region, and the
+ * page's height, time and call word.
  *
  * @module components/forecast/best-right-now
  */
@@ -17,8 +17,7 @@ import { Waves, Trophy } from "lucide-react";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import { getTopBeachesNow } from "@/actions/forecast/get-top-beaches-now";
 import type { TopBeachEntry } from "@/lib/utils/forecast-hub-utils";
-import { getScoreColorClasses } from "@/lib/utils/score-color-utils";
-import { formatWaveHeightRange as formatWaveHeight } from "@/lib/formatters/surf-data";
+import { getScoreLabelColorClasses } from "@/lib/utils/score-color-utils";
 import {
   parseIPLocationCookie,
   getIPLocationCookieName,
@@ -171,9 +170,6 @@ export function BestRightNow({
 
       <ul className="divide-y divide-white/[0.06] rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden">
         {data.map((beach, index) => {
-          const scoreColors = getScoreColorClasses(beach.score);
-          const waveDisplay = formatWaveHeight(beach.waveHeight);
-
           const content = (
             <div className="flex items-center gap-3 px-4 py-3">
               <RankBadge rank={index + 1} />
@@ -188,21 +184,29 @@ export function BestRightNow({
                 <span className="block truncate font-medium text-white">
                   {beach.beachName}
                 </span>
-                <span className="text-xs text-white/55">
+                <span className="block truncate text-xs text-white/55">
                   {beach.regionName}
                 </span>
+                {beach.timeLabel && (
+                  <span className="block text-xs text-white/55">
+                    {beach.timeLabel}
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center gap-3 flex-shrink-0">
+              {/* The word sits over the height so the name and time keep their width in the narrow panel. */}
+              <div className="flex flex-col-reverse items-end gap-1 flex-shrink-0">
                 <span className="flex items-center gap-1 text-sm text-white/70">
                   <Waves className="h-3.5 w-3.5" aria-hidden="true" />
-                  {waveDisplay}
+                  {beach.waveHeight}
                 </span>
-                <span
-                  className={`inline-flex items-center justify-center h-7 min-w-[2rem] px-1.5 rounded-full text-xs font-bold text-white ${scoreColors.bg}`}
-                >
-                  {beach.score}
-                </span>
+                {beach.callLabel && (
+                  <span
+                    className={`inline-flex items-center justify-center h-7 min-w-[2rem] px-2 rounded-full text-xs font-bold text-white ${getScoreLabelColorClasses(beach.callLabel).bg}`}
+                  >
+                    {beach.callLabel}
+                  </span>
+                )}
               </div>
             </div>
           );
