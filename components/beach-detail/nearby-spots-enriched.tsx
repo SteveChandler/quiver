@@ -83,7 +83,7 @@ export function NearbyBeachesEnriched({
                 trackNearbyBeachClick(
                   beach.name,
                   index + 1,
-                  beach.score ?? 0
+                  beach.pageScore ?? 0
                 )
               }
             >
@@ -96,8 +96,9 @@ export function NearbyBeachesEnriched({
                 state={beach.state}
                 country={beach.country}
                 imageUrl={beach.photoUrl}
-                score={beach.score}
+                callLabel={beach.callLabel}
                 waveHeight={beach.waveHeight}
+                isTomorrow={beach.isTomorrow}
                 skillLevel={beach.skill_level}
                 delay={index}
               />
@@ -117,7 +118,7 @@ export function NearbyBeachesEnriched({
                   trackNearbyBeachClick(
                     beach.name,
                     index + 1,
-                    beach.score ?? 0
+                    beach.pageScore ?? 0
                   )
                 }
               >
@@ -130,8 +131,9 @@ export function NearbyBeachesEnriched({
                   state={beach.state}
                   country={beach.country}
                   imageUrl={beach.photoUrl}
-                  score={beach.score}
+                  callLabel={beach.callLabel}
                   waveHeight={beach.waveHeight}
+                  isTomorrow={beach.isTomorrow}
                   skillLevel={beach.skill_level}
                   delay={index}
                 />

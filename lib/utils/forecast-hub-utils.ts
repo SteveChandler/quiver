@@ -23,13 +23,9 @@ import {
 } from "@/lib/recommendations/major-event-hold/adapters/regional";
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
-import { getBeachByIdFromDb, getBeachesFromDb } from "@/lib/services/beach-query-service";
-import { getSpotSurfReportPublicForSharedCache } from "@/lib/services/spot-surf-report-service";
-import {
-  compareBeachPageCalls,
-  selectBeachPageHeadline,
-  type BeachPageHeadline,
-} from "@/lib/utils/beach-page-headline";
+import { getBeachesFromDb } from "@/lib/services/beach-query-service";
+import { readBeachPageHeadline } from "@/lib/services/beach-page-headline-service";
+import { compareBeachPageCalls, type BeachPageHeadline } from "@/lib/utils/beach-page-headline";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
@@ -40,7 +36,6 @@ import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfWindowRecommendation } from "@/types/session-intelligence";
 import { unstable_cache } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 
 const REGIONAL_FORECAST_REVALIDATE_SECONDS = 900;
 
@@ -574,41 +569,6 @@ export interface TopBeachEntry {
 
 /** Page reads per batch; a cold region must not open a report read per beach at once. */
 const BEACH_PAGE_READ_CONCURRENCY = 6;
-
-/**
- * One beach's page headline, shared across requests for the regional window.
- * Reads the full beach row, as the beach page does. A failed read throws, so
- * the cache never keeps it; a page with no selected row caches null.
- */
-const loadBeachPageHeadline = unstable_cache(
-  async (beachId: string): Promise<BeachPageHeadline | null> => {
-    const beachResult = await getBeachByIdFromDb(beachId);
-    if (!beachResult.success || !beachResult.data) {
-      throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
-    }
-    const beach = beachResult.data;
-    return selectBeachPageHeadline(await getSpotSurfReportPublicForSharedCache(beach), beach);
-  },
-  ["forecast-hub-beach-page-headline"],
-  {
-    revalidate: REGIONAL_FORECAST_REVALIDATE_SECONDS,
-    tags: ["regional-forecast-pages"],
-  },
-);
-
-/** A failed beach read drops only that beach, and is logged. */
-async function readBeachPageHeadline(beachId: string): Promise<BeachPageHeadline | null> {
-  try {
-    return await loadBeachPageHeadline(beachId);
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error("[getTopBeachesRightNow] Beach page read failed:", {
-      beachId,
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
-}
 
 /**
  * Get the top beaches by their beach page's call.

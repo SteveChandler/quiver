@@ -124,7 +124,7 @@ export function resolveNativeSkillLevel(
   return parseSkillLevel(skillLevel) ?? fallback;
 }
 
-export function parseMaxWaveHeightFt(value: string | number | null | undefined): number {
+function parseMaxWaveHeightFt(value: string | number | null | undefined): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
   if (!value) return 0;
   const matches = value.match(/[\d.]+/g);
