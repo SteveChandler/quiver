@@ -405,4 +405,15 @@ describe('withImmediateDisplayWindow (quiver#728)', () => {
     expect(withImmediateDisplayWindow(now, sunTimes, anchor).displayWindowEnd)
       .toEqual(withImmediateDisplayWindow(anchor, sunTimes).displayWindowEnd);
   });
+
+  it("ends at the anchor row run end even when the NOW window's own run ends later", () => {
+    // The NOW run started on a fair row and holds to 23:00; the better anchor run turns at 17:00.
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = window('2026-09-30T15:00:00.000Z', '2026-10-01T06:00:00.000Z', nowAt);
+
+    const result = withImmediateDisplayWindow(now, sunTimes, anchor);
+
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    expect(result.end).toBe(now.end);
+  });
 });
