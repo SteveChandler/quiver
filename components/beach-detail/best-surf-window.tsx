@@ -13,6 +13,7 @@ interface BestSurfWindowProps {
   surfCall?: SurfCallResult | null;
   surfCallLoading?: boolean;
   surfCallIsTomorrow?: boolean;
+  displayWindow?: { start: string | null; end: string | null } | null;
 }
 
 export function BestSurfWindow({
@@ -22,6 +23,7 @@ export function BestSurfWindow({
   surfCall,
   surfCallLoading = false,
   surfCallIsTomorrow,
+  displayWindow,
 }: BestSurfWindowProps) {
   const pathname = useRoutePathname();
 
@@ -34,6 +36,7 @@ export function BestSurfWindow({
         beachName={beachName}
         beachSlug={pathname?.split("/").pop() || undefined}
         isTomorrow={surfCallIsTomorrow}
+        displayWindow={displayWindow}
       />
     );
   }
