@@ -91,6 +91,27 @@ Supporter angle on the paywall: when founding access is on, the onboarding trial
 - Alert rules above the free caps stay stored. Delivery drops back to the free rule cap, so only the 3 oldest rules deliver, whatever their preset or beach. That matches how a lapsed Pro user's rules behave today: the free preset and home-beach gates apply when a rule is created, not at delivery. New rules must pass the free gates again. Users with more than 3 rules may notice alerts going quiet. That is the accepted cost of a reversible switch.
 - The gift sheet won't show again to the same user on the same device.
 
+## Signup cutoff (2026-12-08)
+
+Steven chose to keep founding access for accounts made before a cutoff and to stop it for later signups. Later signups get the free gates, the supporter line goes off their paywall, and they see no gift sheet.
+
+- Column `app_runtime_flags.accounts_created_before timestamptz`, NULL after migration `20261209030000_founding_access_signup_cutoff.sql`. NULL means every account, as before.
+- Rule: founding access = switch on, signed in, not Pro, no billing issue, and, when the cutoff is set, `profiles.created_at` < cutoff. Under a cutoff, an account with no profile row is not founding.
+- Database: `founding_access_enabled()` applies the rule to `auth.uid()`. The favorites cap, `user_match_access_result` and `get_user_match_candidates` read it only for the signed-in user, so they follow the cutoff. A service-role caller (no `auth.uid()`) reads the switch alone. `get_week_scout_personalization` called by the service role still scores matches; the web server shows them only with `hasFeatureAccess`.
+- Web: `getFoundingAccessSettings()` reads the row (switch and cutoff) with the same 60 s cache and failure rules as before. `isFoundingAccessEnabled(userId)` reads `profiles.created_at` only when a cutoff is set and keeps it for the instance. A failed account read is not founding and is not kept. The alert cron reads the settings once per run and applies the cutoff from the `profiles.created_at` it selects.
+- Native: no change. The app calls `founding_access_enabled()` with the user's session, so it gets the answer for that account.
+
+Order of the production steps:
+
+1. Merge the web PR to `main`. The web code works with or without the column.
+2. Apply the migration to prod (Steven's approval). Nothing changes while the cutoff is NULL.
+3. Wait until the web code is on prod (daily release). Old web code reads the switch alone, so a cutoff set before this gives new accounts the founding gates on the server but not in the app.
+4. Set the cutoff (Steven's approval): `update public.app_runtime_flags set accounts_created_before = now(), updated_at = now() where key = 'founding_access';`
+
+To undo: set `accounts_created_before = null`. Every account then follows the switch alone again.
+
+Measure: new-signup trial starts per week (RevenueCat `PRODUCTION` `INITIAL_PURCHASE` with period `TRIAL`, accounts made after the cutoff). Target: 1 or more a week within 21 days after the cutoff is set.
+
 ## Measuring
 
 The main number is 14-day return for free users, currently 14%, with a target of 25%. The leading indicator is new users who set an alert in week 1, currently about 18%. Use the query in the retention analysis, split by account creation before and after the flip date.

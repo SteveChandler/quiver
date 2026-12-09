@@ -28,6 +28,7 @@ on:
       - "supabase/tests/session_wave_size_vs_forecast.sql"
       - "scripts/test-session-wave-size-vs-forecast-postgres.sh"
       - "supabase/migrations/*founding_surfer_access*"
+      - "supabase/migrations/*founding_access_signup_cutoff*"
       - "supabase/tests/founding_surfer_access.sql"
       - "scripts/test-founding-access-postgres.sh"
       - "__tests__/lib/alerts/swell-watch/**"
