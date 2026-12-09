@@ -25,7 +25,7 @@ jest.mock("@/lib/utils/distance-utils");
 jest.mock("@/lib/services/spot-surf-report-service", () => ({
   getSpotSurfReportPublicForSharedCache: jest.fn(async () => ({ report: null, forecastContext: null, isTomorrow: false })),
 }));
-const mockPageHeadlines = new Map<string, { callLabel: string | null; pageScore: number | null }>();
+const mockPageHeadlines = new Map<string, { callLabel: string | null; pageScore: number | null; timeLabel?: string | null }>();
 jest.mock("@/lib/utils/beach-page-headline", () => ({
   ...jest.requireActual("@/lib/utils/beach-page-headline"),
   selectBeachPageHeadline: jest.fn((_result: unknown, beach: { id: string }) => ({
@@ -855,6 +855,29 @@ describe("forecast-hub-utils", () => {
         ["beach-1", "GOOD"],
         ["beach-2", "FAIR"],
       ]);
+    });
+
+    it("drops a beach whose page prints a height with no time", async () => {
+      Object.keys(FORECAST_REGIONS).forEach((key) => {
+        delete FORECAST_REGIONS[key];
+      });
+      FORECAST_REGIONS["test-region-1"] = mockRegion1;
+      (getBeachesFromDb as jest.Mock).mockResolvedValue({ success: true, data: mockBeaches });
+      (getBeachesForRegion as jest.Mock).mockReturnValue(mockBeaches);
+      (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(new Map());
+      (aggregateRegionalForecast as jest.Mock).mockReturnValue(
+        createMockRegionalSummary(mockRegion1, 75, [
+          { beachId: "beach-1", beachName: "Test Beach 1", beachSlug: "test-beach-1", currentScore: 65, currentWaveHeight: 3.5, trend: "steady" as const, bestDay: "Wednesday", bestDayScore: 70 },
+          { beachId: "beach-2", beachName: "Test Beach 2", beachSlug: "test-beach-2", currentScore: 85, currentWaveHeight: 4.5, trend: "steady" as const, bestDay: "Thursday", bestDayScore: 90 },
+        ]),
+      );
+      (getBeachHrefSafe as jest.Mock).mockReturnValue("/test-url");
+      // A held call: the page prints MEH and the report height, with no time.
+      mockPageHeadlines.set("beach-2", { callLabel: "MEH", pageScore: null, timeLabel: null });
+
+      const result = await getTopBeachesRightNow();
+
+      expect(result.map((entry) => entry.beachId)).toEqual(["beach-1"]);
     });
 
     it("respects the limit parameter", async () => {

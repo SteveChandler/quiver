@@ -311,7 +311,7 @@ describe("/forecast top spots equal each beach page", () => {
       const entries = await getTopBeachesRightNow(5, SANTA_CRUZ);
 
       expect(entries.map((entry) => entry.beachId)).toEqual([POINT_ID]);
-      expect(error).toHaveBeenCalledWith("[getTopBeachesRightNow] Beach page read failed:", {
+      expect(error).toHaveBeenCalledWith("[readBeachPageHeadline] Beach page read failed:", {
         beachId: HOOK_ID,
         message: `Beach ${HOOK_ID} read failed: connection reset`,
       });

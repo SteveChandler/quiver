@@ -136,4 +136,24 @@ describe("Mexico beach detail page wiring", () => {
       },
     });
   });
+
+  it("sends the page without waiting for the nearby cards' page reads", async () => {
+    const { enrichBeachesWithConditions } = jest.requireMock("@/lib/utils/nearby-beach-enrichment");
+    (enrichBeachesWithConditions as jest.Mock).mockReturnValue(new Promise(() => {}));
+    (getNearbyBeaches as jest.Mock).mockResolvedValue({
+      success: true,
+      data: [{ ...beach, id: "beach-2", slug: "baja-malibu" }],
+    });
+
+    const pending = Symbol("pending");
+    const page = await Promise.race([
+      MexicoBeachDetailPage({
+        params: Promise.resolve({ region: "baja-california", city: "rosarito", beachSlug: "k-38" }),
+      }),
+      new Promise((resolve) => setTimeout(() => resolve(pending), 200)),
+    ]);
+    expectConsoleWarnings([/sanitizeBeachEditorialContent/]);
+
+    expect(page).not.toBe(pending);
+  });
 });

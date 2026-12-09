@@ -55,7 +55,9 @@ const nearby = {
   country: "US",
   skill_level: null,
   waveHeight: null,
-  score: null,
+  callLabel: null,
+  isTomorrow: false,
+  pageScore: null,
 } as unknown as EnrichedNearbyBeach;
 
 function linkTo(href: string): HTMLAnchorElement {
