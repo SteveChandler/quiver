@@ -663,7 +663,8 @@ export async function getTopBeachesRightNow(
     const headlines = await Promise.all(batch.map((bc) => readBeachPageHeadline(bc.beachId)));
     batch.forEach((bc, index) => {
       const headline = headlines[index];
-      if (headline) resolved.push({ beachId: bc.beachId, beachName: bc.beachName, headline });
+      // A row never shows a height without its time.
+      if (headline?.timeLabel) resolved.push({ beachId: bc.beachId, beachName: bc.beachName, headline });
     });
   }
 
