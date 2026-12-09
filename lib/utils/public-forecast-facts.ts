@@ -85,13 +85,16 @@ export function selectPublicHeadlineWaveHeight(
   return context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight ?? null;
 }
 
-/** The beach page's public "Best window", from the same selection as its headline. */
+/**
+ * The beach page's "Best window", from the same selection as its headline.
+ * Start and end resolve as one pair, so a display start never meets a raw end.
+ */
 export function selectPublicDecisionWindow(
   context: Pick<ForecastRecommendationContext, "displayWindowStart" | "displayWindowEnd"> | null | undefined,
   report: Pick<SurfCallResult, "bestWindowStart" | "bestWindowEnd"> | null | undefined,
 ): { start: string | null; end: string | null } {
-  return {
-    start: context?.displayWindowStart ?? report?.bestWindowStart ?? null,
-    end: context?.displayWindowEnd ?? report?.bestWindowEnd ?? null,
-  };
+  if (context?.displayWindowStart && context.displayWindowEnd) {
+    return { start: context.displayWindowStart, end: context.displayWindowEnd };
+  }
+  return { start: report?.bestWindowStart ?? null, end: report?.bestWindowEnd ?? null };
 }
