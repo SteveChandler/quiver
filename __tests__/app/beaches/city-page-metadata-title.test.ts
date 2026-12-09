@@ -54,4 +54,23 @@ describe("city hub title break count", () => {
       { name: "Kekaha", break_type: "reef", skill_level: "intermediate" },
     ])).toBe("Waimea (Kauai), Hawaii: 2 Surf Breaks | Reef");
   });
+
+  it("says one Break in the skill-range title when the break-type title is too long", async () => {
+    (getLocationPageData as jest.Mock).mockResolvedValue({
+      success: true,
+      data: {
+        location: { country: "Mexico", state: "Baja California Sur", city: "Estero de la Bocana" },
+        stats: { totalBeaches: 1, averageRating: 0, totalReviews: 0, topBeaches: 0 },
+        beaches: [
+          { name: "La Bocana (Abreojos / Mulegé Municipality)", break_type: "point", skill_level: "intermediate" },
+        ],
+      },
+    });
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ country: "mexico", state: "baja-california-sur", city: "estero-de-la-bocana" }),
+    } as never);
+
+    // "…: 1 Surf Break | Point" is 62 characters, so the title falls to the skill range and is cut at 60.
+    expect(metadata.title).toBe("Estero de la Bocana, Baja California Sur: 1 Break,…");
+  });
 });

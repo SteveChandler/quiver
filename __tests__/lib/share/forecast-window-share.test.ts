@@ -422,4 +422,37 @@ describe("share swell segment (display-swell parity fixture)", () => {
     expect(metadata.conditionRow).toBe("7s WNW · 10 mph SW");
     expect(metadata.description).not.toContain("17s");
   });
+
+  it("names a dominant wind wave with its own period and direction", async () => {
+    mockForecastTable({
+      beach_id: BEACH_ID,
+      forecast_at: FORECAST_AT,
+      wave_height: "4 ft",
+      swell_1_height: "1 ft", swell_1_period: "14s", swell_1_direction: "SSW",
+      wind_wave_height: "4 ft", wind_wave_period: "9s", wind_wave_direction: "NW",
+      wind_speed: "10",
+      wind_direction: "SW",
+    });
+    const { loadForecast: _injected, ...dependencies } = shareDependencies();
+
+    const metadata = await loadWith(dependencies as never);
+
+    expect(metadata.conditionRow).toBe("9s NW · 10 mph SW");
+  });
+
+  it("names only the period when no direction resolves", async () => {
+    mockForecastTable({
+      beach_id: BEACH_ID,
+      forecast_at: FORECAST_AT,
+      wave_height: "3 ft",
+      wave_period: "9s",
+      wind_speed: "10",
+      wind_direction: "SW",
+    });
+    const { loadForecast: _injected, ...dependencies } = shareDependencies();
+
+    const metadata = await loadWith(dependencies as never);
+
+    expect(metadata.conditionRow).toBe("9s · 10 mph SW");
+  });
 });
