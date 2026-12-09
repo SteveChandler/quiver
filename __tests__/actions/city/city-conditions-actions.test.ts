@@ -408,7 +408,12 @@ describe("hub reads of each beach page report", () => {
   });
 
   it("carries the beach's own slug, city and state for each hub row link", async () => {
-    serveCityBeaches(["safe-beach"]);
+    serveCityBeaches(["beach-uuid-1"]);
+    // The id and the slug differ, so the link cannot pass with the id in place of the slug.
+    jest.requireMock<{ getBeachByIdFromDb: jest.Mock }>("@/lib/services/beach-query-service").getBeachByIdFromDb.mockResolvedValueOnce({
+      success: true,
+      data: { id: "beach-uuid-1", name: "Safe Beach", slug: "safe-beach", city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+    });
 
     const report = await getCitySurfReport("San Diego", "CA");
 
