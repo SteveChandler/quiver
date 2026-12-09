@@ -26,6 +26,13 @@ const DECK_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#8A5E00]";
 const DECK_VALUE =
   "mt-0.5 font-[family-name:var(--font-zine-display)] text-3xl leading-none text-[#11100D] sm:text-4xl";
+// Condition strip columns by cell count; a third cell spans the phone row.
+const STRIP_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-2 lg:grid-cols-3",
+  4: "grid-cols-2 lg:grid-cols-4",
+};
 const STRIP_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#11100D]";
 
@@ -275,6 +282,18 @@ export function PublicForecastAnswer({
       ? context.contributingSources.map(sourceLabel).join(", ")
       : null,
   ].filter(Boolean) as string[];
+  const conditionCells = [
+    { label: "Primary swell", value: primarySwell },
+    { label: "Wind", value: wind },
+    { label: "Tide", value: tide },
+    {
+      label: "Confidence",
+      value:
+        report?.forecastConfidence != null
+          ? `${report.forecastConfidence}/100`
+          : null,
+    },
+  ].filter((cell): cell is { label: string; value: string } => Boolean(cell.value));
 
   return (
     <section
@@ -387,29 +406,23 @@ export function PublicForecastAnswer({
               rounded-[8px] + 2px ink border + hard offset shadow. The
               .condition-strip class draws a 1px inset instead, which read as a
               flat unoutlined panel next to them. */}
-          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border-2 border-[#11100D] bg-[#11100D] shadow-[3px_3px_0_#11100D] lg:grid-cols-4">
-            {[
-              { label: "Primary swell", value: primarySwell },
-              { label: "Wind", value: wind },
-              { label: "Tide", value: tide },
-              {
-                label: "Confidence",
-                value:
-                  report?.forecastConfidence != null
-                    ? `${report.forecastConfidence}/100`
-                    : null,
-              },
-            ]
-              .filter((cell) => cell.value)
-              .map((cell) => (
-                <div key={cell.label} className="min-w-0 bg-[#EFE5CF] px-4 py-3">
-                  <dt className={STRIP_LABEL}>{cell.label}</dt>
-                  <dd className="mt-1 font-[family-name:var(--font-zine-display)] text-xl leading-tight text-[#11100D] sm:text-2xl">
-                    {cell.value}
-                  </dd>
-                </div>
-              ))}
+          {conditionCells.length > 0 && (
+          // The ink ground shows through every empty grid slot, so the
+          // columns follow the cell count.
+          <dl className={`mt-6 grid gap-px overflow-hidden rounded-[8px] border-2 border-[#11100D] bg-[#11100D] shadow-[3px_3px_0_#11100D] ${STRIP_COLUMNS[conditionCells.length]}`}>
+            {conditionCells.map((cell, index) => (
+              <div
+                key={cell.label}
+                className={`min-w-0 bg-[#EFE5CF] px-4 py-3${conditionCells.length === 3 && index === 2 ? " col-span-2 lg:col-span-1" : ""}`}
+              >
+                <dt className={STRIP_LABEL}>{cell.label}</dt>
+                <dd className="mt-1 font-[family-name:var(--font-zine-display)] text-xl leading-tight text-[#11100D] sm:text-2xl">
+                  {cell.value}
+                </dd>
+              </div>
+            ))}
           </dl>
+          )}
 
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer font-bold focus-visible:outline focus-visible:outline-2">Sources &amp; forecast details</summary>
