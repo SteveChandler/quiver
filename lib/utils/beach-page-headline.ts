@@ -20,7 +20,7 @@ import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 export interface BeachPageHeadline {
   /** The page headline height, e.g. "2-3 ft". */
   waveHeight: string;
-  /** The page's best window, else the selected row time; "Tomorrow …" when the page shows tomorrow. */
+  /** The page's best window, else the selected row time; "Tomorrow …" when the page shows tomorrow. Null when the page prints no time. */
   timeLabel: string | null;
   /** The page's general call word; null when the page shows none. */
   callLabel: ScoreLabel | null;
@@ -40,33 +40,38 @@ interface BeachPageReport {
 }
 
 /**
- * The headline from a `getSpotSurfReportPublic` result. Null when the page has
- * no selected row, so a surface never shows a height without its time.
+ * The headline from a `getSpotSurfReportPublic` result, as the page's answer
+ * card prints it. Null when the page prints no height. A report with no
+ * forecast context (a held call, no selected row) still prints its general
+ * call and the report's height, with no time; a surface that must show a
+ * time drops a headline whose `timeLabel` is null.
  */
 export function selectBeachPageHeadline(
   result: BeachPageReport,
   beach: { id: string; timezone?: string | null },
 ): BeachPageHeadline | null {
   const context = result.forecastContext;
-  if (!context) return null;
+  // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
+  const generalCall = selectPublicGeneralCall(result.report);
+  // With no context the page prints its deck only for the general call.
+  if (!context && !generalCall) return null;
 
   const waveHeight = selectPublicHeadlineWaveHeight(context, result.report);
   if (!waveHeight) return null;
 
-  const timezone = beach.timezone ?? context.timezone ?? "UTC";
+  const timezone = beach.timezone ?? context?.timezone ?? "UTC";
   const window = selectPublicDecisionWindow(context, result.report);
+  const selectedRowTime = context?.selectedRowTime ?? null;
   // The page prints its best window, else the selected row's valid time.
   const time =
     formatTimeRangeInTimezone(window.start, window.end, timezone) ??
-    (context.selectedRowTime ? formatBeachDateTime(context.selectedRowTime, timezone, "h:mm a") : null);
-  // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
-  const generalCall = selectPublicGeneralCall(result.report);
+    (selectedRowTime ? formatBeachDateTime(selectedRowTime, timezone, "h:mm a") : null);
   const call = generalCall
     ? getSurfCallVerdictCall(
         generalCall.verdict,
         generalCall.score,
         result.isTomorrow ? "upcoming" : "now",
-        { beachId: beach.id, instantIso: window.start ?? context.selectedRowTime },
+        { beachId: beach.id, instantIso: window.start ?? selectedRowTime },
       )
     : null;
 
@@ -76,8 +81,8 @@ export function selectBeachPageHeadline(
     callLabel: call?.label ?? null,
     pageScore: generalCall?.score ?? null,
     isTomorrow: result.isTomorrow,
-    selectedRowTime: context.selectedRowTime ?? null,
-    isCurrentConditionsRow: context.source === "current_conditions",
+    selectedRowTime,
+    isCurrentConditionsRow: context?.source === "current_conditions",
   };
 }
 

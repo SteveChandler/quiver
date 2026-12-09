@@ -92,8 +92,10 @@ function createMockEnrichedBeach(
     center_lat: 32.8,
     center_lng: -117.2,
     created_at: "2024-01-01T00:00:00Z",
-    score: 7.5,
-    waveHeight: 4.2,
+    callLabel: "FAIR",
+    waveHeight: "4-5 ft",
+    isTomorrow: false,
+    pageScore: 61,
     photoUrl: null,
     ...overrides,
   } as EnrichedNearbyBeach;
@@ -187,6 +189,31 @@ describe("NearbyBeachesEnriched", () => {
         screen.getAllByText("Beginner-Intermediate").length
       ).toBeGreaterThan(0);
       expect(screen.queryByText("All levels")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("linked page headline", () => {
+    it("shows the page's call word in its call colour and the page height, with no number", () => {
+      const beaches = [
+        createMockEnrichedBeach({ id: "b1", name: "Pipeline", callLabel: "RIDEABLE", waveHeight: "14-15 ft", pageScore: 47 }),
+      ];
+      render(<NearbyBeachesEnriched {...defaultProps} beaches={beaches} />);
+
+      const calls = screen.getAllByTestId("nearby-spot-call");
+      expect(calls.map((el) => el.textContent)).toEqual(["RIDEABLE", "RIDEABLE"]);
+      expect(calls[0]).toHaveClass("bg-[#8A5E00]");
+      expect(screen.getAllByTestId("nearby-spot-height").map((el) => el.textContent)).toEqual(["14-15 ft", "14-15 ft"]);
+      expect(screen.queryByText("47")).not.toBeInTheDocument();
+    });
+
+    it("marks tomorrow's call and shows no word when the page has none", () => {
+      const beaches = [
+        createMockEnrichedBeach({ id: "b1", callLabel: null, waveHeight: "1-2ft", isTomorrow: true, pageScore: null }),
+      ];
+      render(<NearbyBeachesEnriched {...defaultProps} beaches={beaches} />);
+
+      expect(screen.queryByTestId("nearby-spot-call")).not.toBeInTheDocument();
+      expect(screen.getAllByTestId("nearby-spot-tomorrow").length).toBe(2);
     });
   });
 });

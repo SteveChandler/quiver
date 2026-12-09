@@ -96,12 +96,38 @@ describe("beach pages with an unrated skill level or break type", () => {
       country: "US",
       skill_level: null,
       waveHeight: null,
-      score: null,
+      callLabel: null,
+      isTomorrow: false,
+      pageScore: null,
     } as unknown as EnrichedNearbyBeach;
     render(<ZineNearbySpots beaches={[nearby]} sourceBeachName="Test" />);
 
     expect(screen.getByText("Fort Ebey")).toBeInTheDocument();
     expect(screen.queryByText("All")).not.toBeInTheDocument();
+  });
+
+  it("nearby card shows its page's call word and height, never a number", () => {
+    const nearby = {
+      id: "b1",
+      name: "Huntington Beach Pier Northside",
+      slug: "hb-pier-northside",
+      city: "Huntington Beach",
+      state: "CA",
+      country: "US",
+      skill_level: "intermediate",
+      waveHeight: "5-6 ft",
+      callLabel: "GOOD",
+      isTomorrow: true,
+      pageScore: 74,
+    } as unknown as EnrichedNearbyBeach;
+    render(<ZineNearbySpots beaches={[nearby]} sourceBeachName="Test" />);
+
+    const call = screen.getByTestId("nearby-spot-call");
+    expect(call).toHaveTextContent("GOOD");
+    expect(call).toHaveClass("bg-[#06765F]");
+    expect(screen.getByTestId("nearby-spot-height")).toHaveTextContent("5-6 ft");
+    expect(screen.getByTestId("nearby-spot-tomorrow")).toHaveTextContent("Tomorrow");
+    expect(screen.queryByText("74")).not.toBeInTheDocument();
   });
 
   it("popular beach card shows no skill when it is null", () => {
