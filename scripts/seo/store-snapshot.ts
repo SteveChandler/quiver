@@ -17,7 +17,7 @@ const outputPath = getFlag("--output") ??
 const listingDocPath = path.join(process.cwd(), "..", "Brand-Vault", "marketing", "app-store-listing-v2.md");
 
 const IOS_TARGETS = [
-  { app: "Quiver", id: "6759300320", url: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320" },
+  { app: "Quiver", id: "6759300320", url: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320" },
   { app: "Lazy Surfer", id: "1450887020", url: "https://apps.apple.com/us/app/lazy-surfer/id1450887020" },
   { app: "Swellify", id: "6470770160", url: "https://apps.apple.com/us/app/swellify/id6470770160" },
   { app: "Swell Scope", id: "6747609653", url: "https://apps.apple.com/us/app/swell-scope-surf-forecast/id6747609653" },
