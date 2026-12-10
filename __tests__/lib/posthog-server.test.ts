@@ -141,4 +141,30 @@ describe("posthog-server", () => {
       })
     ).resolves.toBeUndefined();
   });
+
+  it("reports a failed send through the client error listener", async () => {
+    const { PostHog } = jest.requireActual<typeof import("posthog-node")>("posthog-node");
+    const fetch = jest.fn(async () => {
+      throw new Error("network down");
+    });
+    mockPostHogConstructor.mockImplementationOnce((token: string, options: PostHogOptions) =>
+      new PostHog(token, { ...options, fetch, fetchRetryCount: 0, disableCompression: true }),
+    );
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = "development";
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    try {
+      await expect(
+        capturePostHogEvent({ distinctId: "user-123", event: "alert_created" }),
+      ).resolves.toBeUndefined();
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("[PostHog] Server capture failed:", expect.anything());
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+      warn.mockRestore();
+    }
+  });
 });
