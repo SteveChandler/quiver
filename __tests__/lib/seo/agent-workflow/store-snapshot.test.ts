@@ -14,7 +14,7 @@ describe("SEO workflow store snapshot", () => {
         }],
       },
       "Quiver",
-      "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+      "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
     );
 
     listing.priceEvidence.push("$4.99");

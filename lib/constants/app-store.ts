@@ -1,7 +1,7 @@
 export const IOS_APP_STORE_APP_ID = "6759300320";
 
 export const IOS_APP_STORE_URL =
-  "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320";
+  "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320";
 
 export const IOS_APP_STORE_CAMPAIGNS = {
   WEB: "web",
