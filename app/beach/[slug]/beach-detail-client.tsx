@@ -11,11 +11,29 @@ import type { Beach } from "@/types/database";
 import type { PersonalizedScore } from "@/lib/services/personalized-scoring-service";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
+import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { BeachAmenities } from "@/types/amenities";
 import type { WaterQuality } from "@/components/beach-detail/water-quality-badge";
 import type { ZineBeachPhoto } from "@/components/beach-detail/zine/types";
 import type { ZineHeroHeadingLevel } from "@/components/beach-detail/zine/zine-hero";
-import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
+import {
+  LegacyForecastDecisionScope,
+  useAuthenticatedForecastDecision,
+} from "@/components/beach-detail/authenticated-forecast-decision";
+
+interface EffectiveSurfCall {
+  report: SurfCallResult | null;
+  context: ForecastRecommendationContext | null;
+  isTomorrow: boolean;
+}
+
+/** Returns prev when the patch changes nothing, so a sync that changes nothing does not render the page again. */
+function applySurfCall(prev: EffectiveSurfCall, patch: Partial<EffectiveSurfCall>): EffectiveSurfCall {
+  const next = { ...prev, ...patch };
+  return next.report === prev.report && next.context === prev.context && next.isTomorrow === prev.isTomorrow
+    ? prev
+    : next;
+}
 
 interface BeachDetailClientProps {
   beach: Beach;
@@ -73,26 +91,30 @@ export function BeachDetailClient({
     isLoading: false,
     error: false,
   });
-  const [effectiveSurfCallReport, setEffectiveSurfCallReport] = useState<SurfCallResult | null>(
-    surfCallReport ?? null,
-  );
-  const [effectiveSurfCallIsTomorrow, setEffectiveSurfCallIsTomorrow] = useState<boolean>(
-    surfCallIsTomorrow ?? false,
-  );
+  const [effectiveSurfCall, setEffectiveSurfCall] = useState<EffectiveSurfCall>({
+    report: surfCallReport ?? null,
+    context: null,
+    isTomorrow: surfCallIsTomorrow ?? false,
+  });
   const [personalizationReady, setPersonalizationReady] = useState(false);
 
   useEffect(() => {
-    setEffectiveSurfCallReport(surfCallReport ?? null);
+    setEffectiveSurfCall((prev) => applySurfCall(prev, { report: surfCallReport ?? null, context: null }));
   }, [surfCallReport]);
 
   useEffect(() => {
-    setEffectiveSurfCallIsTomorrow(surfCallIsTomorrow ?? false);
+    setEffectiveSurfCall((prev) => applySurfCall(prev, { isTomorrow: surfCallIsTomorrow ?? false }));
   }, [surfCallIsTomorrow]);
 
   useEffect(() => {
     if (!authenticatedForecastDecision.isProvided) return;
-    setEffectiveSurfCallReport(authenticatedForecastDecision.report);
-    setEffectiveSurfCallIsTomorrow(authenticatedForecastDecision.isTomorrow);
+    setEffectiveSurfCall((prev) =>
+      applySurfCall(prev, {
+        report: authenticatedForecastDecision.report,
+        context: null,
+        isTomorrow: authenticatedForecastDecision.isTomorrow,
+      }),
+    );
   }, [authenticatedForecastDecision]);
 
   useEffect(() => {
@@ -219,8 +241,11 @@ export function BeachDetailClient({
         const data = json?.data;
         if (!data?.report) return;
 
-        setEffectiveSurfCallReport(data.report);
-        setEffectiveSurfCallIsTomorrow(Boolean(data.isTomorrow));
+        setEffectiveSurfCall({
+          report: data.report,
+          context: data.forecastContext ?? null,
+          isTomorrow: Boolean(data.isTomorrow),
+        });
       } catch (error) {
         if ((error as Error).name === "AbortError") return;
       }
@@ -237,14 +262,19 @@ export function BeachDetailClient({
   ]);
 
   return (
-    <>
+    <LegacyForecastDecisionScope
+      report={effectiveSurfCall.report}
+      context={effectiveSurfCall.context}
+      isTomorrow={effectiveSurfCall.isTomorrow}
+      isAuthenticated={Boolean(user)}
+    >
       <BeachDetail
         id={beach.id}
         publicMode={!user}
         initialBeach={beach}
         beachTimezone={beachTimezone}
-        surfCallReport={effectiveSurfCallReport}
-        surfCallIsTomorrow={effectiveSurfCallIsTomorrow}
+        surfCallReport={effectiveSurfCall.report}
+        surfCallIsTomorrow={effectiveSurfCall.isTomorrow}
         defaultTab={defaultTab}
         defaultSubTab={defaultSubTab}
         amenities={amenities}
@@ -308,6 +338,6 @@ export function BeachDetailClient({
             });
         }}
       />
-    </>
+    </LegacyForecastDecisionScope>
   );
 }
