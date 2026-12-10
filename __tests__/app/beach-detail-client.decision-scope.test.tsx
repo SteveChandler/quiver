@@ -172,6 +172,7 @@ describe("BeachDetailClient decision scope on the old route", () => {
   });
 
   it("shares the fetched report and its display window with the cards", async () => {
+    surfCallBody.data.isTomorrow = true;
     const idleGate = installIdleGate();
     render(<BeachDetailClient beach={beach} slug="test-beach" />);
 
@@ -187,10 +188,25 @@ describe("BeachDetailClient decision scope on the old route", () => {
     expect(decision.isProvided).toBe(false);
     expect(decision.isLoading).toBe(false);
     expect(decision.isAuthenticated).toBe(true);
+    expect(decision.isTomorrow).toBe(true);
     expect(selectPublicDecisionWindow(decision.context, surfCallReport)).toEqual({
       start: DISPLAY_START,
       end: DISPLAY_END,
     });
+  });
+
+  it("keeps an empty decision when the fetch fails", async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({}) }) as Response);
+    const idleGate = installIdleGate();
+    render(<BeachDetailClient beach={beach} slug="test-beach" />);
+
+    act(() => idleGate.runIdleCallback());
+    await waitFor(() => expect(surfCallRequests(fetchMock)).toBe(1));
+    await act(async () => {});
+
+    expect(probe().surfCallReport).toBeNull();
+    expect(probe().decision.report).toBeNull();
+    expect(probe().decision.context).toBeNull();
   });
 
   it("keeps the raw pair when the response has no forecast context", async () => {
@@ -234,12 +250,20 @@ describe("BeachDetailClient decision scope on the old route", () => {
     expect(probe().decision.isAuthenticated).toBe(false);
   });
 
-  it("does not render the page again when the first sync changes nothing", () => {
+  it("does not render the page again when a sync changes nothing", () => {
     (useAuth as jest.Mock).mockReturnValue({ ...signedIn, user: null, isAuthenticated: false });
     installIdleGate();
-    render(<BeachDetailClient beach={beach} slug="test-beach" surfCallReport={makeReport("good")} />);
+    const serverReport = makeReport("good");
+    const { rerender } = render(
+      <BeachDetailClient beach={beach} slug="test-beach" surfCallReport={serverReport} surfCallIsTomorrow />,
+    );
 
     expect(jest.mocked(BeachDetail)).toHaveBeenCalledTimes(1);
+    expect(probe().decision.isTomorrow).toBe(true);
+
+    rerender(<BeachDetailClient beach={beach} slug="test-beach" surfCallReport={serverReport} surfCallIsTomorrow />);
+
+    expect(jest.mocked(BeachDetail)).toHaveBeenCalledTimes(2);
   });
 
   it("does not shadow the real provider", async () => {

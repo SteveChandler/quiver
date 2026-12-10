@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
@@ -183,7 +184,7 @@ export function LegacyForecastDecisionScope({
   isTomorrow,
   isAuthenticated,
   children,
-}: LegacyForecastDecisionScopeProps) {
+}: LegacyForecastDecisionScopeProps): ReactElement {
   const outer = useContext(AuthenticatedForecastDecisionContext);
   const value = useMemo(
     (): AuthenticatedForecastDecision => ({ ...DEFAULT_CONTEXT, report, context, isTomorrow, isAuthenticated }),
