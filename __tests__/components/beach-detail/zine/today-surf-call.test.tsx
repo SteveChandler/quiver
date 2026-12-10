@@ -3,10 +3,14 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, type RenderResult } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
+import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
+
+/** A surf call with only the fields that the time line reads. */
+type PartialSurfCall = Record<string, unknown>;
 
 const NO_PROVIDER_DECISION = {
   report: null,
@@ -166,7 +170,7 @@ describe("TodaySurfCall time and the answer deck's window", () => {
     displayWindowEnd: "2026-09-10T21:00:00Z",
   };
 
-  function yesReport(): any {
+  function yesReport(): PartialSurfCall {
     return {
       verdict: "YES",
       score: 80,
@@ -181,12 +185,12 @@ describe("TodaySurfCall time and the answer deck's window", () => {
     };
   }
 
-  function renderCall(surfCallReport: any) {
+  function renderCall(surfCallReport: PartialSurfCall): RenderResult {
     return render(
       <TodaySurfCall
         beach={createMockBeach({ id: "beach-window" })}
         beachTimezone="America/Los_Angeles"
-        surfCallReport={surfCallReport}
+        surfCallReport={surfCallReport as unknown as SurfCallResult}
       />,
     );
   }

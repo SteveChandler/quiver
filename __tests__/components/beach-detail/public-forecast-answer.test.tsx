@@ -955,7 +955,7 @@ describe("selected window bounds on the public call", () => {
     return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
   }
 
-  function renderPublic(publicWindow = publicPair) {
+  function renderPublic(publicWindow: { start: string; end: string } = publicPair): ReturnType<typeof renderAnswer> {
     return renderAnswer({ answerReport: publicReport, answerContext: publicContext, publicWindow });
   }
 
