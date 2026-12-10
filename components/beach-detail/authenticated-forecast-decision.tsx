@@ -166,6 +166,39 @@ export function AuthenticatedForecastDecisionProvider({
   );
 }
 
+interface LegacyForecastDecisionScopeProps {
+  report: SurfCallResult | null;
+  context: ForecastRecommendationContext | null;
+  isTomorrow: boolean;
+  isAuthenticated: boolean;
+  children: ReactNode;
+}
+
+// The old /beach/[slug] route has no provider; this lets its own fetch share the
+// display window with the cards. isProvided stays false there, and under a real
+// provider the scope steps aside, so it can never shadow one.
+export function LegacyForecastDecisionScope({
+  report,
+  context,
+  isTomorrow,
+  isAuthenticated,
+  children,
+}: LegacyForecastDecisionScopeProps) {
+  const outer = useContext(AuthenticatedForecastDecisionContext);
+  const value = useMemo(
+    (): AuthenticatedForecastDecision => ({ ...DEFAULT_CONTEXT, report, context, isTomorrow, isAuthenticated }),
+    [report, context, isTomorrow, isAuthenticated],
+  );
+
+  if (outer.isProvided) return <>{children}</>;
+
+  return (
+    <AuthenticatedForecastDecisionContext.Provider value={value}>
+      {children}
+    </AuthenticatedForecastDecisionContext.Provider>
+  );
+}
+
 export function useAuthenticatedForecastDecision(): AuthenticatedForecastDecision {
   return useContext(AuthenticatedForecastDecisionContext);
 }
