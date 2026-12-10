@@ -16,6 +16,7 @@ type Decision = ReturnType<typeof useAuthenticatedForecastDecision>;
 interface ProbeSnapshot {
   beachId: string;
   surfCallReport: SurfCallResult | null | undefined;
+  surfCallIsTomorrow: boolean | undefined;
   decision: Decision;
 }
 
@@ -29,8 +30,16 @@ jest.mock("@/components/beach-detail", () => {
 
   return {
     BeachDetail: jest.fn(
-      ({ id, surfCallReport }: { id: string; surfCallReport?: SurfCallResult | null }) => {
-        mockProbe = { beachId: id, surfCallReport, decision: useDecision() };
+      ({
+        id,
+        surfCallReport,
+        surfCallIsTomorrow,
+      }: {
+        id: string;
+        surfCallReport?: SurfCallResult | null;
+        surfCallIsTomorrow?: boolean;
+      }) => {
+        mockProbe = { beachId: id, surfCallReport, surfCallIsTomorrow, decision: useDecision() };
         mockRenders.push(mockProbe);
         return <div data-testid="beach-detail-probe" />;
       },
@@ -104,6 +113,19 @@ function deferredResponse(): Deferred {
     resolve = done;
   });
   return { promise, resolve };
+}
+
+interface DeferredJsonResponse {
+  response: Response;
+  resolveJson: (body: unknown) => void;
+}
+
+function deferredJsonResponse(): DeferredJsonResponse {
+  let resolveJson: (body: unknown) => void = () => undefined;
+  const json = new Promise<unknown>((done) => {
+    resolveJson = done;
+  });
+  return { response: { ok: true, json: () => json } as Response, resolveJson };
 }
 
 function requestedBeachId(input: RequestInfo | URL): string | null {
@@ -513,6 +535,68 @@ describe("BeachDetailClient decision scope on the old route", () => {
       expect(probe().surfCallReport).toBeNull();
       expect(probe().decision.report).toBeNull();
       expect(probe().decision.context).toBeNull();
+    });
+
+    it("shows the baseline isTomorrow after sign-out, not the hidden call's", async () => {
+      surfCallBody.data.isTomorrow = true;
+      const idleGate = installIdleGate();
+      const { rerender } = render(<BeachDetailClient beach={beach} slug="test-beach" />);
+      await loadCallForBeachA(idleGate);
+      expect(probe().decision.isTomorrow).toBe(true);
+      expect(probe().surfCallIsTomorrow).toBe(true);
+
+      (useAuth as jest.Mock).mockReturnValue({ ...signedIn, user: null, isAuthenticated: false });
+      rerender(<BeachDetailClient beach={beach} slug="test-beach" />);
+
+      expect(probe().decision.isTomorrow).toBe(false);
+      expect(probe().surfCallIsTomorrow).toBe(false);
+    });
+
+    it("shows the isTomorrow prop after sign-out when the hidden call said today", async () => {
+      const serverReport = makeReport("good");
+      const idleGate = installIdleGate();
+      const { rerender } = render(
+        <BeachDetailClient beach={beach} slug="test-beach" surfCallReport={serverReport} surfCallIsTomorrow />,
+      );
+      await loadCallForBeachA(idleGate);
+      expect(probe().decision.isTomorrow).toBe(false);
+      expect(probe().surfCallIsTomorrow).toBe(false);
+
+      (useAuth as jest.Mock).mockReturnValue({ ...signedIn, user: null, isAuthenticated: false });
+      rerender(<BeachDetailClient beach={beach} slug="test-beach" surfCallReport={serverReport} surfCallIsTomorrow />);
+
+      expect(probe().surfCallReport).toBe(serverReport);
+      expect(probe().decision.isTomorrow).toBe(true);
+      expect(probe().surfCallIsTomorrow).toBe(true);
+    });
+
+    it("never shows a late body for beach A on beach B when only json() was slow", async () => {
+      const slowA = deferredJsonResponse();
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const beachId = requestedBeachId(input);
+        if (beachId === beach.id) return slowA.response;
+        if (beachId === beachB.id) return jsonResponse(bodyB);
+        return jsonResponse({ data: null });
+      });
+      const idleGate = installIdleGate();
+      const { rerender } = render(<BeachDetailClient beach={beach} slug="test-beach" />);
+      act(() => idleGate.runIdleCallback());
+      await waitFor(() => expect(surfCallRequests(fetchMock)).toBe(1));
+      await act(async () => {});
+
+      rerender(<BeachDetailClient beach={beachB} slug="other-beach" />);
+      act(() => idleGate.runIdleCallback());
+      await waitFor(() => expect(probe().surfCallReport).toBe(reportB));
+
+      await act(async () => {
+        slowA.resolveJson(surfCallBody);
+      });
+
+      expect(probe().beachId).toBe(beachB.id);
+      expect(probe().surfCallReport).toBe(reportB);
+      expect(probe().decision.report).toBe(reportB);
+      expect(probe().decision.context).toEqual(CONTEXT_B);
+      expectNoCallOfBeachA(rendersFor(beachB.id));
     });
   });
 });
