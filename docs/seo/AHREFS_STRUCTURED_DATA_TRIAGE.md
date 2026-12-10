@@ -79,7 +79,7 @@ These are not structured-data issues, but they appeared in the same crawl and sh
 
 | Ahrefs issue | Current count | Note |
 | --- | ---: | --- |
-| `Page has links to redirect` | 1 | New. `/features` links to `https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320?ct=app_first_v1&mt=8`, which redirects to the same App Store URL without `mt=8`. |
+| `Page has links to redirect` | 1 | New. In this crawl, `/features` linked to `https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320?ct=app_first_v1&mt=8`, which redirected to the same App Store URL without `mt=8`. Update 2026-12-10: Apple moved the listing to the `surf-forecast-report-quiver` slug (same app id), so the old slug now returns 301. `IOS_APP_STORE_URL` now uses `https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320` (PR #1747). |
 | `External 3XX redirect` | 1 | New. Same App Store canonicalization redirect as above. |
 | `Slow page` | 85 | Existing performance issue family; 80 changed, 27 added, 94 removed, 13 missing in Ahrefs crawl history. |
 | `Pages to submit to IndexNow` | 231 | Sample rows include `/`, `/forecast-accuracy`, and many dynamic beach pages. `app/api/cron/indexnow-submit/route.ts` now uses the shared collector in `lib/seo/indexnow-url-collectors.ts`, which covers static pages, beach detail pages, tide/water-temp subpages, location hubs, forecast/cam regions, guide pages, and SEO funnel pages. |
