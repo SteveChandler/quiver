@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { Beach } from "@/types/database";
 import type { SurfCallResult, SurfCallVerdict } from "@/lib/utils/surf-call-logic";
@@ -9,6 +11,7 @@ import {
   SCORE_LABEL_INK,
   SCORE_LABEL_PAPER_WASH,
 } from "@/components/forecast/score-band-call";
+import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { DoodleWave, DoodleWind, DoodleTide, DoodleStar, TornDivider } from "./atoms";
 
 interface TodaySurfCallProps {
@@ -49,6 +52,7 @@ export function TodaySurfCall({
   beachTimezone,
   isTomorrow = false,
 }: TodaySurfCallProps) {
+  const { report: decisionReport, context: decisionContext } = useAuthenticatedForecastDecision();
   if (!surfCallReport) return null;
 
   const tiers = surfCallReport?.tiers ?? null;
@@ -59,9 +63,16 @@ export function TodaySurfCall({
   const fallbackVerdict: SurfCallVerdict = surfCallReport?.verdict ?? "MAYBE";
 
   const verdict: SurfCallVerdict = tierSlice?.verdict ?? fallbackVerdict;
+  // The line names the start of the pair that the answer deck prints, but only
+  // for this same call and only when the deck has both ends of that pair.
+  const deckWindowStart =
+    decisionReport === surfCallReport && decisionContext?.displayWindowStart && decisionContext.displayWindowEnd
+      ? decisionContext.displayWindowStart
+      : null;
+  const tierWindowStart = tierSlice?.bestWindowStart ?? surfCallReport?.bestWindowStart ?? null;
   const trail = buildDisplayTrail(
     verdict,
-    tierSlice?.bestWindowStart ?? surfCallReport?.bestWindowStart ?? null,
+    tierWindowStart && deckWindowStart ? deckWindowStart : tierWindowStart,
     beachTimezone,
     tierSlice?.trail,
   );
