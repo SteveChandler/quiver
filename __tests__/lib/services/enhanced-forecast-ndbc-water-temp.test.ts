@@ -134,6 +134,21 @@ describe("EnhancedForecastService NDBC buoy water temperature", () => {
     expect(tables.wave_station_observations.gte).toHaveBeenCalledWith("observed_at", "2026-12-06T17:00:00.000Z");
   });
 
+  it("asks for the newest buoy row", async () => {
+    const tables = mockTables({ data: capeHenry, error: null }, capeHenryReading);
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toMatchObject({ tempC: 13.9 });
+    expect(tables.wave_station_observations.order).toHaveBeenCalledWith("observed_at", { ascending: false });
+  });
+
+  it("limits the buoy query to the single latest row", async () => {
+    // maybeSingle() errors when PostgREST returns more than one row.
+    const tables = mockTables({ data: capeHenry, error: null }, capeHenryReading);
+
+    await expect(fetchWaterTemp(vbOceanfront)).resolves.toMatchObject({ tempC: 13.9 });
+    expect(tables.wave_station_observations.limit).toHaveBeenCalledWith(1);
+  });
+
   it("keeps Spanish House, 59 km south of the buoy, inside the Port Canaveral cap", async () => {
     mockTables(
       { data: canaveral, error: null },
@@ -156,6 +171,20 @@ describe("EnhancedForecastService NDBC buoy water temperature", () => {
     );
 
     await expect(fetchWaterTemp(bethune)).resolves.toBeNull();
+  });
+
+  it("names the buoy station in the over-cap debug log", async () => {
+    const debugLog = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    mockTables(
+      { data: canaveral, error: null },
+      { data: { water_temp_c: 24.1, observed_at: "2026-12-08T16:26:00Z" }, error: null },
+    );
+
+    await expect(fetchWaterTemp(bethune)).resolves.toBeNull();
+    expect(debugLog).toHaveBeenCalledWith(
+      "[EnhancedForecastService]",
+      "NDBC buoy 41113 is 68 km from Bethune Beach, past its 63 km cap",
+    );
   });
 
   it("reads no buoy for a beach whose tide station has none mapped", async () => {
@@ -183,6 +212,12 @@ describe("EnhancedForecastService NDBC buoy water temperature", () => {
     );
 
     await expect(fetchWaterTemp(vbOceanfront)).rejects.toThrow(/statement timeout/);
+  });
+
+  it("rejects on a failed station read instead of reporting no buoy reading", async () => {
+    mockTables({ data: null, error: { message: "connection reset" } }, capeHenryReading);
+
+    await expect(fetchWaterTemp(vbOceanfront)).rejects.toThrow("wave_stations read failed: connection reset");
   });
 
   it("reads no buoy for a beach with no latitude or longitude, even when its tide station has one", async () => {

@@ -37,4 +37,21 @@ describe("ContinueExploring US Open link", () => {
       document.querySelector('a[href="/us-open-of-surfing-forecast"]'),
     ).toBeNull();
   });
+
+  it("does not show the US Open link for another city whose slug starts with h", () => {
+    render(
+      <ContinueExploring
+        currentIntent="water-temp"
+        citySlug="half-moon-bay"
+        cityName="Half Moon Bay"
+        stateSlug="ca"
+        stateName="California"
+      />,
+    );
+
+    expect(screen.queryByRole("link", US_OPEN_LINK)).not.toBeInTheDocument();
+    expect(
+      document.querySelector('a[href="/us-open-of-surfing-forecast"]'),
+    ).toBeNull();
+  });
 });

@@ -1,9 +1,11 @@
+import type { ComponentProps, ReactElement } from 'react';
 import { render, screen, cleanup, within } from '@testing-library/react';
 import { CityConditionsHero } from '@/components/city/city-conditions-hero';
+import { ContentPageAppHandoffCta } from '@/components/app-store/content-page-app-handoff-cta';
 import type { CitySurfReportSummary } from '@/actions/city/city-conditions-actions';
 
 jest.mock('@/components/seo/alert-capture-cta', () => ({ AlertCaptureCta: () => null }));
-jest.mock('@/components/app-store/content-page-app-handoff-cta', () => ({ ContentPageAppHandoffCta: () => null }));
+jest.mock('@/components/app-store/content-page-app-handoff-cta', () => ({ ContentPageAppHandoffCta: jest.fn(() => null) }));
 const report: CitySurfReportSummary = {
   bestBeach: null, updatedAt: '2026-09-15T12:00:00.000Z',
   beaches: [{beachId: 'a', beachName: 'A', beachSlug: 'a', citySlug: 'san-diego', stateSlug: 'ca', waveHeight: '3 ft', forecastTimeLabel: null, isNow: false, isTomorrow: false, windDescription: 'Light', callLabel: 'FAIR', whySentence: null}],
@@ -67,6 +69,23 @@ describe('call words come from each beach page call', () => {
     expect(screen.queryByText(/Conditions/)).not.toBeInTheDocument();
   });
 
+  it("washes the city call chip in the best call's paper wash", () => {
+    render(view({ ...report, bestBeach: fair, beaches: [fair, none] }));
+    expect(screen.getByTestId('city-hub-best-call')).toHaveStyle({ backgroundColor: '#F6E9CE', color: '#8A5E00' });
+  });
+
+  it("shows the best beach's call in a Condition tile", () => {
+    render(view({ ...report, bestBeach: good, beaches: [good] }));
+    const tile = screen.getByText('Condition').parentElement as HTMLElement;
+    expect(within(tile).getByText('GOOD')).toBeInTheDocument();
+  });
+
+  it("prints the Condition tile word in the page's ink", () => {
+    render(view({ ...report, bestBeach: good, beaches: [good] }));
+    const tile = screen.getByText('Condition').parentElement as HTMLElement;
+    expect(within(tile).getByText('GOOD')).toHaveStyle({ color: '#06765F' });
+  });
+
   it('shows no city word when the best beach has no page call', () => {
     render(view({ ...report, bestBeach: none, beaches: [none] }));
     expect(screen.queryByTestId('city-hub-best-call')).not.toBeInTheDocument();
@@ -87,4 +106,34 @@ it('counts one spot in the singular', () => {
   cleanup();
   render(view({ ...report, bestBeach: only, beaches: [only, { ...only, beachId: 'b' }] }));
   expect(screen.getByText('Best of 2 San Diego spots')).toBeInTheDocument();
+});
+
+describe('app handoff on the best beach card', () => {
+  const handoff = jest.mocked(ContentPageAppHandoffCta);
+  const best = { ...report.beaches[0], callLabel: 'GOOD' as const };
+
+  beforeEach(() => {
+    handoff.mockImplementation(({ eyebrow, description }: ComponentProps<typeof ContentPageAppHandoffCta>): ReactElement => (
+      <div data-testid="handoff"><p>{eyebrow}</p><p>{description}</p></div>
+    ));
+  });
+  afterEach(() => {
+    handoff.mockImplementation(() => null);
+  });
+
+  it.each([
+    [{ isNow: false, isTomorrow: true }, 'Best Tomorrow · A'],
+    [{ isNow: true, isTomorrow: false }, 'Best Right Now · A'],
+  ])('names the window %o in the eyebrow as %s', (flags, eyebrow) => {
+    const pick = { ...best, ...flags };
+    render(view({ ...report, bestBeach: pick, beaches: [pick] }));
+    expect(within(screen.getByTestId('handoff')).getByText(eyebrow)).toBeInTheDocument();
+  });
+
+  it('asks the visitor to keep checking the wave and wind, and names no score', () => {
+    render(view({ ...report, bestBeach: best, beaches: [best] }));
+    const cta = screen.getByTestId('handoff');
+    expect(cta).toHaveTextContent('keep checking the wave and wind after you leave the page.');
+    expect(cta).not.toHaveTextContent(/score/i);
+  });
 });

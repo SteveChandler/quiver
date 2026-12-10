@@ -55,7 +55,9 @@ const nearby = {
   country: "US",
   skill_level: null,
   waveHeight: null,
-  score: null,
+  callLabel: null,
+  isTomorrow: false,
+  pageScore: null,
 } as unknown as EnrichedNearbyBeach;
 
 function linkTo(href: string): HTMLAnchorElement {
@@ -159,6 +161,34 @@ describe("city quick-action pills", () => {
     expect(linkTo("/map")).not.toHaveAttribute("rel");
     expect(linkTo("/tide/san-diego")).not.toHaveAttribute("rel");
     expect(linkTo("/beginner/san-diego")).not.toHaveAttribute("rel");
+  });
+
+  it("external URL containing /map? stays followed", () => {
+    render(
+      <QuickActionsBar
+        links={[
+          { label: "Partner map", href: "https://partner.example.com/map?city=sd" },
+          { label: "San Diego surf map", href: "/map?city=san-diego" },
+        ]}
+      />,
+    );
+
+    expect(linkTo("https://partner.example.com/map?city=sd")).not.toHaveAttribute("rel");
+    expect(linkTo("/map?city=san-diego")).toHaveAttribute("rel", "nofollow");
+  });
+
+  it("non-map links with a query string stay followed", () => {
+    render(
+      <QuickActionsBar
+        links={[
+          { label: "Tide Guide", href: "/tide/san-diego?units=metric" },
+          { label: "San Diego surf map", href: "/map?city=san-diego" },
+        ]}
+      />,
+    );
+
+    expect(linkTo("/tide/san-diego?units=metric")).not.toHaveAttribute("rel");
+    expect(linkTo("/map?city=san-diego")).toHaveAttribute("rel", "nofollow");
   });
 });
 

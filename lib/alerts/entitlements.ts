@@ -36,8 +36,9 @@ const FREE_PRESETS: PresetType[] = ["mellow_session"];
  *     both the is_pro/is_trialing flags AND expires_at as a staleness guard
  *     (if the mirror says "active" but expires_at is in the past, treat as
  *     free until RC reconciliation catches up).
- *  4. Founding access switch — a free result becomes premium while it is on,
- *     unless the row has a billing issue (`featureAccessFor`). Callers hold a
+ *  4. Founding access switch — a free result becomes premium while it is on
+ *     for this account (a signup cutoff can exclude newer accounts), unless
+ *     the row has a billing issue (`featureAccessFor`). Callers hold a
  *     real user id (an authed route or a cron row), so they count as signed
  *     in. This is a feature tier; billing code reads real Pro status instead.
  *
@@ -60,7 +61,7 @@ export async function getUserEntitlement(
 
   const isPro = entitlementFromRow(data) === "premium";
   const billingIssue = data?.billing_issue === true;
-  const switchOn = !isPro && !billingIssue && (await isFoundingAccessEnabled());
+  const switchOn = !isPro && !billingIssue && (await isFoundingAccessEnabled(userId));
   return tierFor(featureAccessFor({ isPro, signedIn: true, billingIssue, switchOn }));
 }
 
