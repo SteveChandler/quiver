@@ -162,6 +162,18 @@ describe("SurfDecisionCard live cells", () => {
       expect(screen.queryByText(phrase(rawStart))).not.toBeInTheDocument();
     });
 
+    it("keys the phrase on the raw start when the display pair has one end", async () => {
+      expect(phrase(displayStart)).not.toBe(phrase(rawStart));
+      mockGetSpotSurfReportPublic.mockResolvedValue({
+        ...report({ verdict: "MAYBE", score: 58, bestWindowStart: rawStart, bestWindowEnd: "2026-09-10T14:00:00.000Z", peakTime }),
+        forecastContext: { displayWindowStart: displayStart, displayWindowEnd: null },
+      });
+      await renderCard();
+
+      expect(screen.getByText(phrase(rawStart))).toBeInTheDocument();
+      expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
+    });
+
     it("keys the phrase on the peak time when the card has no start", async () => {
       expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
       mockGetSpotSurfReportPublic.mockResolvedValue({

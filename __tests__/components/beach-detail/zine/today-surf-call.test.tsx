@@ -370,6 +370,23 @@ describe("TodaySurfCall FAIR phrase and the answer deck's instant", () => {
     expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
+    ["no call", (): PartialSurfCall | null => null],
+  ])("falls to the peak time when the deck holds %s and the call has no start", (_case, deckReport) => {
+    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
+    const surfCall = fairReport(null, null);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: deckReport(surfCall),
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+  });
+
   it("falls to the peak time when the deck call has no start", () => {
     expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
     const surfCall = fairReport(null, null);
