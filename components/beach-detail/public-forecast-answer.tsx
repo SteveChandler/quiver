@@ -94,6 +94,17 @@ function namesLinkedWindow(
   return [at, from, to].every(Number.isFinite) && at >= from && at < to;
 }
 
+/** True when the link's span [start, end] holds the deck's whole pair [windowStart, windowEnd]. */
+function linkSpanHoldsWindow(
+  linkedStart: string,
+  linkedEnd: string,
+  windowStart: string,
+  windowEnd: string,
+): boolean {
+  const [from, to, start, end] = [linkedStart, linkedEnd, windowStart, windowEnd].map(Date.parse);
+  return [from, to, start, end].every(Number.isFinite) && to > from && from <= start && end <= to;
+}
+
 function joinParts(parts: Array<string | null | undefined>): string | null {
   const filtered = parts.filter((part): part is string => Boolean(part?.trim()));
   return filtered.length > 0 ? filtered.join(" ") : null;
@@ -200,11 +211,15 @@ export function PublicForecastAnswer({
     ? selectPublicDecisionWindow(decisionContext, decisionReport)
     : { start: publicDecisionWindow?.start ?? null, end: publicDecisionWindow?.end ?? null };
   const hasDisplayedWindow = Boolean(windowStart && windowEnd);
-  // A link carries the raw selector window. Once the scoped call resolves to
-  // that window, the status line names it as the Best window row does.
+  // A link carries the raw selector window. The status line names the deck's
+  // pair, as the Best window row does, when the scoped call resolves to that
+  // window, or when the deck settles on the public call and the link span holds it.
+  const settledOnPublicCall = !hasResolvedAuthenticatedDecision && !authenticatedDecision.isLoading;
   const [statusStart, statusEnd] =
-    hasResolvedAuthenticatedDecision && selectedWindow && windowStart && windowEnd &&
-    namesLinkedWindow(selectedWindow, decisionReport)
+    (hasResolvedAuthenticatedDecision && selectedWindow && windowStart && windowEnd &&
+      namesLinkedWindow(selectedWindow, decisionReport)) ||
+    (settledOnPublicCall && selectedWindow && selectedEnd && windowStart && windowEnd &&
+      linkSpanHoldsWindow(selectedWindow, selectedEnd, windowStart, windowEnd))
       ? [windowStart, windowEnd]
       : [selectedWindow, selectedEnd];
   const decisionCall = decisionReport?.verdict
