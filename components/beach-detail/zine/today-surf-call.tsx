@@ -12,6 +12,7 @@ import {
   SCORE_LABEL_PAPER_WASH,
 } from "@/components/forecast/score-band-call";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { DoodleWave, DoodleWind, DoodleTide, DoodleStar, TornDivider } from "./atoms";
 
 interface TodaySurfCallProps {
@@ -65,8 +66,9 @@ export function TodaySurfCall({
   const verdict: SurfCallVerdict = tierSlice?.verdict ?? fallbackVerdict;
   // The line names the start of the pair that the answer deck prints, but only
   // for this same call and only when the deck has both ends of that pair.
+  const isDeckCall = decisionReport === surfCallReport;
   const deckWindowStart =
-    decisionReport === surfCallReport && decisionContext?.displayWindowStart && decisionContext.displayWindowEnd
+    isDeckCall && decisionContext?.displayWindowStart && decisionContext.displayWindowEnd
       ? decisionContext.displayWindowStart
       : null;
   const tierWindowStart = tierSlice?.bestWindowStart ?? surfCallReport?.bestWindowStart ?? null;
@@ -76,11 +78,15 @@ export function TodaySurfCall({
     beachTimezone,
     tierSlice?.trail,
   );
+  // The FAIR phrase rotates by surf date, so this call keys on the deck's instant.
+  const phraseInstant = isDeckCall
+    ? selectPublicDecisionWindow(decisionContext, surfCallReport).start ?? surfCallReport.peakTime
+    : tierWindowStart ?? surfCallReport.peakTime;
   const call = getSurfCallVerdictCall(
     verdict,
     surfCallReport?.score,
     isTomorrow ? "upcoming" : "now",
-    { beachId: beach.id, instantIso: tierSlice?.bestWindowStart ?? surfCallReport.bestWindowStart ?? surfCallReport.peakTime },
+    { beachId: beach.id, instantIso: phraseInstant },
   );
   const color = SCORE_LABEL_INK[call.label];
 
