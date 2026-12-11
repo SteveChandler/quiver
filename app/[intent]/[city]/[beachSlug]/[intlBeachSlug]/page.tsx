@@ -1,4 +1,5 @@
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
+import { cache } from "react";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
@@ -48,6 +49,15 @@ interface PageProps {
 }
 
 const RESERVED_NON_COUNTRY_SEGMENTS = new Set(["api", "_next", "ingest"]);
+
+const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> => {
+  const { getBeachesBySlug } = await import("@/actions/beach/beach-query-actions");
+  const result = await getBeachesBySlug(slug);
+  if (!result.success) {
+    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+  }
+  return result.data ?? [];
+});
 
 function pickBestInternationalBeachMatch(params: {
   countryParam: string;
@@ -123,16 +133,13 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
   // An unmatched /api/** request lands on this catch-all; it is never a beach.
   if (RESERVED_NON_COUNTRY_SEGMENTS.has(countryParam.toLowerCase())) notFound();
 
+  const candidates = await getCachedBeachCandidates(intlBeachSlug);
   try {
-    const { getBeachesBySlug } = await import(
-      "@/actions/beach/beach-query-actions"
-    );
-    const candidatesResult = await getBeachesBySlug(intlBeachSlug);
     const beach = pickBestInternationalBeachMatch({
       countryParam,
       regionParam,
       cityParam,
-      beaches: candidatesResult.success ? candidatesResult.data ?? [] : [],
+      beaches: candidates,
     });
 
     if (!beach) notFound();
@@ -282,8 +289,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const params = await props.params;
   const { intlBeachSlug } = params;
 
-  // Skip metadata generation for any state-slug first segment (not international)
-  if (isValidStateSlug(params.intent)) {
+  if (isValidStateSlug(params.intent) || RESERVED_NON_COUNTRY_SEGMENTS.has(params.intent.toLowerCase())) {
     return buildPageMetadata({
       title: "Page Not Found",
       description: "This page could not be found.",
@@ -291,16 +297,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     });
   }
 
+  const candidates = await getCachedBeachCandidates(intlBeachSlug);
   try {
-    const { getBeachesBySlug } = await import(
-      "@/actions/beach/beach-query-actions"
-    );
-    const candidatesResult = await getBeachesBySlug(intlBeachSlug);
     const beach = pickBestInternationalBeachMatch({
       countryParam: params.intent,
       regionParam: params.city,
       cityParam: params.beachSlug,
-      beaches: candidatesResult.success ? candidatesResult.data ?? [] : [],
+      beaches: candidates,
     });
 
     if (beach) {
