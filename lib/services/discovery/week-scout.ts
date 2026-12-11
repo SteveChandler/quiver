@@ -70,9 +70,9 @@ import { calculateDistanceInMiles } from '@/lib/utils/distance-utils';
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
 import { pickDominantSwell } from '@/lib/domains/conditions';
 import {
+  beachDisplaySwellWindow,
   formatDisplaySwellPeriod,
   resolveDisplaySwell,
-  type DisplaySwellWindow,
 } from '@/lib/domains/conditions/display-swell';
 import { degreeToCardinal } from '@/lib/utils/geo-utils';
 import type { Coordinates } from '@/lib/types/coordinates';
@@ -561,15 +561,6 @@ function forecastComponents(forecast: EnhancedForecastEntity): WeekScoutForecast
     .map((partition) => ({ ...partition, heightUnit: 'ft', periodUnit: 's', directionUnit: null, validAt, source }));
 }
 
-function beachDisplaySwellWindow(beach: Beach): DisplaySwellWindow | null {
-  const centerDeg = beach.swell_window_center_deg;
-  const halfwidthDeg = beach.swell_window_halfwidth_deg;
-  return typeof centerDeg === 'number' && Number.isFinite(centerDeg)
-    && typeof halfwidthDeg === 'number' && Number.isFinite(halfwidthDeg)
-    ? { centerDeg, halfwidthDeg }
-    : null;
-}
-
 /**
  * The swell Beach Detail's NOW shows for this row (`/api/surf/call` resolves it
  * the same way), not the raw peak columns, so one beach never reads 17s in
@@ -969,7 +960,7 @@ function rankDrafts(
   return responses.map((window) => ({ ...window, rankedSpots }));
 }
 
-function compareWeekScoutWindows(
+export function compareWeekScoutWindows(
   left: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   right: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   leftDistance: number | undefined,

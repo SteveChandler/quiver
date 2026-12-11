@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import type { ReactElement } from "react";
-
-import { DownloadView } from "@/components/download/download-view";
-import { getFirstTouchPlatform } from "@/lib/analytics/web-context";
+import { redirect } from "next/navigation";
 
 export const revalidate = 600;
 
@@ -30,9 +26,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function DownloadPage(): Promise<ReactElement> {
-  const ua = (await headers()).get("user-agent") ?? "";
-  const platform = getFirstTouchPlatform(ua);
-
-  return <DownloadView platform={platform} />;
+export default async function DownloadPage(): Promise<never> {
+  // The home page is the download page. Temporary (307), not permanent: a
+  // browser keeps a 308.
+  redirect("/");
 }

@@ -4,6 +4,7 @@
  */
 
 import type { WaveStationHistoryRow } from "@/lib/services/wave-stations/types";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -18,10 +19,6 @@ export interface TrendPoint {
   swD: number | null;
   wwH: number | null;
   wwP: number | null;
-}
-
-function finiteOrNull(value: number | null | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function round(value: number | null, digits: number): number | null {
@@ -54,7 +51,7 @@ function meanDirection(values: Array<number | null>): number | null {
 /** Rows that carry a wave height, oldest first. */
 function waveRows(rows: WaveStationHistoryRow[]): WaveStationHistoryRow[] {
   return rows
-    .filter((row) => finiteOrNull(row.wave_height_m) !== null && Number.isFinite(Date.parse(row.observed_at)))
+    .filter((row) => finiteNumberOrNull(row.wave_height_m) !== null && Number.isFinite(Date.parse(row.observed_at)))
     .sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at));
 }
 
@@ -77,14 +74,14 @@ export function buildTrendSeries(
     .sort(([a], [b]) => a - b)
     .map(([t, bucket]) => ({
       t,
-      hs: round(mean(bucket.map((row) => finiteOrNull(row.wave_height_m))), 2),
-      dpd: round(mean(bucket.map((row) => finiteOrNull(row.dominant_period_s))), 1),
-      mwd: round(meanDirection(bucket.map((row) => finiteOrNull(row.mean_wave_direction_deg))), 0),
-      swH: round(mean(bucket.map((row) => finiteOrNull(row.swell_height_m))), 2),
-      swP: round(mean(bucket.map((row) => finiteOrNull(row.swell_period_s))), 1),
-      swD: round(meanDirection(bucket.map((row) => finiteOrNull(row.swell_direction_deg))), 0),
-      wwH: round(mean(bucket.map((row) => finiteOrNull(row.wind_wave_height_m))), 2),
-      wwP: round(mean(bucket.map((row) => finiteOrNull(row.wind_wave_period_s))), 1),
+      hs: round(mean(bucket.map((row) => finiteNumberOrNull(row.wave_height_m))), 2),
+      dpd: round(mean(bucket.map((row) => finiteNumberOrNull(row.dominant_period_s))), 1),
+      mwd: round(meanDirection(bucket.map((row) => finiteNumberOrNull(row.mean_wave_direction_deg))), 0),
+      swH: round(mean(bucket.map((row) => finiteNumberOrNull(row.swell_height_m))), 2),
+      swP: round(mean(bucket.map((row) => finiteNumberOrNull(row.swell_period_s))), 1),
+      swD: round(meanDirection(bucket.map((row) => finiteNumberOrNull(row.swell_direction_deg))), 0),
+      wwH: round(mean(bucket.map((row) => finiteNumberOrNull(row.wind_wave_height_m))), 2),
+      wwP: round(mean(bucket.map((row) => finiteNumberOrNull(row.wind_wave_period_s))), 1),
     }));
 }
 
@@ -152,7 +149,7 @@ export function hourlyObservedHeights(rows: WaveStationHistoryRow[]): HourlyObse
 const SPLIT_ROW_MAX_LAG_MS = 90 * 60 * 1000;
 
 function hasSplit(row: WaveStationHistoryRow): boolean {
-  return finiteOrNull(row.swell_height_m) !== null && finiteOrNull(row.wind_wave_height_m) !== null;
+  return finiteNumberOrNull(row.swell_height_m) !== null && finiteNumberOrNull(row.wind_wave_height_m) !== null;
 }
 
 /**

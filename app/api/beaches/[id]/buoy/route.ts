@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loadBeachBuoy } from "@/lib/buoy-pages/beach-buoy";
-import { getBuoyPageSource, isMissingCatalogueError } from "@/lib/buoy-pages/source";
+import { getBuoyPageSource } from "@/lib/buoy-pages/source";
 import {
   createErrorResponse,
   createSuccessResponse,
@@ -16,8 +16,7 @@ import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrap
  * Public, read-only. The buoy Quiver's forecast reads for this beach, else the
  * nearest wave buoy within 150 km, with one "now" reading, the six-hour trend
  * and 48 h of hourly history. 404 when the beach is private, deleted or
- * unknown, when no buoy is close enough, or while the wave-station catalogue
- * migration is not applied.
+ * unknown, or when no buoy is close enough.
  *
  * next.config's blanket /api rule overrides Cache-Control (private, 60 s), so
  * the shared CDN cache is set with Vercel-CDN-Cache-Control, and only on 200
@@ -47,9 +46,6 @@ async function beachBuoyHandler(
     if (result.kind === "no-station") return cdnCached(createErrorResponse("No buoy near this beach", undefined, 404));
     return cdnCached(createSuccessResponse(result.payload));
   } catch (error) {
-    if (isMissingCatalogueError(error)) {
-      return cdnCached(createErrorResponse("No buoy near this beach", undefined, 404));
-    }
     return handleApiError(error, "Failed to load buoy");
   }
 }

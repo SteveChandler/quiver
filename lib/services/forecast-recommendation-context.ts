@@ -9,10 +9,12 @@ import {
   resolveDisplaySwell,
   type DisplaySwellWindow,
 } from "@/lib/domains/conditions/display-swell";
+import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
 import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { getDirectionDegrees } from "@/lib/utils/number-parsing";
 import { currentHourForecastRow, designateCurrentRow } from "@/lib/services/current-conditions/current-row";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 export type ForecastRecommendationType =
   | "best_window"
@@ -139,17 +141,12 @@ function normalizePeriod(value: string | null | undefined): string | null {
   return trimmed.toLowerCase().endsWith("s") ? trimmed : `${trimmed}s`;
 }
 
-function toFiniteNumber(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return value;
-}
-
 function displaySwellWindow(beach?: Beach): DisplaySwellWindow | null {
   if (!beach) return null;
-  const center = toFiniteNumber(
+  const center = finiteNumberOrNull(
     (beach as { swell_window_center_deg?: number | null }).swell_window_center_deg,
   );
-  const halfwidth = toFiniteNumber(
+  const halfwidth = finiteNumberOrNull(
     (beach as { swell_window_halfwidth_deg?: number | null }).swell_window_halfwidth_deg,
   );
   return center === null || halfwidth === null
@@ -294,17 +291,30 @@ function forecastProvenance(row: EnhancedForecastEntity | null): {
   };
 }
 
-function swellFields(row: EnhancedForecastEntity | null): {
+function formatSwellHeightFt(heightFt: number | null): string | null {
+  return heightFt === null || !Number.isFinite(heightFt) ? null : `${Math.round(heightFt * 10) / 10} ft`;
+}
+
+// The primary height belongs to the same swell as swellPeriod/swellDirection
+// (resolveDisplaySwell); the secondary is the other NOAA swell, as the hourly
+// table orders them (quiver#644).
+function swellFields(row: EnhancedForecastEntity | null, beach?: Beach): {
   primarySwellHeight: string | null;
   secondarySwellHeight: string | null;
   secondarySwellPeriod: string | null;
   secondarySwellDirection: string | null;
 } {
+  const lead = pickDominantSwell(rowSwellPartitions(row))?.source ?? "swell_1";
+  const display = row ? resolveDisplaySwell(row, displaySwellWindow(beach)) : null;
+  const primarySwellHeight = display?.source === "offshore"
+    ? formatSwellHeightFt(display.heightFt)
+    : (lead === "swell_2" ? row?.swell_2_height : lead === "wind_wave" ? row?.wind_wave_height : row?.swell_1_height) ?? null;
+  const secondaryIsSwell2 = lead === "swell_1";
   return {
-    primarySwellHeight: row?.swell_1_height ?? null,
-    secondarySwellHeight: row?.swell_2_height ?? null,
-    secondarySwellPeriod: normalizePeriod(row?.swell_2_period ?? null),
-    secondarySwellDirection: row?.swell_2_direction ?? null,
+    primarySwellHeight,
+    secondarySwellHeight: (secondaryIsSwell2 ? row?.swell_2_height : row?.swell_1_height) ?? null,
+    secondarySwellPeriod: normalizePeriod((secondaryIsSwell2 ? row?.swell_2_period : row?.swell_1_period) ?? null),
+    secondarySwellDirection: (secondaryIsSwell2 ? row?.swell_2_direction : row?.swell_1_direction) ?? null,
   };
 }
 
@@ -353,7 +363,7 @@ function contextFromRow(args: {
   const waveHeightFt = parseAverageNumber(args.row.wave_height);
   const periodSec = parseAverageNumber(pickSwellPeriod(args.row, null, args.beach));
   const provenance = forecastProvenance(args.row);
-  const swell = swellFields(args.row);
+  const swell = swellFields(args.row, args.beach);
   return {
     beachId: String(args.beach.id),
     localDate: getLocalDateString(rowTime, args.timezone),
@@ -440,7 +450,7 @@ export function buildForecastRecommendationContext({
     const waveHeightRangeLabel = formatForecastDisplayWaveHeightRange(waveHeightFt);
     const swellDirection = pickSwellDirection(selectedForecast, beach);
     const provenance = forecastProvenance(selectedForecast);
-    const swell = swellFields(selectedForecast);
+    const swell = swellFields(selectedForecast, beach);
     return {
       beachId: String(beach.id),
       localDate: getLocalDateString(start, resolvedTimezone),

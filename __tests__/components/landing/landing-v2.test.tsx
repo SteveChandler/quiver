@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Component, type ReactNode } from "react";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
 import { LandingFilmBand } from "@/components/landing-page/v2/landing-film-band";
@@ -51,11 +53,12 @@ jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
 jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({ trackSigninCtaClick: jest.fn() }));
 jest.mock("@/lib/analytics/auth-events", () => ({ trackAuthModalOpened: jest.fn() }));
 
+// Forecast values on purpose: the cards must ignore them.
 const CARDS_PAYLOAD: LandingTomorrowPayload = {
   region: { slug: "san-diego", name: "San Diego" },
   cards: [
-    { beachId: "b1", name: "La Jolla Shores", city: "La Jolla", href: "/ca/la-jolla/la-jolla-shores", photoUrl: null, waveHeightLabel: "4-5 ft" },
-    { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7 ft" },
+    { beachId: "b1", name: "La Jolla Shores", city: "La Jolla", href: "/ca/la-jolla/la-jolla-shores", photoUrl: null, waveHeightLabel: "4-5 ft", tier: "fair", tierLabel: "Fair", bestWindowLabel: "Dawn Patrol" },
+    { beachId: "b2", name: "Blacks Beach", city: "San Diego", href: "/ca/san-diego/blacks-beach", photoUrl: null, waveHeightLabel: "6-7 ft", tier: "rideable", tierLabel: "Rideable", bestWindowLabel: null },
   ],
 };
 
@@ -112,7 +115,7 @@ describe("LandingV2 sections", () => {
 
     const proof = screen.getByTestId("landing-v2-proof");
     expect(proof).toHaveTextContent(
-      `${PUBLIC_BREAK_COUNT_LABEL} breaks. 10-day forecast. Updated every 3 hours.`,
+      `${PUBLIC_BREAK_COUNT_LABEL} breaks. 14-day forecast. Updated every 3 hours.`,
     );
     expect(proof).toHaveTextContent("From NOAA buoys, tide stations and wave models. Free to start.");
     expect(document.body.textContent).not.toMatch(/13-day/);
@@ -121,41 +124,71 @@ describe("LandingV2 sections", () => {
     await screen.findByText("La Jolla Shores");
   });
 
-  it("gives desktop the QR and both badges", async () => {
+  it("credits the Apple and Google trademarks once, where the badges show", async () => {
     render(<LandingV2 platform="desktop" />);
     await screen.findByText("La Jolla Shores");
 
-    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(2);
-    for (const qr of screen.getAllByTestId("send-to-phone")) {
-      expect(qr).toHaveAttribute("data-email", "false");
-      expect(qr).toHaveAttribute("data-variant", "landing_v2");
-    }
-    expect(screen.getAllByText("App Store")).toHaveLength(2);
-    expect(screen.getAllByText("Google Play")).toHaveLength(2);
+    expect(screen.getAllByTestId("landing-v2-store-credit")).toHaveLength(1);
+    expect(screen.getByTestId("landing-v2-store-credit")).toHaveTextContent(
+      "App Store and the Apple logo are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.",
+    );
+  });
+
+  // Apple permits one App Store badge per layout. The desktop hero shows
+  // chips, so the tour holds desktop's one badge pair and the QR.
+  it("gives desktop one badge pair and one QR, in the tour, and text store links in the final CTA", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    const appStoreBadges = document.querySelectorAll('[data-store-badge="app_store"]');
+    const playBadges = document.querySelectorAll('[data-store-badge="google_play"]');
+    expect(appStoreBadges).toHaveLength(1);
+    expect(playBadges).toHaveLength(1);
+    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(1);
+    const tourSection = screen.getByTestId("landing-v2-tour");
+    expect(tourSection).toContainElement(appStoreBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(playBadges[0] as HTMLElement);
+    expect(tourSection).toContainElement(screen.getByTestId("send-to-phone"));
+    expect(screen.getAllByText("App Store")).toHaveLength(1);
+    expect(screen.getAllByText("Google Play")).toHaveLength(1);
+    const iosSources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
+    const androidSources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
+    expect(iosSources).toEqual(["landing_tour", "landing_final"]);
+    expect(androidSources).toEqual(["landing_tour", "landing_final"]);
     const tour = screen.getByTestId("landing-v2-tour");
-    expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-source", "landing_tour");
     expect(within(tour).getByTestId("ios-cta")).toHaveAttribute("data-placement", "tour");
   });
 
-  it("gives an Android phone one Google Play badge per slot, no QR and no App Store", async () => {
+  it("gives an Android phone one Google Play badge, in the hero, and text buttons after it", async () => {
     render(<LandingV2 platform="android" />);
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByText("App Store")).toBeNull();
-    expect(screen.getAllByText("Google Play")).toHaveLength(3);
+    expect(document.querySelectorAll('[data-store-badge="app_store"]')).toHaveLength(0);
+    const badges = document.querySelectorAll('[data-store-badge="google_play"]');
+    expect(badges).toHaveLength(1);
+    // The official artwork, not text drawn to look like it.
+    expect(badges[0].getAttribute("src")).toContain("/images/store-badges/google-play-badge.png");
+    expect(within(screen.getByTestId("landing-v2-hero")).getByAltText("Get it on Google Play")).toBe(badges[0]);
+    expect(screen.getAllByText("Get the app")).toHaveLength(2);
     expect(screen.queryByRole("link", { name: "Surf near me" })).toBeNull();
     const sources = screen.getAllByTestId("android-cta").map((cta) => cta.getAttribute("data-source"));
     expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
   });
 
-  it("gives an iPhone one App Store badge per slot and no QR", async () => {
+  it("gives an iPhone one App Store badge, in the hero, and text buttons after it", async () => {
     render(<LandingV2 platform="ios" />);
     await screen.findByText("La Jolla Shores");
 
     expect(screen.queryByTestId("send-to-phone")).toBeNull();
-    expect(screen.queryByText("Google Play")).toBeNull();
-    expect(screen.getAllByText("App Store")).toHaveLength(3);
+    expect(document.querySelectorAll('[data-store-badge="google_play"]')).toHaveLength(0);
+    const badges = document.querySelectorAll('[data-store-badge="app_store"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].getAttribute("src")).toContain("/images/store-badges/app-store-badge.svg");
+    expect(within(screen.getByTestId("landing-v2-hero")).getByAltText("Download on the App Store")).toBe(badges[0]);
+    expect(screen.getAllByText("Get the app")).toHaveLength(2);
+    const sources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
+    expect(sources).toEqual(["landing_hero", "landing_tour", "landing_final"]);
   });
 });
 
@@ -185,12 +218,12 @@ describe("LandingTour", () => {
     expect(next).not.toBeDisabled();
   });
 
-  it("marks slides 1 and 3 as Pro and slide 2 not", () => {
+  it("marks each slide as Pro", () => {
     render(<LandingTour platform="desktop" />);
     const slides = screen.getAllByRole("group").filter((group) => /^\d of 3$/.test(group.getAttribute("aria-label") ?? ""));
     expect(slides).toHaveLength(3);
     expect(within(slides[0]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
-    expect(within(slides[1]).queryByTestId("landing-v2-pro-mark")).toBeNull();
+    expect(within(slides[1]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
     expect(within(slides[2]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
   });
 });
@@ -281,10 +314,19 @@ describe("LandingQuotesCarousel", () => {
 });
 
 describe("LandingFilmBand", () => {
-  it("renders nothing while the film config is null", () => {
-    expect(LANDING_FILM).toBeNull();
-    const { container } = render(<LandingFilmBand />);
+  it("renders nothing when there is no film", () => {
+    const { container } = render(<LandingFilmBand film={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the launch film from files that are in public/", () => {
+    expect(LANDING_FILM).not.toBeNull();
+    for (const path of [LANDING_FILM?.src ?? "", LANDING_FILM?.poster ?? ""]) {
+      expect(existsSync(join(process.cwd(), "public", path))).toBe(true);
+    }
+    render(<LandingFilmBand />);
+    expect(screen.getByTestId("landing-v2-film")).toBeInTheDocument();
+    expect(screen.getByText("© Mapbox © OpenStreetMap")).toBeInTheDocument();
   });
 
   it("does not attach the video source before the click", () => {
@@ -293,60 +335,72 @@ describe("LandingFilmBand", () => {
     expect(video).not.toBeNull();
     expect(video).toHaveAttribute("preload", "none");
     expect(video).not.toHaveAttribute("src");
-    expect(screen.getByText("See Quiver in 30 seconds.")).toBeInTheDocument();
+    expect(screen.getByText("See Quiver in 42 seconds.")).toBeInTheDocument();
 
     HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Play the 30-second film" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play the 42-second film" }));
     expect(document.querySelector("video")).toHaveAttribute("src", "/videos/film.mp4");
   });
 });
 
 describe("LandingTomorrowCards", () => {
-  it("titles the row 'Popular breaks tomorrow' and asks for the default region when the location is not known", async () => {
+  const SAN_DIEGO_COOKIE = `quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`;
+
+  it("titles the row 'Popular breaks' and asks for the default region when the location is not known", async () => {
     const fetchMock = mockFetchOk({ ...CARDS_PAYLOAD, region: { slug: "southern-california", name: "Southern California" } });
     render(<LandingTomorrowCards />);
 
     await screen.findByText("La Jolla Shores");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Popular breaks tomorrow");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Popular breaks");
     expect(fetchMock).toHaveBeenCalledWith("/api/landing/tomorrow?region=southern-california");
   });
 
   it("titles the row with the visitor's region from the IP cookie, by slug only", async () => {
-    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
+    setCookie(SAN_DIEGO_COOKIE);
     const fetchMock = mockFetchOk();
     render(<LandingTomorrowCards />);
 
     await screen.findByText("La Jolla Shores");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Tomorrow near San Diego");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Popular breaks near San Diego");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/landing/tomorrow?region=san-diego");
-    expect(screen.getByText("4-5 ft").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
+    expect(screen.getByText("La Jolla Shores").closest("a")).toHaveAttribute("href", "/ca/la-jolla/la-jolla-shores");
   });
 
-  it("shows names without numbers when the forecast did not load", async () => {
-    mockFetchOk({
-      ...CARDS_PAYLOAD,
-      cards: CARDS_PAYLOAD.cards.map((card) => ({ ...card, waveHeightLabel: null })),
-    });
+  it("does not name the visitor's region over breaks the route sent from another region", async () => {
+    setCookie(SAN_DIEGO_COOKIE);
+    mockFetchOk({ ...CARDS_PAYLOAD, region: { slug: "southern-california", name: "Southern California" } });
     render(<LandingTomorrowCards />);
 
-    await screen.findByText("Blacks Beach");
-    const section = screen.getByTestId("landing-v2-tomorrow");
-    expect(section.textContent).not.toMatch(/\d|—|ft/);
-  });
-
-  it("does not say 'Tomorrow near' a region over the popular names the route sends without a forecast", async () => {
-    setCookie(`quiver_ip_region=${encodeURIComponent(JSON.stringify({ city: "San Diego", latitude: 32.72, longitude: -117.16 }))}`);
-    mockFetchOk({
-      ...CARDS_PAYLOAD,
-      cards: CARDS_PAYLOAD.cards.map((card) => ({ ...card, waveHeightLabel: null })),
-    });
-    render(<LandingTomorrowCards />);
-
-    await screen.findByText("Blacks Beach");
+    await screen.findByText("La Jolla Shores");
     const heading = screen.getByRole("heading", { level: 2 });
-    expect(heading).toHaveTextContent("Popular breaks");
-    expect(heading.textContent).not.toMatch(/tomorrow|San Diego/i);
+    expect(heading.textContent).toBe("Popular breaks");
+  });
+
+  it("never says 'Tomorrow' in the heading, with or without a region", async () => {
+    for (const cookie of ["", SAN_DIEGO_COOKIE]) {
+      setCookie(cookie);
+      mockFetchOk();
+      const { unmount } = render(<LandingTomorrowCards />);
+      await screen.findByText("La Jolla Shores");
+      expect(screen.getByRole("heading", { level: 2 }).textContent).not.toMatch(/tomorrow/i);
+      unmount();
+    }
+  });
+
+  it("shows photo, name and city only, even when the payload carries forecast values", async () => {
+    // CARDS_PAYLOAD carries a height, a tier and a best slot on each card.
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("La Jolla Shores");
+    const section = screen.getByTestId("landing-v2-tomorrow");
+    expect(screen.queryAllByTestId("landing-v2-card-tier")).toHaveLength(0);
+    expect(section.textContent).not.toMatch(/\d|ft|Best:|Fair|Rideable|Dawn Patrol/);
+    expect(screen.getByRole("link", { name: "La Jolla Shores, La Jolla" })).toHaveAttribute(
+      "href",
+      "/ca/la-jolla/la-jolla-shores",
+    );
+    expect(screen.getByRole("link", { name: "Blacks Beach, San Diego" })).toBeInTheDocument();
   });
 
   it("hides the row when the fetch fails, without placeholder numbers", async () => {

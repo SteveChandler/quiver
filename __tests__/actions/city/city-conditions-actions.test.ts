@@ -14,8 +14,9 @@ const mockChain = {
   then: undefined as unknown,
 };
 const mockCacheKeys: unknown[][] = [];
-const mockRankBeaches = jest.fn(async (beaches: Array<{ id: string }>) =>
-  beaches.filter((beach) => beach.id !== "held-beach"),
+const mockRankBeaches = jest.fn(
+  async (beaches: Array<{ id: string }>, opts: { compare: (a: unknown, b: unknown) => number }) =>
+    beaches.filter((beach) => beach.id !== "held-beach").sort(opts.compare),
 );
 
 jest.mock("next/cache", () => ({
@@ -32,7 +33,42 @@ jest.mock("@/lib/supabase/server", () => ({
   createPublicReadClient: jest.fn(() => mockChain),
 }));
 jest.mock("@/lib/recommendations/selection", () => ({
-  rankBeaches: (beaches: Array<{ id: string }>) => mockRankBeaches(beaches),
+  rankBeaches: (beaches: Array<{ id: string }>, opts: { compare: (a: unknown, b: unknown) => number }) =>
+    mockRankBeaches(beaches, opts),
+}));
+// The hub reads each beach's page report; these tests cover which beaches it reads.
+const mockSourceUpdatedAt = new Map<string, string | null>();
+// The page's general call per beach; a beach without one has no verdict.
+const mockGeneralCalls = new Map<string, { verdict: "YES" | "MAYBE" | "NO"; score: number | null }>();
+const mockBeachNames: Record<string, string> = {
+  "kauai-beach": "Kekaha / Pakala (Infinities)",
+  "big-island-beach": "Hapuna Beach (Kohala)",
+};
+jest.mock("@/lib/services/beach-query-service", () => ({
+  getBeachByIdFromDb: jest.fn(async (id: string) => ({
+    success: true,
+    data: { id, name: mockBeachNames[id] ?? id, slug: id, city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+  })),
+}));
+jest.mock("@/lib/services/spot-surf-report-service", () => ({
+  getSpotSurfReportPublic: jest.fn(async (beach: { id: string }) => ({
+    report: { waveHeight: "3 ft", bestWindowStart: null, bestWindowEnd: null, ...mockGeneralCalls.get(beach.id) },
+    isTomorrow: false,
+    forecastContext: {
+      waveHeight: "3 ft",
+      waveHeightRangeLabel: "2-3 ft",
+      swellPeriod: "10s",
+      windSpeed: "5 mph",
+      source: "current_conditions",
+      selectedRowTime: "2026-09-15T16:00:00.000Z",
+      displayWindowStart: null,
+      displayWindowEnd: null,
+      timezone: "America/Los_Angeles",
+      sourceDataUpdatedAt: mockSourceUpdatedAt.has(beach.id)
+        ? mockSourceUpdatedAt.get(beach.id)
+        : "2026-09-15T12:00:00Z",
+    },
+  })),
 }));
 
 import { getCitySurfReport } from "@/actions/city/city-conditions-actions";
@@ -280,6 +316,10 @@ it.each([
   { second: "invalid", expected: null },
 ])("uses the oldest displayed source or unknown freshness: $second", async ({second, expected}) => {
   for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+  mockSourceUpdatedAt.clear();
+  mockSourceUpdatedAt.set("one", "2026-09-15T12:00:00Z");
+  mockSourceUpdatedAt.set("two", second);
+  mockSourceUpdatedAt.set("held-beach", "2026-09-13T01:00:00Z");
   mockChain.then = (resolve: (value: unknown) => unknown) => resolve({data: [
     {id: "one", updated_at: "2026-09-15T12:00:00Z"}, {id: "two", updated_at: second},
     {id: "held-beach", updated_at: "2026-09-13T01:00:00Z"},
@@ -291,4 +331,176 @@ it.each([
   const report = await getCitySurfReport("San Diego", "CA");
   expect(report?.beaches.map(beach => beach.beachId)).toEqual(["one", "two"]);
   expect(report?.updatedAt).toBe(expected);
+});
+
+describe("ranks by each beach page's general call", () => {
+  const ids = ["no-call", "fair-60", "good-72", "fair-66", "fair-66-later"];
+  beforeEach(() => {
+    for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+    mockGeneralCalls.clear();
+    mockGeneralCalls.set("fair-60", { verdict: "MAYBE", score: 60 });
+    mockGeneralCalls.set("good-72", { verdict: "YES", score: 72 });
+    mockGeneralCalls.set("fair-66", { verdict: "MAYBE", score: 66 });
+    mockGeneralCalls.set("fair-66-later", { verdict: "MAYBE", score: 66 });
+    mockChain.then = (resolve: (value: unknown) => unknown) => resolve({ data: ids.map((id) => ({
+      beach_id: id, forecast_at: "2026-09-15T16:00:00Z", updated_at: "2026-09-15T12:00:00Z",
+      wave_height: "3 ft", wave_period: "10 s", wind_speed: "5 mph", wind_direction: "W",
+      beaches: { id, name: id, slug: id, city: "San Diego", state: "CA" },
+    })), error: null });
+  });
+  afterEach(() => mockGeneralCalls.clear());
+
+  it("puts the best page call first, then the page score, keeps ties in order, and a beach without a call last", async () => {
+    const report = await getCitySurfReport("San Diego", "CA");
+
+    expect(report?.beaches.map(({ beachId, callLabel }) => [beachId, callLabel])).toEqual([
+      ["good-72", "GOOD"],
+      ["fair-66", "FAIR"],
+      ["fair-66-later", "FAIR"],
+      ["fair-60", "FAIR"],
+      ["no-call", null],
+    ]);
+    expect(report?.bestBeach?.beachId).toBe("good-72");
+  });
+});
+
+type ReportMock = jest.Mock<Promise<unknown>, [{ id: string }]>;
+
+function reportMock(): ReportMock {
+  return jest.requireMock<{ getSpotSurfReportPublic: ReportMock }>("@/lib/services/spot-surf-report-service")
+    .getSpotSurfReportPublic;
+}
+
+function serveCityBeaches(ids: string[]): void {
+  for (const key of ["from", "select", "ilike", "gte", "lt", "order", "limit"] as const) mockChain[key].mockReturnValue(mockChain);
+  mockChain.then = (resolve: (value: unknown) => unknown) => resolve({ data: ids.map((id) => ({
+    beach_id: id, forecast_at: "2026-09-15T16:00:00Z", updated_at: "2026-09-15T12:00:00Z",
+    wave_height: "3 ft", wave_period: "10 s", wind_speed: "5 mph", wind_direction: "W",
+    beaches: { id, name: id, slug: id, city: "San Diego", state: "CA" },
+  })), error: null });
+}
+
+describe("hub reads of each beach page report", () => {
+  const defaultReport = reportMock().getMockImplementation();
+  afterEach(() => {
+    if (defaultReport) reportMock().mockImplementation(defaultReport);
+  });
+
+  it("builds the why sentence from the selected row's own height, not the display band", async () => {
+    serveCityBeaches(["flat-row", "surf-row"]);
+    const rowHeights: Record<string, { waveHeight: string; waveHeightRangeLabel: string }> = {
+      // A 0 ft row shows the "0-1 ft" band; the band must not make it read as surf.
+      "flat-row": { waveHeight: "0 ft", waveHeightRangeLabel: "0-1 ft" },
+      "surf-row": { waveHeight: "3 ft", waveHeightRangeLabel: "2-3 ft" },
+    };
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      const result = (await defaultReport!(beach)) as { forecastContext: Record<string, unknown> };
+      return { ...result, forecastContext: { ...result.forecastContext, ...rowHeights[beach.id] } };
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+    const byId = new Map(report?.beaches.map((beach) => [beach.beachId, beach]));
+
+    expect(byId.get("flat-row")?.waveHeight).toBe("0-1 ft");
+    expect(byId.get("flat-row")?.whySentence).toBeNull();
+    expect(byId.get("surf-row")?.waveHeight).toBe("2-3 ft");
+    expect(byId.get("surf-row")?.whySentence).toBe("Medium-period swell, light winds");
+  });
+
+  it("carries the beach's own slug, city and state for each hub row link", async () => {
+    serveCityBeaches(["beach-uuid-1"]);
+    // The id and the slug differ, so the link cannot pass with the id in place of the slug.
+    jest.requireMock<{ getBeachByIdFromDb: jest.Mock }>("@/lib/services/beach-query-service").getBeachByIdFromDb.mockResolvedValueOnce({
+      success: true,
+      data: { id: "beach-uuid-1", name: "Safe Beach", slug: "safe-beach", city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+
+    expect(report?.beaches.map(({ beachSlug, citySlug, stateSlug }) => ({ beachSlug, citySlug, stateSlug })))
+      .toEqual([{ beachSlug: "safe-beach", citySlug: "San Diego", stateSlug: "CA" }]);
+  });
+
+  it("describes wind from the selected row's own wind speed", async () => {
+    serveCityBeaches(["calm", "breezy"]);
+    const windSpeeds: Record<string, string> = { calm: "5 mph", breezy: "15 mph" };
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      const result = (await defaultReport!(beach)) as { forecastContext: Record<string, unknown> };
+      return { ...result, forecastContext: { ...result.forecastContext, windSpeed: windSpeeds[beach.id] } };
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+    const byId = new Map(report?.beaches.map((beach) => [beach.beachId, beach]));
+
+    expect(byId.get("calm")?.windDescription).toBe("Light");
+    expect(byId.get("breezy")?.windDescription).toBe("Breezy");
+  });
+
+  it("drops a held beach whose report has no forecast context without logging an error", async () => {
+    serveCityBeaches(["held", "ok"]);
+    // A major-event hold keeps the report height and a NO call but clears the context.
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      const result = (await defaultReport!(beach)) as { report: Record<string, unknown> };
+      if (beach.id !== "held") return result;
+      return { ...result, report: { ...result.report, verdict: "NO", score: null }, forecastContext: null };
+    });
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const report = await getCitySurfReport("San Diego", "CA");
+
+      expect(report?.beaches.map(({ beachId }) => beachId)).toEqual(["ok"]);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("drops a beach whose page prints no height without logging an error", async () => {
+    serveCityBeaches(["no-height", "ok"]);
+    // A row with no wave height leaves the page nothing to print.
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      const result = (await defaultReport!(beach)) as {
+        report: Record<string, unknown>;
+        forecastContext: Record<string, unknown>;
+      };
+      if (beach.id !== "no-height") return result;
+      return {
+        ...result,
+        report: { ...result.report, waveHeight: null },
+        forecastContext: { ...result.forecastContext, waveHeight: null, waveHeightRangeLabel: null },
+      };
+    });
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const report = await getCitySurfReport("San Diego", "CA");
+
+      expect(report?.beaches.map(({ beachId }) => beachId)).toEqual(["ok"]);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads at most 6 beach page reports at a time and still reads every beach", async () => {
+    const ids = Array.from({ length: 13 }, (_, index) => `beach-${index + 1}`);
+    serveCityBeaches(ids);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const read: string[] = [];
+    reportMock().mockImplementation(async (beach: { id: string }) => {
+      read.push(beach.id);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      // Hold each read past the microtask queue so every read started together overlaps.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+      return defaultReport!(beach);
+    });
+
+    const report = await getCitySurfReport("San Diego", "CA");
+
+    expect(maxInFlight).toBe(6);
+    expect([...read].sort()).toEqual([...ids].sort());
+    expect(report?.beaches.map(({ beachId }) => beachId).sort()).toEqual([...ids].sort());
+  });
 });

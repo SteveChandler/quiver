@@ -84,9 +84,9 @@ it("serves covering raw rows with the current California adjustment and never ca
   const result = await getStationSeries(california, NOW, "beach-page");
   expect(result.status).toBe("ok");
   if (result.status !== "ok") throw new Error("Expected stored tides");
-  expect(result.adjustmentFt).toBe(1.5);
-  expect(result.extremes[0].heightM).toBe(1.457);
-  expect(result.hourly[0].heightM).toBe(1.457);
+  expect(result.adjustmentFt).toBe(0.9);
+  expect(result.extremes[0].heightM).toBe(1.274);
+  expect(result.hourly[0].heightM).toBe(1.274);
   expect(mockCacheOptions).toHaveLength(0);
   expect(mockFetch).not.toHaveBeenCalled();
 });
@@ -108,7 +108,7 @@ it.each(["reference", "subordinate"] as const)(
   async (stationKind) => {
     const target = { ...station, station_kind: stationKind, reference_station_id: "9410230" };
     const previous = await getStationSeries(target, NOW);
-    expect(previous).toMatchObject({ status: "ok", adjustmentFt: 1.5 });
+    expect(previous).toMatchObject({ status: "ok", adjustmentFt: 0.9 });
     reload();
     mockFetch.mockClear().mockRejectedValue(new Error("snapshot should avoid network"));
     jest.mocked(console.warn).mockClear();
@@ -381,4 +381,33 @@ it("round-trips through Next's real data cache without lowering the 12-hour ISR 
     runtime.AsyncLocalStorage = previousStorage;
     runtime.__incrementalCache = previousCache;
   }
+});
+
+describe("getStoredStationExtremes", () => {
+  const stored = (): typeof import("@/lib/tide-stations/predictions").getStoredStationExtremes =>
+    require("@/lib/tide-stations/predictions").getStoredStationExtremes;
+
+  it("returns the stored table's highs and lows, as getStationSeries serves them, without NOAA", async () => {
+    const start = NOW - 3 * 24 * HOUR;
+    mockStoredRows = Array.from({ length: 15 * 24 }, (_, index) => {
+      const ts = new Date(start + index * HOUR).toISOString();
+      return [
+        { station_id: station.id, kind: "hourly", ts, height_m: 1 },
+        ...(index % 6 === 0 ? [{ station_id: station.id, kind: index % 12 === 0 ? "high" : "low", ts, height_m: 1 }] : []),
+      ];
+    }).flat();
+    const series = await getStationSeries(station, NOW);
+    if (series.status !== "ok") throw new Error("Expected stored tides");
+    await expect(stored()(station, NOW)).resolves.toEqual(series.extremes);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns null, without NOAA, when the stored table does not cover the window or fails", async () => {
+    mockStoredRows = [{ station_id: station.id, kind: "high", ts: new Date(NOW).toISOString(), height_m: 1 }];
+    await expect(stored()(station, NOW)).resolves.toBeNull();
+    mockStoredError = { message: "db down" };
+    await expect(stored()(station, NOW)).resolves.toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockCacheOptions).toHaveLength(0);
+  });
 });

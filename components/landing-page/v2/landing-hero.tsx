@@ -9,7 +9,7 @@ import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocom
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { LandingStoreButtons } from "./store-badge";
 
-export const LANDING_HERO_PHOTO = "/images/hero/hero-3-windansea.webp";
+const LANDING_HERO_PHOTO = "/images/hero/hero-3-windansea.webp";
 
 const HERO_CHIPS = [
   { label: "Surf near me", href: "/forecast" },

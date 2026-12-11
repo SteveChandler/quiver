@@ -5,7 +5,7 @@ import {
   COMPASS, WEEKDAY, beachLine, windTimingPhrase, beachLineText, buildStoryCandidates, eventStoryText, storyEventKey, type RegionalDaySignal, type RegionalSwellEvent,
 } from "../week-scout-story-candidates";
 import {
-  BODY_SIZES, BREAKER_WORDS, FOOT_UNITS, OVERHEAD_SIZES, SIZE_BUCKETS, SMALL_SIZES, STANDOUT_WORDS, WIND_TIMING,
+  BODY_SIZES, BREAKER_WORDS, FOOT_UNITS, OVERHEAD_SIZES, SMALL_SIZES, STANDOUT_WORDS, WIND_TIMING,
   CLOSED_WORD_SETS, COMPASS_ABBREVIATIONS, DAY_PHRASES, DEGREE_WORDS, LIST_JOINERS, NEXT_WEEKDAYS, NUMBER_WORDS, PHASE_VERBS,
   RELATIVE_TIME_WORDS, SIZE_ADJECTIVES, TIME_QUALIFIERS, VERDICT_WORDS, WIND_STRENGTH_IMPLIES, WEEKDAY_ABBREVIATIONS, WEEK_FROM_DAYS, checkWrittenSentence,
   BRACKET_CHARS, HEDGE_WORDS,
@@ -579,7 +579,7 @@ describe("checkWrittenSentence free prose and binding rules (R19)", () => {
     expect(block).not.toBeNull();
     expect(JSON.parse(block![1])).toStrictEqual({
       COMPASS, WEEKDAY, CLOSED_WORD_SETS, DEGREE_WORDS, PHASE_VERBS, TIME_QUALIFIERS, DAY_PHRASES, WEEK_FROM_DAYS, NEXT_WEEKDAYS,
-      LIST_JOINERS, RELATIVE_TIME_WORDS, NUMBER_WORDS, SIZE_ADJECTIVES, SIZE_BUCKETS, BODY_SIZES, OVERHEAD_SIZES, SMALL_SIZES,
+      LIST_JOINERS, RELATIVE_TIME_WORDS, NUMBER_WORDS, SIZE_ADJECTIVES, BODY_SIZES, OVERHEAD_SIZES, SMALL_SIZES,
       STANDOUT_WORDS, FOOT_UNITS, WIND_TIMING, BREAKER_WORDS, VERDICT_WORDS, WIND_STRENGTH_IMPLIES, COMPASS_ABBREVIATIONS,
       WEEKDAY_ABBREVIATIONS, BRACKET_CHARS, HEDGE_WORDS,
     });
@@ -916,7 +916,9 @@ describe("every server line passes its own claim check", () => {
     ];
     const event: RegionalSwellEvent = { directionDeg: 202, periodS: 15, kind: "swell", arrivalAt: at(0), peakAt: at(1),
       fadeAt: at(2), timezone: "America/Los_Angeles", confidence: "likely", minimumBeaches: 3, regionalKey: "sample" };
-    for (const [, min, max] of SIZE_BUCKETS) {
+    // Each native band's own edges (lib/formatters/wave-height-bands.ts).
+    const bandEdges = [[0.5, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 8], [10, 12]] as const;
+    for (const [min, max] of bandEdges) {
       for (const feel of ["punchy", "soft", null] as const) {
         for (const [windHours, phrase] of winds) {
           expect(windTimingPhrase(windHours)).toBe(phrase);

@@ -24,6 +24,7 @@ import {
 import { slugifyAscii } from "@/lib/utils/text-utils";
 import { buildCitySlug } from "@/lib/seo/city-slug-utils";
 import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
+import { isMetroArea } from "@/lib/constants/metro-areas";
 import {
   getAllBlogPosts,
   getLatestBlogModifiedDate,
@@ -51,6 +52,7 @@ import {
   evaluateBeachIndexability,
   evaluateCityDataIntentIndexability,
   evaluateCityEditorialIndexability,
+  evaluateCityHubIndexability,
   isDataBackedCityIntent,
   toBeachEditorialInput,
   toCityEditorialInput,
@@ -447,7 +449,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ),
       getBeachSubPageCoverage(allBeaches.map((beach) => beach.id)),
     ]);
-  const reviewedCityEditorial = await getReviewedCityEditorialContent();
+  const reviewedCityEditorialRows = await getReviewedCityEditorialContent();
+  // With the rows unknown, a rejection cannot be seen, so the city hub data
+  // rule stays off for this build.
+  const cityEditorialReadFailed = reviewedCityEditorialRows === null;
+  const reviewedCityEditorial = reviewedCityEditorialRows ?? [];
   const cityEditorialRoutes = new Map<string, CityEditorialRoute>();
   const selectedCityEditorial = new Map<
     string,
@@ -531,7 +537,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         beachSubPageCoverage,
       ),
     ),
-    getLocationRoutes(validCitySlugs, cityEditorialRoutes),
+    getLocationRoutes(validCitySlugs, cityEditorialRoutes, cityEditorialReadFailed),
     buildIntentRoutes(cityEditorialRoutes),
     Promise.resolve(getGuideRoutes()),
     Promise.resolve(
@@ -609,7 +615,10 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
 
   return [
     ...staticRoutes,
-    ...SITEMAP_ACQUISITION_ROUTES.map((route) => ({
+    // /download redirects to /.
+    ...SITEMAP_ACQUISITION_ROUTES.filter(
+      (route) => route.path !== "/download",
+    ).map((route) => ({
       url: `${baseUrl}${route.path}`,
       lastModified: route.lastModified,
     })),
@@ -714,6 +723,7 @@ export function buildBeachRoutes(
 async function getLocationRoutes(
   validCitySlugs: Set<string>,
   cityEditorialRoutes: Map<string, CityEditorialRoute>,
+  cityEditorialReadFailed = false,
 ): Promise<MetadataRoute.Sitemap> {
   const response = await getAllBeachLocations();
   if (!response.success || !response.data) {
@@ -800,15 +810,30 @@ async function getLocationRoutes(
         // valid beaches, even if no city page there passes the editorial gate.
         usaStates.add(stateSlug);
         const canonicalPath = `/${stateSlug}/${citySlug}`;
-        if (
-          !isCityRouteIndexable(
-            editorial,
-            null,
-            canonicalPath,
-            (location.beachCount ?? 0) >= 1 ||
-              Boolean((location as any).isMetro),
-          )
-        ) {
+        // The page renders a metro slug as the metro aggregate even when this
+        // row is the plain city, so only plain city hubs get the data rule.
+        // beachCount is the count the page shows: both read the same public
+        // beach rows for this city.
+        const rendersAsMetro =
+          Boolean((location as any).isMetro) || isMetroArea(citySlug);
+        const indexable = rendersAsMetro
+          ? isCityRouteIndexable(
+              editorial,
+              null,
+              canonicalPath,
+              (location.beachCount ?? 0) >= 1 ||
+                Boolean((location as any).isMetro),
+            )
+          : evaluateCityHubIndexability(
+              toCityEditorialInput(editorial?.editorial),
+              canonicalPath,
+              {
+                beachCount: location.beachCount ?? 0,
+                usCityHub: true,
+                editorialReadFailed: cityEditorialReadFailed,
+              },
+            ).indexable;
+        if (!indexable) {
           continue;
         }
         const locationUrl = `${baseUrl}${canonicalPath}`;
@@ -949,18 +974,20 @@ export async function buildIntentRoutes(
         if (!citySlug) continue;
 
         // Single-beach cities: allow only in thin states (<20 beaches) WITH editorial content
-        if (cityRecord.beachCount === 1) {
-          const stateTotal = stateBeachCounts.get(cityRecord.state) ?? 0;
-          if (stateTotal >= 20 || !cityRecord.hasEditorialContent) continue;
-        }
-
-        // For cities with exactly 2 beaches, require editorial quality content
-        // (description + at least one editorial field on both beaches).
-        // Cities with 3+ beaches have sufficient content depth without this check.
-        if (cityRecord.beachCount === 2 && !cityRecord.hasEditorialContent)
-          continue;
+        const stateTotal = stateBeachCounts.get(cityRecord.state) ?? 0;
+        const thinCityWithoutEditorial =
+          (cityRecord.beachCount === 1 &&
+            (stateTotal >= 20 || !cityRecord.hasEditorialContent)) ||
+          // For cities with exactly 2 beaches, require editorial quality content
+          // (description + at least one editorial field on both beaches).
+          // Cities with 3+ beaches have sufficient content depth without this check.
+          (cityRecord.beachCount === 2 && !cityRecord.hasEditorialContent);
 
         for (const intent of intents) {
+          const dataBacked = isDataBackedCityIntent(intent);
+          // Tide and water-temp pages earn indexability from their data at any
+          // beach count, so the sitemap lists them by the same rule as the page.
+          if (thinCityWithoutEditorial && !dataBacked) continue;
           const editorial = cityEditorialRoutes.get(
             cityEditorialKey(
               "usa",
@@ -985,10 +1012,14 @@ export async function buildIntentRoutes(
             continue;
 
           const canonicalPath = `/${intent}/${citySlug}`;
+          // The page sets dataRich true for these intents when the data exists;
+          // the checks above already drop a city without it.
           const dataRich =
-            cityRecord.beachCount >= 3 || cityRecord.hasEditorialContent;
+            dataBacked ||
+            cityRecord.beachCount >= 3 ||
+            cityRecord.hasEditorialContent;
 
-          const indexable = isDataBackedCityIntent(intent)
+          const indexable = dataBacked
             ? evaluateCityDataIntentIndexability(
                 toCityEditorialInput(editorial?.editorial),
                 canonicalPath,

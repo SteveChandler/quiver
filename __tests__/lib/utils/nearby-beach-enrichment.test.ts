@@ -3,18 +3,19 @@
  *
  * Tests the enrichBeachesWithConditions function:
  * - Empty input handling
- * - Forecast data enrichment (scores and wave heights)
+ * - Each card reads its linked beach page's headline (call word, height, tomorrow)
  * - Photo URL enrichment from beach_photos table
  * - Null value handling when data is missing
  * - First photo deduplication per beach
  */
 
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
+import type { BeachPageHeadline } from "@/lib/utils/beach-page-headline";
 import type { Beach } from "@/types/database";
 
 // Mock dependencies
-jest.mock("@/lib/utils/forecast-service-utils", () => ({
-  getNearbyForecastsFromCache: jest.fn(),
+jest.mock("@/lib/services/beach-page-headline-service", () => ({
+  readBeachPageHeadline: jest.fn(),
 }));
 
 jest.mock("@/lib/supabase/server", () => ({
@@ -26,12 +27,15 @@ jest.mock("@/lib/supabase/query-builders", () => ({
 }));
 
 describe("enrichBeachesWithConditions", () => {
-  const { getNearbyForecastsFromCache } = require("@/lib/utils/forecast-service-utils");
+  const { readBeachPageHeadline } = require("@/lib/services/beach-page-headline-service");
+  const pageHeadlines = new Map<string, BeachPageHeadline | null>();
   const { createSupabaseServiceRoleClient } = require("@/lib/supabase/server");
   const { withApprovedPhotos } = require("@/lib/supabase/query-builders");
 
   beforeEach(() => {
     jest.clearAllMocks();
+    pageHeadlines.clear();
+    readBeachPageHeadline.mockImplementation(async (beachId: string) => pageHeadlines.get(beachId) ?? null);
 
     // Mock Supabase client
     const mockSupabase = {
@@ -65,15 +69,16 @@ describe("enrichBeachesWithConditions", () => {
     } as Beach;
   }
 
-  function createMockForecast(waveHeight: string): Record<string, unknown> {
+  function createHeadline(overrides: Partial<BeachPageHeadline> = {}): BeachPageHeadline {
     return {
-      wave_height: waveHeight,
-      wave_period: "13s",
-      swell_1_period: "13s",
-      wind_speed: "0 mph",
-      tide_height: "3 ft",
-      tide_status: "Rising",
-      forecast_at: "2024-01-01T12:00:00Z",
+      waveHeight: "3-4 ft",
+      timeLabel: "4:00 PM–5:03 PM",
+      callLabel: "FAIR",
+      pageScore: 61,
+      isTomorrow: false,
+      selectedRowTime: "2026-12-08T23:00:00Z",
+      isCurrentConditionsRow: true,
+      ...overrides,
     };
   }
 
@@ -82,121 +87,49 @@ describe("enrichBeachesWithConditions", () => {
       const result = await enrichBeachesWithConditions([]);
 
       expect(result).toEqual([]);
-      expect(getNearbyForecastsFromCache).not.toHaveBeenCalled();
+      expect(readBeachPageHeadline).not.toHaveBeenCalled();
       expect(createSupabaseServiceRoleClient).not.toHaveBeenCalled();
     });
   });
 
-  describe("Forecast Enrichment", () => {
-    it("enriches beaches with forecast scores and wave heights", async () => {
+  describe("Page Headline Enrichment", () => {
+    it("shows each linked page's call word, height and tomorrow, not a forecast-slot score", async () => {
       const beaches = [
-        createMockBeach({ id: "beach-1", name: "Beach One" }),
-        createMockBeach({ id: "beach-2", name: "Beach Two" }),
+        createMockBeach({ id: "pipeline", name: "Pipeline" }),
+        createMockBeach({ id: "manasquan", name: "Manasquan Inlet" }),
       ];
-
-      // Mock forecast data
-      const forecastMap = new Map([
-        [
-          "beach-1",
-          {
-            forecasts: [
-              createMockForecast("2.0 ft"),
-            ],
-          },
-        ],
-        [
-          "beach-2",
-          {
-            forecasts: [
-              createMockForecast("3.0 ft"),
-            ],
-          },
-        ],
-      ]);
-
-      getNearbyForecastsFromCache.mockResolvedValue(forecastMap);
+      // Measured on main 2026-12-09: the Pipeline card read 61 and 2.8ft while its page read MEH, 14-15 ft.
+      pageHeadlines.set("pipeline", createHeadline({ callLabel: "MEH", waveHeight: "14-15 ft", pageScore: 22 }));
+      pageHeadlines.set("manasquan", createHeadline({ callLabel: "MEH", waveHeight: "1-2ft", isTomorrow: true, pageScore: 18 }));
 
       const result = await enrichBeachesWithConditions(beaches);
 
-      expect(getNearbyForecastsFromCache).toHaveBeenCalledWith(
-        ["beach-1", "beach-2"]
-      );
-      expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({
-        id: "beach-1",
-        score: 100,
-        waveHeight: 2,
-        photoUrl: null,
-      });
-      expect(result[1]).toMatchObject({
-        id: "beach-2",
-        score: 78,
-        waveHeight: 3,
-        photoUrl: null,
-      });
+      expect(readBeachPageHeadline).toHaveBeenCalledWith("pipeline");
+      expect(readBeachPageHeadline).toHaveBeenCalledWith("manasquan");
+      expect(result[0]).toMatchObject({ id: "pipeline", callLabel: "MEH", waveHeight: "14-15 ft", isTomorrow: false, pageScore: 22 });
+      expect(result[1]).toMatchObject({ id: "manasquan", callLabel: "MEH", waveHeight: "1-2ft", isTomorrow: true, pageScore: 18 });
+      expect(result[0]).not.toHaveProperty("score");
     });
 
-    it("returns null score when no forecast data", async () => {
-      const beaches = [createMockBeach({ id: "beach-1" })];
+    it("keeps the page height when the page shows no call word", async () => {
+      pageHeadlines.set("beach-1", createHeadline({ callLabel: null, pageScore: null }));
 
-      // Mock empty forecast map
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
+      const [card] = await enrichBeachesWithConditions([createMockBeach({ id: "beach-1" })]);
 
-      const result = await enrichBeachesWithConditions(beaches);
-
-      expect(result[0].score).toBeNull();
-      expect(result[0].waveHeight).toBeNull();
+      expect(card).toMatchObject({ callLabel: null, waveHeight: "3-4 ft", pageScore: null });
     });
 
-    it("returns null score when native condition score is 0", async () => {
-      const beaches = [createMockBeach({ id: "beach-1" })];
+    it("shows no word and no height when the page has no headline or its read failed", async () => {
+      // readBeachPageHeadline returns null for both; no other source fills the card.
+      const [card] = await enrichBeachesWithConditions([createMockBeach({ id: "beach-1" })]);
 
-      // 0.2 ft used to hit the out-of-band hard zero; with continuous
-      // attenuation it now scores low-but-finite, so a genuinely flat
-      // reading is what maps to the null "no usable score" contract.
-      const forecastMap = new Map([
-        [
-          "beach-1",
-          {
-            forecasts: [
-              createMockForecast("0 ft"),
-            ],
-          },
-        ],
-      ]);
-      getNearbyForecastsFromCache.mockResolvedValue(forecastMap);
-
-      const result = await enrichBeachesWithConditions(beaches);
-
-      expect(result[0].score).toBeNull();
-    });
-
-    it("handles wave height parsing from string", async () => {
-      const beaches = [createMockBeach({ id: "beach-1" })];
-
-      const forecastMap = new Map([
-        [
-          "beach-1",
-          {
-            forecasts: [
-              createMockForecast("2.75 ft"),
-            ],
-          },
-        ],
-      ]);
-      getNearbyForecastsFromCache.mockResolvedValue(forecastMap);
-
-      const result = await enrichBeachesWithConditions(beaches);
-
-      expect(result[0].waveHeight).toBe(2.75);
+      expect(card).toMatchObject({ callLabel: null, waveHeight: null, isTomorrow: false, pageScore: null });
     });
   });
 
   describe("Photo Enrichment", () => {
     it("returns null photoUrl when no photos exist", async () => {
       const beaches = [createMockBeach({ id: "beach-1" })];
-
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
 
       const result = await enrichBeachesWithConditions(beaches);
 
@@ -208,8 +141,6 @@ describe("enrichBeachesWithConditions", () => {
         createMockBeach({ id: "beach-1" }),
         createMockBeach({ id: "beach-2" }),
       ];
-
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
 
       // Mock Supabase with photo data
       const mockSupabase = {
@@ -238,8 +169,6 @@ describe("enrichBeachesWithConditions", () => {
     it("uses first photo per beach (deduplication)", async () => {
       const beaches = [createMockBeach({ id: "beach-1" })];
 
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
-
       // Mock multiple photos for same beach
       const mockSupabase = {
         from: jest.fn(() => ({
@@ -267,24 +196,13 @@ describe("enrichBeachesWithConditions", () => {
   });
 
   describe("Combined Enrichment", () => {
-    it("combines forecast and photo data correctly", async () => {
+    it("combines page headline and photo data correctly", async () => {
       const beaches = [
         createMockBeach({ id: "beach-1", name: "Beach One" }),
         createMockBeach({ id: "beach-2", name: "Beach Two" }),
       ];
 
-      // Mock forecast data
-      const forecastMap = new Map([
-        [
-          "beach-1",
-          {
-            forecasts: [
-              createMockForecast("2.5 ft"),
-            ],
-          },
-        ],
-      ]);
-      getNearbyForecastsFromCache.mockResolvedValue(forecastMap);
+      pageHeadlines.set("beach-1", createHeadline({ callLabel: "GOOD", waveHeight: "2-3 ft", pageScore: 74 }));
 
       // Mock photo data
       const mockSupabase = {
@@ -308,15 +226,15 @@ describe("enrichBeachesWithConditions", () => {
       expect(result[0]).toMatchObject({
         id: "beach-1",
         name: "Beach One",
-        score: 89,
-        waveHeight: 2.5,
+        callLabel: "GOOD",
+        waveHeight: "2-3 ft",
         photoUrl: "https://example.com/photo1.jpg",
       });
 
       expect(result[1]).toMatchObject({
         id: "beach-2",
         name: "Beach Two",
-        score: null,
+        callLabel: null,
         waveHeight: null,
         photoUrl: null,
       });
@@ -335,8 +253,6 @@ describe("enrichBeachesWithConditions", () => {
         }),
       ];
 
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
-
       const result = await enrichBeachesWithConditions(beaches);
 
       expect(result[0]).toMatchObject({
@@ -347,7 +263,7 @@ describe("enrichBeachesWithConditions", () => {
         state: "CA",
         center_lat: 32.8,
         center_lng: -117.2,
-        score: null,
+        callLabel: null,
         waveHeight: null,
         photoUrl: null,
       });
@@ -370,8 +286,6 @@ describe("enrichBeachesWithConditions", () => {
           name: "Unknown Level Beach",
         }),
       ];
-
-      getNearbyForecastsFromCache.mockResolvedValue(new Map());
 
       const result = await enrichBeachesWithConditions(beaches);
 

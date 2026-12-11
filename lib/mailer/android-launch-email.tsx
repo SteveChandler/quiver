@@ -6,7 +6,7 @@ import { LIFECYCLE_LAYOUT, POSTAL_ADDRESS } from "@/lib/mailer/lifecycle-email";
 import { LifecycleEmail } from "@/lib/mailer/templates/LifecycleEmail";
 
 export const ANDROID_LAUNCH_CAMPAIGN = "android-launch-2026-12";
-export type AndroidLaunchVariant = "web" | "app";
+type AndroidLaunchVariant = "web" | "app";
 
 const COPY: Record<AndroidLaunchVariant, { subject: string; paragraphs: readonly string[]; cta: string }> = {
   web: {

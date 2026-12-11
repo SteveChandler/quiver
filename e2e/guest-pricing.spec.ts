@@ -63,14 +63,4 @@ test.describe('Guest Plans Page', () => {
     expect(bodyText).not.toMatch(/monthly|annual|checkout|buy now|lifetime pro|\$\d+/i);
     await expect(page.locator('a[href*="checkout"], a[href*="stripe"]')).toHaveCount(0);
   });
-
-  test('links to app options from the landing page', async ({ page }) => {
-    await gotoWithErrorCheck(page, errorCapture, '/');
-
-    const audienceAccess = page.getByTestId('field-guide-audience-access');
-    await expect(audienceAccess).toBeVisible();
-    await expect(
-      audienceAccess.getByRole('link', { name: /see plans/i }),
-    ).toHaveAttribute('href', '/plans');
-  });
 });

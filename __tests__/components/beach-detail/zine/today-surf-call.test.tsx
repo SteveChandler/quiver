@@ -3,10 +3,32 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, type RenderResult } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
+import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
+
+/** A surf call with only the fields that the time line reads. */
+type PartialSurfCall = Record<string, unknown>;
+
+const NO_PROVIDER_DECISION = {
+  report: null,
+  context: null,
+  isTomorrow: false,
+  isLoading: false,
+  isAuthenticated: false,
+  isProvided: false,
+  expiredWindow: null,
+};
+let mockDecision: Record<string, unknown> = NO_PROVIDER_DECISION;
+jest.mock("@/components/beach-detail/authenticated-forecast-decision", () => ({
+  useAuthenticatedForecastDecision: () => mockDecision,
+}));
+
+beforeEach(() => {
+  mockDecision = NO_PROVIDER_DECISION;
+});
 
 describe("TodaySurfCall", () => {
   it("does not invent a fallback verdict when no authorized call is available", () => {
@@ -136,4 +158,131 @@ it("rotates FAIR from the selected beach and surf window", () => {
   />);
   expect(screen.getByText("FAIR")).toBeInTheDocument();
   expect(screen.getByText("Decent shot")).toBeInTheDocument();
+});
+
+describe("TodaySurfCall time and the answer deck's window", () => {
+  // September 2026 is PDT (UTC-7). Raw window 8 AM-2 PM; display pair 11:30 AM-2 PM.
+  // Tier trails are the strings the server writes from each tier's own start.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T21:00:00Z";
+  const displayContext = {
+    displayWindowStart: "2026-09-10T18:30:00Z",
+    displayWindowEnd: "2026-09-10T21:00:00Z",
+  };
+
+  function yesReport(): PartialSurfCall {
+    return {
+      verdict: "YES",
+      score: 80,
+      userTier: "intermediate",
+      bestWindowStart: rawStart,
+      bestWindowEnd: rawEnd,
+      tiers: {
+        beginner: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
+        intermediate: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
+        advanced: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
+      },
+    };
+  }
+
+  function renderCall(surfCallReport: PartialSurfCall): RenderResult {
+    return render(
+      <TodaySurfCall
+        beach={createMockBeach({ id: "beach-window" })}
+        beachTimezone="America/Los_Angeles"
+        surfCallReport={surfCallReport as unknown as SurfCallResult}
+      />,
+    );
+  }
+
+  it("names the start of the display pair that the answer deck prints", () => {
+    const surfCall = yesReport();
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
+    renderCall(surfCall);
+
+    expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
+    expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
+  });
+
+  it("names the display start for a MAYBE tier too", () => {
+    const surfCall = {
+      ...yesReport(),
+      verdict: "MAYBE",
+      score: 55,
+      tiers: {
+        beginner: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
+        intermediate: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
+        advanced: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
+      },
+    };
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: surfCall,
+      context: { displayWindowStart: "2026-09-10T17:15:00Z", displayWindowEnd: "2026-09-10T19:45:00Z" },
+    };
+    renderCall(surfCall);
+
+    expect(screen.getByText("TRY AT 10:15 AM")).toBeInTheDocument();
+    expect(screen.queryByText("TRY AT 10:30 AM")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tier start when the provider holds another call", () => {
+    const surfCall = yesReport();
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: { ...surfCall }, context: displayContext };
+    renderCall(surfCall);
+
+    expect(screen.getByText("BEST AT 8:00 AM")).toBeInTheDocument();
+    expect(screen.queryByText("BEST AT 11:30 AM")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tier start when the display pair has only one end", () => {
+    const surfCall = yesReport();
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: surfCall,
+      context: { ...displayContext, displayWindowEnd: null },
+    };
+    renderCall(surfCall);
+
+    expect(screen.getByText("BEST AT 8:00 AM")).toBeInTheDocument();
+    expect(screen.queryByText("BEST AT 11:30 AM")).not.toBeInTheDocument();
+  });
+
+  it("keeps a non-time trail when the tier has no start", () => {
+    const surfCall = {
+      ...yesReport(),
+      verdict: "NO",
+      score: 20,
+      tiers: {
+        beginner: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
+        intermediate: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
+        advanced: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
+      },
+    };
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
+    renderCall(surfCall);
+
+    expect(screen.getByText("TOO BIG")).toBeInTheDocument();
+    expect(screen.queryByText(/ AT /)).not.toBeInTheDocument();
+  });
+
+  it("adds no time when the call itself has no window start", () => {
+    const surfCall = { ...yesReport(), tiers: undefined, userTier: undefined, bestWindowStart: null, bestWindowEnd: null };
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
+    renderCall(surfCall);
+
+    expect(screen.getByText("Worth a surf")).toBeInTheDocument();
+    expect(screen.queryByText(/ AT /)).not.toBeInTheDocument();
+  });
+
+  it("names the display start when the report has no tiers", () => {
+    const surfCall = { ...yesReport(), tiers: undefined, userTier: undefined };
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
+    renderCall(surfCall);
+
+    expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
+    expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
+  });
 });

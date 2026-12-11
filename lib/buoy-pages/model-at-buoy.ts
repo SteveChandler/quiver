@@ -10,6 +10,7 @@
  */
 
 import type { HourlyObservation } from "./series";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 export const MODEL_NAME = "ECMWF WAM";
 const MODEL_ID = "ecmwf_wam025";
@@ -33,10 +34,6 @@ export interface ModelSeries {
   hours: ModelHour[];
 }
 
-function finiteOrNull(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 /** Parse an Open-Meteo marine response; null when the cell has no wave data (land-masked). */
 export function parseModelResponse(json: unknown): ModelSeries | null {
   if (!json || typeof json !== "object") return null;
@@ -49,8 +46,8 @@ export function parseModelResponse(json: unknown): ModelSeries | null {
   const hs = Array.isArray(body.hourly?.wave_height) ? (body.hourly?.wave_height as unknown[]) : [];
   const tp = Array.isArray(body.hourly?.wave_peak_period) ? (body.hourly?.wave_peak_period as unknown[]) : [];
   const dir = Array.isArray(body.hourly?.wave_direction) ? (body.hourly?.wave_direction as unknown[]) : [];
-  const gridLat = finiteOrNull(body.latitude);
-  const gridLon = finiteOrNull(body.longitude);
+  const gridLat = finiteNumberOrNull(body.latitude);
+  const gridLon = finiteNumberOrNull(body.longitude);
   if (gridLat === null || gridLon === null) return null;
 
   const hours: ModelHour[] = [];
@@ -58,7 +55,7 @@ export function parseModelResponse(json: unknown): ModelSeries | null {
     if (typeof time !== "string") return;
     const t = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(time) ? time : `${time}Z`);
     if (!Number.isFinite(t)) return;
-    hours.push({ t, hs: finiteOrNull(hs[index]), tp: finiteOrNull(tp[index]), dir: finiteOrNull(dir[index]) });
+    hours.push({ t, hs: finiteNumberOrNull(hs[index]), tp: finiteNumberOrNull(tp[index]), dir: finiteNumberOrNull(dir[index]) });
   });
   if (!hours.some((hour) => hour.hs !== null)) return null;
   return { gridLat, gridLon, hours };

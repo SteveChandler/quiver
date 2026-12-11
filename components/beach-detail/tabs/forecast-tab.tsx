@@ -19,11 +19,18 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { Beach } from "@/types/database";
+import {
+  beachDisplaySwellWindow,
+  displaySwellPeriodSeconds,
+  resolveDisplaySwell,
+} from "@/lib/domains/conditions/display-swell";
+import { degreeToCardinal } from "@/lib/utils/geo-utils";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import type { BeachForecastMetadata } from "@/hooks/use-beach-detail-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
@@ -96,11 +103,16 @@ export function ForecastTab({
     expiredWindow,
     isLoading: decisionLoading,
     report: decisionReport,
+    context: decisionContext,
   } = useAuthenticatedForecastDecision();
   // The provider resolves a render before BeachDetailClient copies its report
   // down into surfCall; until they match, the final card is still on its way.
   const surfCallLoading =
     decisionLoading || (hasHeroDecision && decisionReport !== (surfCall ?? null));
+  // The answer deck prints this call's display window; the card prints the
+  // same pair, but only while its surfCall is that same report.
+  const surfCallDisplayWindow =
+    surfCall && decisionReport === surfCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
@@ -348,8 +360,18 @@ export function ForecastTab({
     return formatTimeString(currentForecast?.next_tide_time, currentForecast?.next_tide_at);
   };
 
-  const snapshotSwellPeriod = formatMetric(currentForecast?.wave_period);
-  const snapshotDirection = currentForecast?.wave_direction ?? "—";
+  // quiver#644: the Swell line and the Swell Direction tile name the display swell, the
+  // partition the score reads, so the card cannot show two directions for one swell.
+  const currentDisplaySwell = currentForecast
+    ? resolveDisplaySwell(currentForecast, beachDisplaySwellWindow(beach))
+    : null;
+  const currentSwellDirection = currentDisplaySwell?.directionDeg != null
+    ? degreeToCardinal(currentDisplaySwell.directionDeg)
+    : null;
+  const snapshotSwellPeriod = formatMetric(
+    currentForecast ? displaySwellPeriodSeconds(currentForecast, beach) : null,
+  );
+  const snapshotDirection = currentSwellDirection ?? "—";
   const snapshotSwellDetails =
     snapshotSwellPeriod === "—"
       ? `— · ${snapshotDirection}`
@@ -535,7 +557,7 @@ export function ForecastTab({
                   <div className="relative rounded-[8px] border-2 border-[#11100D] bg-[#F8F0DF] p-2 shadow-[2px_2px_0_#11100D] sm:p-3">
                     <div className="mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#5F5646]">Swell Direction</div>
                     <div className="text-sm font-black text-[#11100D]">
-                      {currentForecast?.swell_1_direction ?? "—"}
+                      {currentSwellDirection ?? "—"}
                     </div>
                   </div>
 
@@ -597,6 +619,7 @@ export function ForecastTab({
               surfCall={surfCall}
               surfCallLoading={surfCallLoading}
               surfCallIsTomorrow={surfCallIsTomorrow}
+              displayWindow={surfCallDisplayWindow}
             />
           )}
         </TabsContent>

@@ -106,7 +106,14 @@ export function gateScoreLabel<T extends string>(label: T): T | "GOOD" {
  * ```
  */
 export function getScoreColorClasses(score: number): ScoreColorConfig {
-  const label = scoreLabel(score);
+  return getScoreLabelColorClasses(scoreLabel(score));
+}
+
+/**
+ * The same colours for a call word, for surfaces that show a beach page's
+ * call (its verdict can place a score's word in a lower band).
+ */
+export function getScoreLabelColorClasses(label: ScoreLabel): ScoreColorConfig {
   // Native's call colours on paper (quiver-native score-labels.ts): teal ink
   // for EPIC/GOOD, gold ink for FAIR/RIDEABLE, ink for MEH. Every score
   // surface sits on cream paper, and `dark:` always applies under

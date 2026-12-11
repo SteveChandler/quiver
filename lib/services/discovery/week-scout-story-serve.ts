@@ -6,7 +6,7 @@ import { parseWindSpeedToKt } from "@/lib/alerts/forecast-parsers";
 import { loadRegionForecastEvents, type RegionBuild } from "@/lib/alerts/swell-events/regional";
 import { addSwellHeadlines, directionIndex, directionSector, periodBand, periodClass, sizePhrase, storyEventKey,
   windTimingPhrase, type RegionalSwellEvent } from "./week-scout-story-candidates";
-import { faceRangeFt, sizeWordsFor, type CandidateFacts } from "./week-scout-story-facts";
+import { faceRangeFt, sizeWordsForHeights, type CandidateFacts } from "./week-scout-story-facts";
 import { checkWrittenSentence } from "./week-scout-story-claims";
 import { glanceFromBuild } from "./week-scout-glance";
 import { bindGlance, type GlanceWritten, type StoryGlance } from "./week-scout-glance-wording";
@@ -91,10 +91,11 @@ function liveFacts(fact: StoryCandidate, regional: StoryRegion, live: Live): Can
   if (gate.kind === "beach") return regional.context.beachDayFacts(gate.regionalEventKey, gate.beachId, gate.localDate) ?? undefined;
   if (gate.kind !== "day_surf") return undefined;
   const pick = live.days.find((day) => day.localDate === gate.localDate)?.bestDayWindow;
-  const faceFt = pick?.safe && pick.beachId === gate.beachId ? faceRangeFt([pick.forecast.waveHeight]) : null;
+  const height = pick?.safe && pick.beachId === gate.beachId ? pick.forecast.waveHeight : null;
+  const faceFt = height === null ? null : faceRangeFt([height]);
   if (!faceFt) return undefined;
   const dayFacts = regional.context.dayFacts(gate.beachId, gate.localDate);
-  return { ...fact.facts, faceFt, sizes: sizeWordsFor(faceFt), windHours: dayFacts?.windHours ?? [], breaker: dayFacts?.breaker ?? null };
+  return { ...fact.facts, faceFt, sizes: sizeWordsForHeights([height]), windHours: dayFacts?.windHours ?? [], breaker: dayFacts?.breaker ?? null };
 }
 
 function pickDayLine(date: string, regional: StoryRegion, live: Live, input: StoryInput): StoryCandidate | null {
@@ -105,7 +106,7 @@ function pickDayLine(date: string, regional: StoryRegion, live: Live, input: Sto
   if (!beachName || /\d/.test(beachName) || !eventFacts) return null;
   const faceFt = faceRangeFt([pick.forecast.waveHeight]);
   if (!faceFt) return null;
-  const sizes = sizeWordsFor(faceFt);
+  const sizes = sizeWordsForHeights([pick.forecast.waveHeight]);
   const facts: CandidateFacts = { faceFt, sizes, windHours: eventFacts.windHours, breaker: eventFacts.breaker };
   const size = sizePhrase(faceFt, sizes);
   if (!size) return null;

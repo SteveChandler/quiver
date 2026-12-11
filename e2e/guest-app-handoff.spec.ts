@@ -10,7 +10,6 @@ const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
 const ANDROID_UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
-const HERO_POSTER_PATH = "/images/hero/quiver-landing-hero-poster.jpg";
 const HANDOFF_ID = "33333333-3333-4333-8333-333333333333";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -33,16 +32,7 @@ async function mockTelemetry(
   });
 }
 
-function isHeroPosterRequest(url: URL): boolean {
-  const assetPath =
-    url.pathname === "/_next/image"
-      ? url.searchParams.get("url")
-      : url.pathname;
-
-  return assetPath === HERO_POSTER_PATH;
-}
-
-test.describe("Field-guide landing — desktop", () => {
+test.describe("Guest home page — desktop", () => {
   let errorCapture: ErrorCapture;
 
   test.beforeEach(async ({ page }) => {
@@ -52,59 +42,39 @@ test.describe("Field-guide landing — desktop", () => {
 
   test.afterEach(async ({ page }) => {
     await assertNoErrors(page, errorCapture, {
-      context: "App-first landing desktop",
+      context: "Guest home page desktop",
     });
   });
 
-  test("hero shows the current H1 and download link without waiting for its poster @smoke", async ({
+  test("hero shows the H1, search chips and the app link @smoke", async ({
     page,
   }) => {
-    let releasePoster: () => void = () => undefined;
-    const posterGate = new Promise<void>((resolve) => {
-      releasePoster = resolve;
+    const response = await page.goto("/", {
+      timeout: 15000,
+      waitUntil: "domcontentloaded",
     });
-    let markPosterIntercepted: () => void = () => undefined;
-    const posterIntercepted = new Promise<void>((resolve) => {
-      markPosterIntercepted = resolve;
-    });
+    expect(response).not.toBeNull();
+    expect(response!.status()).toBe(200);
 
-    await page.route(isHeroPosterRequest, async (route) => {
-      markPosterIntercepted();
-      await posterGate;
-      await route.continue();
-    });
-
-    try {
-      const response = await page.goto("/", {
-        timeout: 15000,
-        waitUntil: "domcontentloaded",
-      });
-      expect(response).not.toBeNull();
-      expect(response!.status()).toBe(200);
-      await posterIntercepted;
-
-      await expect(
-        page.getByRole("heading", {
-          level: 1,
-          name: /know where to paddle out before dawn\./i,
-        }),
-      ).toBeVisible({ timeout: 10000 });
-      await expect(
-        page.getByTestId("field-guide-hero").getByRole("link", {
-          name: "Get the app",
-        }),
-      ).toHaveAttribute(
-        "href",
-        "/download?source=landing_hero&placement=hero&platform=desktop",
-      );
-    } finally {
-      releasePoster();
-      await page.unroute(isHeroPosterRequest);
-    }
+    const hero = page.getByTestId("landing-v2-hero");
+    await expect(
+      hero.getByRole("heading", {
+        level: 1,
+        name: "Know where to paddle out.",
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    // Desktop: search chips in the hero, the app link in the header.
+    await expect(hero.getByRole("link", { name: "Surf near me" })).toHaveAttribute(
+      "href",
+      "/forecast",
+    );
+    await expect(
+      page.getByTestId("landing-v2-nav").getByRole("link", { name: "Get the app" }),
+    ).toBeVisible();
   });
 });
 
-test.describe("Field-guide landing — iPhone UA", () => {
+test.describe("Guest home page — iPhone UA", () => {
   test.use({ userAgent: IPHONE_UA, viewport: { width: 390, height: 844 } });
 
   let errorCapture: ErrorCapture;
@@ -116,11 +86,11 @@ test.describe("Field-guide landing — iPhone UA", () => {
 
   test.afterEach(async ({ page }) => {
     await assertNoErrors(page, errorCapture, {
-      context: "App-first landing iPhone UA",
+      context: "Guest home page iPhone UA",
     });
   });
 
-  test("first viewport has a visible H1 and iPhone download path @smoke", async ({
+  test("first viewport has a visible H1 and the App Store badge @smoke", async ({
     page,
   }) => {
     const response = await page.goto("/", {
@@ -130,24 +100,21 @@ test.describe("Field-guide landing — iPhone UA", () => {
     expect(response).not.toBeNull();
     expect(response!.status()).toBe(200);
 
+    const hero = page.getByTestId("landing-v2-hero");
     await expect(
-      page.getByRole("heading", {
+      hero.getByRole("heading", {
         level: 1,
-        name: /know where to paddle out before dawn\./i,
+        name: "Know where to paddle out.",
       }),
     ).toBeVisible({ timeout: 10000 });
+    // Phone: one store badge for that phone in the hero.
     await expect(
-      page.getByTestId("field-guide-hero").getByRole("link", {
-        name: "Get the app",
-      }),
-    ).toHaveAttribute(
-      "href",
-      "/download?source=landing_hero&placement=hero&platform=ios",
-    );
+      hero.getByRole("link", { name: "Download on the App Store" }),
+    ).toBeVisible({ timeout: 10000 });
   });
 });
 
-test.describe("Field-guide landing — Android UA", () => {
+test.describe("Guest home page — Android UA", () => {
   test.use({ userAgent: ANDROID_UA, viewport: { width: 412, height: 915 } });
 
   let errorCapture: ErrorCapture;
@@ -159,11 +126,11 @@ test.describe("Field-guide landing — Android UA", () => {
 
   test.afterEach(async ({ page }) => {
     await assertNoErrors(page, errorCapture, {
-      context: "App-first landing Android UA",
+      context: "Guest home page Android UA",
     });
   });
 
-  test("first viewport has a visible H1 and Android download path @smoke", async ({
+  test("first viewport has a visible H1 and the Google Play badge @smoke", async ({
     page,
   }) => {
     const response = await page.goto("/", {
@@ -173,20 +140,18 @@ test.describe("Field-guide landing — Android UA", () => {
     expect(response).not.toBeNull();
     expect(response!.status()).toBe(200);
 
+    const hero = page.getByTestId("landing-v2-hero");
     await expect(
-      page.getByRole("heading", {
+      hero.getByRole("heading", {
         level: 1,
-        name: /know where to paddle out before dawn\./i,
+        name: "Know where to paddle out.",
       }),
     ).toBeVisible({ timeout: 10000 });
+    // Phone: one store badge for that phone in the hero. The target depends
+    // on NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED, so only the badge is checked.
     await expect(
-      page.getByTestId("field-guide-hero").getByRole("link", {
-        name: "Get the app",
-      }),
-    ).toHaveAttribute(
-      "href",
-      "/download?source=landing_hero&placement=hero&platform=android",
-    );
+      hero.getByRole("link", { name: "Get it on Google Play" }),
+    ).toBeVisible({ timeout: 10000 });
   });
 });
 

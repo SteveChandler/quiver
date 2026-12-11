@@ -1,7 +1,17 @@
+import { Suspense } from "react";
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
+import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
+import {
+  selectPublicDecisionWindow,
+  selectPublicForecastContextFacts,
+  selectPublicForecastReportFacts,
+  selectPublicGeneralCall,
+} from "@/lib/utils/public-forecast-facts";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
@@ -19,12 +29,7 @@ import { buildBeachUrl, regionToSlug, cityToSlug } from "@/lib/utils/beach-url-u
 import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
 import type { Beach } from "@/types/database";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
-import { BeachProseSummary } from "@/components/beach-detail/beach-prose-summary";
-import {
-  applyIndexabilityToMetadata,
-  parseEditorialSources,
-  type BeachEditorialDatabaseRecord,
-} from "@/lib/seo/indexability";
+import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import {
   evaluateBeachPageIndexability,
   forecastCoverageFor,
@@ -42,6 +47,7 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ region: string; city: string; beachSlug: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
@@ -113,7 +119,14 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
 
     const surfCallReport = surfReportResult?.report || null;
     const surfCallIsTomorrow = surfReportResult?.isTomorrow ?? false;
+    const forecastContext = surfReportResult?.forecastContext ?? null;
     const publicBeach = sanitizeBeachEditorialContent(beach);
+    // The CDN can serve this expiry snapshot for up to 15 minutes.
+    const expiredWindow = getExpiredForecastWindow(
+      (await props.searchParams) ?? {},
+      publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+      Date.now(),
+    );
 
     let nearbyBeachesRaw: Beach[] = [];
     if (nearbyResult?.success && nearbyResult.data) {
@@ -121,9 +134,6 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
         .filter((b) => b.id !== beach.id && b.slug !== beach.slug)
         .slice(0, 4);
     }
-
-    // Enrich nearby beaches with live conditions and photos
-    const nearbyBeaches = await enrichBeachesWithConditions(nearbyBeachesRaw);
 
     const beachPath = `/mexico/${params.region}/${params.city}/${params.beachSlug}`;
 
@@ -173,32 +183,40 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
           url={`${baseUrl}${beachPath}`}
         />
 
-        <BeachProseSummary
-          beach={publicBeach}
-          surfCallReport={surfCallReport}
-          editorialSources={parseEditorialSources(
-            (beach as BeachEditorialDatabaseRecord).editorial_sources,
-          )}
-        />
-
-        {/* Client detail component with auth tracking */}
-        <BeachDetailClient
-          beach={publicBeach}
-          slug={params.beachSlug}
-          beachTimezone={beachTimezone}
-          surfCallReport={surfCallReport}
-          surfCallIsTomorrow={surfCallIsTomorrow}
-          beachPhoto={beachPhoto}
-        />
+        {/* The US route's answer card, so /forecast and the city hub repeat a
+            call word, height and window this page also prints. */}
+        <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
+          <BeachDetailClient
+            beach={publicBeach}
+            slug={params.beachSlug}
+            beachTimezone={beachTimezone}
+            beachPhoto={beachPhoto}
+            heroHeadingLevel="h2"
+            heroForecastSlot={
+              <PublicForecastAnswer
+                beach={publicBeach}
+                report={selectPublicForecastReportFacts(surfCallReport)}
+                context={selectPublicForecastContextFacts(forecastContext)}
+                // getSpotSurfReportPublic computes without a user: the general call.
+                generalCall={selectPublicGeneralCall(surfCallReport)}
+                isTomorrow={surfCallIsTomorrow}
+                publicDecisionWindow={selectPublicDecisionWindow(forecastContext, surfCallReport)}
+                nearbyBeaches={nearbyBeachesRaw.map(({ id, name, slug, city, state, country }) => ({
+                  id, name, slug, city, state, country,
+                }))}
+                headingLevel="h1"
+                returnTo={beachPath}
+              />
+            }
+          />
+        </AuthenticatedForecastDecisionProvider>
 
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
-          <NearbyBeachesEnriched
-              beaches={nearbyBeaches}
-              sourceBeachName={beach.name}
-              sourceBeachLat={beach.lat}
-              sourceBeachLon={beach.lon}
-            />
+          {/* Each card reads its linked page's report; stream it so a cold read never holds the page. */}
+          <Suspense fallback={null}>
+            <DeferredNearbyBeaches beach={beach} nearbyBeachesRaw={nearbyBeachesRaw} />
+          </Suspense>
           <RelatedGuidesSection beach={beach} />
         </div>
       </>
@@ -213,6 +231,25 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
     });
     notFound();
   }
+}
+
+async function DeferredNearbyBeaches({
+  beach,
+  nearbyBeachesRaw,
+}: {
+  beach: Beach;
+  nearbyBeachesRaw: Beach[];
+}) {
+  const nearbyBeaches = await enrichBeachesWithConditions(nearbyBeachesRaw);
+
+  return (
+    <NearbyBeachesEnriched
+      beaches={nearbyBeaches}
+      sourceBeachName={beach.name}
+      sourceBeachLat={beach.lat}
+      sourceBeachLon={beach.lon}
+    />
+  );
 }
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {

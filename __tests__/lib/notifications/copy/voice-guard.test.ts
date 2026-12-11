@@ -15,10 +15,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import titlePool from "@/lib/notifications/copy/surf-titles.v1.json";
 import followupPool from "@/lib/notifications/copy/swell-followup-titles.v1.json";
 import {
+  DAILY_FAIR_TAG_PRIORITY,
   renderTemplate,
   SWELL_TAG_PRIORITY,
   TITLE_MAX_CHARS,
 } from "@/lib/notifications/copy/select-title";
+import { FAIR_PLAIN_CLOSES, FAIR_VERDICTS } from "@/lib/notifications/copy/daily-call-fair-body";
 import { PRESETS } from "@/lib/alerts/presets";
 import { formatPushNotification, qualityWord } from "@/lib/alerts/push-formatter";
 import { buildConsolidatedSubject } from "@/lib/alerts/consolidated-subject";
@@ -36,6 +38,14 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 /** Every piece of copy that breaks the voice rule, so a failure names it. */
 function loud(copies: string[]): string[] {
   return copies.filter((copy) => HYPE.test(copy) || copy.includes("!") || EMOJI.test(copy));
+}
+
+/**
+ * The fair-day copy, by the same rule, with one exception: Steven approved "Fun, not epic." on
+ * 2026-12-05, so exactly the negated phrase "not epic" may stand. Nothing else is let through.
+ */
+function loudFair(copies: string[]): string[] {
+  return copies.filter((copy) => loud([copy.replace(/\bnot epic\b/gi, "")]).length > 0);
 }
 
 const VARS = {
@@ -100,12 +110,38 @@ describe("push title pool voice", () => {
     }
   });
 
+  it("keeps the fair-day titles, verdicts, reasons and closes calm", () => {
+    const source = readFileSync(path.join(process.cwd(), "lib/notifications/copy/daily-call-fair-body.ts"), "utf8");
+    const reasonTexts = [...source.matchAll(/reasons\.set\("r-[a-z-]+", \{ clause: (["`])(.+?)\1, sentence: (["`])(.+?)\3/g)]
+      .flatMap((found) => [found[2], found[4]]);
+    const timedCloses = [...source.matchAll(/return `((?:Good enough to go until|Get a few before)[^`]*)`/g)].map((found) => found[1]);
+    // Eight reasons, each with a clause and a sentence form; two timed closes.
+    expect(reasonTexts.length).toBeGreaterThanOrEqual(16);
+    expect(timedCloses).toHaveLength(2);
+    const copies = [
+      ...titlePool.daily_fair.flatMap((entry) => [entry.title, entry.body]),
+      ...Object.values(FAIR_VERDICTS),
+      ...Object.values(FAIR_PLAIN_CLOSES),
+      ...reasonTexts,
+      ...timedCloses,
+    ];
+    expect(loudFair(copies)).toEqual([]);
+    // The exception is the negated phrase only: a bare "epic" still fails.
+    expect(loudFair(["Fun, not epic.", "Epic one.", "Not epic, but epic later."])).toEqual(["Epic one.", "Not epic, but epic later."]);
+    for (const entry of titlePool.daily_fair) {
+      expect([...renderTemplate(entry.title, VARS)].length).toBeLessThanOrEqual(TITLE_MAX_CHARS);
+    }
+  });
+
   it("keeps at least one title for every tag the selector ranks", () => {
     for (const tag of SWELL_TAG_PRIORITY) {
       expect(titlePool.swell.some((entry) => entry.tags.includes(tag))).toBe(true);
     }
     for (const tag of ["tide-driven", "wind-driven", "early", "afternoon", "home-beach", "not-home", "live", "generic"]) {
       expect(titlePool.daily.some((entry) => entry.tags.includes(tag))).toBe(true);
+    }
+    for (const tag of DAILY_FAIR_TAG_PRIORITY) {
+      expect(titlePool.daily_fair.some((entry) => entry.tags.includes(tag))).toBe(true);
     }
   });
 });

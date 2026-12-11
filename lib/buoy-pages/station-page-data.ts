@@ -28,7 +28,7 @@ import {
   type HourlyObservation,
   type TrendPoint,
 } from "./series";
-import { orEmptyWhenMissing, type BuoyPageSource } from "./source";
+import type { BuoyPageSource } from "./source";
 import { classifyStationStatus, evaluateStationIndexability, liveLimitMs, type StationIndexDecision, type StationStatus } from "./status";
 
 const HISTORY_DAYS = 30;
@@ -62,7 +62,7 @@ export interface ModelBlock {
   peaks: ModelDayPeak[];
 }
 
-export interface Breadcrumb {
+interface Breadcrumb {
   name: string;
   path: string;
 }
@@ -178,12 +178,12 @@ function buildModelBlock(
  * or an alternate id that matches exactly one station. Null otherwise.
  */
 export async function resolveStationSlug(source: BuoyPageSource, slugOrId: string): Promise<string | null> {
-  const station = await orEmptyWhenMissing(() => source.getStationBySlug(slugOrId), null);
+  const station = await source.getStationBySlug(slugOrId);
   if (station?.duplicate_of) {
-    return (await orEmptyWhenMissing(() => source.getStationSlugById(station.duplicate_of as string), null)) ?? station.slug;
+    return (await source.getStationSlugById(station.duplicate_of as string)) ?? station.slug;
   }
   if (station) return station.slug;
-  const matches = await orEmptyWhenMissing(() => source.findStationsByAlternateId(slugOrId), []);
+  const matches = await source.findStationsByAlternateId(slugOrId);
   return matches.length === 1 ? matches[0].slug : null;
 }
 
@@ -196,14 +196,14 @@ async function loadHubLinks(source: BuoyPageSource, station: HubStation): Promis
   const regionPossible = Boolean(station.region && isCodeSlug(station.region.toLowerCase()));
   // A listed station is on its own hubs, so no read is needed.
   if (station.active && station.has_wave && !station.duplicate_of) return { country: true, region: regionPossible };
-  const listed = await orEmptyWhenMissing(() => source.listStations({ country }), []);
+  const listed = await source.listStations({ country });
   return {
     country: listed.length > 0,
     region: regionPossible && listed.some((candidate) => candidate.region === station.region),
   };
 }
 
-export function buildStationBreadcrumbs(
+function buildStationBreadcrumbs(
   station: Pick<WaveStationRow, "name" | "slug" | "country_code" | "region">,
   hubs: HubLinks,
 ): Breadcrumb[] {
@@ -231,15 +231,15 @@ export async function loadStationPage(
   slugOrId: string,
   now: Date,
 ): Promise<StationLookup> {
-  const station = await orEmptyWhenMissing(() => source.getStationBySlug(slugOrId), null);
+  const station = await source.getStationBySlug(slugOrId);
   if (!station) {
-    const matches = await orEmptyWhenMissing(() => source.findStationsByAlternateId(slugOrId), []);
+    const matches = await source.findStationsByAlternateId(slugOrId);
     if (matches.length === 1 && matches[0].slug !== slugOrId) return { kind: "redirect", slug: matches[0].slug };
     return { kind: "not-found" };
   }
   // The same buoy from a second source: send readers to the primary station's page.
   if (station.duplicate_of) {
-    const primarySlug = await orEmptyWhenMissing(() => source.getStationSlugById(station.duplicate_of as string), null);
+    const primarySlug = await source.getStationSlugById(station.duplicate_of as string);
     if (primarySlug && primarySlug !== station.slug) return { kind: "redirect", slug: primarySlug };
   }
   // Met-only stations have nothing to show. A station that once reported waves
