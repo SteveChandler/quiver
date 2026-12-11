@@ -88,7 +88,7 @@ test.describe('Prod Read-Only Guest UI', () => {
 
     const dialog = page.locator('[role="dialog"]').first();
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/join quiver|sign up/i).first()).toBeVisible();
+    await expect(dialog.getByText(/free account|sign up/i).first()).toBeVisible();
   });
 
   test('features page renders meaningful content', async ({ page }) => {

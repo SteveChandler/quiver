@@ -4,8 +4,6 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle } from "lucide-react";
 import { resolveConfirmNext } from "@/lib/auth/confirm-utils";
 import { leaveAuthPage } from "@/lib/auth/leave-auth-page";
 
@@ -86,16 +84,22 @@ function SignInPageContent() {
   };
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center">
+    // Deep Twilight stage with its top glow (app/styles/zine.css .zine-stage)
+    // behind the paper card. No `isolation` here: the alert below must stack
+    // above the dialog overlay.
+    <div className="flex min-h-screen w-full items-center justify-center bg-q-twilight bg-[radial-gradient(ellipse_at_top,rgba(60,70,160,0.35),transparent_60%)]">
       {/* Auth callback errors (e.g. expired magic link) rendered above the
           modal so they're visible when the modal opens. Shown only once —
           urlError is captured from the initial URL param before it's stripped. */}
       {urlError && (
         <div className="absolute top-8 left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-[60]">
-          <Alert variant="destructive" data-testid="auth-error-alert">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{humaniseAuthError(urlError)}</AlertDescription>
-          </Alert>
+          <div
+            role="alert"
+            data-testid="auth-error-alert"
+            className="border-2 border-stamp-red bg-q-cream px-3 py-2.5 text-sm text-ink"
+          >
+            {humaniseAuthError(urlError)}
+          </div>
         </div>
       )}
       <UnifiedAuthModal
@@ -118,10 +122,10 @@ export default function SignInPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen w-full items-center justify-center">
+        <div className="flex min-h-screen w-full items-center justify-center bg-q-twilight bg-[radial-gradient(ellipse_at_top,rgba(60,70,160,0.35),transparent_60%)]">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-gray-600">Loading...</p>
+            <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-b-2 border-q-orange"></div>
+            <p className="text-high">Loading...</p>
           </div>
         </div>
       }

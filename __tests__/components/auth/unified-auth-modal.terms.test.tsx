@@ -85,11 +85,11 @@ describe("UnifiedAuthModal Terms Consent — Passive Model", () => {
   });
 
   describe("Passive consent text in signup mode", () => {
-    it('shows passive consent text "By signing up, you agree to our"', () => {
+    it('shows passive consent text "By signing up, you agree to the"', () => {
       render(<UnifiedAuthModal {...defaultProps} />);
 
       expect(
-        screen.getByText(/By signing up, you agree to our/i)
+        screen.getByText(/By signing up, you agree to the/i)
       ).toBeInTheDocument();
     });
 
@@ -163,7 +163,7 @@ describe("UnifiedAuthModal Terms Consent — Passive Model", () => {
       render(<UnifiedAuthModal {...defaultProps} mode="login" />);
 
       expect(
-        screen.queryByText(/By signing up, you agree to our/i)
+        screen.queryByText(/By signing up, you agree to the/i)
       ).not.toBeInTheDocument();
     });
 
@@ -195,7 +195,7 @@ describe("UnifiedAuthModal Terms Consent — Passive Model", () => {
       );
 
       expect(
-        screen.getByText(/By signing up, you agree to our/i)
+        screen.getByText(/By signing up, you agree to the/i)
       ).toBeInTheDocument();
     });
 

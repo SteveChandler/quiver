@@ -5,6 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  paperInput,
+  paperLabel,
+  paperLink,
+  paperPill,
+  paperPillOrange,
+  paperPillPending,
+  paperPillPlain,
+} from "./paper-styles";
 
 /**
  * Email + password form view
@@ -45,10 +55,10 @@ export function EmailPasswordForm({
   onAcceptSuggestion,
 }: EmailPasswordFormProps) {
   return (
-    <div className="space-y-4 pt-2">
+    <div className="space-y-4">
       {mode === "signup" && (
         <div className="space-y-2">
-          <Label htmlFor="displayName">Your Name</Label>
+          <Label htmlFor="displayName" className={paperLabel}>Your Name</Label>
           <Input
             id="displayName"
             type="text"
@@ -57,12 +67,14 @@ export function EmailPasswordForm({
             onChange={(e) => onDisplayNameChange(e.target.value)}
             autoComplete="name"
             disabled={loading}
+            data-zine-input="true"
+            className={paperInput}
           />
         </div>
       )}
 
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email" className={paperLabel}>Email</Label>
         <Input
           id="email"
           type="email"
@@ -73,13 +85,15 @@ export function EmailPasswordForm({
           autoComplete="email"
           ref={emailInputRef}
           disabled={loading}
+          data-zine-input="true"
+          className={paperInput}
         />
         {emailSuggestion && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
+          <p className="text-sm text-ink">
             {emailSuggestion.suggestion}{" "}
             <button
               type="button"
-              className="underline font-medium hover:text-amber-700 dark:hover:text-amber-300 focus-ring"
+              className={paperLink}
               onClick={() => onAcceptSuggestion?.(emailSuggestion.suggestedEmail)}
             >
               Use {emailSuggestion.suggestedEmail}
@@ -89,7 +103,7 @@ export function EmailPasswordForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+        <Label htmlFor="password" className={paperLabel}>Password</Label>
         <Input
           id="password"
           type="password"
@@ -98,18 +112,20 @@ export function EmailPasswordForm({
           onKeyDown={(e) => e.key === "Enter" && !loading && onSubmit()}
           autoComplete={mode === "signup" ? "new-password" : "current-password"}
           disabled={loading}
+          data-zine-input="true"
+          className={paperInput}
         />
       </div>
 
       {/* Passive consent notice for signup — no checkbox, just informational text */}
       {mode === "signup" && (
-        <p className="text-xs text-muted-foreground">
-          By signing up, you agree to our{" "}
+        <p className="text-[13px] text-ink">
+          By signing up, you agree to the{" "}
           <a
             href="/terms"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline"
+            className={paperLink}
           >
             Terms
           </a>{" "}
@@ -118,27 +134,26 @@ export function EmailPasswordForm({
             href="/privacy"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline"
+            className={paperLink}
           >
             Privacy Policy
           </a>
+          .
         </p>
       )}
 
       <Button
         onClick={onSubmit}
-        className="w-full"
-        size="lg"
+        className={cn(paperPill, loading ? paperPillPending : paperPillOrange)}
         disabled={loading}
       >
-        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         {mode === "signup" ? "Sign up" : "Log in"}
       </Button>
 
       <Button
         onClick={onBack}
-        variant="ghost"
-        className="w-full"
+        className={cn(paperPill, paperPillPlain)}
         disabled={loading}
       >
         Back to options
