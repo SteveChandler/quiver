@@ -1,12 +1,17 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import posthog from "posthog-js";
 
 import { AndroidPlayHandoff } from "@/app/app/android-play-handoff";
+import {
+  _resetPostHogClientForTesting,
+  setClientPostHogTrackingAllowed,
+} from "@/lib/posthog-client";
 
-const mockTrack = jest.fn();
-
-jest.mock("@/lib/analytics", () => ({
-  track: (...args: unknown[]) => mockTrack(...args),
+jest.mock("posthog-js", () => ({
+  init: jest.fn(),
+  capture: jest.fn(),
+  opt_in_capturing: jest.fn(),
 }));
 
 jest.mock("@/lib/utils/visitor-id", () => ({
@@ -44,8 +49,23 @@ function fetchCalls(url: string): unknown[][] {
 }
 
 describe("AndroidPlayHandoff", () => {
+  const originalUrl = document.URL;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_test",
+    });
+    _resetPostHogClientForTesting();
+    window.history.replaceState(null, "", "/app?source=web_onboarding");
+    setClientPostHogTrackingAllowed(true);
+  });
+
+  afterEach(() => {
+    _resetPostHogClientForTesting();
+    window.history.replaceState(null, "", originalUrl);
+    jest.restoreAllMocks();
   });
 
   it("links to the attributed Play listing for app.quiversurf.surf", async () => {
@@ -70,7 +90,7 @@ describe("AndroidPlayHandoff", () => {
     );
   });
 
-  it("fires exactly one outbound store click with platform and placement", async () => {
+  it("captures one PostHog store click that the factory can attribute to /app", async () => {
     mockIssue(true);
     const user = userEvent.setup();
     render(<AndroidPlayHandoff attribution={ATTRIBUTION} />);
@@ -81,19 +101,21 @@ describe("AndroidPlayHandoff", () => {
     (global.fetch as jest.Mock).mockClear();
     link.addEventListener("click", (event) => event.preventDefault());
 
+    expect(posthog.capture).not.toHaveBeenCalled();
     await user.click(link);
 
-    expect(mockTrack).toHaveBeenCalledTimes(1);
-    expect(mockTrack).toHaveBeenCalledWith(
+    expect(posthog.capture).toHaveBeenCalledTimes(1);
+    expect(posthog.capture).toHaveBeenCalledWith(
       "android_install_cta_click",
       expect.objectContaining({
+        pathname: "/app",
         platform: "android",
         placement: "onboarding_payoff",
         destination_type: "google_play_store_listing",
         destination_status: "attributed_outbound",
       }),
     );
-    const [, payload] = mockTrack.mock.calls[0];
+    const [, payload] = jest.mocked(posthog.capture).mock.calls[0];
     expect(JSON.stringify(payload)).not.toContain("play.google.com");
     expect(JSON.stringify(payload)).not.toContain(TOKEN);
 
@@ -136,12 +158,17 @@ describe("AndroidPlayHandoff", () => {
     const link = screen.getByRole("link", { name: "Get it on Google Play" });
     link.addEventListener("click", (event) => event.preventDefault());
 
+    expect(posthog.capture).not.toHaveBeenCalled();
     await user.click(link);
 
-    expect(mockTrack).toHaveBeenCalledTimes(1);
-    expect(mockTrack).toHaveBeenCalledWith(
+    expect(posthog.capture).toHaveBeenCalledTimes(1);
+    expect(posthog.capture).toHaveBeenCalledWith(
       "android_install_cta_click",
-      expect.objectContaining({ destination_status: "unattributed_outbound" }),
+      expect.objectContaining({
+        pathname: "/app",
+        destination_type: "google_play_store_listing",
+        destination_status: "unattributed_outbound",
+      }),
     );
   });
 });
