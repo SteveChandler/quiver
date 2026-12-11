@@ -16,6 +16,7 @@ import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/s
 import { CARDINAL_TO_DEGREES } from "@/lib/domains/shared/angle-utils";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
 import {
+  selectPublicDecisionWindow,
   selectPublicHeadlineWaveHeight,
   type PublicForecastContextFacts,
   type PublicForecastReportFacts,
@@ -80,6 +81,28 @@ function formatExpiredWindow({ start, end, timezone }: ExpiredForecastWindow): s
   const endTime = formatTimeInTimezone(end, timezone).replace(/:00(?= [AP]M$)/, "");
   const samePeriod = startTime.slice(-2) === endTime.slice(-2);
   return `${day} · ${samePeriod ? startTime.slice(0, -3) : startTime}–${endTime}`;
+}
+
+/** True when the link's instant is inside the raw window that the resolved call selected. */
+function namesLinkedWindow(
+  linkedStart: string,
+  report: { bestWindowStart?: string | null; bestWindowEnd?: string | null } | null,
+): boolean {
+  const at = Date.parse(linkedStart);
+  const from = Date.parse(report?.bestWindowStart ?? "");
+  const to = Date.parse(report?.bestWindowEnd ?? "");
+  return [at, from, to].every(Number.isFinite) && at >= from && at < to;
+}
+
+/** True when the link's span [start, end] holds the deck's whole pair [windowStart, windowEnd]. */
+function linkSpanHoldsWindow(
+  linkedStart: string,
+  linkedEnd: string,
+  windowStart: string,
+  windowEnd: string,
+): boolean {
+  const [from, to, start, end] = [linkedStart, linkedEnd, windowStart, windowEnd].map(Date.parse);
+  return [from, to, start, end].every(Number.isFinite) && to > from && from <= start && end <= to;
 }
 
 function joinParts(parts: Array<string | null | undefined>): string | null {
@@ -184,13 +207,21 @@ export function PublicForecastAnswer({
   const waveHeight = selectPublicHeadlineWaveHeight(context, report);
   // Once the authenticated decision resolves, its selection owns the answer
   // deck. Before then, keep the crawlable public window as context only.
-  const [windowStart, windowEnd] = hasResolvedAuthenticatedDecision
-    ? [
-        decisionContext?.displayWindowStart ?? decisionReport.bestWindowStart,
-        decisionContext?.displayWindowEnd ?? decisionReport.bestWindowEnd,
-      ]
-    : [publicDecisionWindow?.start ?? null, publicDecisionWindow?.end ?? null];
+  const { start: windowStart, end: windowEnd } = hasResolvedAuthenticatedDecision
+    ? selectPublicDecisionWindow(decisionContext, decisionReport)
+    : { start: publicDecisionWindow?.start ?? null, end: publicDecisionWindow?.end ?? null };
   const hasDisplayedWindow = Boolean(windowStart && windowEnd);
+  // A link carries the raw selector window. The status line names the deck's
+  // pair, as the Best window row does, when the scoped call resolves to that
+  // window, or when the deck settles on the public call and the link span holds it.
+  const settledOnPublicCall = !hasResolvedAuthenticatedDecision && !authenticatedDecision.isLoading;
+  const [statusStart, statusEnd] =
+    (hasResolvedAuthenticatedDecision && selectedWindow && windowStart && windowEnd &&
+      namesLinkedWindow(selectedWindow, decisionReport)) ||
+    (settledOnPublicCall && selectedWindow && selectedEnd && windowStart && windowEnd &&
+      linkSpanHoldsWindow(selectedWindow, selectedEnd, windowStart, windowEnd))
+      ? [windowStart, windowEnd]
+      : [selectedWindow, selectedEnd];
   const decisionCall = decisionReport?.verdict
     ? getSurfCallVerdictCall(
         decisionReport.verdict,
@@ -311,10 +342,10 @@ export function PublicForecastAnswer({
         </p>
       ) : hasSelection ? (
         <p className="mt-3 text-base font-semibold" role="status">
-          {selectedWindow ? <>Selected comparison window: {formatBeachDateTime(selectedWindow, timezone, "EEE, MMM d")}{" · "}
-            {selectedEnd && Date.parse(selectedEnd) > Date.parse(selectedWindow)
-              ? formatTimeRangeInTimezone(selectedWindow, selectedEnd, timezone)
-              : formatBeachDateTime(selectedWindow, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
+          {statusStart ? <>Selected comparison window: {formatBeachDateTime(statusStart, timezone, "EEE, MMM d")}{" · "}
+            {statusEnd && Date.parse(statusEnd) > Date.parse(statusStart)
+              ? formatTimeRangeInTimezone(statusStart, statusEnd, timezone)
+              : formatBeachDateTime(statusStart, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
         </p>
       ) : null}
