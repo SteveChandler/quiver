@@ -2,7 +2,8 @@ import { getBeachesFromDb } from "@/lib/services/beach-query-service";
 import type { Beach } from "@/types/database";
 import {
   normalizeSearchText,
-  BEACH_ALIASES,
+  expandSearchWithAliases,
+  NORTH_COAST_ALIASES,
 } from "@/lib/utils/text-normalization";
 import { matchBeach } from "@/lib/utils/beach-search/match-beach";
 import { BeachRelevanceScorer } from "@/lib/utils/beach-search/beach-relevance-scorer";
@@ -27,9 +28,9 @@ export async function searchBeachesMultiple(
     console.log(`📊 Found ${allBeachesResult.data.length} beaches in database`);
 
     // Normalize search text and check for aliases
-    const normalizedSearch = normalizeSearchText(searchText);
-    const aliasTarget = BEACH_ALIASES[normalizedSearch] || null;
-    console.log(`🔧 Normalized search: "${normalizedSearch}"`, aliasTarget ? `(alias: ${aliasTarget})` : "");
+    const [normalizedSearch, ...targets] = expandSearchWithAliases(searchText);
+    const aliasTarget = targets.length === 1 ? targets[0] : null;
+    const exactAlias = Object.hasOwn(NORTH_COAST_ALIASES, normalizedSearch);
 
     // Initialize scorer
     const scorer = new BeachRelevanceScorer(normalizedSearch, aliasTarget);
@@ -37,6 +38,14 @@ export async function searchBeachesMultiple(
     // Find and score matches
     const scoredMatches = allBeachesResult.data
       .map((beach) => {
+        if (exactAlias) {
+          return normalizeSearchText(beach.name) === aliasTarget
+            ? scorer.score(beach, "alias-exact", 900)
+            : null;
+        }
+        if (targets.length > 1 && targets.includes(normalizeSearchText(beach.name))) {
+          return scorer.score(beach, "alias-exact", 900);
+        }
         const result = matchBeach(beach, normalizedSearch, aliasTarget);
         return result.matches
           ? scorer.score(beach, result.matchType!, result.score)
