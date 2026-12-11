@@ -59,11 +59,39 @@ describe("FAIR phrase parity", () => {
       for (let repeat = 0; repeat < 3; repeat += 1) {
         expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-18T00:00:00Z" })).toBe("Decent shot");
         expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-17T17:00:00-07:00" })).toBe("Decent shot");
-        expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-18T10:59:59.999Z" })).toBe("Decent shot");
-        expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-18T11:00:00Z" })).toBe("Could be fun");
+        expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-18T06:59:59.999Z" })).toBe("Decent shot");
+        expect(fairActionPhrase({ beachId: "beach-blacks", instantIso: "2026-10-18T07:00:00Z" })).toBe("Could be fun");
       }
     } finally {
       random.mockRestore();
+    }
+  });
+
+  it("keeps one phrase per local day from 5 AM to 9 PM, UTC-4 to UTC-10, all year", () => {
+    const beachIds = ["beach-blacks", "e5d99942-3d12-55eb-9354-5b771036b1a9", "f11ccd59-b778-4ea1-a8ff-88bffb447cd8"];
+    const mismatches: string[] = [];
+    for (const beachId of beachIds) {
+      for (let offsetHours = -4; offsetHours >= -10; offsetHours -= 1) {
+        for (let day = 0; day < 365; day += 1) {
+          const localMidnightMs = Date.UTC(2027, 0, 1 + day) - offsetHours * 3_600_000;
+          const noon = fairActionPhrase({ beachId, instantIso: new Date(localMidnightMs + 12 * 3_600_000).toISOString() });
+          for (const localMinute of [5 * 60, 7 * 60 - 1, 10 * 60 + 59, 20 * 60 + 59]) {
+            const instantIso = new Date(localMidnightMs + localMinute * 60_000).toISOString();
+            if (fairActionPhrase({ beachId, instantIso }) !== noon) mismatches.push(`${beachId} UTC${offsetHours} ${instantIso}`);
+          }
+        }
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it("gives a dawn call and a mid-morning call on one local day the same phrase", () => {
+    // Real local answers: Flagler Ave (FL) at 4 AM EST and 7 AM EST; Sandy Beach Rincon (PR) at 5 AM AST and 8 AM AST.
+    for (const [beachId, dawn, midMorning] of [
+      ["e5d99942-3d12-55eb-9354-5b771036b1a9", "2026-12-16T09:00:00Z", "2026-12-16T12:00:00Z"],
+      ["f11ccd59-b778-4ea1-a8ff-88bffb447cd8", "2026-12-14T09:00:00Z", "2026-12-14T12:00:00Z"],
+    ]) {
+      expect(fairActionPhrase({ beachId, instantIso: dawn })).toBe(fairActionPhrase({ beachId, instantIso: midMorning }));
     }
   });
 

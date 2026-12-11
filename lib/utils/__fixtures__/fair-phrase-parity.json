@@ -17,7 +17,7 @@
   {
     "beachId": "beach-blacks",
     "instantIso": "2026-10-18T10:59:59.000Z",
-    "phrase": "Decent shot"
+    "phrase": "Could be fun"
   },
   {
     "beachId": "beach-blacks",
@@ -67,7 +67,7 @@
   {
     "beachId": "pipeline",
     "instantIso": "2026-10-18T10:00:00.000Z",
-    "phrase": "Could be fun"
+    "phrase": "Fair shot"
   },
   {
     "beachId": "1a2b3c4d-0000-4000-8000-000000000001",
@@ -93,5 +93,35 @@
     "beachId": "ala-moana",
     "instantIso": "2026-10-18T18:00:00.000Z",
     "phrase": "Fair shot"
+  },
+  {
+    "beachId": "beach-blacks",
+    "instantIso": "2026-10-18T06:59:59.000Z",
+    "phrase": "Decent shot"
+  },
+  {
+    "beachId": "beach-blacks",
+    "instantIso": "2026-10-18T07:00:00.000Z",
+    "phrase": "Could be fun"
+  },
+  {
+    "beachId": "e5d99942-3d12-55eb-9354-5b771036b1a9",
+    "instantIso": "2026-12-16T09:00:00.000Z",
+    "phrase": "Could be fun"
+  },
+  {
+    "beachId": "e5d99942-3d12-55eb-9354-5b771036b1a9",
+    "instantIso": "2026-12-16T12:00:00.000Z",
+    "phrase": "Could be fun"
+  },
+  {
+    "beachId": "f11ccd59-b778-4ea1-a8ff-88bffb447cd8",
+    "instantIso": "2026-12-14T09:00:00.000Z",
+    "phrase": "Could be fun"
+  },
+  {
+    "beachId": "f11ccd59-b778-4ea1-a8ff-88bffb447cd8",
+    "instantIso": "2026-12-14T12:00:00.000Z",
+    "phrase": "Could be fun"
   }
 ]
