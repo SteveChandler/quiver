@@ -75,6 +75,7 @@ export function TodaySurfCall({
     tierWindowStart && deckWindowStart ? deckWindowStart : tierWindowStart,
     beachTimezone,
     tierSlice?.trail,
+    surfCallReport.waveHeightExceedsSkill === true,
   );
   const call = getSurfCallVerdictCall(
     verdict,
@@ -502,6 +503,7 @@ function buildDisplayTrail(
   windowStart: string | null | undefined,
   timezone: string | null | undefined,
   trailOverride?: string | null,
+  waveHeightExceedsSkill = false,
 ): string | null {
   const normalizedTrailOverride = normalizeTrailOverride(verdict, trailOverride);
   if (normalizedTrailOverride && isNonTimeTrailOverride(normalizedTrailOverride)) {
@@ -511,7 +513,8 @@ function buildDisplayTrail(
   const formattedWindow = formatWindow(windowStart, timezone);
   if (verdict === "YES") return formattedWindow ? `BEST AT ${formattedWindow}` : null;
   if (verdict === "MAYBE") return formattedWindow ? `TRY AT ${formattedWindow}` : "KEEP WATCHING";
-  return "WAIT FOR SWELL";
+  // The reason says the surf is above the skill range; asking for swell would contradict it.
+  return waveHeightExceedsSkill ? "TOO BIG" : "WAIT FOR SWELL";
 }
 
 function formatWindow(
