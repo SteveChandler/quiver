@@ -66,6 +66,8 @@ interface BeachSearchAutocompleteProps {
    * used to distinguish where a search originated.
    */
   source?: string;
+  /** Text for a search with no match. Defaults to naming the query. */
+  emptyMessage?: string;
 }
 
 /**
@@ -87,6 +89,7 @@ export function BeachSearchAutocomplete({
   maxResults = 5,
   initialValue = "",
   onFallback,
+  emptyMessage,
   requireExplicitSelection = false,
   autoNavigateSingleResult = true,
   onQueryChange,
@@ -279,7 +282,7 @@ export function BeachSearchAutocomplete({
           {!loading && !error && suggestions.length === 0 && (
             <div className="py-6 px-4 text-center">
               <p className="text-sm text-muted-foreground">
-                No beaches found matching &quot;{query}&quot;
+                {emptyMessage ?? <>No beaches found matching &quot;{query}&quot;</>}
               </p>
               <Link
                 href="/beaches/usa"

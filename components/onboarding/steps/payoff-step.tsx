@@ -17,6 +17,17 @@ import { toast } from 'sonner';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { LEVEL_THRESHOLDS } from '@/lib/gamification/constants';
 import { WaveParticles } from '../wave-particles';
+import {
+  PostSignupHandoffPanel,
+  type PostSignupHandoffCloseMethod,
+} from '../post-signup-handoff-panel';
+import {
+  getPostSignupHandoffPlatform,
+  isPostSignupHandoffEnabled,
+  usableConditionChips,
+  type PostSignupHandoffPlatform,
+} from '@/lib/app-store/post-signup-handoff';
+import { isStandaloneDisplay } from '@/lib/app-store/install-bar';
 import type { Profile } from '@/types/database';
 import type { ClientBeachDailyIntel } from '@/lib/data/client';
 
@@ -96,6 +107,8 @@ export function PayoffStep() {
   const reducedMotion = useReducedMotion();
 
   const [isSaving, setIsSaving] = useState(false);
+  const [handoffPlatform, setHandoffPlatform] =
+    useState<PostSignupHandoffPlatform>('none');
   const [intel, setIntel] = useState<ClientBeachDailyIntel | null>(null);
   const [intelLoading, setIntelLoading] = useState(true);
 
@@ -298,6 +311,23 @@ export function PayoffStep() {
       setIsSaving(false);
     }
 
+    // The app handoff opens only after a successful save, so the app finds the
+    // home beach and onboarding_completed_at on the profile at sign-in.
+    if (!isDebugOnboarding && isPostSignupHandoffEnabled() && !isStandaloneDisplay()) {
+      const platform = getPostSignupHandoffPlatform(
+        navigator.userAgent,
+        navigator.maxTouchPoints
+      );
+      if (platform !== 'none') {
+        setHandoffPlatform(platform);
+        return;
+      }
+    }
+
+    closeOnboarding(true);
+  };
+
+  const closeOnboarding = (refresh: boolean) => {
     // Close the dialog. The OnboardingDialog's stale-close effect is guarded to not
     // fire on PayoffStep, so we drive the close explicitly via completeOnboarding() here.
     completeOnboarding();
@@ -305,9 +335,25 @@ export function PayoffStep() {
     // Refresh cached forecasts so they pick up the new profile context, but DO NOT
     // navigate away from the page the user signed up on. Product intent: keep the
     // user on /map, /beach/:slug, or wherever they were when the dialog appeared.
-    router.refresh();
+    if (refresh) router.refresh();
 
     toast.success('Welcome to Quiver!');
+  };
+
+  const handleHandoffClose = (method: PostSignupHandoffCloseMethod) => {
+    track('onboarding_step', {
+      metadata: {
+        step: 'app_handoff_closed',
+        step_name: 'app_handoff_closed',
+        reason: `${method}:${handoffPlatform}`,
+      },
+      debounceMs: 0,
+    });
+    // The Android CTA navigates away (/android-beta, or /app with the Play
+    // flag on); a refresh would race it.
+    const navigatesInApp = method === 'cta' && handoffPlatform === 'android';
+    setHandoffPlatform('none');
+    closeOnboarding(!navigatesInApp);
   };
 
   const formatTime = (time: string | null) => {
@@ -329,9 +375,40 @@ export function PayoffStep() {
     ? formatCurrentIntelWaveHeightLabel(intel)
     : null;
   const kookTitle = LEVEL_THRESHOLDS[0].title;
+  // The chips repeat exactly what this step's conditions card shows.
+  const handoffChips = usableConditionChips(
+    intel
+      ? recommendationHeld
+        ? [
+            currentWaveHeightLabel,
+            intel.wind_speed_mph != null
+              ? `${intel.wind_speed_mph}mph ${intel.wind_direction_text ?? ''}`
+              : null,
+          ]
+        : [
+            formatIntelWaveHeightLabel(intel),
+            intel.wind_quality && intel.wind_speed_mph !== null
+              ? `${intel.wind_quality} ${intel.wind_speed_mph}mph`
+              : null,
+          ]
+      : [
+          forecastPreview?.wave_height,
+          forecastPreview?.wind_speed || forecastPreview?.wind_direction
+            ? `${forecastPreview?.wind_speed ?? ''} ${forecastPreview?.wind_direction ?? ''}`
+            : null,
+        ]
+  );
 
   return (
     <div className="relative space-y-5" data-testid="payoff-step">
+      {handoffPlatform !== 'none' && (
+        <PostSignupHandoffPanel
+          platform={handoffPlatform}
+          beachName={data.homeBeachName ?? null}
+          chips={handoffChips}
+          onClose={handleHandoffClose}
+        />
+      )}
       {/* Ambient wave particles behind content */}
       <WaveParticles />
 

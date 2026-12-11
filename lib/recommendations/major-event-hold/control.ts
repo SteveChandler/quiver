@@ -23,6 +23,7 @@ import type {
   RegionalRecommendationHoldRecord,
   SafetyCohort,
 } from "./types";
+import { isRecord } from "@/lib/utils/guards";
 
 const UUID_SCHEMA = z
   .string()
@@ -258,10 +259,6 @@ function canonicalIso(value: string): string {
 
 function sorted<T extends string>(values: readonly T[]): T[] {
   return [...values].sort();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parseManualHoldCommand(input: unknown): ManualHoldCommand {

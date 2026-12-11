@@ -219,13 +219,21 @@ export function buildWeeklySeoComparison(
       countTop100(previous.dataforseo.googleRankings),
       "checks",
     );
-    addMetric(
-      metrics,
-      "DataForSEO ASO top-100 checks",
-      countTop100(current.dataforseo.asoRankings),
-      countTop100(previous.dataforseo.asoRankings),
-      "checks",
-    );
+    // One metric for each store. A store without rows in one of the two
+    // reports has no baseline: a mixed count shows the first Android week as
+    // a jump, and a failed store pull as a fall.
+    for (const platform of ["ios", "android"] as const) {
+      const currentRows = current.dataforseo.asoRankings.filter((row) => row.platform === platform);
+      const previousRows = previous.dataforseo.asoRankings.filter((row) => row.platform === platform);
+      if (currentRows.length === 0 || previousRows.length === 0) continue;
+      addMetric(
+        metrics,
+        `DataForSEO ASO top-100 checks (${platform})`,
+        countTop100(currentRows),
+        countTop100(previousRows),
+        "checks",
+      );
+    }
   }
 
   if (metrics.length === 0) return undefined;
@@ -331,13 +339,24 @@ function renderWebSeo(gsc?: GscExportInput, vercel?: VercelExportInput): string 
     rows.push("- GSC export unavailable.");
   }
   if (vercel) {
-    rows.push(`- Vercel raw pageviews: ${vercel.rawPageViews}; adjusted pageviews: ${vercel.adjustedPageViews}; bot-path views removed: ${vercel.botPageViews}.`);
+    rows.push(`- Vercel raw pageviews: ${vercel.rawPageViews}; adjusted pageviews: ${vercel.adjustedPageViews}; bot-path views removed: ${vercel.botPageViews}${renderBurstFilter(vercel)}.`);
     rows.push(`- Top page: ${vercel.pages[0]?.path ?? "none available"}.`);
     rows.push(`- Top referrer: ${vercel.referrers[0]?.referrer ?? "none available"}.`);
   } else {
     rows.push("- Vercel export unavailable.");
   }
   return rows.join("\n");
+}
+
+function renderBurstFilter(vercel: VercelExportInput): string {
+  if (vercel.burstFilteredPageViews === undefined) return "";
+  const bursts = vercel.bursts ?? [];
+  const excluded = bursts.length === 0
+    ? "no country bursts excluded"
+    : `excluded country bursts: ${bursts
+      .map((burst) => `${burst.country} ${burst.pageViews} vs ${burst.baselinePageViews} prior week`)
+      .join(", ")}`;
+  return `; burst-filtered pageviews: ${vercel.burstFilteredPageViews} (${excluded})`;
 }
 
 function renderKeywordMovement(
@@ -829,18 +848,26 @@ function renderDataForSeoAsoRanks(dataforseo?: DataForSeoExportInput): string[] 
   if (!dataforseo || dataforseo.asoRankings.length === 0) return [];
   const ambiguousRanks = dataforseo.asoRankings.filter((rank) => isAmbiguousAsoBrandKeyword(rank.keyword));
   const cleanRanks = dataforseo.asoRankings.filter((rank) => !isAmbiguousAsoBrandKeyword(rank.keyword));
-  const found = cleanRanks.filter((rank) => rank.quiverRank !== null);
+  // One block for each store. A new listing ranks low, so one shared list of
+  // the best eight rows would show only the older store.
+  const platforms = [...new Set(cleanRanks.map((rank) => rank.platform))];
   return [
-    `- DataForSEO ASO rank checks: ${found.length}/${cleanRanks.length} clean tracked store searches found Quiver in the top ${cleanRanks[0]?.depth ?? dataforseo.asoRankings[0]?.depth ?? 100}.`,
-    ...cleanRanks
-      .slice()
-      .sort((a, b) => (a.quiverRank ?? 999) - (b.quiverRank ?? 999))
-      .slice(0, 8)
-      .map((rank) => {
-        const quiver = rank.quiverRank === null ? "not top 100" : `rank ${rank.quiverRank}`;
-        const leader = rank.topCompetitors[0]?.app ? `; leader=${rank.topCompetitors[0]?.app}` : "";
-        return `- DataForSEO ${rank.platform}: "${rank.keyword}" - Quiver ${quiver}${leader}.`;
-      }),
+    ...platforms.flatMap((platform) => {
+      const ranks = cleanRanks.filter((rank) => rank.platform === platform);
+      const found = ranks.filter((rank) => rank.quiverRank !== null);
+      return [
+        `- DataForSEO ASO rank checks: ${found.length}/${ranks.length} clean tracked store searches found Quiver in the top ${ranks[0]?.depth ?? 100} (${platform}).`,
+        ...ranks
+          .slice()
+          .sort((a, b) => (a.quiverRank ?? 999) - (b.quiverRank ?? 999))
+          .slice(0, 8)
+          .map((rank) => {
+            const quiver = rank.quiverRank === null ? "not top 100" : `rank ${rank.quiverRank}`;
+            const leader = rank.topCompetitors[0]?.app ? `; leader=${rank.topCompetitors[0]?.app}` : "";
+            return `- DataForSEO ${rank.platform}: "${rank.keyword}" - Quiver ${quiver}${leader}.`;
+          }),
+      ];
+    }),
     ...ambiguousRanks.map((rank) => {
       const leader = rank.topCompetitors[0]?.app ?? "unknown";
       return `- Ambiguous ASO keyword excluded: "${rank.keyword}"; top result=${leader}.`;

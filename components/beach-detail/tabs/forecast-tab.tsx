@@ -19,16 +19,21 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { Beach } from "@/types/database";
+import {
+  beachDisplaySwellWindow,
+  displaySwellPeriodSeconds,
+  resolveDisplaySwell,
+} from "@/lib/domains/conditions/display-swell";
+import { degreeToCardinal } from "@/lib/utils/geo-utils";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import type { BeachForecastMetadata } from "@/hooks/use-beach-detail-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
-import { useConditionIntelligence } from "@/hooks/use-condition-intelligence";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
-import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { useDynamicTide } from "@/hooks/use-dynamic-tide";
 import { useSunTimes } from "@/hooks/use-sun-times";
 import { TideConditionsCard } from "@/components/beach-detail/tide-conditions-card";
@@ -52,7 +57,6 @@ import { TideChartSection } from "@/components/beach-detail/tide-chart-section";
 import { useAuth } from "@/context/auth-context";
 import { useOptionalProfileContext } from "@/context/profile-context";
 import { ForecastFeedbackCapture } from "@/components/forecast/forecast-feedback-capture";
-import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 
 const ConditionsOverview = dynamic(
   () =>
@@ -67,8 +71,6 @@ interface ForecastTabProps {
   forecasts: EnhancedForecastEntity[];
   /** Rows to the stored horizon, read only by the ECMWF outlook. Defaults to `forecasts`. */
   outlookForecasts?: EnhancedForecastEntity[];
-  /** True until the forecast fetch settles, so an empty array is not read as "no forecast". */
-  forecastsLoading?: boolean;
   currentForecast: EnhancedForecastEntity | null;
   forecastMetadata?: BeachForecastMetadata | null;
   beachTimezone?: string | null;
@@ -82,7 +84,6 @@ export function ForecastTab({
   beach,
   forecasts,
   outlookForecasts,
-  forecastsLoading = false,
   currentForecast,
   forecastMetadata,
   beachTimezone,
@@ -99,25 +100,32 @@ export function ForecastTab({
   const profileExperienceLevel = profileContext?.profile?.experience_level ?? null;
   const {
     isProvided: hasHeroDecision,
+    expiredWindow,
     isLoading: decisionLoading,
     report: decisionReport,
+    context: decisionContext,
   } = useAuthenticatedForecastDecision();
   // The provider resolves a render before BeachDetailClient copies its report
   // down into surfCall; until they match, the final card is still on its way.
   const surfCallLoading =
     decisionLoading || (hasHeroDecision && decisionReport !== (surfCall ?? null));
+  // The answer deck prints this call's display window; the card prints the
+  // same pair, but only while its surfCall is that same report.
+  const surfCallDisplayWindow =
+    surfCall && decisionReport === surfCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
-  const selectedWindow = selectedDate ? null : normalizeForecastWindowParam(searchParams?.get("window"));
+  const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
 
   const [activeSubTab, setActiveSubTab] = useState<
     "today" | "tides" | "conditions"
-  >(defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
+  >(expiredWindow ? "today" : defaultSubTab || (selectedWindow || selectedDate ? "conditions" : "today"));
 
   useEffect(() => {
-    if (selectedDate || selectedWindow) setActiveSubTab("conditions");
-  }, [selectedDate, selectedWindow]);
+    if (expiredWindow) setActiveSubTab("today");
+    else if (selectedDate || selectedWindow) setActiveSubTab("conditions");
+  }, [expiredWindow, selectedDate, selectedWindow]);
 
   const horizonSelectedDate = selectedDate ?? getLocalDateString(
     selectedWindow ? new Date(selectedWindow) : new Date(), resolveBeachTimezone(beachTimezone),
@@ -172,30 +180,6 @@ export function ForecastTab({
   const outlookDays = useMemo(
     () => aggregateOutlookDays(outlookForecasts ?? forecasts, beachTimezone || beach.timezone || DEFAULT_TIMEZONE),
     [outlookForecasts, forecasts, beachTimezone, beach.timezone]
-  );
-
-  // Forecasts filtered by horizon strip selection
-  const selectedDateForecasts = useMemo(() => {
-    if (!horizonSelectedDate) return forecasts;
-    const tz = resolveBeachTimezone(beachTimezone);
-    return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === horizonSelectedDate);
-  }, [forecasts, horizonSelectedDate, beachTimezone]);
-
-  const todaysForecasts = useMemo(
-    () => {
-      const tz = resolveBeachTimezone(beachTimezone);
-      return forecasts.filter((f) => extractForecastDate(f.forecast_at, tz) === todayStr);
-    },
-    [forecasts, todayStr, beachTimezone]
-  );
-
-  // Condition Intelligence: scored windows, board pick, relative context
-  // Passing full forecasts so the hook can group by date and compute weekly context
-  const conditionIntel = useConditionIntelligence(
-    forecasts,
-    beach,
-    beachTimezone,
-    profileExperienceLevel
   );
 
   // Dynamic tide computation (always fresh, relative to now)
@@ -376,8 +360,18 @@ export function ForecastTab({
     return formatTimeString(currentForecast?.next_tide_time, currentForecast?.next_tide_at);
   };
 
-  const snapshotSwellPeriod = formatMetric(currentForecast?.wave_period);
-  const snapshotDirection = currentForecast?.wave_direction ?? "—";
+  // quiver#644: the Swell line and the Swell Direction tile name the display swell, the
+  // partition the score reads, so the card cannot show two directions for one swell.
+  const currentDisplaySwell = currentForecast
+    ? resolveDisplaySwell(currentForecast, beachDisplaySwellWindow(beach))
+    : null;
+  const currentSwellDirection = currentDisplaySwell?.directionDeg != null
+    ? degreeToCardinal(currentDisplaySwell.directionDeg)
+    : null;
+  const snapshotSwellPeriod = formatMetric(
+    currentForecast ? displaySwellPeriodSeconds(currentForecast, beach) : null,
+  );
+  const snapshotDirection = currentSwellDirection ?? "—";
   const snapshotSwellDetails =
     snapshotSwellPeriod === "—"
       ? `— · ${snapshotDirection}`
@@ -563,7 +557,7 @@ export function ForecastTab({
                   <div className="relative rounded-[8px] border-2 border-[#11100D] bg-[#F8F0DF] p-2 shadow-[2px_2px_0_#11100D] sm:p-3">
                     <div className="mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#5F5646]">Swell Direction</div>
                     <div className="text-sm font-black text-[#11100D]">
-                      {currentForecast?.swell_1_direction ?? "—"}
+                      {currentSwellDirection ?? "—"}
                     </div>
                   </div>
 
@@ -618,52 +612,15 @@ export function ForecastTab({
 
           {/* Best Surf Window — authenticated users only. */}
           {user && !selectedWindow && surfCall?.verdict !== "NO" && (
-          <BestSurfWindow
-            beachId={beach.id}
-            beachName={beach.name}
-            beachTimezone={beachTimezone}
-            offshoreDeg={resolveOffshoreDeg(beach)}
-            forecasts={todaysForecasts}
-            surfCall={surfCall}
-            surfCallLoading={surfCallLoading}
-            forecastsLoading={forecastsLoading}
-            surfCallIsTomorrow={surfCallIsTomorrow}
-            windows={conditionIntel.windows.map((w) => ({
-              start: w.start.toISOString(),
-              end: w.end.toISOString(),
-              avgScore: w.avgScore ?? 0,
-              peakScore: w.peakScore,
-              character: w.character
-                ? { label: w.character.label, category: w.character.category }
-                : undefined,
-              reasons: [],
-            }))}
-            boardPick={
-              conditionIntel.boardPick
-                ? {
-                    boardName: conditionIntel.boardPick.boardName,
-                    boardType: conditionIntel.boardPick.boardType,
-                    reason: conditionIntel.boardPick.reason,
-                  }
-                : null
-            }
-            relativeContext={
-              conditionIntel.relativeContext
-                ? {
-                    isBestOfWeek: conditionIntel.relativeContext.isBestOfWeek,
-                    trend: conditionIntel.relativeContext.trend,
-                    incomingSwell:
-                      conditionIntel.relativeContext.incomingSwell
-                        ? {
-                            date: conditionIntel.relativeContext.incomingSwell.date,
-                            description:
-                              conditionIntel.relativeContext.incomingSwell.description,
-                          }
-                        : null,
-                  }
-                : undefined
-            }
-          />
+            <BestSurfWindow
+              beachId={beach.id}
+              beachName={beach.name}
+              beachTimezone={beachTimezone}
+              surfCall={surfCall}
+              surfCallLoading={surfCallLoading}
+              surfCallIsTomorrow={surfCallIsTomorrow}
+              displayWindow={surfCallDisplayWindow}
+            />
           )}
         </TabsContent>
 

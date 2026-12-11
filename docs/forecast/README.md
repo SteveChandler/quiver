@@ -143,8 +143,8 @@ approaches are:
 
 | Job | Path | Schedule | Function |
 | --- | --- | --- | --- |
-| Forecast sync | /api/cron/enhanced-forecast-sync-dispatch | Every 30 minutes (`0,30 * * * *`) | Updates one forecast shard per run |
-| Health check | /api/monitoring/forecast-health | Hourly at :12 (`12 * * * *`) | Monitors freshness and logs issues |
+| Forecast sync | /api/cron/enhanced-forecast-sync-dispatch?shard=N&shardCount=4 | 4 entries, one per shard; together every 30 minutes at :00 and :30 | Updates the shard in its URL |
+| Health check | /api/monitoring/forecast-health | Hourly at :17 (`17 * * * *`) | Monitors freshness and logs issues |
 
 ## Architecture
 
@@ -501,13 +501,14 @@ only the first index entry.
 ### Marine cron throughput
 
 The documented change is hourly with maxBeaches=130, previously every 3h with
-maxBeaches=60. It runs at :05, off the minute the hourly sends and enhanced
-dispatch run (2026-10-02: jobs sharing minute 0 saturated the database):
+maxBeaches=60. It runs at :37, after the minute-30 dispatch and outside the busy first
+quarter hour (2026-10-02: jobs sharing minute 0 saturated the database; 2026-12-05: the
+database stopped at 15:11 UTC with the refresh at :05):
 
 ~~~json
 {
   "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-  "schedule": "5 * * * *"
+  "schedule": "37 * * * *"
 }
 ~~~
 
@@ -659,7 +660,7 @@ Diagnosis:
    ~~~json
    {
      "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-     "schedule": "5 * * * *"
+     "schedule": "37 * * * *"
    }
    ~~~
 3. Check for execution timeouts in logs.
@@ -877,7 +878,7 @@ Disable health-check cron by removing this from vercel.json:
 ~~~json
 {
   "path": "/api/monitoring/forecast-health",
-  "schedule": "12 * * * *"
+  "schedule": "17 * * * *"
 }
 ~~~
 
@@ -903,24 +904,25 @@ if (process.env.DISABLE_MONITORING === 'true') {
 
 ## Cron architecture
 
-The enhanced forecast sync runs from one Vercel cron entry,
-`/api/cron/enhanced-forecast-sync-dispatch` (`0,30 * * * *`). Each run picks
-one of 4 shards from the current UTC time, so each shard runs about every
-2 hours. Each run refreshes up to `FORECAST_MAX_BEACHES_PER_RUN` (default 30)
+The enhanced forecast sync runs from 4 Vercel cron entries, one per shard:
+`/api/cron/enhanced-forecast-sync-dispatch?shard=N&shardCount=4`. Each shard
+runs every 2 hours; together the entries run at :00 and :30 of each hour.
+Each run refreshes up to `FORECAST_MAX_BEACHES_PER_RUN` (default 30)
 beaches of its shard, missing and stale first, and stays under Vercel's
-5-minute timeout. The shard comes from the wall-clock minute, so a run that
-starts 30 or more minutes late runs the next shard.
+5-minute timeout. The shard comes from the URL, so a late run still does its
+own shard. Until 2026-12-07 one `0,30 * * * *` entry took the shard from the
+wall-clock time, and a run 30 or more minutes late did a different shard.
 
 ### Sharded sync architecture
 
 ~~~text
 Vercel Cron Scheduler
-  └── /api/cron/enhanced-forecast-sync-dispatch (every 30 minutes)
+  └── /api/cron/enhanced-forecast-sync-dispatch?shard=N&shardCount=4 (4 entries)
 
 _shared.ts: runEnhancedForecastSync(request, { resolveShardFromTime: true })
   ├── Validates environment (production only)
   ├── Validates cron authentication
-  ├── Resolves the shard from the UTC hour and minute
+  ├── Reads the shard from the URL (no params: from the UTC hour and minute)
   └── Calls updateAllBeachForecasts()
 
 EnhancedForecastService.updateAllEnhancedForecasts()
@@ -933,7 +935,9 @@ EnhancedForecastService.updateAllEnhancedForecasts()
   └── Return summary (total, successful, failed)
 ~~~
 
-Shard mapping (UTC):
+Shard schedules (UTC). `ENHANCED_SHARD_SCHEDULES` in
+`lib/monitoring/sentry-cron.ts` holds the same schedules for the Sentry
+monitors `forecast-enhanced-shard-0` to `-3`:
 
 | UTC hour | Minute | Shard |
 | --- | --- | --- |
@@ -942,7 +946,8 @@ Shard mapping (UTC):
 | odd | 00 | 2 |
 | odd | 30 | 3 |
 
-To run one shard manually, call
+A dispatch call with no shard params uses the shard that this table gives
+for the current UTC time. To run one shard manually, call
 `/api/cron/enhanced-forecast-sync?shard=N&shardCount=4` with
 `Authorization: Bearer <CRON_SECRET>`.
 
@@ -954,7 +959,7 @@ app/api/cron/
 │   ├── route.ts          # Manual endpoint (GET/POST/HEAD, ?shard=N&shardCount=M)
 │   └── _shared.ts        # Shared handler logic
 └── enhanced-forecast-sync-dispatch/
-    └── route.ts          # Cron endpoint (resolves the shard from the time)
+    └── route.ts          # Cron endpoint (shard from the URL; no params: from the time)
 ~~~
 
 ### Cron environment variables

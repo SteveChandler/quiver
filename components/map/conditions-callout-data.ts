@@ -1,6 +1,7 @@
 import { mapSwellPartition } from "@/lib/domains/conditions/map-forecast";
 import type { SwellPartition } from "@/lib/domains/conditions/map-forecast";
 import type { Beach } from "@/types/database";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 const CONDITIONS_CALLOUT_COLORS = {
   s1: "#F78E42", // Charming Orange (brand)
@@ -16,13 +17,9 @@ export interface CalloutComponent {
   color: string;
 }
 
-function isReal(value: number | null | undefined): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
 function swellLabel(heightFt: number, periodS: number | null): string {
   const h = `${Math.round(heightFt * 10) / 10}ft`;
-  return isReal(periodS) && periodS > 0 ? `${h}, ${Math.round(periodS)}s` : h;
+  return isFiniteNumber(periodS) && periodS > 0 ? `${h}, ${Math.round(periodS)}s` : h;
 }
 
 export function resolveCalloutComponents(p: SwellPartition): CalloutComponent[] {
@@ -30,13 +27,13 @@ export function resolveCalloutComponents(p: SwellPartition): CalloutComponent[] 
   const out: CalloutComponent[] = [];
 
   const s1Dir = p.s1Dir;
-  if (isReal(s1Dir) && isReal(p.s1HeightFt) && p.s1HeightFt > 0) {
+  if (isFiniteNumber(s1Dir) && isFiniteNumber(p.s1HeightFt) && p.s1HeightFt > 0) {
     out.push({ kind: "s1", name: p.s1Source === "offshore" ? "OFFSHORE SWELL" : "SWELL", bearingDeg: s1Dir, label: swellLabel(p.s1HeightFt, p.s1PeriodS), color: CONDITIONS_CALLOUT_COLORS.s1 });
   }
-  if (isReal(p.s2Dir) && isReal(p.s2HeightFt) && p.s2HeightFt > 0) {
+  if (isFiniteNumber(p.s2Dir) && isFiniteNumber(p.s2HeightFt) && p.s2HeightFt > 0) {
     out.push({ kind: "s2", name: "SWELL 2", bearingDeg: p.s2Dir, label: swellLabel(p.s2HeightFt, p.s2PeriodS), color: CONDITIONS_CALLOUT_COLORS.s2 });
   }
-  if (isReal(p.windDir) && isReal(p.windMph) && p.windMph > 0) {
+  if (isFiniteNumber(p.windDir) && isFiniteNumber(p.windMph) && p.windMph > 0) {
     out.push({ kind: "wind", name: "WIND", bearingDeg: p.windDir, label: `${Math.round(p.windMph)} mph`, color: CONDITIONS_CALLOUT_COLORS.wind });
   }
   return out;
@@ -64,7 +61,7 @@ export function nearestBeachInBounds(
   let bestD = Infinity;
   const cosLat = Math.cos((lat * Math.PI) / 180);
   for (const beach of beaches) {
-    if (!isReal(beach.lat) || !isReal(beach.lon)) continue;
+    if (!isFiniteNumber(beach.lat) || !isFiniteNumber(beach.lon)) continue;
     if (!inBounds(beach.lon, beach.lat, bounds)) continue; // choose among visible beaches only
     const dLon = (beach.lon - lon) * cosLat; // correct for longitude convergence away from equator
     const dLat = beach.lat - lat;

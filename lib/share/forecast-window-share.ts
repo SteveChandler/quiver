@@ -7,6 +7,13 @@ import type { EvaluateMajorEventHoldCandidatesInput } from "@/lib/recommendation
 import type { MajorEventHoldCandidateDecision } from "@/lib/recommendations/major-event-hold/types";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import {
+  beachDisplaySwellWindow,
+  formatDisplaySwellPeriod,
+  resolveDisplaySwell,
+  type DisplaySwellRow,
+} from "@/lib/domains/conditions/display-swell";
+import { degreeToCardinal } from "@/lib/utils/geo-utils";
 
 type ConditionSegment = string | number | null | undefined;
 
@@ -52,6 +59,8 @@ interface ForecastWindowBeach {
   state?: string | null;
   country?: string | null;
   timezone?: string | null;
+  swell_window_center_deg?: number | null;
+  swell_window_halfwidth_deg?: number | null;
 }
 
 interface ForecastWindowShareDependencies {
@@ -291,22 +300,61 @@ function locationFromBeach(beach: ForecastWindowBeach): string | null {
   );
 }
 
+function finiteNumberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function displaySwellRow(forecast: Record<string, unknown>): DisplaySwellRow {
+  const text = (key: keyof DisplaySwellRow): string | null => cleanText(forecast[key]);
+  return {
+    data_source: text("data_source"),
+    wave_height: text("wave_height"),
+    wave_period: text("wave_period"),
+    wave_direction: text("wave_direction"),
+    wave_direction_om: finiteNumberOrNull(forecast.wave_direction_om) ?? text("wave_direction_om"),
+    swell_1_height: text("swell_1_height"),
+    swell_1_period: text("swell_1_period"),
+    swell_1_direction: text("swell_1_direction"),
+    swell_2_height: text("swell_2_height"),
+    swell_2_period: text("swell_2_period"),
+    swell_2_direction: text("swell_2_direction"),
+    wind_wave_height: text("wind_wave_height"),
+    wind_wave_period: text("wind_wave_period"),
+    wind_wave_direction: text("wind_wave_direction"),
+    swell_height_om: finiteNumberOrNull(forecast.swell_height_om),
+    swell_period_om: finiteNumberOrNull(forecast.swell_period_om),
+    swell_direction_om: finiteNumberOrNull(forecast.swell_direction_om),
+  };
+}
+
+/**
+ * The swell Beach Detail names for this row (`resolveDisplaySwell`): the dominant
+ * partition, then the CDIP and offshore checks (quiver#644). Period and direction
+ * come from that one resolution, so a shared link cannot name another swell.
+ */
+function shareSwellSegment(
+  forecast: Record<string, unknown>,
+  beach: ForecastWindowBeach,
+): string | null {
+  const display = resolveDisplaySwell(displaySwellRow(forecast), beachDisplaySwellWindow(beach));
+  const period = formatDisplaySwellPeriod(display.periodSeconds);
+  if (!period) return null;
+  return display.directionDeg === null
+    ? period
+    : `${period} ${degreeToCardinal(display.directionDeg)}`;
+}
+
 function forecastConditionSegments(
   forecast: Record<string, unknown>,
+  beach: ForecastWindowBeach,
 ): ConditionSegment[] {
-  const period = cleanText(forecast.swell_1_period);
-  const direction = cleanText(
-    forecast.swell_1_direction ?? forecast.wave_direction,
-  );
   const windSpeed = cleanText(forecast.wind_speed);
   const windDirection = cleanText(forecast.wind_direction);
   const tideHeight = cleanText(forecast.tide_height);
   const tideStatus = cleanText(forecast.tide_status)?.toLowerCase();
 
   return [
-    period
-      ? `${period.replace(/\s*s$/i, "")}s${direction ? ` ${direction}` : ""}`
-      : null,
+    shareSwellSegment(forecast, beach),
     windSpeed
       ? `${windSpeed}${/mph/i.test(windSpeed) ? "" : " mph"}${windDirection ? ` ${windDirection}` : ""}`
       : null,
@@ -331,7 +379,7 @@ async function defaultLoadForecast(
   const result = await supabase
     .from("enhanced_forecasts")
     .select(
-      "beach_id,forecast_at,wave_height,wave_height_om,swell_1_period,swell_1_direction,wave_direction,wind_speed,wind_direction,tide_height,tide_status,data_source",
+      "beach_id,forecast_at,wave_height,wave_height_om,wave_period,wave_direction,wave_direction_om,swell_1_height,swell_1_period,swell_1_direction,swell_2_height,swell_2_period,swell_2_direction,wind_wave_height,wind_wave_period,wind_wave_direction,swell_height_om,swell_period_om,swell_direction_om,wind_speed,wind_direction,tide_height,tide_status,data_source",
     )
     .eq("beach_id", beachId)
     .eq("forecast_at", forecastAt)
@@ -346,9 +394,22 @@ async function defaultLoadForecast(
     forecast_at: result.data.forecast_at,
     wave_height: result.data.wave_height,
     wave_height_om: result.data.wave_height_om,
+    wave_period: result.data.wave_period,
+    wave_direction: result.data.wave_direction,
+    wave_direction_om: result.data.wave_direction_om,
+    swell_1_height: result.data.swell_1_height,
     swell_1_period: result.data.swell_1_period,
     swell_1_direction: result.data.swell_1_direction,
-    wave_direction: result.data.wave_direction,
+    swell_2_height: result.data.swell_2_height,
+    swell_2_period: result.data.swell_2_period,
+    swell_2_direction: result.data.swell_2_direction,
+    wind_wave_height: result.data.wind_wave_height,
+    wind_wave_period: result.data.wind_wave_period,
+    wind_wave_direction: result.data.wind_wave_direction,
+    swell_height_om: result.data.swell_height_om,
+    swell_period_om: result.data.swell_period_om,
+    swell_direction_om: result.data.swell_direction_om,
+    data_source: result.data.data_source,
     wind_speed: result.data.wind_speed,
     wind_direction: result.data.wind_direction,
     tide_height: result.data.tide_height,
@@ -444,7 +505,7 @@ export async function loadForecastWindowShareMetadata(
       locationLabel: locationFromBeach(beach),
       timezone: beach.timezone,
       waveHeight: cleanText(forecast.wave_height ?? forecast.wave_height_om),
-      conditionSegments: forecastConditionSegments(forecast),
+      conditionSegments: forecastConditionSegments(forecast, beach),
       recommendationAllowed,
       now,
     });

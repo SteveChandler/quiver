@@ -14,7 +14,7 @@ import {
   IOOS_OBSERVATION_CONFIG,
   CanonicalVar,
 } from "@/lib/constants/ioos-config";
-import { EARTH_RADIUS_KM } from "@/lib/utils/geo-utils";
+import { haversineDistance } from "@/lib/utils/geo-utils";
 import { IOOSStation, IOOSObservation, PRIORITY_NETWORKS } from "@/types/ioos";
 import { ParsedObservation } from "@/lib/services/ioos";
 import { withObservedCron } from "@/lib/cron/observability";
@@ -214,7 +214,7 @@ async function syncStations(maxStations: number): Promise<StationSyncResult> {
 
       for (const beach of beaches || []) {
         if (beach.lat == null || beach.lon == null) continue;
-        const distance = calculateDistance(
+        const distance = haversineDistance(
           station.latitude,
           station.longitude,
           beach.lat,
@@ -667,32 +667,6 @@ async function syncObservations(
 
   result.duration_ms = Date.now() - startTime;
   return result;
-}
-
-/**
- * Calculate distance between two points using Haversine formula
- */
-function calculateDistance(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const R = EARTH_RADIUS_KM;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function toRad(deg: number): number {
-  return deg * (Math.PI / 180);
 }
 
 export const GET = withErrorNoStore(handleGet, "/api/cron/ioos-sync");

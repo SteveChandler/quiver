@@ -5,6 +5,7 @@
 
 import type { SurfIntentSlug } from "@/lib/data/surf-spots";
 import { getRegionalData } from "@/lib/seo/regional-surf-data";
+import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import { describeWaterFeel, formatWetsuitPhrase, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 
 interface FAQItem {
@@ -91,8 +92,8 @@ export function generateIntentFAQ(
       {
         question: `What is the water temperature in ${locationName} right now?`,
         answer: regional
-          ? `Water temperatures in ${locationName} vary by season, ranging from ${regional.waterTempRange}\u00B0F. Check Quiver's live water temperature data for real-time readings at specific surf spots. Temperatures are typically warmest around ${regional.warmestMonth} and coldest in ${regional.coldestMonth}.`
-          : `Water temperatures in ${locationName} vary by season. Check Quiver's live water temperature data for real-time readings at specific surf spots. Temperatures are typically warmest in late summer (68-72\u00B0F) and coldest in winter (55-60\u00B0F).`,
+          ? `Water temperatures in ${locationName} vary by season, ranging from ${regional.waterTempRange}\u00B0F. ${WATER_TEMP_SOURCE_OVERVIEW} Temperatures are typically warmest around ${regional.warmestMonth} and coldest in ${regional.coldestMonth}.`
+          : `Water temperatures in ${locationName} vary by season. ${WATER_TEMP_SOURCE_OVERVIEW} Temperatures are typically warmest in late summer (68-72\u00B0F) and coldest in winter (55-60\u00B0F).`,
       },
       {
         question: `Does ${locationName} get warm enough to surf without a wetsuit?`,
@@ -158,7 +159,7 @@ function liveWaterTempFAQs(locationName: string, tempF: number, seasonal: FAQIte
     },
     {
       question: rightNowQuestion,
-      answer: `${locationName} water is ${tempF}°F today. Readings differ from beach to beach and through the day, so check the per-beach temperatures on this page before you go.`,
+      answer: `${locationName} water is ${tempF}°F today. ${WATER_TEMP_SOURCE_OVERVIEW}`,
     },
     ...seasonal.filter((item) => item.question !== rightNowQuestion),
   ];

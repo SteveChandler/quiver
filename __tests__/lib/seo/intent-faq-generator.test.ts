@@ -11,7 +11,9 @@ describe("generateIntentFAQ water-temp", () => {
     });
     const rightNow = faqs.filter((faq) => faq.question === "What is the water temperature in San Diego right now?");
     expect(rightNow).toHaveLength(1);
-    expect(rightNow[0].answer).toMatch(/^San Diego water is 64°F today\./);
+    expect(rightNow[0].answer).toBe(
+      "San Diego water is 64°F today. Water temperatures come from the nearest NOAA station or water sensor, or a seasonal estimate where none is in range.",
+    );
     expect(faqs.some((faq) => faq.question === "What wetsuit do I need for San Diego?")).toBe(true);
   });
 
@@ -19,6 +21,8 @@ describe("generateIntentFAQ water-temp", () => {
     const faqs = generateIntentFAQ("water-temp", "San Diego", [], "ca");
 
     expect(faqs.some((faq) => faq.question.startsWith("Is the water cold"))).toBe(false);
-    expect(faqs.find((faq) => faq.question.endsWith("right now?"))?.answer).not.toMatch(/today/);
+    const answer = faqs.find((faq) => faq.question.endsWith("right now?"))?.answer;
+    expect(answer).toContain("a seasonal estimate where none is in range");
+    expect(answer).not.toMatch(/today|real-time readings/);
   });
 });

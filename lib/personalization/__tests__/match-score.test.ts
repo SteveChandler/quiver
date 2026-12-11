@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RecommendedBoard } from "@/lib/scoring/personal-board";
 import {
+  NEW_BREAK_TYPE_BODY,
   STARTER_MATCH_BODY,
   getPersonalizationMatchScore,
   resolveMatchScoreState,
@@ -16,7 +17,7 @@ const forecast = {
 };
 const boardPick: RecommendedBoard = {
   id: "board-1", name: "CI Mid 7'0\"", type: "mid-length", boardClass: "mid-length",
-  reason: "CI Mid fits these conditions; limited similar session history", alternates: [],
+  reason: "CI Mid fits these conditions; limited similar session history", alternates: [], runnerUp: null,
 };
 
 function makeSupabaseStub(
@@ -298,6 +299,103 @@ describe("resolveMatchScoreState", () => {
     ).toMatchObject({
       state: "avoidance_learned",
       score: null,
+    });
+  });
+
+  describe("neutral profile at a break type with no good or bad session", () => {
+    const NEW_BREAK_TEXT =
+      "Not enough rated sessions at this kind of break yet. Rate one here and this gets personal.";
+    const OLD_TEXT =
+      "We know what you tend to avoid. Rate a few good sessions to sharpen your match.";
+
+    it("exports the approved text", () => {
+      expect(NEW_BREAK_TYPE_BODY).toBe(NEW_BREAK_TEXT);
+    });
+
+    it("shows the new text with a null score and the unchanged label", () => {
+      expect(
+        resolveMatchScoreState({
+          eligibilitySource: "entitlement",
+          forecast,
+          rpcResult: {
+            state: "avoidance_learned",
+            score: null,
+            fit_label: "Need a few more ratings",
+            reason_bullets: [OLD_TEXT],
+            sessions_in_profile: 5,
+            profile_kind: "neutral",
+          },
+        }),
+      ).toMatchObject({
+        state: "avoidance_learned",
+        score: null,
+        fit_label: "Need a few more ratings",
+        reason_bullets: [NEW_BREAK_TEXT],
+        session_count: 5,
+        sessions_needed: 0,
+        quality_band: "mixed_signal",
+        reason_type: "avoidance_learning",
+        profile_kind: "neutral",
+      });
+    });
+
+    it("keeps the score null when a neutral result carries a number", () => {
+      expect(
+        resolveMatchScoreState({
+          eligibilitySource: "entitlement",
+          forecast,
+          rpcResult: {
+            state: "avoidance_learned",
+            score: 6.4,
+            fit_label: "Based on your skill + this spot",
+            sessions_in_profile: 12,
+            profile_kind: "neutral",
+          },
+        }),
+      ).toMatchObject({
+        state: "avoidance_learned",
+        score: null,
+        fit_label: "Need a few more ratings",
+        reason_bullets: [NEW_BREAK_TEXT],
+      });
+    });
+
+    it("keeps the avoidance text and a null score for no_positive_sessions", () => {
+      expect(
+        resolveMatchScoreState({
+          eligibilitySource: "entitlement",
+          forecast,
+          rpcResult: {
+            state: "avoidance_learned",
+            score: null,
+            fit_label: "Need a few more ratings",
+            session_count: 8,
+            sessions_needed: 0,
+            reason: "no_positive_sessions",
+            profile_kind: "neutral",
+          },
+        }),
+      ).toMatchObject({
+        state: "avoidance_learned",
+        score: null,
+        fit_label: "Need a few more ratings",
+        reason_bullets: [OLD_TEXT],
+      });
+    });
+
+    it("keeps the avoidance text for avoidance_learned with no profile_kind and no reason", () => {
+      expect(
+        resolveMatchScoreState({
+          eligibilitySource: "entitlement",
+          forecast,
+          rpcResult: { state: "avoidance_learned", score: null, sessions_in_profile: 7 },
+        }),
+      ).toMatchObject({
+        state: "avoidance_learned",
+        score: null,
+        fit_label: "Need a few more ratings",
+        reason_bullets: [OLD_TEXT],
+      });
     });
   });
 

@@ -1,3 +1,4 @@
+import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -161,11 +162,6 @@ function normalizeTide(value: unknown): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
-function angularDistance(a: number, b: number): number {
-  const diff = Math.abs(normalizeDegrees(a) - normalizeDegrees(b));
-  return Math.min(diff, 360 - diff);
-}
-
 function isCompleted(status: string | null): boolean {
   return status === 'completed';
 }
@@ -247,7 +243,7 @@ function rowMatchesForecastCondition(
 
   const rowWindDirection = parseDirectionDegrees(row.wind_direction);
   if (rowWindDirection !== null && target.windDirection !== null) {
-    comparisons.push(angularDistance(rowWindDirection, target.windDirection) <= 45);
+    comparisons.push(angleDifference(rowWindDirection, target.windDirection) <= 45);
   }
 
   const rowTide = normalizeTide(row.tide_status);

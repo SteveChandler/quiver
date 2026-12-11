@@ -56,12 +56,17 @@ import {
 import { getBeachesByIntentAndCity } from "@/actions/beach/beach-query-actions";
 import {
   getCityIntentDataAvailability,
+  getCityTideDataExpanded,
+  getCityWaterTempExpanded,
   getCityWaterTempHistory,
 } from "@/actions/forecast/intent-forecast-actions";
 import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
 import { getBeginnerBeachesWithEditorial } from "@/actions/beginner/beginner-actions";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
 import { WaterTempOverviewSection } from "@/components/intent/water-temp-overview-section";
+import { WaterTempPageContent } from "@/components/intent/water-temp-page-content";
+import { WaterTempDatasetSchema } from "@/components/seo/water-temp-dataset-schema";
+import { WebPageSchema } from "@/components/seo/web-page-schema";
 
 type OverviewElement = ReactElement<ComponentProps<typeof WaterTempOverviewSection>>;
 
@@ -75,7 +80,7 @@ function findOverview(node: ReactNode): OverviewElement | undefined {
 }
 
 const playaParams = { intent: "water-temp", city: "playa-del-rey" };
-const noReadingLine = "No live water temperature reading right now. Check back for the next update.";
+const noReadingLine = "No water reading near Playa Del Rey right now. Check back for the next update.";
 
 describe("city intent indexability", () => {
   beforeEach(() => {
@@ -105,6 +110,8 @@ describe("city intent indexability", () => {
       data: [{ id: "dockweiler", name: "Dockweiler", slug: "dockweiler", city: "Playa Del Rey", state: "CA", country: "USA", lat: 33.94, lon: -118.44 }],
     });
     (getCityIntentDataAvailability as jest.Mock).mockResolvedValue("available");
+    (getCityWaterTempExpanded as jest.Mock).mockResolvedValue(null);
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue(null);
     (getCityWaterTempHistory as jest.Mock).mockResolvedValue({ currentTemp: 76, points: [{ date: "2026-10-11", tempF: 76 }], beachName: "Dockweiler" });
     (getCityEditorialContent as jest.Mock).mockResolvedValue(null);
   });
@@ -124,6 +131,46 @@ describe("city intent indexability", () => {
     });
 
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it.each([
+    ["koloa", "Koloa", "HI", "koloa-hi"],
+    ["newport", "Newport", "OR", "newport-or"],
+    ["santa-cruz", "Santa Cruz", "CA", "santa-cruz"],
+    ["koloa-hi", "Koloa", "HI", "koloa-hi"],
+  ])("canonicals /water-temp/%s to the resolved city slug", async (citySlug, cityName, state, canonicalSlug) => {
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName, state, stateName: state, totalBeaches: 3, beginnerCount: 1, intermediateCount: 2, advancedCount: 0, beaches: [], centerLat: 21.9, centerLon: -159.5 },
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "water-temp", city: citySlug }),
+    });
+
+    expect(new URL(String(metadata.alternates?.canonical)).pathname).toBe(`/water-temp/${canonicalSlug}`);
+  });
+
+  it("uses the resolved Koloa slug in water-temp schema and page links", async () => {
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName: "Koloa", state: "HI", stateName: "Hawaii", totalBeaches: 3, beginnerCount: 1, intermediateCount: 2, advancedCount: 0, beaches: [], centerLat: 21.9, centerLon: -159.5 },
+    });
+    (getCityWaterTempExpanded as jest.Mock).mockResolvedValue({
+      currentTemp: 76,
+      wetsuitRecommendation: { thickness: "2mm" },
+    });
+
+    const page = await IntentPage({ params: Promise.resolve({ intent: "water-temp", city: "koloa" }) });
+    const children = (page as ReactElement<{ children: ReactNode }>).props.children;
+    const elements = (Array.isArray(children) ? children : [children]).filter(isValidElement);
+    const webPageSchema = elements.find((element) => element.type === WebPageSchema) as ReactElement<ComponentProps<typeof WebPageSchema>> | undefined;
+    const datasetSchema = elements.find((element) => element.type === WaterTempDatasetSchema) as ReactElement<ComponentProps<typeof WaterTempDatasetSchema>> | undefined;
+    const pageContent = elements.find((element) => element.type === WaterTempPageContent) as ReactElement<ComponentProps<typeof WaterTempPageContent>> | undefined;
+
+    expect(webPageSchema?.props.url).toMatch(/\/water-temp\/koloa-hi$/);
+    expect(datasetSchema?.props.url).toMatch(/\/water-temp\/koloa-hi$/);
+    expect(pageContent?.props.citySlug).toBe("koloa-hi");
   });
 
   it("keeps the GSC-protected Huntington Beach city route indexable and self-canonical", async () => {
@@ -159,6 +206,60 @@ describe("city intent indexability", () => {
     expect(String(metadata.description)).toContain("Wetsuit guide");
     expect(String(metadata.title).length).toBeLessThanOrEqual(60);
     expect(String(metadata.description).length).toBeLessThanOrEqual(160);
+  });
+
+  const corollaTide = {
+    tidePoints: [],
+    currentStatus: "Rising",
+    currentHeight: "2.1 ft",
+    nextTideType: "High",
+    nextTideTime: "7:59 AM",
+    nextTideHeight: "4.1 ft",
+    beachName: "Corolla Beach",
+    tideStation: null,
+    sevenDayExtrema: [],
+    hourlyPoints: [],
+    beachTidePreferences: [],
+    view: { timeZone: "America/New_York", renderedAtMs: 0, station: null, adjustmentFt: 0, extremes: [], curve: [], days: [] },
+  };
+
+  async function tideTitles(): Promise<{ title: unknown; ogTitle: unknown; twitterTitle: unknown; description: string; webPageName: unknown }> {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "tide", city: "corolla" }),
+    });
+    const page = await IntentPage({ params: Promise.resolve({ intent: "tide", city: "corolla" }) });
+    const children = (page as ReactElement<{ children: ReactNode }>).props.children;
+    const elements = (Array.isArray(children) ? children : [children]).filter(isValidElement);
+    const webPageSchema = elements.find((element) => element.type === WebPageSchema) as ReactElement<ComponentProps<typeof WebPageSchema>> | undefined;
+    return {
+      title: metadata.title,
+      ogTitle: metadata.openGraph?.title,
+      twitterTitle: metadata.twitter?.title,
+      description: String(metadata.description),
+      webPageName: webPageSchema?.props.name,
+    };
+  }
+
+  it("gives /tide/{city} one stable title in <title>, og, twitter and the WebPage JSON-LD", async () => {
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue(corollaTide);
+
+    const titles = await tideTitles();
+
+    expect(titles.title).toBe("Corolla Tide Chart Today: High & Low Tide Times");
+    expect(titles.ogTitle).toBe(titles.title);
+    expect(titles.twitterTitle).toBe(titles.title);
+    expect(titles.webPageName).toBe(titles.title);
+    expect(titles.description).not.toContain("7:59 AM");
+  });
+
+  it("keeps the no-data /tide/{city} title when the page has no tide series to draw", async () => {
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue({ ...corollaTide, view: null });
+
+    const titles = await tideTitles();
+
+    expect(titles.title).toBe("Corolla Tide Charts Today | 3 Surf Spots");
+    expect(titles.webPageName).toBe(titles.title);
+    expect(titles.description).not.toContain("next 7 days");
   });
 
   it("keeps the state-qualified Ocean City longboard route indexable", async () => {
@@ -250,7 +351,7 @@ describe("city intent indexability", () => {
 
       expect(metadata.robots).toMatchObject({ index: false, follow: true });
       if (!overview) throw new Error("Expected water temperature overview");
-      expect(renderToStaticMarkup(overview)).toBe("");
+      expect(renderToStaticMarkup(overview)).toContain(noReadingLine);
     });
 
     it("keeps explicit editorial rejection ahead of protection when the reading is missing", async () => {
@@ -263,7 +364,7 @@ describe("city intent indexability", () => {
       expect(metadata.robots).toMatchObject({ index: false, follow: true });
     });
 
-    it("renders the protected no-reading overview when the beach query is empty", async () => {
+    it("renders the no-reading overview when the beach query is empty", async () => {
       (getCityWaterTempHistory as jest.Mock).mockResolvedValue(null);
       (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue({ success: true, data: [] });
 
@@ -286,7 +387,7 @@ describe("city intent indexability", () => {
       if (!protectedOverview || !baselineOverview) throw new Error("Expected water temperature overview");
       const markup = renderToStaticMarkup(protectedOverview);
       expect(markup).toBe(renderToStaticMarkup(baselineOverview));
-      expect(markup).toContain("Data from Dockweiler");
+      expect(markup).toContain("Source not on record");
       expect(markup).not.toContain(noReadingLine);
     });
   });

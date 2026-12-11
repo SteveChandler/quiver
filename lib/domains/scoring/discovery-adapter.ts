@@ -27,7 +27,7 @@ import type { SkillWaveRanges } from '../user-preferences/skill-level';
 import { getRideabilityBand, type BoardClass } from '../rideability';
 import { createSpotProfile } from '../spot-profile';
 import { memoizedSpotProfile } from './scoring-memo';
-import { createSwellComponent, pickDominantSwell } from '../conditions';
+import { createSwellComponent, pickDominantSwell, rowSwellPartitions } from '../conditions';
 import type { SwellPartition, SwellPartitions } from '../conditions';
 import { ScoringEngine } from './scoring-engine';
 import { baseConditionsScorer } from './scorers/base-conditions-scorer';
@@ -126,11 +126,7 @@ export function forecastToSnapshot(
   const tideDirection = parseTideDirection(forecast.tide_status);
   const tideRate = resolveTideRate(forecast, Number.isFinite(parsedTideHeight) ? parsedTideHeight : null);
 
-  const partitions: SwellPartitions = {
-    swell_1: parsePartition(forecast.swell_1_height, forecast.swell_1_period, forecast.swell_1_direction),
-    swell_2: parsePartition(forecast.swell_2_height, forecast.swell_2_period, forecast.swell_2_direction),
-    wind_wave: parsePartition(forecast.wind_wave_height, forecast.wind_wave_period, forecast.wind_wave_direction),
-  };
+  const partitions: SwellPartitions = rowSwellPartitions(forecast);
 
   const dominant = pickDominantSwell(partitions);
   const primarySwell = dominant ? toSwellComponent(dominant) : null;
@@ -187,33 +183,6 @@ export function forecastToSnapshot(
     ),
     dataSource: forecast.data_source || 'unknown',
   };
-}
-
-/**
- * Parse a single NOAA partition row into the numeric shape `pickDominantSwell`
- * expects. Returns `null` when height, period, OR direction is missing.
- *
- * Direction is required (not defaulted to W) because a partition without a
- * known direction can't be scored geometrically; fabricating one would feed
- * the alignment / interference scorers a phantom W swell rather than letting
- * them fall through to their neutral path. NOAA always pairs height/period
- * with direction in real data, so the only rows this rejects are malformed.
- */
-function parsePartition(
-  height: string | null | undefined,
-  period: string | null | undefined,
-  direction: string | number | null | undefined
-): SwellPartition | null {
-  if (!height || !period) return null;
-  const h = parseFloat(height);
-  const p = parseFloat(typeof period === 'string' ? period.replace('s', '') : String(period));
-  if (!Number.isFinite(h) || !Number.isFinite(p) || h <= 0 || p <= 0) return null;
-  // `getDirectionDegrees` handles both numeric ("280") and cardinal ("WNW")
-  // strings; null result means the field was unparseable.
-  const cardinal = typeof direction === 'string' ? direction : null;
-  const d = getDirectionDegrees(direction ?? null, cardinal);
-  if (d == null) return null;
-  return { height: h, period: p, direction: d };
 }
 
 function toSwellComponent(p: SwellPartition) {

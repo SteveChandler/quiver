@@ -1340,7 +1340,7 @@ describe("GET /api/surf/call", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.data.report.whySentence).toBe('Forecast 6 ft exceeds the beginner safety range of 0.5-4 ft applied when skill is unknown.');
+    expect(body.data.report.whySentence).toBe('Above the beginner limit.');
     expect(body.data.report.whySentence).not.toContain('your beginner');
   });
 
@@ -1677,14 +1677,14 @@ describe("GET /api/surf/call", () => {
       expect(body.data.report.whySentence).toMatch(/your profile is beginner/);
     });
 
-    it("keeps the 'applied when skill is unknown' wave text for a defaulted skill", async () => {
+    it("uses the short beginner-limit wave text for a defaulted skill", async () => {
       setFlag(ON);
       setRead(UNSET);
       vetoDecision("wave_height_exceeds_skill", { observed: { waveHeightFt: 5 }, allowed: { skill: "beginner", minimumWaveHeightFt: 1, maximumWaveHeightFt: 4 } });
 
       const body = await callRoute();
 
-      expect(body.data.report.whySentence).toMatch(/applied when skill is unknown/);
+      expect(body.data.report.whySentence).toBe("Above the beginner limit.");
     });
 
     it("holds the includeNow discovery with the rating skill only for an allowlisted user", async () => {

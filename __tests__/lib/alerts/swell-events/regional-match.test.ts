@@ -8,7 +8,7 @@ jest.mock("@/lib/alerts/swell-events/regional-narrative", () => {
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadRegionForecastEvents, type InternalRegionEvent, type RegionBuild } from "@/lib/alerts/swell-events/regional";
-import { createPushStoryCache, loadPushRegionStory, matchRegionEvent } from "@/lib/alerts/swell-events/regional-match";
+import { createPushStoryCache, loadHomeSwellEvent, loadPushRegionStory, matchHomeSwellEvent, matchRegionEvent } from "@/lib/alerts/swell-events/regional-match";
 import { loadRegionNarrativeEdition, prepareRegionNarration, regionEventStory, type NarrativeEdition } from "@/lib/alerts/swell-events/regional-narrative";
 import { buildEventCandidates, storyEventsFromRegion } from "@/lib/services/discovery/week-scout-story-candidates";
 import { buildRegionGateContext } from "@/lib/services/discovery/week-scout-story-region-gate";
@@ -41,6 +41,37 @@ const build = (events: InternalRegionEvent[]): RegionBuild => ({ region: "San Di
   beaches: [], events, rowsByBeach: {} });
 const push = (overrides: Partial<Parameters<typeof matchRegionEvent>[1]> = {}) => ({
   eventKey: `${SOLANA}:SSW:2026-11-23:p`, beachId: SOLANA, peakAt: "2026-11-23T21:00:00.000Z", directionDeg: 200, ...overrides,
+});
+
+describe("matchHomeSwellEvent", () => {
+  it("finds the card's swell of either kind: a pulse reported as a swell can be the card's storm", () => {
+    const pulse = push({ eventKey: `${OTHER}:W:2026-11-20:p`, beachId: OTHER, peakAt: "2026-11-20T18:00:00.000Z", directionDeg: 268 });
+    expect(matchRegionEvent(build([STORM]), pulse)).toBeNull();
+    expect(matchHomeSwellEvent(build([STORM]), pulse)?.key).toBe(STORM.key);
+  });
+
+  it("is null when the card shows no swell within 24 hours, or only an early look", () => {
+    expect(matchHomeSwellEvent(build([SSW]), push({ peakAt: "2026-11-24T18:00:01.000Z" }))).toBeNull();
+    expect(matchHomeSwellEvent(build([{ ...SSW, source: "wam" }]), push())).toBeNull();
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberFaceFt: {} }]), push({ directionDeg: 251 }))).toBeNull();
+    expect(matchHomeSwellEvent(build([]), push())).toBeNull();
+    // A member swell from another direction is a different swell on the same day.
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberDirections: { [SOLANA]: 290 } }]), push())).toBeNull();
+  });
+
+  it("keeps the nearest peak when the card has two candidates, and a member before a direction match", () => {
+    const later = { ...SSW, key: "San Diego:SSW:2026-11-24", peakAt: "2026-11-24T12:00:00.000Z" };
+    expect(matchHomeSwellEvent(build([later, SSW]), push())?.key).toBe(SSW.key);
+    expect(matchHomeSwellEvent(build([{ ...SSW, memberFaceFt: {} }, later]), push())?.key).toBe(later.key);
+  });
+
+  it("reads the same cached region build the card reads", async () => {
+    jest.mocked(loadRegionForecastEvents).mockResolvedValueOnce(build([SSW]));
+    const client = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { region: "San Diego", timezone: TIMEZONE }, error: null }) }) }) }) };
+    const found = await loadHomeSwellEvent({ client: client as never as SupabaseClient<Database>, swell: push(), now: NOW });
+    expect(found?.key).toBe(SSW.key);
+    expect(loadRegionForecastEvents).toHaveBeenCalledWith(expect.objectContaining({ region: "San Diego", now: NOW, timezone: TIMEZONE }));
+  });
 });
 
 describe("matchRegionEvent", () => {
@@ -207,7 +238,7 @@ describe("loadPushRegionStory", () => {
   });
 
   describe("one size per push: the Solana Beach case", () => {
-    // Four San Diego beaches open to the west-northwest, head-high on the peak day and overhead at the two biggest.
+    // Four San Diego beaches open to the west-northwest: a 6–7 ft median face, overhead on the native bands, as are the two biggest.
     const beaches: RegionBuild["beaches"] = ["Solana Beach", "Del Mar", "Cardiff", "Swami's"].map((name, index) => ({
       id: index === 0 ? SOLANA : `00000000-0000-4000-8000-00000000000${index}`, name, lat: 32.99 + index * 0.02, lon: -117.27,
       aspect_deg: null, wind_offshore_deg: null, wind_offshore_tol_deg: null, punchiness: null,
@@ -227,7 +258,7 @@ describe("loadPushRegionStory", () => {
       jest.mocked(loadRegionForecastEvents).mockResolvedValue(sized);
       const full = await load();
       expect(full?.story).toBe("A long-period WNW groundswell fills in Mon Nov 16, peaks Tue and fades Wed: "
-        + "head-high at most spots, overhead at the standouts.");
+        + "overhead at most spots.");
       const bare = await load(true);
       expect(bare).toMatchObject({ storySource: "code",
         story: "A long-period WNW groundswell fills in Mon Nov 16, peaks Tue and fades Wed." });
@@ -246,7 +277,7 @@ describe("loadPushRegionStory", () => {
       jest.mocked(loadRegionForecastEvents).mockResolvedValue(sized);
       process.env.WEEK_SCOUT_STORY_USER_ALLOWLIST = "pilot";
       const written = (text: string): NarrativeEdition => edition(sized, { "event:6-4-2026-11-17:story": text });
-      const withSize = "A west-northwest groundswell is on the way, head-high at most spots.";
+      const withSize = "A west-northwest groundswell is on the way, overhead at most spots.";
       const plain = "A west-northwest groundswell is on the way.";
       const told = async (text: string, withoutSize: boolean) => {
         jest.mocked(loadRegionNarrativeEdition).mockResolvedValueOnce(written(text));

@@ -4,6 +4,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ForecastTab } from "@/components/beach-detail/tabs/forecast-tab";
+import type { ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
@@ -21,8 +22,6 @@ jest.mock("@/components/beach-detail/best-surf-window", () => ({
     <div
       data-testid="best-surf-window"
       data-surf-call-loading={String(props.surfCallLoading)}
-      data-forecasts-loading={String(props.forecastsLoading)}
-      data-offshore-deg={String(props.offshoreDeg)}
     />
   ),
 }));
@@ -33,6 +32,7 @@ interface MockDecision {
   isLoading: boolean;
   isAuthenticated: boolean;
   isProvided: boolean;
+  expiredWindow?: ExpiredForecastWindow;
 }
 const mockNoDecision: MockDecision = {
   report: null,
@@ -51,6 +51,7 @@ jest.mock("@/components/forecast/horizon-strip", () => ({
     <div
       data-testid="horizon-strip"
       data-days={JSON.stringify(props.days?.length)}
+      data-selected-date={props.selectedDate}
       data-gate-from={
         props.publicGateFromIndex === undefined
           ? undefined
@@ -180,6 +181,7 @@ jest.mock("@/components/ui/tabs", () => {
 // Import mocked dependencies
 import { track } from "@/lib/analytics";
 import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
+import { getLocalDateString } from "@/lib/utils/timezone-utils";
 import { aggregateOutlookDays } from "@/lib/utils/ecmwf-outlook-days";
 
 // Mock beach + forecast factories
@@ -279,6 +281,73 @@ describe("ForecastTab", () => {
     mockDecision = mockNoDecision;
   });
 
+  const expiredWindow = {
+    start: "2026-02-09T20:00:00Z",
+    end: "2026-02-09T22:00:00Z",
+    today: "2026-02-10",
+    timezone: "America/Los_Angeles",
+    hoursPast: 14,
+  };
+
+  it("opens Now and selects today when yesterday's link expires", () => {
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    render(<ForecastTab {...defaultProps} />);
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+    expect(screen.getByTestId("horizon-strip")).toHaveAttribute("data-selected-date", expiredWindow.today);
+    expect(screen.getByRole("heading", { name: "Current Conditions" })).toBeVisible();
+  });
+
+  it.each([
+    ["late evening", "2026-02-11T07:30:00Z", "2026-02-10"],
+    ["after midnight with an expiry decision from the previous day", "2026-02-11T08:01:00Z", "2026-02-11"],
+  ])("matches the plain strip selection and Now panel %s", (_label, clock, expectedDay) => {
+    const realTimezone = jest.requireActual<typeof import("@/lib/utils/timezone-utils")>("@/lib/utils/timezone-utils");
+    jest.mocked(getLocalDateString).mockImplementation(realTimezone.getLocalDateString);
+    jest.useFakeTimers().setSystemTime(new Date(clock));
+
+    const tomorrowRow = {
+      ...mockForecast,
+      forecast_at: "2026-02-11T18:00:00Z",
+      forecast_date: "2026-02-11",
+      forecast_time: "18:00",
+    };
+    const props = { ...defaultProps, forecasts: [tomorrowRow], currentForecast: tomorrowRow };
+    try {
+      mockSearch = new URLSearchParams({ tab: "forecast" });
+      const plain = render(<ForecastTab {...props} />);
+      const plainDay = screen.getByTestId("horizon-strip").dataset.selectedDate;
+      expect(plainDay).toBe(expectedDay);
+      const plainNow = screen.getByTestId("tab-content-today").textContent;
+      expect(screen.getByRole("heading", { name: "Current Conditions" })).toBeVisible();
+      plain.unmount();
+
+      mockSearch = new URLSearchParams({ tab: "forecast", window: expiredWindow.start, windowEnd: expiredWindow.end });
+      mockDecision = { ...mockNoDecision, expiredWindow };
+      render(<ForecastTab {...props} />);
+      expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+      expect(screen.getByTestId("horizon-strip")).toHaveAttribute("data-selected-date", plainDay);
+      expect(screen.getByTestId("tab-content-today").textContent).toBe(plainNow);
+    } finally {
+      jest.useRealTimers();
+      jest.mocked(getLocalDateString).mockReturnValue("2026-02-10");
+    }
+  });
+
+  it("keeps the plain empty Now panel when there are no forecast rows", () => {
+    const props = { ...defaultProps, forecasts: [], currentForecast: null };
+    const plain = render(<ForecastTab {...props} />);
+    const plainNow = screen.getByTestId("tab-content-today").textContent;
+    plain.unmount();
+
+    mockSearch = new URLSearchParams({ window: expiredWindow.start, windowEnd: expiredWindow.end });
+    mockDecision = { ...mockNoDecision, expiredWindow };
+    render(<ForecastTab {...props} />);
+    expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
+    expect(screen.queryByTestId("horizon-strip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tab-content-today").textContent).toBe(plainNow);
+  });
+
   it("switches to dated conditions when navigation changes the selected window", () => {
     const { rerender } = render(<ForecastTab {...defaultProps} />);
     expect(screen.getByTestId("tabs")).toHaveAttribute("data-value", "today");
@@ -370,21 +439,11 @@ describe("ForecastTab", () => {
       expect(screen.queryByTestId("best-surf-window")).not.toBeInTheDocument();
     });
 
-    it("renders BestSurfWindow for authenticated users", () => {
+    it("mounts BestSurfWindow for authenticated users", () => {
       mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       render(<ForecastTab {...defaultProps} />);
 
       expect(screen.getByTestId("best-surf-window")).toBeInTheDocument();
-    });
-
-    it.each([
-      [{ wind_offshore_deg: null, aspect_deg: 270 }, "90"],
-      [{ wind_offshore_deg: null, aspect_deg: null }, "null"],
-    ])("gives BestSurfWindow the resolved offshore bearing (%o)", (orientation, expected) => {
-      mockUseAuth.mockReturnValue({ user: { id: "u1" } });
-      render(<ForecastTab {...defaultProps} beach={{ ...mockBeach, ...orientation } as Beach} />);
-
-      expect(screen.getByTestId("best-surf-window")).toHaveAttribute("data-offshore-deg", expected);
     });
 
     describe("loading flags for BestSurfWindow", () => {
@@ -395,54 +454,42 @@ describe("ForecastTab", () => {
         mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       });
 
-      function flags(): { surfCall: string | null; forecasts: string | null } {
-        const el = screen.getByTestId("best-surf-window");
-        return {
-          surfCall: el.getAttribute("data-surf-call-loading"),
-          forecasts: el.getAttribute("data-forecasts-loading"),
-        };
+      function surfCallLoading(): string | null {
+        return screen.getByTestId("best-surf-window").getAttribute("data-surf-call-loading");
       }
 
       it("flags the surf decision as loading while the provider request is in flight", () => {
         mockDecision = { ...provided, isLoading: true };
         render(<ForecastTab {...defaultProps} />);
 
-        expect(flags().surfCall).toBe("true");
+        expect(surfCallLoading()).toBe("true");
       });
 
       it("keeps flagging loading after the provider resolves until the report reaches this tab", () => {
         mockDecision = { ...provided, report };
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("true");
+        expect(surfCallLoading()).toBe("true");
       });
 
       it("stops flagging once the resolved report has reached this tab", () => {
         mockDecision = { ...provided, report };
         render(<ForecastTab {...defaultProps} surfCall={report} />);
 
-        expect(flags().surfCall).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
 
       it("stops flagging when the provider settled without a report", () => {
         mockDecision = provided;
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
 
       it("does not flag loading without a provider (legacy route)", () => {
         render(<ForecastTab {...defaultProps} surfCall={null} />);
 
-        expect(flags().surfCall).toBe("false");
-      });
-
-      it("passes the forecast fetch state through", () => {
-        const { rerender } = render(<ForecastTab {...defaultProps} forecastsLoading />);
-        expect(flags().forecasts).toBe("true");
-
-        rerender(<ForecastTab {...defaultProps} forecastsLoading={false} />);
-        expect(flags().forecasts).toBe("false");
+        expect(surfCallLoading()).toBe("false");
       });
     });
 
@@ -545,7 +592,7 @@ describe("ForecastTab", () => {
       expect(horizonStrip).not.toHaveAttribute("data-gate-from");
     });
 
-    it("renders BestSurfWindow without PublicContentGate for authenticated users", () => {
+    it("mounts BestSurfWindow without PublicContentGate for authenticated users", () => {
       mockUseAuth.mockReturnValue({ user: { id: "u1" } });
       render(<ForecastTab {...defaultProps} />);
 
@@ -692,6 +739,26 @@ describe("ForecastTab", () => {
 
       expect(screen.getByText("Swell Direction")).toBeInTheDocument();
       expect(screen.getByText("SSW")).toBeInTheDocument();
+    });
+
+    it("names the swell the score reads on the Swell line and the direction tile (quiver#644)", () => {
+      const currentForecast = {
+        ...mockForecast,
+        wave_period: "13",
+        wave_direction: "WNW",
+        swell_1_height: "2.1",
+        swell_1_period: "9",
+        swell_1_direction: "WNW",
+        swell_2_height: "1.9",
+        swell_2_period: "13",
+        swell_2_direction: "W",
+      } as EnhancedForecastEntity;
+      render(<ForecastTab {...defaultProps} currentForecast={currentForecast} />);
+
+      // 1.9 ft is within 80 % of 2.1 ft, so the longer 13 s W train is the display swell.
+      expect(screen.getByText("13.0 s · W")).toBeInTheDocument();
+      const tile = screen.getByText("Swell Direction").parentElement!;
+      expect(tile).toHaveTextContent(/^Swell DirectionW$/);
     });
 
     it("displays water temperature in secondary conditions", () => {

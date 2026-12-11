@@ -1,4 +1,5 @@
 import type { AlertConditions } from "./types";
+import { isFiniteNumber, isRecord } from "../utils/guards";
 
 interface AlertConditionValidationResult {
   ok: boolean;
@@ -50,14 +51,6 @@ const MEANINGFUL_KEYS = new Set<keyof AlertConditions>([
   "board_id",
   "max_frequency_per_week",
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
 
 function isTime(value: unknown): value is string {
   if (typeof value !== "string") return false;

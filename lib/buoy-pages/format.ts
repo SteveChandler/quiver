@@ -4,6 +4,7 @@
  */
 
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 const MS_TO_KNOTS = 1.943844;
 
@@ -12,29 +13,25 @@ const COMPASS_16 = [
   "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
 ] as const;
 
-function finite(value: number | null | undefined): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
 export function metersToFeetRounded(meters: number): number {
   return Math.round(meters * METERS_TO_FEET * 10) / 10;
 }
 
 /** "4.3 ft" — one decimal, since buoys report to 0.1 m. */
 export function formatHeightFt(meters: number | null | undefined): string | null {
-  if (!finite(meters)) return null;
+  if (!isFiniteNumber(meters)) return null;
   return `${metersToFeetRounded(meters).toFixed(1)} ft`;
 }
 
 /** "1.3 m" */
 export function formatHeightM(meters: number | null | undefined): string | null {
-  if (!finite(meters)) return null;
+  if (!isFiniteNumber(meters)) return null;
   return `${meters.toFixed(1)} m`;
 }
 
 /** "14 s" — whole seconds; "8.5 s" kept for short periods where the decimal matters. */
 export function formatPeriod(seconds: number | null | undefined): string | null {
-  if (!finite(seconds) || seconds <= 0) return null;
+  if (!isFiniteNumber(seconds) || seconds <= 0) return null;
   const rounded = seconds >= 10 ? Math.round(seconds) : Math.round(seconds * 10) / 10;
   return `${rounded} s`;
 }
@@ -45,14 +42,14 @@ export function normalizeDegrees(degrees: number): number {
 
 /** 16-point compass name for a direction in degrees true. */
 export function compassPoint(degrees: number | null | undefined): string | null {
-  if (!finite(degrees)) return null;
+  if (!isFiniteNumber(degrees)) return null;
   const index = Math.round(normalizeDegrees(degrees) / 22.5) % 16;
   return COMPASS_16[index];
 }
 
 /** "W (275°)" — where the waves come from. */
 export function formatDirection(degrees: number | null | undefined): string | null {
-  if (!finite(degrees)) return null;
+  if (!isFiniteNumber(degrees)) return null;
   return `${compassPoint(degrees)} (${Math.round(normalizeDegrees(degrees))}°)`;
 }
 
@@ -65,22 +62,22 @@ export function travelArrowRotation(fromDegrees: number): number {
 }
 
 export function formatTempF(celsius: number | null | undefined): string | null {
-  if (!finite(celsius)) return null;
+  if (!isFiniteNumber(celsius)) return null;
   return `${Math.round(celsius * 1.8 + 32)}°F`;
 }
 
 export function formatTempC(celsius: number | null | undefined): string | null {
-  if (!finite(celsius)) return null;
+  if (!isFiniteNumber(celsius)) return null;
   return `${celsius.toFixed(1)}°C`;
 }
 
 export function formatWindKnots(ms: number | null | undefined): string | null {
-  if (!finite(ms)) return null;
+  if (!isFiniteNumber(ms)) return null;
   return `${Math.round(ms * MS_TO_KNOTS)} kt`;
 }
 
 export function formatPressure(hpa: number | null | undefined): string | null {
-  if (!finite(hpa)) return null;
+  if (!isFiniteNumber(hpa)) return null;
   return `${hpa.toFixed(1)} hPa`;
 }
 

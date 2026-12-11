@@ -92,6 +92,7 @@ import {
   type EnhancedForecastEntity,
   type EnhancedForecastWithRawData,
   type WaterTempSource,
+  type WaterTempStationFields,
   type CDIPBuoyData,
 } from "@/types/forecast";
 import type { NowcastAnchor } from "@/lib/services/observations/nowcast-anchor.types";
@@ -171,6 +172,7 @@ function parseWindSpeedMs(windSpeed: string | null | undefined): number | null {
 import type { TideStatus } from "@/lib/services/noaa-coops/types";
 import { getHourlyTideHeightAtTime } from "@/lib/services/noaa-coops/tide-analysis";
 import { MODEL_TIDE_SOURCE } from "@/lib/services/tides/model-tides";
+import { resolveSkyCondition, type CloudCoverPoint } from "@/lib/services/open-meteo-cloud-service";
 import type {
   WaveWatchForecast,
   WaveWatchData,
@@ -258,6 +260,8 @@ export type BeachHeightOffsetRow = {
   computed_at: string | null;
 };
 
+type ObservedWaterTempStations = Partial<Record<"ioos" | "coops" | "ndbc", WaterTempStationFields>>;
+
 /**
  * Input data for building forecasts
  */
@@ -266,10 +270,15 @@ export interface ForecastInputs {
   waveData: WaveWatchForecast | null;
   tideData: COOPSForecast | null;
   weatherData: WeatherPeriod[];
+  /** Open-Meteo hourly cloud cover; sets the sky words. Missing = NWS text only. */
+  cloudCoverData?: CloudCoverPoint[] | null;
   buoyData: NDBCBuoyRow | null;
   cdipData: CDIPBuoyData | null;
   ioosWaterTempC: number | null;
   coopsWaterTempC: number | null;
+  /** NDBC buoy water temperature (NDBC_WATER_TEMP_BUOYS); used after IOOS and CO-OPS. */
+  ndbcWaterTempC?: number | null;
+  waterTempStations?: ObservedWaterTempStations;
   /**
    * Optional single-row buoy observation anchor for THIS beach, produced by
    * fetchNowcastAnchors() once per cron invocation. When the beach opts in
@@ -475,10 +484,13 @@ export class ForecastBuilder {
       waveData,
       tideData,
       weatherData,
+      cloudCoverData,
       buoyData,
       cdipData,
       ioosWaterTempC,
       coopsWaterTempC,
+      ndbcWaterTempC,
+      waterTempStations,
       nowcastAnchor,
       southOcSanoShadowZoneSnapshot,
       heightOffset,
@@ -544,6 +556,7 @@ export class ForecastBuilder {
     // Track processed dates to store tide_schedule only once per day
     const processedDates = new Set<string>();
     // Every WAM hour, days 1-9 included: the ECMWF hybrid scale reads it per slot.
+    const cloudByHour = new Map((cloudCoverData ?? []).map((point) => [point.ms, point]));
     const wamHsByHour = new Map((waveData?.ecmwf_wam ?? []).map((point) => [point.ms, point.hsM]));
 
     // Rows are stored at forecast_at, the 3-hour grid mark at or before the
@@ -563,6 +576,7 @@ export class ForecastBuilder {
       const ecmwfWamHsM = wamHsByHour.get(Math.floor(forecastTime.getTime() / 3_600_000) * 3_600_000) ?? null;
       const tideInfo = this.getTideInfo(tideData, forecastTime, beach.timezone);
       const weatherPoint = this.getWeatherDataForTime(weatherData, forecastTime);
+      const cloudPoint = cloudByHour.get(forecastTime.getTime()) ?? null;
       const cdipPoint = this.getCDIPDataForTime(cdipData, forecastTime, cdipHoldHours);
 
       const useBuoyData = i === 0 && buoyData;
@@ -601,6 +615,7 @@ export class ForecastBuilder {
         cdipPoint,
         tideInfo,
         weatherPoint,
+        cloudPoint,
         buoyData: useBuoyData ? buoyData : null,
         useCDIPData,
         forecastHoursAhead: i * FORECAST_CONSTANTS.INTERVAL_HOURS,
@@ -612,6 +627,8 @@ export class ForecastBuilder {
         now,
         ioosWaterTempC,
         coopsWaterTempC,
+        ndbcWaterTempC: ndbcWaterTempC ?? null,
+        waterTempStations,
         nowcastAnchor: effectiveAnchor,
         southOcSanoGuardrail,
         heightOffset: resolvedOffset ?? null,
@@ -960,6 +977,8 @@ export class ForecastBuilder {
     cdipPoint: CDIPDataPoint | null;
     tideInfo: ResolvedTideInfo;
     weatherPoint: WeatherPeriod | null;
+    /** Model cloud cover at this row's forecast_at hour. */
+    cloudPoint?: CloudCoverPoint | null;
     buoyData: NDBCBuoyRow | null;
     useCDIPData: boolean;
     forecastHoursAhead: number;
@@ -970,6 +989,8 @@ export class ForecastBuilder {
     now: Date;
     ioosWaterTempC: number | null;
     coopsWaterTempC: number | null;
+    ndbcWaterTempC: number | null;
+    waterTempStations?: ObservedWaterTempStations;
     nowcastAnchor: NowcastAnchor | null;
     southOcSanoGuardrail: SouthOcSanoGuardrailResult;
     heightOffset: BeachHeightOffsetRow | null;
@@ -990,6 +1011,7 @@ export class ForecastBuilder {
       cdipPoint,
       tideInfo,
       weatherPoint,
+      cloudPoint,
       buoyData,
       useCDIPData,
       forecastHoursAhead,
@@ -1000,6 +1022,8 @@ export class ForecastBuilder {
       now,
       ioosWaterTempC,
       coopsWaterTempC,
+      ndbcWaterTempC,
+      waterTempStations,
       nowcastAnchor,
       southOcSanoGuardrail,
       heightOffset,
@@ -1059,10 +1083,13 @@ export class ForecastBuilder {
       : displayedWavePoint
         ? (displayedWavePoint.data_source ?? "FALLBACK")
         : (guardrailAnchor || buoyData ? "NOAA_BUOY" : "FALLBACK");
+    // One availability rule for the bonus and the sky/air fields. Wind keeps the
+    // unfiltered point on its own path (getWindSpeed / getWindDirection).
+    const hourWeather = this.weatherForHour(weatherPoint, forecastTime);
     const confidenceScore = calculateConfidenceScore({
       hasWaveData: !!displayedWavePoint,
       hasTideData: !!tideInfo,
-      hasWeatherData: !!weatherPoint,
+      hasWeatherData: !!hourWeather,
       hasBuoyData: !!(guardrailAnchor || buoyData),
       hasCDIPData: useCdipWaveFields,
       forecastHoursAhead,
@@ -1355,7 +1382,7 @@ export class ForecastBuilder {
       ? wavePoint?.source_selection : undefined;
     const effectiveConfidence = sourceSelection?.disagreement
       ? Math.min(confidenceScore, 40) : confidenceScore;
-    const waterTemperature = this.getWaterTemperature(buoyData, beach, forecastTime, ioosWaterTempC, coopsWaterTempC);
+    const waterTemperature = this.getWaterTemperature(buoyData, beach, forecastTime, ioosWaterTempC, coopsWaterTempC, ndbcWaterTempC);
     return {
       id: `forecast-${beach.id}-${forecastTime.getTime()}`,
       forecast_date: dateString,
@@ -1426,9 +1453,13 @@ export class ForecastBuilder {
       coops_station_id: tideData?.station_id || null,
 
       // Weather conditions
-      // No NWS point (Mexico, Canada, a failed fetch): store no weather rather than a stand-in.
-      weather_condition: this.weatherForHour(weatherPoint, forecastTime)?.shortForecast?.trim() || null,
-      air_temperature: this.getAirTemperature(this.weatherForHour(weatherPoint, forecastTime)),
+      // Sky words from the model cloud % at this hour; NWS rain/fog words win.
+      // No cloud % for the hour: the NWS text for the same hour; neither: null.
+      weather_condition: resolveSkyCondition(
+        cloudPoint ?? null,
+        hourWeather?.shortForecast,
+      ),
+      air_temperature: this.getAirTemperature(hourWeather),
 
       beach_id: beach.id,
       confidence_score: effectiveConfidence,
@@ -1439,6 +1470,7 @@ export class ForecastBuilder {
       // Raw forecast metadata
       raw_forecast: {
         water_temp_source: waterTemperature.source,
+        ...(waterTemperature.observed ? waterTempStations?.[waterTemperature.observed] : undefined),
         ...this.buildRawForecast({
           dataSources,
           useCDIPData,
@@ -2080,21 +2112,29 @@ export class ForecastBuilder {
     beach: Beach,
     forecastTime: Date,
     ioosWaterTempC: number | null,
-    coopsWaterTempC: number | null
-  ): { value: string | null; source: WaterTempSource } {
+    coopsWaterTempC: number | null,
+    ndbcWaterTempC: number | null,
+  ): { value: string | null; source: WaterTempSource; observed?: keyof ObservedWaterTempStations } {
     // Priority 1: IOOS observed water temperature (most geographically accurate)
     if (ioosWaterTempC != null && isFinite(ioosWaterTempC)) {
       const tempF = (ioosWaterTempC * 9) / 5 + 32;
-      return { value: formatWaterTemp(tempF), source: "ioos" };
+      return { value: formatWaterTemp(tempF), source: "ioos", observed: "ioos" };
     }
 
     // Priority 2: CO-OPS observed water temperature
     if (coopsWaterTempC != null && isFinite(coopsWaterTempC)) {
       const tempF = (coopsWaterTempC * 9) / 5 + 32;
-      return { value: formatWaterTemp(tempF), source: "coops" };
+      return { value: formatWaterTemp(tempF), source: "coops", observed: "coops" };
     }
 
-    // Priority 3: NDBC buoy water temperature (currently dead code — buoyData always null)
+    // Priority 3: the mapped NDBC buoy (NDBC_WATER_TEMP_BUOYS). Only beaches
+    // whose CO-OPS sensors sit in a bay or port have one, so it never
+    // replaces a CO-OPS reading.
+    if (ndbcWaterTempC != null && isFinite(ndbcWaterTempC)) {
+      return { value: formatWaterTemp((ndbcWaterTempC * 9) / 5 + 32), source: "ndbc", observed: "ndbc" };
+    }
+
+    // NDBC buoyData water temperature (currently dead code — buoyData always null)
     if (buoyData?.water_temperature != null && isFinite(buoyData.water_temperature)) {
       return { value: formatWaterTemp((buoyData.water_temperature * 9) / 5 + 32), source: "ndbc" };
     }

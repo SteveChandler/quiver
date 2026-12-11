@@ -10,15 +10,22 @@ import {
 } from "@/lib/analytics/app-handoff-traffic";
 import {
   APP_FIRST_CAMPAIGN,
-  buildAppHandoffUrl,
   iosAppStoreUrlWithCampaign,
 } from "@/lib/constants/app-handoff";
 import {
+  ANDROID_PLAY_STORE_CTA,
+  ANDROID_PLAY_STORE_LISTING_URL,
+  IOS_APP_STORE_URL,
   type IosAppStoreCampaign,
   resolveIosAppStoreCampaign,
 } from "@/lib/constants/app-store";
-import { buildAndroidBetaHandoffPath } from "@/lib/install-attribution";
+import { isAndroidPlayHandoffEligible } from "@/lib/flags/android-play-handoff";
+import {
+  buildAndroidBetaHandoffPath,
+  normalizeInstallAttribution,
+} from "@/lib/install-attribution";
 import { parseUserAgent } from "@/lib/utils/user-agent-parser";
+import { AndroidPlayHandoff } from "./android-play-handoff";
 import { DesktopHandoff } from "./desktop-handoff";
 import { isUuid } from "@/lib/utils/validation";
 
@@ -173,6 +180,31 @@ export default async function AppHandoffPage({
     redirect(destinationUrl);
   }
 
+  if (
+    platform === "android" &&
+    isAndroidPlayHandoffEligible({
+      target: readFirstParam(sp, "target"),
+      surface: readFirstParam(sp, "surface"),
+      campaign: campaignFromParams(sp),
+    })
+  ) {
+    // A page, not a redirect: the store link needs the consent-aware click event.
+    await logOpen({
+      type: "google_play_store_listing",
+      url: ANDROID_PLAY_STORE_LISTING_URL,
+    });
+    return (
+      <AndroidPlayHandoff
+        attribution={normalizeInstallAttribution({
+          source: readSource(sp),
+          surface: readFirstParam(sp, "surface"),
+          placement: readFirstParam(sp, "placement"),
+          campaign: campaignFromParams(sp),
+        })}
+      />
+    );
+  }
+
   if (platform === "android") {
     const destination = androidDestination(sp);
     await logOpen(destination);
@@ -193,26 +225,11 @@ export default async function AppHandoffPage({
       />
       <noscript>
         <p>
-          <a
-            href={buildAppHandoffUrl({
-              source: "app_handoff_route",
-              surface: "app_handoff",
-              placement: "noscript_ios",
-            })}
-          >
-            Download Quiver on the App Store
-          </a>
+          {/* Direct store links: a handoff link here would loop back to this
+              desktop page, and noscript cannot run a click tracker. */}
+          <a href={IOS_APP_STORE_URL}>Download Quiver on the App Store</a>
           {" · "}
-          <a
-            href={buildAppHandoffUrl({
-              source: "app_handoff_route",
-              surface: "app_handoff",
-              placement: "noscript_android",
-              target: "android_beta",
-            })}
-          >
-            Get the Android beta
-          </a>
+          <a href={ANDROID_PLAY_STORE_LISTING_URL}>{ANDROID_PLAY_STORE_CTA}</a>
         </p>
       </noscript>
     </>

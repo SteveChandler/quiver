@@ -2,11 +2,12 @@
  * Public buoy station page: /buoys/station/[slug].
  *
  * Alternate ids (/buoys/station/46225, CDIP "100") 308 to the canonical slug
- * when they match exactly one station. Unknown slugs, met-only stations and a
- * catalogue that is not migrated yet are real 404s.
+ * when they match exactly one station. Unknown slugs and met-only stations
+ * are real 404s.
  */
 
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
@@ -32,10 +33,15 @@ import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { buildExplainerLines } from "@/lib/buoy-pages/explainer";
 import { getNearbyTideStations } from "@/lib/tide-stations/queries";
 import { formatStationTime } from "@/lib/buoy-pages/format";
-import { countryName, countryPath, placeLabel, regionName, regionPath, stationPath } from "@/lib/buoy-pages/geo-names";
+import { placeLabel, stationPath } from "@/lib/buoy-pages/geo-names";
 import { getBuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage } from "@/lib/buoy-pages/station-page-data";
 import { liveLimitMs } from "@/lib/buoy-pages/status";
+import {
+  DEGRADED_REVALIDATE_SECONDS,
+  REPORTING_REVALIDATE_SECONDS,
+  stationRevalidateSeconds,
+} from "@/lib/buoy-pages/station-revalidate";
 import {
   absoluteUrl,
   buildStationDatasetJsonLd,
@@ -48,13 +54,24 @@ import { buildPageMetadata } from "@/lib/seo/meta";
 
 // The public Supabase client fetches no-store; force-static keeps this an ISR page.
 export const dynamic = "force-static";
-export const revalidate = 900;
+// Offline window (OFFLINE_REVALIDATE_SECONDS); Next needs a literal here.
+export const revalidate = 86400;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
 const loadPage = cache(async (slug: string) => loadStationPage(await getBuoyPageSource(), slug, new Date()));
+
+// Next uses the shortest cache window read during an ISR render, so these no-op reads shorten one render.
+const SHORTEN_RENDER: Record<number, () => Promise<null>> = {
+  [DEGRADED_REVALIDATE_SECONDS]: unstable_cache(async () => null, ["buoy-station-degraded-render"], {
+    revalidate: DEGRADED_REVALIDATE_SECONDS,
+  }),
+  [REPORTING_REVALIDATE_SECONDS]: unstable_cache(async () => null, ["buoy-station-live-render"], {
+    revalidate: REPORTING_REVALIDATE_SECONDS,
+  }),
+};
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -80,7 +97,12 @@ export default async function BuoyStationPage({ params }: PageProps) {
   const { slug } = await params;
   const result = await loadPage(slug);
   if (result.kind === "redirect") permanentRedirect(stationPath(result.slug));
-  if (result.kind === "not-found") notFound();
+  // A 404 for a slug the catalogue may gain soon is not kept for the offline day.
+  if (result.kind === "not-found") {
+    await SHORTEN_RENDER[REPORTING_REVALIDATE_SECONDS]();
+    notFound();
+  }
+  await SHORTEN_RENDER[stationRevalidateSeconds({ degraded: result.degraded, status: result.data.status })]?.();
 
   const data = result.data;
   const { station, timeZone, status, latestWave, nowObservation } = data;
@@ -98,14 +120,7 @@ export default async function BuoyStationPage({ params }: PageProps) {
     formatDay: (ms) => dayFormat.format(new Date(ms)),
   });
 
-  const breadcrumbs = [
-    { name: "Buoys", path: "/buoys" },
-    ...(station.country_code ? [{ name: countryName(station.country_code), path: countryPath(station.country_code) }] : []),
-    ...(station.country_code && station.region
-      ? [{ name: regionName(station.country_code, station.region), path: regionPath(station.country_code, station.region) }]
-      : []),
-    { name: station.name, path: canonicalPath },
-  ];
+  const { breadcrumbs } = data;
   const hasTrend = Object.keys(data.chartRanges).length > 0;
 
   return (

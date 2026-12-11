@@ -225,6 +225,7 @@ The implementation source of truth is `app/styles/zine.css`, the established `co
 - Do not repeat the same decorative sticker on the same card or page.
 - Anti-references: generic corporate SaaS, cyan-on-dark AI styling, purple gradients, glassmorphism, over-polished Apple minimalism, teal-and-white Surfline imitation, generic wave illustrations, and hang-loose clip art.
 - Accessibility and data clarity override decoration.
+- Exception, approved by Steven 2026-12-03: the guest home page at `/` (`components/landing-page/v2/`) uses a clean, photo-led look. It uses white and tint surfaces with ink text, real beach photos, and no zine texture, stickers or scan lines. The fonts and Charming Orange stay. The tokens are in `docs/STYLE_GUIDE.md` section 11. This exception covers that page only; all other surfaces keep the zine direction above.
 
 ## Critical prohibitions
 

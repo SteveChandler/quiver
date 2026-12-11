@@ -26,7 +26,7 @@ import {
 } from "@/actions/forecast/intent-forecast-actions";
 import { buildPageMetadata } from "@/lib/seo/meta";
 import { buildBeachUrl, buildCityUrl, cityToSlug } from "@/lib/utils/beach-url-utils";
-import { resolveCityFromSlug } from "@/lib/seo/city-slug-utils";
+import { getCitySeoName, resolveCityFromSlug } from "@/lib/seo/city-slug-utils";
 import { generateLocationSlug } from "@/lib/utils/location-slug";
 import { getStateSurfProfile } from "@/lib/data/monthly-surf-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
@@ -43,7 +43,7 @@ import {
   SeoFunnelNextSteps,
   type SeoFunnelNextStep,
 } from "@/components/seo/seo-funnel-next-steps";
-import { StickySignupBar } from "@/components/ui/sticky-signup-bar";
+import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { SITE_URL } from "@/lib/constants/seo";
 import { INTENT_DEFINITIONS, buildCityIntentUrl, type IntentKey } from "@/lib/constants/intent-definitions";
 import { SeoScenePanel } from "@/components/seo/seo-scene-panel";
@@ -98,11 +98,13 @@ interface BestTimeMetadataCopy {
 export function buildBestTimeMetadataCopy(
   cityName: string,
   citySlug?: string,
+  state?: string,
 ): BestTimeMetadataCopy {
-  const detailedTitle = `Best ${cityName} surf window today: tide & wind`;
-  const compactTitle = `${cityName} surf window today: tide & wind`;
-  const detailedDescription = `${cityName}'s best surf window today: check tide, wind, swell, and live conditions at nearby spots, plus seasonal patterns for planning your next session.`;
-  const compactDescription = `${cityName}'s surf window today: check tide, wind, swell, and live spot conditions, plus seasonal patterns for planning your next session.`;
+  const seoCityName = state ? getCitySeoName(cityName, state) : cityName;
+  const detailedTitle = `Best ${seoCityName} surf window today: tide & wind`;
+  const compactTitle = `${seoCityName} surf window today: tide & wind`;
+  const detailedDescription = `${seoCityName}'s best surf window today: check tide, wind, swell, and live conditions at nearby spots, plus seasonal patterns for planning your next session.`;
+  const compactDescription = `${seoCityName}'s surf window today: check tide, wind, swell, and live spot conditions, plus seasonal patterns for planning your next session.`;
 
   const override = citySlug ? BEST_TIME_CTR_OVERRIDES[citySlug] : undefined;
   const metaDescriptionOverride =
@@ -446,8 +448,8 @@ export async function generateMetadata(props: PageParams): Promise<Metadata> {
     return { title: "Page Not Found" };
   }
 
-  const { cityName, stateName } = cityResult.data;
-  const metadataCopy = buildBestTimeMetadataCopy(cityName, citySlug);
+  const { cityName, state, stateName } = cityResult.data;
+  const metadataCopy = buildBestTimeMetadataCopy(cityName, citySlug, state);
 
   const metadata = buildPageMetadata({
     title: metadataCopy.title,
@@ -504,7 +506,7 @@ export default async function BestTimeToSurfPage(props: PageParams) {
   const cityHubHref = buildBestTimeCityHubHref(state, citySlug);
   const heroScene = getBestTimeSeoScene(citySlug);
   const sessionScene = getBestTimeSessionSeoScene(citySlug);
-  const metadataCopy = buildBestTimeMetadataCopy(cityName, citySlug);
+  const metadataCopy = buildBestTimeMetadataCopy(cityName, citySlug, state);
 
   const [dataResult, excludeIntents, forecastBeachesResult, cityEditorial] = await Promise.all([
     getBestTimeToSurfData(cityName, state),
@@ -542,6 +544,7 @@ export default async function BestTimeToSurfPage(props: PageParams) {
       wind_offshore_tol_deg: beach.wind_offshore_tol_deg,
       preferred_tide_ft_min: beach.preferred_tide_ft_min,
       preferred_tide_ft_max: beach.preferred_tide_ft_max,
+      timezone: beach.timezone,
     })),
     "best-time"
   );
@@ -1030,10 +1033,13 @@ export default async function BestTimeToSurfPage(props: PageParams) {
           />
         )}
       </div>
-      <StickySignupBar
-        source={`best-time-${citySlug}`}
-        ctaText="Save Window"
-        supportingText={`Best surf windows for ${cityName}`}
+      <StickyInstallAsk
+        stickySignup={{
+          source: `best-time-${citySlug}`,
+          ctaText: "Save Window",
+          supportingText: `Best surf windows for ${cityName}`,
+        }}
+        bar={{ placeName: cityName, source: `best-time-${citySlug}` }}
       />
     </div>
   );

@@ -322,6 +322,26 @@ The landing page and authenticated app share the same visual language:
 - **Same footer component** (`SiteFooter`) with optional brand section for landing
 - **Same wordmark:** "QUIVER" in Space Grotesk Bold caps, tracked, cream on the stage (ink on a cream bar), next to the app icon
 
+### Exception: guest home page v2 (approved by Steven 2026-12-03)
+
+The guest home page at `/` (`components/landing-page/v2/`) uses a clean, photo-led look instead of the zine layer. It applies to that page only.
+
+| Token | Value | Use |
+|---|---|---|
+| Ink | `#11100D` | Text, ink at 72% and 55% for secondary text, 14% for lines |
+| White | `#FFFFFF` | Page and nav surface. Write `bg-[#FFFFFF]`: the dark theme turns `bg-white` navy |
+| Tint | `#F6F1E6` | Card photo fallback, skeletons, quiet bands |
+| Charming Orange | `#F78E42` | Primary pill and underline accents only; hover `#FDB84B` |
+| Orange ink | `#AA4918` | Orange text on white (the break count in the proof line), for contrast |
+| Navy | `#0D1020` | Hero fallback when the photo fails; the site footer |
+| Deep Twilight | `#252D6B` | Phone-screen backing in the tour |
+| Bezel | `#101114` | Phone frame around the tour screens (from the mock) |
+
+- **Type:** Space Grotesk for headings, DM Sans for body. The global theme forces h1 to h3 to the display font with 0.01em tracking.
+- **Photos:** real beach photos only (hero `hero-3-windansea.webp`, final CTA `blacks.webp`, approved `beach_photos` on cards). No illustrations, stickers, grain or scan lines.
+- **Store badges:** the official Apple and Google artwork in `public/images/store-badges/`, 44 px high. Do not redraw, recolour or crop the files.
+- **Break cards:** photo, break name and city only. No height, tier chip or best time: the page is a marketing page and shows no live forecast values (2026-12-04).
+
 ---
 
 ## 12. Motion

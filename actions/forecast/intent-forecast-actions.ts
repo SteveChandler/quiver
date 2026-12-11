@@ -1,11 +1,19 @@
 "use server";
 
+import { cache } from "react";
 import { getLocalDateFormatter } from "@/lib/services/discovery/window-selector/time-slot-utils";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { TidePoint } from "@/components/forecast/tide-chart-recharts";
 import type { TideScheduleEntry, WaterTempSource } from "@/types/forecast";
+import { isProgrammingError } from "@/lib/seo/sub-page-data-availability";
+import {
+  parseWaterTempSource,
+  pickWaterTempStationFields,
+  WATER_TEMP_STATION_SELECT,
+  type WaterTempStationRow,
+} from "@/lib/utils/water-temp-source";
 import { parseWaterTempF, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
 import { seaLevelOffsetFt } from "@/lib/services/noaa-coops/api-client";
@@ -18,6 +26,9 @@ import { formatDateKey } from "@/lib/tide-stations/format";
 import { localDateKey } from "@/lib/tide-stations/series";
 import { findMagicHour } from "@/lib/services/magic-hour/magic-hour-finder";
 import type { BeachMetadata, MagicHourResult } from "@/lib/services/magic-hour/types";
+import type { BeachSunTimes } from "@/lib/services/discovery/daylight-eligibility";
+import { addDays, localDate } from "@/lib/services/discovery/local-date";
+import { localDateTimeToUTC } from "@/lib/utils/forecast-time-resolver";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { Tables } from "@/types/database.generated";
 import { buildCitySlug } from "@/lib/seo/city-slug-utils";
@@ -115,6 +126,7 @@ export interface CityWaterTempData {
   currentTemp: number;
   /** Source of the displayed temperature; absent for older forecast rows. */
   source?: WaterTempSource | null;
+  station?: WaterTempStationRow;
   /** Historical temperature points for trend chart */
   points: Array<{
     date: string;
@@ -122,6 +134,7 @@ export interface CityWaterTempData {
   }>;
   /** Name of the beach used for data attribution */
   beachName: string;
+  timeZone?: string | null;
 }
 
 export type CityIntentDataAvailability = "available" | "missing" | "unknown";
@@ -134,6 +147,8 @@ export interface BeachWaterTemp {
   beachName: string;
   beachSlug: string | null;
   tempF: number;
+  source?: WaterTempSource | null;
+  station?: WaterTempStationRow;
   wetsuitThickness: string;
   /** Beach photo for the comparison card; null when the beach has none. */
   photoUrl?: string | null;
@@ -730,16 +745,25 @@ async function fetchExpandedTideData(
   };
 }
 
-/**
- * Get water temperature history for a city's intent page
- *
- * Finds a representative beach and retrieves the past 7 days of
- * water temperature readings for trend visualization.
- */
+interface CityWaterTempRead {
+  data: CityWaterTempData;
+  beachId: string;
+  today: string;
+  currentRowIsToday: boolean;
+}
+
 export async function getCityWaterTempHistory(
   cityName: string,
-  state: string
+  state: string,
 ): Promise<CityWaterTempData | null> {
+  return (await readCityWaterTemp(cityName, state))?.data ?? null;
+}
+
+// Share the representative beach and forecast rows across city metadata and page rendering.
+const readCityWaterTemp = cache(async function (
+  cityName: string,
+  state: string,
+): Promise<CityWaterTempRead | null> {
   try {
     const supabase = await createSupabaseServiceRoleClient();
 
@@ -757,28 +781,29 @@ export async function getCityWaterTempHistory(
       return null;
     }
 
-    return fetchWaterTempData(supabase, beach, startDateStr, todayStr);
+    return await fetchWaterTempData(supabase, beach, startDateStr, todayStr);
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempHistory:", error);
     return null;
   }
-}
+});
 
 /**
  * Fetch water temperature data for a specific beach
  */
 async function fetchWaterTempData(
   supabase: SupabaseClient,
-  beach: { id: string; name: string },
+  beach: RepresentativeBeach,
   startDate: string,
   endDate: string
-): Promise<CityWaterTempData | null> {
-  // Get one forecast per day with water_temp data
-  // Use early morning forecast (first of day) for consistency
-  const endNextDay = new Date(new Date(endDate + 'T00:00:00Z').getTime() + 86400000).toISOString().split('T')[0];
+): Promise<CityWaterTempRead | null> {
+  const dayMs = 86_400_000;
+  const todayStart = Date.parse(`${endDate}T00:00:00Z`);
+  const endNextDay = new Date(todayStart + dayMs).toISOString().split("T")[0];
   const { data: forecasts, error: forecastError } = await supabase
     .from("enhanced_forecasts")
-    .select("forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source")
+    .select(`forecast_date, forecast_at, water_temp, water_temp_source:raw_forecast->>water_temp_source, ${WATER_TEMP_STATION_SELECT}`)
     .eq("beach_id", beach.id)
     .gte("forecast_at", `${startDate}T00:00:00Z`)
     .lt("forecast_at", `${endNextDay}T00:00:00Z`)
@@ -798,8 +823,7 @@ async function fetchWaterTempData(
   // Deduplicate by date (keep first forecast of each day)
   const seenDates = new Set<string>();
   const points: Array<{ date: string; tempF: number }> = [];
-  let latestTemp: number | null = null;
-  let latestSource: WaterTempSource | null = null;
+  let lastTrendReading: { tempF: number; row: typeof forecasts[number] } | null = null;
 
   for (const forecast of forecasts) {
     if (seenDates.has(forecast.forecast_date)) continue;
@@ -812,21 +836,31 @@ async function fetchWaterTempData(
       date: forecast.forecast_date,
       tempF,
     });
-    latestTemp = tempF;
-    const source: unknown = forecast.water_temp_source;
-    latestSource = source === "ioos" || source === "coops" || source === "ndbc" || source === "latitude"
-      ? source : null;
+    lastTrendReading = { tempF, row: forecast };
   }
 
-  if (points.length === 0 || latestTemp === null) {
-    return null;
-  }
+  if (!lastTrendReading) return null;
+
+  // The beach reader uses the newest non-null row across today and yesterday UTC.
+  const newest = forecasts[forecasts.length - 1];
+  const newestAt = Date.parse(newest.forecast_at);
+  const newestTemp = newestAt >= todayStart - dayMs ? parseWaterTempF(newest.water_temp) : null;
+  const current = newestTemp === null
+    ? lastTrendReading
+    : { tempF: newestTemp, row: newest };
 
   return {
-    currentTemp: latestTemp,
-    source: latestSource,
-    points,
-    beachName: beach.name,
+    data: {
+      currentTemp: current.tempF,
+      source: parseWaterTempSource(current.row.water_temp_source),
+      station: pickWaterTempStationFields(current.row),
+      points,
+      beachName: beach.name,
+      timeZone: beach.timezone,
+    },
+    beachId: beach.id,
+    today: endDate,
+    currentRowIsToday: newestTemp !== null && newestAt >= todayStart,
   };
 }
 
@@ -935,17 +969,17 @@ export async function getCityWaterTempExpanded(
   state: string
 ): Promise<CityWaterTempExpanded | null> {
   try {
-    const [baseData, supabase] = await Promise.all([
-      getCityWaterTempHistory(cityName, state),
+    const [reading, supabase] = await Promise.all([
+      readCityWaterTemp(cityName, state),
       createSupabaseServiceRoleClient(),
     ]);
-    if (!baseData) return null;
+    if (!reading) return null;
+    const { data: baseData, today } = reading;
 
     // Recommend from the rounded reading the page displays, so the label and suit always agree.
     const wetsuitRec = getWetsuitRecommendation(Math.round(baseData.currentTemp));
 
     // Fetch per-beach temps: get all beaches in city with today's water_temp
-    const today = new Date().toISOString().split("T")[0];
     const tomorrow = new Date(new Date(today + 'T00:00:00Z').getTime() + 86400000).toISOString().split('T')[0];
 
     // Use a subquery pattern: get latest forecast per beach with water_temp
@@ -954,6 +988,8 @@ export async function getCityWaterTempExpanded(
       .select(`
         beach_id,
         water_temp,
+        water_temp_source:raw_forecast->>water_temp_source,
+        ${WATER_TEMP_STATION_SELECT},
         forecast_at,
         beaches!inner (
           name,
@@ -978,7 +1014,10 @@ export async function getCityWaterTempExpanded(
         if (seenBeaches.has(row.beach_id)) continue;
         seenBeaches.add(row.beach_id);
 
-        const tempF = parseWaterTempF(row.water_temp);
+        // Keep the representative card on the headline's row if a forecast write lands between reads.
+        const isRepresentative = row.beach_id === reading.beachId;
+        if (isRepresentative && !reading.currentRowIsToday) continue;
+        const tempF = isRepresentative ? baseData.currentTemp : parseWaterTempF(row.water_temp);
         if (tempF === null) continue;
 
         const beach = row.beaches as any;
@@ -988,6 +1027,8 @@ export async function getCityWaterTempExpanded(
           beachName: beach.name,
           beachSlug: beach.slug ?? null,
           tempF,
+          source: isRepresentative ? baseData.source : parseWaterTempSource(row.water_temp_source),
+          station: isRepresentative ? baseData.station : pickWaterTempStationFields(row),
           wetsuitThickness: rec.thickness,
         });
       }
@@ -1019,6 +1060,7 @@ export async function getCityWaterTempExpanded(
       monthlyAverages,
     };
   } catch (error) {
+    if (isProgrammingError(error)) throw error;
     console.error("Error in getCityWaterTempExpanded:", error);
     return null;
   }
@@ -1226,6 +1268,7 @@ export async function getIntentForecastSummary(
     wind_offshore_tol_deg?: number | null;
     preferred_tide_ft_min?: number | null;
     preferred_tide_ft_max?: number | null;
+    timezone?: string | null;
   }>,
   intentSlug: string
 ): Promise<IntentForecastSummary | null> {
@@ -1243,24 +1286,32 @@ export async function getIntentForecastSummary(
 
     const supabase = await createSupabaseServiceRoleClient();
 
-    // Build date range: today start through tomorrow end (UTC)
+    // "Today" and "tomorrow" are the beach-local calendar days.
     const now = new Date();
+    const days = new Map(selectedBeaches.map((beach) => [
+      beach.id,
+      beachLocalDays(beach.timezone || getTimezoneForState(beach.state ?? ""), now),
+    ]));
+    const dayList = [...days.values()];
+    // The search never needs rows before now; the UTC-midnight start keeps a
+    // row at or before now for the "Now:" conditions.
     const todayStart = new Date(now);
     todayStart.setUTCHours(0, 0, 0, 0);
+    const tomorrowEnd = new Date(Math.max(...dayList.map((day) => day.tomorrowEnd.getTime())));
+    const sunDates = [...new Set(dayList.flatMap((day) => [day.today, day.tomorrow]))];
 
-    const tomorrowEnd = new Date(todayStart);
-    tomorrowEnd.setUTCDate(tomorrowEnd.getUTCDate() + 2); // day-after-tomorrow 00:00 = tomorrow end
-
-    // Batched query for today + tomorrow forecasts
-    const { data: forecasts, error } = await supabase
-      .from("enhanced_forecasts")
-      .select(
-        "id, beach_id, forecast_at, forecast_date, forecast_time, wave_height, wave_period, wave_direction, wind_direction_deg, wind_speed, tide_height, tide_status, created_at, updated_at"
-      )
-      .in("beach_id", beachIds)
-      .gte("forecast_at", todayStart.toISOString())
-      .lt("forecast_at", tomorrowEnd.toISOString())
-      .order("forecast_at", { ascending: true });
+    const [{ data: forecasts, error }, sunTimesByBeach] = await Promise.all([
+      supabase
+        .from("enhanced_forecasts")
+        .select(
+          "id, beach_id, forecast_at, forecast_date, forecast_time, wave_height, wave_period, wave_direction, wind_direction_deg, wind_speed, tide_height, tide_status, created_at, updated_at"
+        )
+        .in("beach_id", beachIds)
+        .gte("forecast_at", todayStart.toISOString())
+        .lt("forecast_at", tomorrowEnd.toISOString())
+        .order("forecast_at", { ascending: true }),
+      fetchSunTimesByBeach(supabase, beachIds, sunDates),
+    ]);
 
     if (error) {
       console.error("Error fetching intent forecast summary:", error.message);
@@ -1299,12 +1350,21 @@ export async function getIntentForecastSummary(
       forecasts: EnhancedForecastEntity[];
     }> = [];
 
-    const todayTarget = new Date();
+    const searchFor = (day: "today" | "tomorrow") => (beachId: string): MagicHourSearch | null => {
+      const local = days.get(beachId);
+      if (!local) return null;
+      return {
+        targetDate: day === "today" ? now : local.todayEnd,
+        searchEnd: day === "today" ? local.todayEnd : local.tomorrowEnd,
+        usableLight: { timezone: local.timezone, sunTimes: sunTimesByBeach.get(beachId) },
+      };
+    };
+
     results = runMagicHourForBeaches(
       selectedBeaches,
       forecastsByBeach,
       beachMetaMap,
-      todayTarget
+      searchFor("today")
     );
 
     // Check if all results have found: false OR all peakTimes are in the past
@@ -1316,16 +1376,11 @@ export async function getIntentForecastSummary(
     });
 
     if (allMissedToday) {
-      // Fallback to tomorrow
-      const tomorrow = new Date(now);
-      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-      tomorrow.setUTCHours(0, 0, 0, 0);
-
       const tomorrowResults = runMagicHourForBeaches(
         selectedBeaches,
         forecastsByBeach,
         beachMetaMap,
-        tomorrow
+        searchFor("tomorrow")
       );
 
       // Only switch to tomorrow if we got at least one result
@@ -1343,10 +1398,12 @@ export async function getIntentForecastSummary(
       .sort((a, b) => b.result.confidence - a.result.confidence);
 
     const rankedItems = sortedResults.map((r) => {
-      // Find the best forecast row for wave/wind display
       const beachForecasts = r.forecasts;
-      const representativeForecast = beachForecasts[0];
       const peakTimeMs = r.result.peakTime?.getTime() ?? NaN;
+      // The window's row, so the pick's height matches the window conditions.
+      const representativeForecast = Number.isFinite(peakTimeMs)
+        ? nearestForecast(beachForecasts, peakTimeMs) ?? beachForecasts[0]
+        : beachForecasts[0];
       const peakTime = Number.isFinite(peakTimeMs)
         ? new Date(peakTimeMs).toISOString()
         : "";
@@ -1398,14 +1455,18 @@ export async function getIntentForecastSummary(
       );
       if (!best) return null;
       const peakMs = best.result.peakTime?.getTime() ?? Number.NaN;
-      bestWindow = {
-        start: best.result.windowStart ?? "",
-        end: best.result.windowEnd ?? "",
-        reason: buildWindowReason(best.result),
-        ...(Number.isFinite(peakMs)
-          ? { conditions: toConditions(nearestForecast(best.forecasts, peakMs)) }
-          : {}),
-      };
+      const { windowStart, windowEnd } = best.result;
+      // A window without both labels would render as "is -"; show the no-window copy instead.
+      bestWindow = windowStart && windowEnd
+        ? {
+            start: windowStart,
+            end: windowEnd,
+            reason: buildWindowReason(best.result),
+            ...(Number.isFinite(peakMs)
+              ? { conditions: toConditions(nearestForecast(best.forecasts, peakMs)) }
+              : {}),
+          }
+        : null;
     }
 
     // Extract conditions from the best beach's forecast data, using the hour nearest now
@@ -1586,8 +1647,62 @@ export async function getStateSunTimesOverview(
   }
 }
 
+interface BeachLocalDays {
+  timezone: string;
+  today: string;
+  tomorrow: string;
+  todayEnd: Date;
+  tomorrowEnd: Date;
+}
+
+function beachLocalDays(timezone: string, now: Date): BeachLocalDays {
+  const today = localDate(now, timezone);
+  const tomorrow = addDays(today, 1);
+  return {
+    timezone,
+    today,
+    tomorrow,
+    todayEnd: localDateTimeToUTC(tomorrow, "00:00:00", timezone),
+    tomorrowEnd: localDateTimeToUTC(addDays(today, 2), "00:00:00", timezone),
+  };
+}
+
 /**
- * Run findMagicHour for each beach with a given target date.
+ * Sunrise and sunset per beach for the given local dates. A failed read leaves
+ * the beach without sun data, so the 06:00-18:00 local light fallback applies.
+ */
+async function fetchSunTimesByBeach(
+  supabase: SupabaseClient,
+  beachIds: string[],
+  dates: string[]
+): Promise<Map<string, BeachSunTimes>> {
+  const byBeach = new Map<string, BeachSunTimes>();
+  const { data, error } = await supabase
+    .from("sun_times")
+    .select("beach_id, sunrise_utc, sunset_utc")
+    .in("beach_id", beachIds)
+    .in("date", dates);
+  if (error) {
+    console.error("Error fetching intent sun times:", error.message);
+    return byBeach;
+  }
+  for (const row of data ?? []) {
+    const entry = byBeach.get(row.beach_id) ?? { sunrises: [], sunsets: [] };
+    if (row.sunrise_utc) entry.sunrises.push(new Date(row.sunrise_utc));
+    if (row.sunset_utc) entry.sunsets.push(new Date(row.sunset_utc));
+    byBeach.set(row.beach_id, entry);
+  }
+  return byBeach;
+}
+
+interface MagicHourSearch {
+  targetDate: Date;
+  searchEnd: Date;
+  usableLight: { timezone: string; sunTimes?: BeachSunTimes };
+}
+
+/**
+ * Run findMagicHour for each beach over that beach's own search.
  */
 function runMagicHourForBeaches(
   beaches: Array<{
@@ -1606,7 +1721,7 @@ function runMagicHourForBeaches(
   }>,
   forecastsByBeach: Map<string, EnhancedForecastEntity[]>,
   beachMetaMap: Map<string, BeachMetadata>,
-  targetDate: Date
+  searchFor: (beachId: string) => MagicHourSearch | null
 ): Array<{
   beach: (typeof beaches)[number];
   result: MagicHourResult;
@@ -1623,11 +1738,10 @@ function runMagicHourForBeaches(
     if (!beachForecasts || beachForecasts.length === 0) continue;
 
     const meta = beachMetaMap.get(beach.id);
-    if (!meta) continue;
+    const search = searchFor(beach.id);
+    if (!meta || !search) continue;
 
-    const result = findMagicHour(beachForecasts, meta, {
-      targetDate,
-    });
+    const result = findMagicHour(beachForecasts, meta, search);
 
     results.push({ beach, result, forecasts: beachForecasts });
   }

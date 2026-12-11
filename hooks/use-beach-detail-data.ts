@@ -101,7 +101,7 @@ export function useBeachDetailData({
 
   const {
     data: forecastRawData,
-    loading: forecastLoading,
+    loading: forecastsLoading,
     error: forecastError,
     refetch: refetchForecast,
   } = useDataFetcher(fetchForecasts, {
@@ -234,9 +234,9 @@ export function useBeachDetailData({
     forecastMetadata,
     forecastSource,
     forecastCached,
+    forecastsLoading,
     sources,
     loading,
-    forecastsLoading: forecastLoading,
     errors,
     refetch,
     refreshForecast,
