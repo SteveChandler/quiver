@@ -73,6 +73,7 @@ describe("enrichBeachesWithConditions", () => {
     return {
       waveHeight: "3-4 ft",
       timeLabel: "4:00 PM–5:03 PM",
+      bestWindowLabel: "4:00 PM–5:03 PM",
       callLabel: "FAIR",
       pageScore: 61,
       isTomorrow: false,
