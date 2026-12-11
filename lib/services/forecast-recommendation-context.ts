@@ -15,6 +15,11 @@ import { getDirectionDegrees } from "@/lib/utils/number-parsing";
 import { currentHourForecastRow, designateCurrentRow } from "@/lib/services/current-conditions/current-row";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 import { finiteNumberOrNull } from "@/lib/utils/guards";
+import {
+  formatForecastDisplayWaveHeightRange,
+  parseAverageNumber,
+  parseNumbers,
+} from "@/lib/formatters/forecast-wave-height-range";
 
 export type ForecastRecommendationType =
   | "best_window"
@@ -89,37 +94,10 @@ const DEFAULT_RIDEABLE = {
   maxWindMph: 18,
 };
 
-function parseNumbers(value: unknown): number[] {
-  if (typeof value === "number" && Number.isFinite(value)) return [value];
-  if (typeof value !== "string") return [];
-  const normalized = value.replace(/(\d)\s*-\s*(\d)/g, "$1 $2");
-  const match = normalized.match(/-?\d+(?:\.\d+)?/g);
-  if (!match) return [];
-  const values = match.map(Number).filter(Number.isFinite);
-  return values;
-}
-
 function parseNumber(value: unknown): number | null {
   const values = parseNumbers(value);
   if (values.length === 0) return null;
   return Math.max(...values);
-}
-
-function parseAverageNumber(value: unknown): number | null {
-  const values = parseNumbers(value);
-  if (values.length === 0) return null;
-  if (values.length === 1) return values[0];
-  return values.reduce((sum, n) => sum + n, 0) / values.length;
-}
-
-function formatForecastDisplayWaveHeightRange(value: number | null): string | null {
-  if (value == null || !Number.isFinite(value)) return null;
-  const low = Math.floor(value);
-  const high = Math.ceil(value);
-  if (low === high) {
-    return low === 0 ? "0-1 ft" : `${low - 1}-${low} ft`;
-  }
-  return `${low}-${high} ft`;
 }
 
 function isRideable(row: EnhancedForecastEntity | null): boolean {

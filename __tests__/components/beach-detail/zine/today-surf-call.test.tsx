@@ -423,12 +423,15 @@ describe("TodaySurfCall surf reading", () => {
     expect(surfCell()).toHaveTextContent("4-5 ft");
   });
 
-  it("prints the deck's raw height when the deck has no context for this same call", () => {
-    const report = surfReport("3.7 ft");
+  // Dec 11 local case: a signed-in safety skip came back with no context and
+  // printed "SURF 5.1 ft" where the title and the guest deck said "5-6 ft".
+  it("brackets the height of a skip that has no deck context", () => {
+    const report = surfReport("5.1 ft");
     mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, isAuthenticated: true, report, context: null };
     render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={report} />);
 
-    expect(surfCell()).toHaveTextContent("3.7 ft");
+    expect(surfCell()).toHaveTextContent("5-6 ft");
+    expect(surfCell()).not.toHaveTextContent("5.1 ft");
   });
 
   it("keeps its own height when the deck holds another call", () => {
@@ -441,7 +444,7 @@ describe("TodaySurfCall surf reading", () => {
     };
     render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("3.7 ft")} />);
 
-    expect(surfCell()).toHaveTextContent("3.7 ft");
+    expect(surfCell()).toHaveTextContent("3-4 ft");
     expect(surfCell()).not.toHaveTextContent("6-7 ft");
   });
 
