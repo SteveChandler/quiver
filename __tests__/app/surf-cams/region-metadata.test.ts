@@ -5,8 +5,8 @@
 jest.mock("@/actions/beach/cam-actions", () => ({
   getBeachesWithCameras: jest.fn(),
 }));
-jest.mock("@/app/cams/[region]/page", () => ({ CamsRegionDirectoryPage: () => null }));
-jest.mock("@/components/seo/funnel/SeoLocationPage", () => ({ SeoLocationPage: () => null }));
+jest.mock("@/components/seo/funnel/CamRegionPage", () => ({ CamRegionPage: () => null }));
+jest.mock("@/lib/services/cam-region-headlines", () => ({ loadCamRegionCams: jest.fn() }));
 
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { generateMetadata } from "@/app/surf-cams/[region]/page";

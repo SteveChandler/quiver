@@ -65,6 +65,7 @@ describe("selectBeachPageHeadline", () => {
     expect(headline).toEqual({
       waveHeight: "3-4 ft",
       timeLabel: null,
+      bestWindowLabel: null,
       callLabel: "GOOD",
       pageScore: 75,
       isTomorrow: false,
@@ -103,6 +104,35 @@ function headlineFor(
   if (!headline) throw new Error("expected a headline");
   return headline;
 }
+
+describe("selectBeachPageHeadline best window", () => {
+  it("gives the page's best window range alone, and the time label the same range", () => {
+    const headline = headlineFor(
+      makeReport({}),
+      makeContext({ displayWindowStart: "2026-12-08T16:00:00Z", displayWindowEnd: "2026-12-08T18:30:00Z" }),
+    );
+
+    expect(headline.bestWindowLabel).toEqual(expect.stringMatching(/8(:00)?\s?(AM)?.*10:30\s?AM/));
+    expect(headline.timeLabel).toBe(headline.bestWindowLabel);
+  });
+
+  it("gives no best window when the page prints only the selected row time", () => {
+    const headline = headlineFor(makeReport({}), makeContext({ selectedRowTime: "2026-12-08T17:00:00Z" }));
+
+    expect(headline.bestWindowLabel).toBeNull();
+    expect(headline.timeLabel).not.toBeNull();
+  });
+
+  it("keeps the window without the Tomorrow prefix the time label carries", () => {
+    const headline = headlineFor(
+      makeReport({}),
+      makeContext({ displayWindowStart: "2026-12-09T16:00:00Z", displayWindowEnd: "2026-12-09T18:30:00Z" }),
+      true,
+    );
+
+    expect(headline.timeLabel).toBe(`Tomorrow ${headline.bestWindowLabel}`);
+  });
+});
 
 describe("isBeachPageHeadlineNow", () => {
   const rowTime = "2026-12-08T17:00:00.000Z";
