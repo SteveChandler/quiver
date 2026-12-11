@@ -135,7 +135,7 @@ describe("UnifiedAuthModal", () => {
       await user.click(screen.getByRole("button", { name: /^log in$/i }));
 
       const dialog = within(screen.getByRole("dialog"));
-      expect(dialog.getByText("Log in to Quiver")).toBeVisible();
+      expect(dialog.getByRole("heading", { name: "Log in" })).toBeVisible();
 
       await user.click(dialog.getByRole("button", { name: "Continue with Google" }));
       expect(authEvents.trackLoginStarted).toHaveBeenCalledWith("google");
