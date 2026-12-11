@@ -286,3 +286,40 @@ describe("TodaySurfCall time and the answer deck's window", () => {
     expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
   });
 });
+
+describe("TodaySurfCall call row", () => {
+  const rowReport = {
+    verdict: "YES",
+    bestWindowStart: null,
+    bestWindowEnd: null,
+    waveHeight: "2-3 ft",
+    windCompass: "W",
+    windSpeed: "6 mph",
+    windType: "offshore",
+    tidePhase: "rising",
+    tideHeight: "3.1 ft",
+    whySentence: "Clean and playful.",
+    updatedAt: "2026-04-30T12:30:00.000Z",
+  } as unknown as SurfCallResult;
+
+  it("uses the three-reading strip, not the four-track Home strip", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={rowReport} />);
+
+    expect(screen.getByRole("group", { name: "Current conditions" })).toHaveClass("condition-strip", "condition-strip-3");
+  });
+
+  it("puts the why sentence and readings in one column beside the call caption", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={rowReport} />);
+
+    const readings = screen.getByRole("group", { name: "Current conditions" });
+    const why = screen.getByText("Clean and playful.");
+    const label = screen.getByText("GOOD");
+    const column = readings.parentElement as HTMLElement;
+    const row = column.parentElement as HTMLElement;
+
+    expect(column).toContainElement(why);
+    expect(column).not.toContainElement(label);
+    expect(row).toContainElement(label);
+    expect(label.compareDocumentPosition(readings) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});

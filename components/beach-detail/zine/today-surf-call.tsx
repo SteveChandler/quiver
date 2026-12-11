@@ -131,44 +131,41 @@ export function TodaySurfCall({
           </h2>
         </div>
 
-        {/* Stamp container — narrow + horizontally centered so the verdict reads
-            as the marquee, not a left-aligned subhead. The margin scrawl is pinned
-            absolutely to the top-left of the stamp so the "for beginners — you?"
-            question physically attaches to the verdict instead of sitting in a
-            quiet eyebrow row above it. */}
-        <div className="relative mt-9 md:mt-11 md:max-w-[520px] md:mx-auto">
-          {tiers && (
-            <TierMarginScrawl displayTier={displayTier!} isAuthed={isAuthed} verdictColor={color} />
-          )}
-          <CallCaption
-            label={call.label}
-            action={call.action}
-            trail={trail}
-            color={color}
-            wash={SCORE_LABEL_PAPER_WASH[call.label]}
-          />
-        </div>
-
-        {/* Why-callout — promoted from footer to right under the stamp.
-            This is the editorial voice (the local who paddled out yesterday)
-            and it deserves higher visual presence than a footnote. */}
-        {surfCallReport?.whySentence && (
-          <WhyCallout text={surfCallReport.whySentence} />
-        )}
-
-        {showUpgradeCta && (
-          <div className="flex justify-center">
-            <UpgradeCallHint />
+        {/* One row so the caption and its readings sit side by side from lg. */}
+        <div className="mt-9 md:mt-11 lg:mt-9 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-8 xl:gap-11">
+          <div className="relative md:mx-auto md:max-w-[520px] lg:mx-0 lg:max-w-none">
+            {tiers && (
+              <TierMarginScrawl displayTier={displayTier!} isAuthed={isAuthed} verdictColor={color} />
+            )}
+            <CallCaption
+              label={call.label}
+              action={call.action}
+              trail={trail}
+              color={color}
+              wash={SCORE_LABEL_PAPER_WASH[call.label]}
+            />
           </div>
-        )}
 
-        {/* 3-cell condition strip. BEST WINDOW removed (the trail caption "BEST AT 5:00 PM"
-            inside the stamp covers it). BEST WIND no longer renders as a competing
-            navy circle — its data folds into the WIND cell as an offshore-window subtitle. */}
-        <ConditionStrip
-          surfCallReport={surfCallReport}
-          bestWindCardinal={bestWindCardinal}
-        />
+          <div className="min-w-0 lg:flex lg:flex-col lg:gap-[18px]">
+            {surfCallReport?.whySentence && (
+              <WhyCallout text={surfCallReport.whySentence} />
+            )}
+
+            {showUpgradeCta && (
+              <div className="flex justify-center lg:justify-start">
+                <UpgradeCallHint />
+              </div>
+            )}
+
+            {/* 3-cell condition strip. BEST WINDOW removed (the trail caption "BEST AT 5:00 PM"
+                inside the stamp covers it). BEST WIND no longer renders as a competing
+                navy circle — its data folds into the WIND cell as an offshore-window subtitle. */}
+            <ConditionStrip
+              surfCallReport={surfCallReport}
+              bestWindCardinal={bestWindCardinal}
+            />
+          </div>
+        </div>
 
         {/* Printer's mark — small mono timestamp at bottom-right, like the registration
             mark on a screen-printed poster. Reads as production credit, not headline. */}
@@ -230,8 +227,9 @@ function CallCaption({
         }}
       />
       <div className="relative">
+        {/* From 1024-1279 px the caption column is ~307 px inside; RIDEABLE at 80 px (348 px) would clip. */}
         <div
-          className="text-[56px] md:text-[80px]"
+          className="text-[56px] md:text-[80px] lg:text-[64px] xl:text-[80px]"
           style={{
             fontFamily: "var(--font-zine-display), 'Space Grotesk', sans-serif",
             fontWeight: 700,
@@ -305,8 +303,9 @@ function TierMarginScrawl({
 
 function WhyCallout({ text }: { text: string }) {
   return (
-    <div className="mt-6 md:mt-7 max-w-[640px] mx-auto">
+    <div className="mx-auto mt-6 max-w-[640px] md:mt-7 lg:mx-0 lg:mt-0 lg:max-w-none">
       <p
+        className="text-center lg:text-left"
         style={{
           fontFamily: "var(--font-sans), sans-serif",
           fontSize: 17,
@@ -314,7 +313,6 @@ function WhyCallout({ text }: { text: string }) {
           color: "#11100D",
           fontWeight: 500,
           margin: 0,
-          textAlign: "center",
         }}
       >
         {text}
@@ -325,7 +323,7 @@ function WhyCallout({ text }: { text: string }) {
 
 function UpgradeCallHint() {
   return (
-    <div className="mt-5 md:mt-6">
+    <div className="mt-5 md:mt-6 lg:mt-0">
       <Link
         href="/auth?mode=signin"
         aria-label="Sign in to see the surf call for your level"
@@ -408,7 +406,7 @@ function ConditionStrip({
   ];
 
   return (
-    <div className="condition-strip mt-7" role="group" aria-label="Current conditions">
+    <div className="condition-strip condition-strip-3 mt-7 lg:mt-0" role="group" aria-label="Current conditions">
       {cells.map((c) => (
         <ConditionCell key={c.label} {...c} />
       ))}
@@ -449,7 +447,7 @@ function ConditionCell({
         <span style={{ marginLeft: "auto", opacity: 0.85 }}>{icon}</span>
       </div>
       <div
-        className="text-[24px] md:text-[34px]"
+        className="text-[24px] md:text-[34px] lg:text-[24px] xl:text-[28px]"
         style={{
           fontFamily:
             font === "display" ? "var(--font-zine-display), 'Space Grotesk', sans-serif" : "var(--font-zine-display), 'Space Grotesk', monospace",
