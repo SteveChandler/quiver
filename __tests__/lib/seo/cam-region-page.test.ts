@@ -49,11 +49,11 @@ describe("orderCamsByCall", () => {
 
 describe("formatLiveCamCountLine", () => {
   it("speaks of one cam in the singular", () => {
-    expect(formatLiveCamCountLine(1)).toBe("1 live cam. It shows today's surf and the best window beside it.");
+    expect(formatLiveCamCountLine(1)).toBe("1 live cam. It shows the surf and the best window beside it.");
   });
 
   it("speaks of more cams in the plural", () => {
-    expect(formatLiveCamCountLine(3)).toBe("3 live cams. Each one shows today's surf and the best window beside it.");
+    expect(formatLiveCamCountLine(3)).toBe("3 live cams. Each one shows the surf and the best window beside it.");
   });
 });
 

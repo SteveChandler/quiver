@@ -93,7 +93,7 @@ describe("/surf-cams/[region] paper page", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Orange County Surf Cams" })).toBeInTheDocument();
     expect(screen.getByText("Surf cams · Orange County, CA")).toBeInTheDocument();
-    expect(screen.getByText("4 live cams. Each one shows today's surf and the best window beside it.")).toBeInTheDocument();
+    expect(screen.getByText("4 live cams. Each one shows the surf and the best window beside it.")).toBeInTheDocument();
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(within(crumbs).getByRole("link", { name: "Surf cams" })).toHaveAttribute("href", "/cams");
   });
@@ -174,7 +174,7 @@ describe("/surf-cams/[region] paper page", () => {
     await renderRegion("hawaii");
 
     expect(screen.getByText("Surf cams · Hawaii")).toBeInTheDocument();
-    expect(screen.getByText("1 live cam. It shows today's surf and the best window beside it.")).toBeInTheDocument();
+    expect(screen.getByText("1 live cam. It shows the surf and the best window beside it.")).toBeInTheDocument();
     expect(screen.getByTestId("cam-region-grid").className).toContain("grid-cols-1");
     expect(screen.getByTestId("cam-region-grid").className).not.toContain("md:grid-cols-2");
   });
@@ -218,5 +218,17 @@ describe("/surf-cams/[region] paper page", () => {
       "href",
       "/surf-cams/southern-california",
     );
+  });
+
+  it("links every other live cam region from a directory region, with no limit of six", async () => {
+    const others = CAM_REGIONS.filter((r) => r.slug !== "hawaii");
+    jest.mocked(getBeachesWithCameras).mockResolvedValue([
+      cam("pipe", "Pipeline", "Haleiwa", "hawaii", "HI"),
+      ...others.map((r) => cam(r.slug, `Spot ${r.slug}`, "City", r.slug)),
+    ]);
+    await renderRegion("hawaii");
+
+    expect(others.length).toBeGreaterThan(6);
+    expect(screen.getAllByRole("link", { name: /surf cams →$/ })).toHaveLength(others.length);
   });
 });

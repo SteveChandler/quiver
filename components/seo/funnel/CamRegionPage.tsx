@@ -28,6 +28,8 @@ interface CamRegionPageProps {
   cams: CamRegionCam[];
   linksHeading: string;
   links: SeoInternalLink[];
+  /** Most link rows to show; omit to show every link. */
+  linkLimit?: number;
   faqs: SeoFaqItem[];
   /** Where the empty state sends a surfer: the region's forecasts. */
   forecastLink: CamRegionLink;
@@ -36,7 +38,6 @@ interface CamRegionPageProps {
   stickyAsk: ComponentProps<typeof StickyInstallAsk>;
 }
 
-const MAX_LINK_ROWS = 6;
 const EYEBROW = "font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A5E00]";
 const SECTION_HEADING = "zine-display mt-11 text-2xl font-bold";
 
@@ -83,15 +84,16 @@ function EmptyCams({ forecastLink }: { forecastLink: CamRegionLink }): ReactElem
   );
 }
 
-function LinkRows({ heading, links }: { heading: string; links: SeoInternalLink[] }): ReactElement | null {
+function LinkRows({ heading, links, limit }: { heading: string; links: SeoInternalLink[]; limit?: number }): ReactElement | null {
   if (links.length === 0) return null;
+  const rows = limit === undefined ? links : links.slice(0, limit);
   return (
     <section aria-labelledby="cam-region-links-heading">
       <h2 id="cam-region-links-heading" className={SECTION_HEADING}>
         {heading}
       </h2>
       <div className="mt-3.5 grid grid-cols-1 gap-3 md:grid-cols-3">
-        {links.slice(0, MAX_LINK_ROWS).map((link) => (
+        {rows.map((link) => (
           <Link
             key={`${link.href}-${link.label}`}
             href={link.href}
@@ -136,6 +138,7 @@ export function CamRegionPage({
   cams,
   linksHeading,
   links,
+  linkLimit,
   faqs,
   forecastLink,
   schema,
@@ -181,7 +184,7 @@ export function CamRegionPage({
             <EmptyCams forecastLink={forecastLink} />
           )}
 
-          <LinkRows heading={linksHeading} links={links} />
+          <LinkRows heading={linksHeading} links={links} limit={linkLimit} />
           <CamFaq faqs={faqs} />
         </main>
       </ZineSurface>

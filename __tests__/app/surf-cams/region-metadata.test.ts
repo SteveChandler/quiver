@@ -67,4 +67,15 @@ describe("/surf-cams/[region] metadata", () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ region: "san-diego" }) });
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
   });
+
+  it("takes a funnel region with no live cam out of the index, and keeps it in when the cam read is empty", async () => {
+    const funnel = CAM_REGIONS.find((r) => getSeoFunnelPageByTypeAndSlug("surf-cams", r.slug)) ?? { slug: "orange-county" };
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([cam("none")]);
+    const offline = await generateMetadata({ params: Promise.resolve({ region: funnel.slug }) });
+    expect(offline.robots).toMatchObject({ index: false, follow: true });
+
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([]);
+    const failedRead = await generateMetadata({ params: Promise.resolve({ region: funnel.slug }) });
+    expect(failedRead.robots).not.toMatchObject({ index: false });
+  });
 });

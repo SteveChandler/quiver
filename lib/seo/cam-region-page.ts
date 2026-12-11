@@ -64,8 +64,8 @@ export function orderCamsByFeaturedTerms<T extends { name: string; city: string 
 }
 
 export function formatLiveCamCountLine(count: number): string {
-  if (count === 1) return "1 live cam. It shows today's surf and the best window beside it.";
-  return `${count} live cams. Each one shows today's surf and the best window beside it.`;
+  if (count === 1) return "1 live cam. It shows the surf and the best window beside it.";
+  return `${count} live cams. Each one shows the surf and the best window beside it.`;
 }
 
 /** "Surf cams · Orange County, CA"; the state is left out when it is the region name or not one state. */

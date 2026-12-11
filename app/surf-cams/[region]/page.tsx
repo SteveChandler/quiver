@@ -78,12 +78,18 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         });
   }
 
-  return buildPageMetadata({
+  const metadata = buildPageMetadata({
     title: page.title,
     description: page.metaDescription,
     path: page.path,
     image: page.heroImage.src,
   });
+  // As for the directory regions: a failed cam read keeps the page indexable; no live cams does not.
+  const cameras = await getBeachesWithCameras();
+  const liveCount = filterSeoCamBeaches(page, cameras.filter(isLiveCamBeach)).length;
+  return cameras.length === 0 || liveCount > 0
+    ? metadata
+    : applyIndexabilityToMetadata(metadata, { indexable: false, reason: "insufficient-data" });
 }
 
 function otherCamRegionLinks(regionSlug: string, liveCams: CamBeachWithRegion[]): SeoInternalLink[] {
@@ -116,6 +122,7 @@ export default async function SeoSurfCamsPage(props: PageProps) {
         cams={cams}
         linksHeading="Nearby, no cam"
         links={internalLinks}
+        linkLimit={6}
         faqs={page.faqs}
         forecastLink={getCamRegionForecastLink(page.slug, page.locationName)}
         schema={
