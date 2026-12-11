@@ -54,7 +54,7 @@ test("paused claim page explains terms and cannot submit at mobile and desktop w
     await expect(page.getByRole("button", { name: "Review my offer" })).toBeDisabled();
     await expect(page.getByLabel("Your offer code")).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(page.getByRole("button", { name: /^(Sign Up|Get Started)$/ })).toBeVisible();
+    await expect(page.getByTestId("signed-out-header").getByRole("button", { name: "Log in" })).toBeVisible();
     await page.screenshot({ path: `test-results/offer-claim-${width}.png`, fullPage: true });
   }
 });
