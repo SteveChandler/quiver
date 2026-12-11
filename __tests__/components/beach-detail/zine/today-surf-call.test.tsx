@@ -322,4 +322,13 @@ describe("TodaySurfCall call row", () => {
     expect(row).toContainElement(label);
     expect(label.compareDocumentPosition(readings) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+
+  it("keeps a wind speed range on one line beside the caption", () => {
+    const windy = { ...rowReport, windCompass: "WNW", windSpeed: "12–18 mph" } as unknown as SurfCallResult;
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={windy} />);
+
+    const speed = screen.getByText("12–18 mph");
+    expect(speed).toHaveClass("lg:whitespace-nowrap");
+    expect(speed.parentElement).toHaveTextContent("WNW 12–18 mph");
+  });
 });

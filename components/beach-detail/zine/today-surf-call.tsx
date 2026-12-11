@@ -384,7 +384,7 @@ function ConditionStrip({
       icon: <DoodleWind size={28} />,
       big: (
         <>
-          {windCompass} {windSpeed}
+          {windCompass} <span className="lg:whitespace-nowrap">{windSpeed}</span>
         </>
       ),
       // Subtitle folds in BEST WIND (offshore preference) so the data isn't lost
@@ -447,7 +447,7 @@ function ConditionCell({
         <span style={{ marginLeft: "auto", opacity: 0.85 }}>{icon}</span>
       </div>
       <div
-        className="text-[24px] md:text-[34px] lg:text-[24px] xl:text-[28px]"
+        className="text-[24px] md:text-[34px] lg:text-balance lg:text-[24px] xl:text-[28px]"
         style={{
           fontFamily:
             font === "display" ? "var(--font-zine-display), 'Space Grotesk', sans-serif" : "var(--font-zine-display), 'Space Grotesk', monospace",
@@ -462,7 +462,7 @@ function ConditionCell({
       </div>
       {sub && (
         <div
-          className="mt-1"
+          className="mt-1 lg:text-balance"
           style={{
             fontFamily: "var(--font-mono), monospace",
             fontSize: 10,
