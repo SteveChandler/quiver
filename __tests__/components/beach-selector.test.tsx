@@ -16,7 +16,7 @@ describe("BeachSelector", () => {
     const user = userEvent.setup();
     render(<BeachSelector onBeachSelected={onBeachSelected} />);
     const input = screen.getByRole("textbox", { name: "Search beaches" });
-    await user.type(input, "North Jetty");
+    fireEvent.change(input, { target: { value: "North Jetty" } });
     const match = await screen.findByRole("button", { name: /North Jetty .*Samoa, CA/ });
     expect(global.fetch).toHaveBeenCalledWith("/api/beaches/search?query=North%20Jetty");
     onBeachSelected.mockClear();
@@ -25,16 +25,18 @@ describe("BeachSelector", () => {
     expect(onBeachSelected).toHaveBeenCalledTimes(1);
     expect(onBeachSelected).toHaveBeenCalledWith(expect.objectContaining({ id: samoa.id, name: samoa.name }));
     expect(input).toHaveValue(samoa.name);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("lets the surfer replace a saved break without restoring the old value", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [samoa] }) });
     const onBeachSelected = jest.fn();
+    const user = userEvent.setup();
     render(<BeachSelector initialValue="Caspar Beach" onBeachSelected={onBeachSelected} />);
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "North Jetty Samoa" } });
     expect(input).toHaveValue("North Jetty Samoa");
-    fireEvent.click(await screen.findByRole("button", { name: /Samoa, CA/ }));
+    await user.click(await screen.findByRole("button", { name: /Samoa, CA/ }));
     expect(onBeachSelected).toHaveBeenLastCalledWith(expect.objectContaining({ id: samoa.id }));
   });
 

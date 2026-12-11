@@ -16,25 +16,25 @@ export function BeachSelector({
 }) {
   const generatedId = useId();
   const previousInitialValue = useRef(initialValue);
-  const [selectionMade, setSelectionMade] = useState(!!initialValue);
+  const [selectedName, setSelectedName] = useState(initialValue ?? "");
   const {
     query, debouncedQuery, suggestions, loading, error, isOpen, setIsOpen,
-    setQuery, handleSelect, clearSearch,
-  } = useBeachAutocomplete({ initialQuery: initialValue, minQueryLength: 1, maxResults: 20 });
+    setQuery, clearSearch,
+  } = useBeachAutocomplete({ minQueryLength: 1, maxResults: 20 });
   const pending = loading || debouncedQuery !== query;
 
   useEffect(() => {
     if (previousInitialValue.current === initialValue) return;
     previousInitialValue.current = initialValue;
-    if (initialValue === undefined || initialValue === query) return;
-    setQuery(initialValue);
-    setIsOpen(false);
-    setSelectionMade(!!initialValue);
-  }, [initialValue, query, setQuery, setIsOpen]);
+    if (initialValue === undefined || initialValue === query || initialValue === selectedName) return;
+    clearSearch();
+    setSelectedName(initialValue);
+  }, [initialValue, query, selectedName, clearSearch]);
 
   const selectBeach = (beach: Beach): void => {
-    handleSelect(beach);
-    setSelectionMade(true);
+    // A committed label must not trigger a second search.
+    clearSearch();
+    setSelectedName(beach.name);
     onBeachSelected({
       id: beach.id,
       name: beach.name,
@@ -46,7 +46,7 @@ export function BeachSelector({
   const typeName = (value: string): void => {
     if (value) setQuery(value);
     else clearSearch();
-    setSelectionMade(false);
+    setSelectedName("");
     onBeachSelected({ id: "", name: value, latitude: 0, longitude: 0 });
   };
 
@@ -56,7 +56,7 @@ export function BeachSelector({
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget) || !isOpen) return;
         setIsOpen(false);
-        if (pending || error || selectionMade) return;
+        if (pending || error || selectedName) return;
         // Never guess which regional jetty or nearby break the surfer meant.
         const exact = suggestions.find((b) => b.name.toLowerCase() === query.trim().toLowerCase());
         if (exact) selectBeach(exact);
@@ -66,13 +66,13 @@ export function BeachSelector({
         id={inputId ?? `${generatedId}-beach-input`}
         aria-label="Search beaches"
         className="border rounded p-2 w-full"
-        value={query}
+        value={selectedName || query}
         placeholder="Type or select a beach"
         onChange={(event) => typeName(event.target.value)}
-        onFocus={() => setIsOpen(!!query && !selectionMade)}
+        onFocus={() => setIsOpen(!!query)}
         data-testid="beach-search-input"
       />
-      {selectionMade && query && (
+      {selectedName && (
         <button
           type="button"
           className="absolute top-1/2 right-2 -translate-y-1/2 transform p-1 text-gray-400 hover:text-gray-600 focus-ring"
