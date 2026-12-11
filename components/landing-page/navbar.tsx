@@ -86,16 +86,21 @@ export function NavbarNativeCta({
   platform,
   placement,
   className,
+  source,
+  surface = "landing-page",
 }: {
   platform: FirstTouchPlatform;
   placement: NavbarNativeCtaPlacement;
   className: string;
+  /** Attribution for a header other than the landing page's; the destination is the same. */
+  source?: string;
+  surface?: string;
 }): ReactElement {
   if (platform === "desktop") {
     return (
       <IosAppStoreCta
-        source="landing-navbar-app-store"
-        surface="landing-page"
+        source={source ?? "landing-navbar-app-store"}
+        surface={surface}
         placement={placement}
         className={className}
       >
@@ -107,8 +112,8 @@ export function NavbarNativeCta({
   return (
     <NativeAppFunnelCta
       platform={platform}
-      source="landing-navbar"
-      surface="landing-page"
+      source={source ?? "landing-navbar"}
+      surface={surface}
       placement={placement}
       className={className}
       iosLabel={NAVBAR_APP_CTA_LABEL}
