@@ -156,7 +156,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      expect(screen.queryByText("Log in to Quiver")).not.toBeInTheDocument();
+      expect(screen.queryByText("Log in")).not.toBeInTheDocument();
     });
 
     it("should render login mode with correct title", () => {
@@ -168,9 +168,9 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      expect(screen.getByText("Log in to Quiver")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
       expect(
-        screen.getByText("Access your sessions, forecasts, and community.")
+        screen.getByText("Good to see you back.")
       ).toBeInTheDocument();
     });
 
@@ -183,10 +183,10 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      expect(screen.getByText("Sign Up")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Sign up" })).toBeInTheDocument();
       expect(
         screen.getByText(
-          "Join Quiver to log sessions and connect with surfers."
+          "Save your home break. Get its surf each morning."
         )
       ).toBeInTheDocument();
     });
@@ -243,7 +243,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      expect(screen.getByText("Continue with Email")).toBeInTheDocument();
+      expect(screen.getByText("Continue with email")).toBeInTheDocument();
     });
 
     it("should show magic link button in login mode", () => {
@@ -256,7 +256,7 @@ describe("UnifiedAuthModal", () => {
       );
 
       expect(
-        screen.getByText("Continue with Email Link")
+        screen.getByText("Continue with email link")
       ).toBeInTheDocument();
     });
 
@@ -270,7 +270,7 @@ describe("UnifiedAuthModal", () => {
       );
 
       expect(
-        screen.queryByText("Continue with Email Link")
+        screen.queryByText("Continue with email link")
       ).not.toBeInTheDocument();
     });
 
@@ -287,18 +287,18 @@ describe("UnifiedAuthModal", () => {
 
       // Footer CTA should offer signup when in login mode
       expect(
-        screen.getByText("Don't have an account?")
+        screen.getByText("New here?")
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 
       // Title/copy should update to signup mode and magic-link option should disappear
-      expect(screen.getByText("Sign Up")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Sign up" })).toBeInTheDocument();
       expect(
-        screen.getByText("Join Quiver to log sessions and connect with surfers.")
+        screen.getByText("Save your home break. Get its surf each morning.")
       ).toBeInTheDocument();
       expect(
-        screen.queryByText("Continue with Email Link")
+        screen.queryByText("Continue with email link")
       ).not.toBeInTheDocument();
       expect(
         screen.getByText("Already have an account?")
@@ -330,7 +330,7 @@ describe("UnifiedAuthModal", () => {
 
 
 
-      it("should show Apple button before Google button", () => {
+      it("should show Google button before Apple button", () => {
         render(
           <UnifiedAuthModal
             isOpen={true}
@@ -349,7 +349,7 @@ describe("UnifiedAuthModal", () => {
 
         expect(appleIdx).toBeGreaterThanOrEqual(0);
         expect(googleIdx).toBeGreaterThanOrEqual(0);
-        expect(appleIdx).toBeLessThan(googleIdx);
+        expect(googleIdx).toBeLessThan(appleIdx);
       });
     });
 
@@ -465,8 +465,14 @@ describe("UnifiedAuthModal", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText("Apple sign-in was cancelled or failed.")
+          screen.getByText("Apple sign-in did not finish.")
         ).toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Apple sign-in did not finish. Try again, or use email."
+        );
+        expect(
+          screen.queryByText(/cancelled or failed/)
+        ).not.toBeInTheDocument();
       });
 
       expect(mockOnClose).not.toHaveBeenCalled();
@@ -599,7 +605,10 @@ describe("UnifiedAuthModal", () => {
       fireEvent.click(googleButton);
 
       await waitFor(() => {
-        expect(screen.getByText("OAuth failed")).toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Google sign-in did not finish. Try again, or use email."
+        );
+        expect(screen.queryByText(/OAuth failed/)).not.toBeInTheDocument();
       });
 
       expect(authEvents.trackLoginFailed).toHaveBeenCalledWith({
@@ -620,12 +629,12 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      const emailButton = screen.getByText("Continue with Email");
+      const emailButton = screen.getByText("Continue with email");
       fireEvent.click(emailButton);
 
       expect(screen.getByLabelText("Email")).toBeInTheDocument();
       expect(screen.getByLabelText("Password")).toBeInTheDocument();
-      expect(screen.getByText("Log in")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
     });
 
     it("should show display name field in signup mode", () => {
@@ -637,7 +646,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      const emailButton = screen.getByText("Continue with Email");
+      const emailButton = screen.getByText("Continue with email");
       fireEvent.click(emailButton);
 
       expect(screen.getByLabelText("Your Name")).toBeInTheDocument();
@@ -655,7 +664,7 @@ describe("UnifiedAuthModal", () => {
       );
 
       // Switch to email/password form
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
 
       // Fill out form
       const emailInput = screen.getByLabelText("Email");
@@ -665,7 +674,7 @@ describe("UnifiedAuthModal", () => {
       await userEvent.type(passwordInput, "password123");
 
       // Submit
-      const loginButton = screen.getByText("Log in");
+      const loginButton = screen.getByRole("button", { name: "Log in" });
       fireEvent.click(loginButton);
 
       await waitFor(() => {
@@ -702,7 +711,7 @@ describe("UnifiedAuthModal", () => {
       );
 
       // Switch to email/password form
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
 
       // Fill out form
       await userEvent.type(screen.getByLabelText("Your Name"), "John Doe");
@@ -713,7 +722,7 @@ describe("UnifiedAuthModal", () => {
       await userEvent.type(screen.getByLabelText("Password"), "password123");
 
       // Submit — passive consent, no checkbox required
-      fireEvent.click(screen.getByText("Sign up"));
+      fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 
       await waitFor(() => {
         expect(mockSignUp).toHaveBeenCalledWith(
@@ -752,12 +761,12 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
 
       await userEvent.type(screen.getByLabelText("Email"), "invalid-email");
       await userEvent.type(screen.getByLabelText("Password"), "password123");
 
-      fireEvent.click(screen.getByText("Log in"));
+      fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
       await waitFor(() => {
         expect(
@@ -782,7 +791,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
 
       await userEvent.type(
         screen.getByLabelText("Email"),
@@ -790,7 +799,7 @@ describe("UnifiedAuthModal", () => {
       );
       await userEvent.type(screen.getByLabelText("Password"), "12345");
 
-      fireEvent.click(screen.getByText("Log in"));
+      fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
       await waitFor(() => {
         expect(screen.getByText("Password too short")).toBeInTheDocument();
@@ -808,7 +817,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
 
       await userEvent.type(
         screen.getByLabelText("Email"),
@@ -818,7 +827,7 @@ describe("UnifiedAuthModal", () => {
       // Don't fill in name
 
       // Submit — passive consent, no checkbox required
-      fireEvent.click(screen.getByText("Sign up"));
+      fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 
       await waitFor(() => {
         expect(screen.getByText("Please enter your name")).toBeInTheDocument();
@@ -838,7 +847,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      const magicLinkButton = screen.getByText("Continue with Email Link");
+      const magicLinkButton = screen.getByText("Continue with email link");
       fireEvent.click(magicLinkButton);
 
       expect(screen.getByText("Send Magic Link")).toBeInTheDocument();
@@ -855,7 +864,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      fireEvent.click(screen.getByText("Continue with Email Link"));
+      fireEvent.click(screen.getByText("Continue with email link"));
 
       const emailInput = screen.getByLabelText("Email Address");
       await userEvent.type(emailInput, "test@example.com");
@@ -886,7 +895,7 @@ describe("UnifiedAuthModal", () => {
         />
       );
 
-      fireEvent.click(screen.getByText("Continue with Email Link"));
+      fireEvent.click(screen.getByText("Continue with email link"));
 
       await userEvent.type(
         screen.getByLabelText("Email Address"),
@@ -917,12 +926,80 @@ describe("UnifiedAuthModal", () => {
       );
 
       // Go to email/password form
-      fireEvent.click(screen.getByText("Continue with Email"));
+      fireEvent.click(screen.getByText("Continue with email"));
       expect(screen.getByLabelText("Email")).toBeInTheDocument();
 
       // Go back
       fireEvent.click(screen.getByText("Back to options"));
       expect(screen.getByText("Continue with Google")).toBeInTheDocument();
+    });
+  });
+
+  describe("Paper look", () => {
+    it("renders the card on cream paper with the gold eyebrow", () => {
+      render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} mode="signup" />);
+
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveClass("zine-tab", "bg-paper", "text-ink", "rounded-none");
+      expect(within(dialog).getByText("Quiver · Free account")).toHaveClass("text-kicker-ink");
+      expect(within(dialog).getByRole("heading", { name: "Sign up" })).toHaveClass("zine-display", "uppercase");
+    });
+
+    it("closes from the 44px close target with the same dismissal path", () => {
+      const onDismiss = jest.fn();
+      render(
+        <UnifiedAuthModal isOpen={true} onClose={mockOnClose} onDismiss={onDismiss} mode="signup" source="auth-page" />
+      );
+
+      const close = screen
+        .getAllByRole("button", { name: "Close" })
+        .find((button) => button.className.includes("h-11"));
+      if (!close) throw new Error("44px close target missing");
+      fireEvent.click(close);
+
+      expect(authEvents.trackAuthModalClosedWithoutAction).toHaveBeenCalledWith({ mode: "signup", source: "auth-page" });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
+    it("shows Opening Google on the tapped button only while Google opens", async () => {
+      process.env.NEXT_PUBLIC_APPLE_CLIENT_ID = "com.example.test";
+      let resolveOAuth: (value: { error?: string }) => void = () => {};
+      (authUtils.initiateOAuthFlow as jest.Mock).mockReturnValue(
+        new Promise((resolve) => {
+          resolveOAuth = resolve;
+        })
+      );
+
+      try {
+        render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} mode="signup" />);
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+        const opening = await screen.findByRole("button", { name: "Opening Google…" });
+        expect(opening).toBeDisabled();
+        expect(opening).toHaveClass("border-dashed", "bg-paper-shadow");
+        expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Continue with email" })).toBeDisabled();
+
+        resolveOAuth({ error: "Unable to sign in with Google. Please try another method." });
+
+        expect(await screen.findByRole("button", { name: "Continue with Google" })).not.toBeDisabled();
+        expect(screen.queryByText("Opening Google…")).not.toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveClass("border-stamp-red");
+      } finally {
+        delete process.env.NEXT_PUBLIC_APPLE_CLIENT_ID;
+      }
+    });
+
+    it("shows email errors in the stamp-red box with their own text", async () => {
+      render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} mode="login" />);
+      fireEvent.click(screen.getByText("Continue with email"));
+      (authUtils.validateEmail as jest.Mock).mockReturnValue(false);
+      fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/^Please enter a valid email address$/);
+      expect(alert).toHaveClass("border-2", "border-stamp-red", "bg-q-cream");
     });
   });
 
