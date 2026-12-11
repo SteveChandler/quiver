@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 import type { SeoInternalLink } from "@/lib/seo/funnel-pages";
 
 interface InternalLinkClusterProps {
@@ -44,6 +45,7 @@ export function InternalLinkCluster({
           <Link
             key={`${link.href}-${link.label}`}
             href={link.href}
+            rel={getMapLinkRel(link.href)}
             className="group rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-ocean-blue/40 hover:shadow-md"
           >
             {link.kind ? (

@@ -173,7 +173,13 @@ jest.mock("@/lib/supabase/api-server-client", () => ({
 
 jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: jest.fn(() => mockSupabaseClient),
-  createSupabaseServiceRoleClient: jest.fn(() => ({ rpc: mockContextRpc })),
+  createSupabaseServiceRoleClient: jest.fn(() => ({
+    rpc: mockContextRpc,
+    // Founding access settings read: no flag row, so the switch is off.
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    }),
+  })),
 }));
 
 jest.mock("@/lib/services/forecast/v5-display-gate", () => ({

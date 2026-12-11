@@ -11,7 +11,7 @@ import { prepareAlertForecastHours, type EnhancedForecastAlertRow } from "@/lib/
 import { createAlertTideCache, type AlertTideClient } from "@/lib/alerts/alert-tide-samples";
 import { isAlertHourlyWindowsEnabledFor } from "@/lib/flags/alert-hourly-windows";
 import { CAPS, resolveEntitlement } from "@/lib/alerts/entitlements";
-import { isFoundingAccessEnabled } from "@/lib/flags/founding-access";
+import { foundingAccessAppliesTo, getFoundingAccessSettings } from "@/lib/flags/founding-access";
 import { getUpcomingSurfDate, getUtcDayBounds } from "@/lib/alerts/timezone-utils";
 import type { AlertConditions, BeachAlertMeta } from "@/lib/alerts/types";
 import type { Database } from "@/types/database.generated";
@@ -40,6 +40,7 @@ type ProfileRow = Pick<
   | "notif_email_enabled"
   | "notif_push_enabled"
   | "experience_level"
+  | "created_at"
 >;
 type BeachRow = Beach;
 type EntitlementRow = Pick<
@@ -187,11 +188,12 @@ async function handleGet(request: Request) {
         const beachIds = [...new Set(rules.map((r) => r.beach_id))];
 
         // 3. Three flat selects in parallel — no join resolution, no relationship hop.
-        //    The founding access switch is read once per run, not per user.
-        const [profilesRes, beachesRes, entitlementsRes, foundingAccess] = await Promise.all([
+        //    The founding access settings are read once per run; the signup
+        //    cutoff is applied per user from profiles.created_at.
+        const [profilesRes, beachesRes, entitlementsRes, foundingSettings] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id, home_beach_id, timezone, notif_forecast_alerts, notif_email_enabled, notif_push_enabled, experience_level")
+            .select("id, home_beach_id, timezone, notif_forecast_alerts, notif_email_enabled, notif_push_enabled, experience_level, created_at")
             .in("id", userIds),
           supabase
             .from("beaches")
@@ -201,7 +203,7 @@ async function handleGet(request: Request) {
             .from("user_entitlements")
             .select("user_id, is_pro, is_trialing, billing_issue, expires_at")
             .in("user_id", userIds),
-          isFoundingAccessEnabled(),
+          getFoundingAccessSettings(),
         ]);
 
         if (profilesRes.error) throw profilesRes.error;
@@ -303,6 +305,10 @@ async function handleGet(request: Request) {
 
             // Apply entitlement caps — skip newest rules first.
             const entitlementRow = entitlementByUserId.get(userId) ?? null;
+            const foundingAccess = foundingAccessAppliesTo(
+              foundingSettings,
+              profilesById.get(userId)?.created_at,
+            );
             const tier = resolveEntitlement(userId, entitlementRow, foundingAccess);
             const caps = CAPS[tier];
             const sortedRules = [...eligibleRules].sort(

@@ -4,6 +4,8 @@
  * (mdapi/prod/webapi/stations.json?type=tidepredictions, read 2026-09-29).
  * The resolver checks name matches against these, so a station added to either
  * table needs an entry here (enforced by station-resolver tests).
+ * Also holds the COOPS_WATER_TEMP_FALLBACKS stations, from the water-temperature
+ * list (stations.json?type=watertemp, read 2026-12-08).
  */
 import type { Coordinates } from "@/lib/types/coordinates";
 
@@ -49,7 +51,9 @@ export const COOPS_STATION_DETAILS: Record<string, Coordinates & { name?: string
   "8735180": { lat: 30.25, lon: -88.075, name: "DAUPHIN ISLAND, AL" },
   "8761724": { lat: 29.2633, lon: -89.9567, name: "EAST POINT, GRAND ISLE, LA" },
   "8771450": { lat: 29.31, lon: -94.7933, name: "GALVESTON, Galveston Channel, TX" },
+  "8775237": { lat: 27.8397, lon: -97.0725, name: "Port Aransas, TX" },
   "8775241": { lat: 27.8366, lon: -97.0391, name: "Aransas, Aransas Pass, TX" },
+  "8775870": { lat: 27.58, lon: -97.2167, name: "Bob Hall Pier, Corpus Christi, TX" },
   "8779770": { lat: 26.0612, lon: -97.2155, name: "Port Isabel, TX" },
   "9410170": { lat: 32.7156, lon: -117.1767, name: "San Diego (Broadway), CA" },
   "9410230": { lat: 32.8669, lon: -117.2571, name: "La Jolla (Scripps Institution Wharf), CA" },
@@ -60,6 +64,7 @@ export const COOPS_STATION_DETAILS: Record<string, Coordinates & { name?: string
   "9412110": { lat: 35.1689, lon: -120.7542, name: "PORT SAN LUIS, CA" },
   "9413450": { lat: 36.6089, lon: -121.8914, name: "MONTEREY, MONTEREY BAY, CA" },
   "9414290": { lat: 37.8063, lon: -122.4659, name: "SAN FRANCISCO (Golden Gate), CA" },
+  "9415020": { lat: 37.9942, lon: -122.9736, name: "Point Reyes, CA" },
   "9418767": { lat: 40.7669, lon: -124.2173, name: "HUMBOLDT BAY (North Spit), CA" },
   "9419059": { lat: 41.0567, lon: -124.147, name: "Trinidad Harbor, CA" },
   "9430104": { lat: 42.0433, lon: -124.285, name: "Brookings, Chetco Cove, OR" },

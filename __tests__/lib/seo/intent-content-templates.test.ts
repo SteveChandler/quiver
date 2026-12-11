@@ -258,7 +258,9 @@ describe("buildIntentPageContent", () => {
         // 87-98 char problem range while accommodating truncation.
         const hasSuffix = intent === "water-temp"
           ? desc.includes("nearest noaa station or water sensor")
-          : desc.includes("updated hourly");
+          : intent === "tide"
+            ? desc.includes("pick a break for its tide and surf forecast")
+            : desc.includes("updated hourly");
         const isNearMax = content.metaDescription.length >= 150;
         expect(hasSuffix || isNearMax).toBe(true);
       });
@@ -304,13 +306,95 @@ describe("buildIntentPageContent", () => {
     });
   });
 
+  describe("tide titles without a live tide time", () => {
+    const ventura: CityMetadata = {
+      ...mockMetadata,
+      cityName: "Ventura",
+      totalBeaches: 4,
+      beaches: [
+        { name: "C Street / Ventura Point", slug: "c-street", skillLevel: "intermediate" },
+        { name: "Emma Wood", slug: "emma-wood", skillLevel: "intermediate" },
+        { name: "Mondos Beach", slug: "mondos-beach", skillLevel: "beginner" },
+      ],
+    };
+    const tideData = { nextTideType: "High", nextTideTime: "7:59 AM", nextTideHeight: "4.1 ft" };
+
+    it("keeps the next tide time and height out of the title and description", () => {
+      const content = buildIntentPageContent("tide", ventura, { tideData });
+
+      expect(content.title).toBe("Ventura Tide Chart Today: High & Low Tide Times");
+      expect(content.metaDescription).toBe(
+        "Ventura, California tide chart with high and low tide times for the next 7 days. Covers 4 breaks including C Street / Ventura Point, Emma Wood, Mondos Beach."
+      );
+      for (const text of [content.title, content.metaDescription]) {
+        expect(text).not.toContain("7:59 AM");
+        expect(text).not.toContain("4.1 ft");
+        expect(text).not.toContain("Next High");
+      }
+    });
+
+    it("uses the short tide title when the long one passes 51 characters", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "North Myrtle Beach",
+        state: "SC",
+        stateName: "South Carolina",
+        totalBeaches: 2,
+      }, { tideData });
+
+      expect(content.title).toBe("North Myrtle Beach Tide Chart Today");
+    });
+
+    it("keeps the long tide title when it is exactly 51 characters", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "Pismo Beach",
+        state: "CA",
+        stateName: "California",
+        totalBeaches: 2,
+      }, { tideData });
+
+      expect(content.title).toBe("Pismo Beach Tide Chart Today: High & Low Tide Times");
+      expect(content.title.length).toBe(51);
+    });
+
+    it("fits the tide title on the city name with its state, for cities that share a name", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "Long Beach",
+        state: "WA",
+        stateName: "Washington",
+        totalBeaches: 1,
+        beaches: [{ name: "Long Beach (Boardwalk)", slug: "long-beach-boardwalk", skillLevel: "beginner" }],
+      }, { tideData });
+
+      expect(content.title).toBe("Long Beach, WA Tide Chart Today");
+      expect(content.title.length).toBeLessThanOrEqual(51);
+      expect(content.metaDescription).toBe(
+        "Long Beach, WA tide chart with high and low tide times for the next 7 days. Covers 1 break including Long Beach (Boardwalk)."
+      );
+    });
+
+    it("keeps the no-data tide title", () => {
+      const content = buildIntentPageContent("tide", ventura);
+
+      expect(content.title).toBe("Ventura Tide Charts Today | 4 Surf Spots");
+    });
+
+    it("makes no live-data claim in the no-data tide description", () => {
+      const content = buildIntentPageContent("tide", ventura);
+
+      expect(content.metaDescription).not.toMatch(/live buoy data|Updated hourly|NOAA|High and low times/);
+    });
+  });
+
   describe("dynamic data in titles", () => {
-    it("includes tide data in tide title when available", () => {
+    it("uses the stable tide title when tide data is available", () => {
       const content = buildIntentPageContent("tide", mockMetadata, {
         tideData: { nextTideType: "High", nextTideTime: "2:30 PM", nextTideHeight: "5.2 ft" },
       });
-      expect(content.title).toContain("High");
-      expect(content.title).toContain("2:30 PM");
+      expect(content.title).toBe("Santa Cruz Tide Chart Today: High & Low Tide Times");
+      expect(content.title).not.toContain("2:30 PM");
     });
 
     it("uses fallback tide title when no tide data", () => {

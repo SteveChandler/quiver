@@ -73,3 +73,28 @@ export function selectPublicForecastContextFacts(
 ): PublicForecastContextFacts | null {
   return context ? pick(context, CONTEXT_FACT_KEYS) : null;
 }
+
+/**
+ * The beach page's headline height. Every surface that repeats a beach's
+ * headline (the city hub) reads it here, so both show the same band.
+ */
+export function selectPublicHeadlineWaveHeight(
+  context: Pick<ForecastRecommendationContext, "waveHeightRangeLabel" | "waveHeight"> | null | undefined,
+  report: Pick<SurfCallResult, "waveHeight"> | null | undefined,
+): string | null {
+  return context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight ?? null;
+}
+
+/**
+ * The beach page's "Best window", from the same selection as its headline.
+ * Start and end resolve as one pair, so a display start never meets a raw end.
+ */
+export function selectPublicDecisionWindow(
+  context: Pick<ForecastRecommendationContext, "displayWindowStart" | "displayWindowEnd"> | null | undefined,
+  report: Pick<SurfCallResult, "bestWindowStart" | "bestWindowEnd"> | null | undefined,
+): { start: string | null; end: string | null } {
+  if (context?.displayWindowStart && context.displayWindowEnd) {
+    return { start: context.displayWindowStart, end: context.displayWindowEnd };
+  }
+  return { start: report?.bestWindowStart ?? null, end: report?.bestWindowEnd ?? null };
+}

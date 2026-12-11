@@ -18,6 +18,7 @@ import {
 } from "@/components/forecast/score-band-call";
 import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
 import { knownConditionText } from "@/lib/surf-summary-display";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import type { SeoDecisionConfig } from "@/lib/seo/funnel-pages";
 import { formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
@@ -65,10 +66,11 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
     hasLiveData && report?.verdict
       ? getSurfCallVerdictCall(report.verdict, report.score, "now", { beachId: beach?.id, instantIso: report.bestWindowStart ?? report.peakTime })
       : null;
+  const shownWindow = selectPublicDecisionWindow(surfReportResult?.forecastContext, report);
   const bestWindow = hasLiveData
     ? formatTimeRangeInTimezone(
-        report?.bestWindowStart ?? null,
-        report?.bestWindowEnd ?? null,
+        shownWindow.start,
+        shownWindow.end,
         timezone,
         "-",
       ) ?? "No clean window yet"

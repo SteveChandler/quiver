@@ -17,7 +17,7 @@ const forecast = {
 };
 const boardPick: RecommendedBoard = {
   id: "board-1", name: "CI Mid 7'0\"", type: "mid-length", boardClass: "mid-length",
-  reason: "CI Mid fits these conditions; limited similar session history", alternates: [],
+  reason: "CI Mid fits these conditions; limited similar session history", alternates: [], runnerUp: null,
 };
 
 function makeSupabaseStub(

@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   withAuth,
   withRateLimit,
   type AuthenticatedHandler,
-  type RouteHandler,
 } from "@/lib/middleware/api-wrappers";
+import {
+  jsonPlainNoStore,
+  withPlainNoStore,
+} from "@/lib/middleware/api-wrappers/cache-wrappers";
 import { detectAppleOrphanAfterSignIn } from "@/lib/auth/apple-orphan-detection";
 import { AppleIdentityTokenError } from "@/lib/auth/apple-identity-token";
 
@@ -19,13 +21,6 @@ const bodySchema = z.object({
 }).strict();
 const idempotencySchema = z.string().min(8).max(128);
 
-function jsonNoStore(body: unknown, status: number): NextResponse {
-  return NextResponse.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
-}
-
 export const detectionHandler: AuthenticatedHandler = async (
   request,
   { user },
@@ -35,7 +30,7 @@ export const detectionHandler: AuthenticatedHandler = async (
     request.headers.get("Idempotency-Key"),
   );
   if (!parsedBody.success || !parsedIdempotency.success) {
-    return jsonNoStore({ status: "unavailable", reason: "invalid_request" }, 400);
+    return jsonPlainNoStore({ status: "unavailable", reason: "invalid_request" }, 400);
   }
 
   let result;
@@ -49,12 +44,12 @@ export const detectionHandler: AuthenticatedHandler = async (
   } catch (error) {
     if (error instanceof AppleIdentityTokenError) {
       if (error.code === "configuration_error") {
-        return jsonNoStore(
+        return jsonPlainNoStore(
           { status: "unavailable", reason: "configuration_error" },
           503,
         );
       }
-      return jsonNoStore(
+      return jsonPlainNoStore(
         { status: "unavailable", reason: "invalid_apple_challenge" },
         400,
       );
@@ -67,17 +62,9 @@ export const detectionHandler: AuthenticatedHandler = async (
     : result.status === "unavailable"
       ? 503
       : 200;
-  return jsonNoStore(result, status);
+  return jsonPlainNoStore(result, status);
 };
 
-function withNoStore(handler: RouteHandler): RouteHandler {
-  return async (request: NextRequest, context) => {
-    const response = await handler(request, context);
-    response.headers.set("Cache-Control", "no-store");
-    return response;
-  };
-}
-
-export const POST = withNoStore(
+export const POST = withPlainNoStore(
   withRateLimit(withAuth(detectionHandler), "account-recovery"),
 );
