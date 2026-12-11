@@ -8,6 +8,7 @@ import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
+import { FAIR_ACTION_PHRASES, fairActionPhrase } from "@/lib/utils/fair-action-phrase";
 
 /** A surf call with only the fields that the time line reads. */
 type PartialSurfCall = Record<string, unknown>;
@@ -284,5 +285,114 @@ describe("TodaySurfCall time and the answer deck's window", () => {
 
     expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
     expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
+  });
+});
+
+describe("TodaySurfCall FAIR phrase and the answer deck's instant", () => {
+  // The surf date rolls over at 11:00 UTC. For this beach, 10:30 and 11:15 UTC
+  // on Sep 10 fall on different surf dates and give different phrases.
+  const beachId = "beach-rincon";
+  const tierStart = "2026-09-10T10:30:00.000Z";
+  const displayStart = "2026-09-10T11:15:00.000Z";
+  const peakTime = "2026-09-10T18:00:00.000Z";
+
+  function fairReport(start: string | null, rawStart: string | null): PartialSurfCall {
+    const tier = { verdict: "MAYBE", bestWindowStart: start };
+    return {
+      verdict: "MAYBE",
+      score: 58,
+      userTier: "intermediate",
+      bestWindowStart: rawStart,
+      bestWindowEnd: rawStart ? "2026-09-10T14:00:00.000Z" : null,
+      peakTime,
+      tiers: { beginner: tier, intermediate: tier, advanced: tier },
+    };
+  }
+
+  function renderFair(surfCallReport: PartialSurfCall): RenderResult {
+    return render(
+      <TodaySurfCall
+        beach={createMockBeach({ id: beachId })}
+        beachTimezone="America/Puerto_Rico"
+        surfCallReport={surfCallReport as unknown as SurfCallResult}
+      />,
+    );
+  }
+
+  function phrase(instantIso: string): string {
+    return fairActionPhrase({ beachId, instantIso });
+  }
+
+  it("keys the deck call's phrase on the display start that the deck prints", () => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, tierStart);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: surfCall,
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText("FAIR")).toBeInTheDocument();
+    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["no context", null],
+    ["a display pair with one end", { displayWindowStart: "2026-09-10T09:00:00.000Z", displayWindowEnd: null }],
+  ])("keys the deck call's phrase on the raw start with %s", (_case, context) => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, displayStart);
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
+    ["no call", (): PartialSurfCall | null => null],
+  ])("keeps the tier start as the key when the deck holds %s", (_case, deckReport) => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, displayStart);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: deckReport(surfCall),
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(tierStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
+    ["no call", (): PartialSurfCall | null => null],
+  ])("falls to the peak time when the deck holds %s and the call has no start", (_case, deckReport) => {
+    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
+    const surfCall = fairReport(null, null);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: deckReport(surfCall),
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+  });
+
+  it("falls to the peak time when the deck call has no start", () => {
+    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
+    const surfCall = fairReport(null, null);
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: null };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
   });
 });
