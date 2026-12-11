@@ -6,6 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Mail } from "lucide-react";
 import { validateEmail } from "@/lib/auth/auth-utils";
+import { cn } from "@/lib/utils";
+import {
+  paperInput,
+  paperLabel,
+  paperLink,
+  paperPill,
+  paperPillOrange,
+  paperPillPending,
+  paperPillPlain,
+} from "./paper-styles";
 
 /**
  * Magic link form view
@@ -32,9 +42,9 @@ export function MagicLinkForm({
   onAcceptSuggestion,
 }: MagicLinkFormProps) {
   return (
-    <div className="space-y-4 pt-2">
+    <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="email">Email Address</Label>
+        <Label htmlFor="email" className={paperLabel}>Email Address</Label>
         <Input
           id="email"
           type="email"
@@ -44,13 +54,15 @@ export function MagicLinkForm({
           onKeyDown={(e) => e.key === "Enter" && !loading && onSubmit()}
           ref={emailInputRef}
           disabled={loading}
+          data-zine-input="true"
+          className={paperInput}
         />
         {emailSuggestion && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
+          <p className="text-sm text-ink">
             {emailSuggestion.suggestion}{" "}
             <button
               type="button"
-              className="underline font-medium hover:text-amber-700 dark:hover:text-amber-300 focus-ring"
+              className={paperLink}
               onClick={() => onAcceptSuggestion?.(emailSuggestion.suggestedEmail)}
             >
               Use {emailSuggestion.suggestedEmail}
@@ -61,22 +73,23 @@ export function MagicLinkForm({
 
       <Button
         onClick={onSubmit}
-        className="w-full"
-        size="lg"
+        className={cn(
+          paperPill,
+          loading || !validateEmail(email) ? paperPillPending : paperPillOrange,
+        )}
         disabled={!validateEmail(email) || loading}
       >
         {loading ? (
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         ) : (
-          <Mail className="mr-2 h-4 w-4" />
+          <Mail className="h-4 w-4" aria-hidden="true" />
         )}
         Send Magic Link
       </Button>
 
       <Button
         onClick={onBack}
-        variant="ghost"
-        className="w-full"
+        className={cn(paperPill, paperPillPlain)}
         disabled={loading}
       >
         Back to options
