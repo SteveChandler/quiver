@@ -12,6 +12,7 @@ import {
   trackLoginSuccess,
   clearSignupFlow,
 } from "@/lib/analytics/auth-events";
+import { reloadAfterOneTap } from "@/lib/auth/one-tap-reload";
 import {
   safeGetItem,
   safeSetItem,
@@ -148,9 +149,9 @@ export function GoogleOneTap() {
           clearSignupFlow(signupFlow.flow_id);
         }
 
-        // Reload the page to let auth context pick up the new session
-        // eslint-disable-next-line no-restricted-properties
-        window.location.reload();
+        // Reload the page to let auth context pick up the new session. A new
+        // account also gets the onboarding dialog, as /auth/callback gives it.
+        reloadAfterOneTap(Boolean(isNewUser));
       } catch (err) {
         console.error("[google-one-tap] Unexpected error:", err);
         trackSignupFailed({

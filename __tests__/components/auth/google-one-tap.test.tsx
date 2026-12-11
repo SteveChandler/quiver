@@ -10,6 +10,7 @@ import {
   trackLoginSuccess,
   clearSignupFlow,
 } from "@/lib/analytics/auth-events";
+import { reloadAfterOneTap } from "@/lib/auth/one-tap-reload";
 import { createClient } from "@/lib/supabase/client";
 import { safeGetItem } from "@/lib/utils/safe-storage";
 
@@ -29,6 +30,10 @@ jest.mock("@/lib/analytics/auth-events", () => ({
   trackSignupFailed: jest.fn(),
   trackLoginSuccess: jest.fn(),
   clearSignupFlow: jest.fn(),
+}));
+
+jest.mock("@/lib/auth/one-tap-reload", () => ({
+  reloadAfterOneTap: jest.fn(),
 }));
 
 jest.mock("@/lib/utils/safe-storage", () => ({
@@ -200,6 +205,9 @@ describe("GoogleOneTap", () => {
       flow_id: "test-flow-id",
       started_at: expect.any(Number),
     });
+    // A new account gets the onboarding dialog, as /auth/callback gives it.
+    expect(reloadAfterOneTap).toHaveBeenCalledTimes(1);
+    expect(reloadAfterOneTap).toHaveBeenCalledWith(true);
   });
 
   it("records unexpected One Tap failures as signup failures", async () => {
@@ -255,6 +263,7 @@ describe("GoogleOneTap", () => {
       source: "google_one_tap",
       redirect_state: "inline",
     }));
+    expect(reloadAfterOneTap).toHaveBeenCalledWith(false);
     expect(trackLoginSuccess).toHaveBeenCalledWith({
       method: "google",
       duration_ms: expect.any(Number),
