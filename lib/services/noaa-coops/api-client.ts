@@ -19,12 +19,14 @@ const COOPS_METADATA_URL =
 const OPTIONAL_REQUEST_TIMEOUT_MS = 5000;
 
 // Tide tables leave out the 2026 marine-heat-wave sea-level rise; real water runs this far above
-// them. Measured Nov 1 2026, 72 h observed minus predicted: San Diego +1.56, LA +1.47,
-// Santa Barbara +1.46, Port San Luis +1.37, San Francisco +1.41 ft.
+// them. Measured Dec 11 2026, 72 h observed minus predicted: San Diego +0.96, La Jolla +0.89,
+// LA +0.84, Santa Barbara +0.85, Port San Luis +0.69, San Francisco +0.66 ft (Nov 1: +1.37 to +1.56).
+// Stored beach tides (tide_forecasts) hold the value from their ingest: run the tide refresh for
+// California after a change reaches prod, or beach pages and station pages disagree.
 // ponytail: hand-set constant. seaside fetch-trusted-forecasts flags when WaveCast's sea-level
 // advisory drifts 4 in from this or disappears; runbook: seaside docs/sea-level-offset-watch.md.
 // Change seaside QUIVER_SEA_LEVEL_OFFSET_IN with it.
-const CALIFORNIA_SEA_LEVEL_OFFSET_FT = 1.5;
+const CALIFORNIA_SEA_LEVEL_OFFSET_FT = 0.9;
 
 // Subordinate stations whose ids do not start with 941 but whose NOAA table is a 941* reference
 // station's table plus offsets, so their water carries the same anomaly. From NOAA mdapi

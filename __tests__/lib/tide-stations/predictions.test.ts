@@ -84,9 +84,9 @@ it("serves covering raw rows with the current California adjustment and never ca
   const result = await getStationSeries(california, NOW, "beach-page");
   expect(result.status).toBe("ok");
   if (result.status !== "ok") throw new Error("Expected stored tides");
-  expect(result.adjustmentFt).toBe(1.5);
-  expect(result.extremes[0].heightM).toBe(1.457);
-  expect(result.hourly[0].heightM).toBe(1.457);
+  expect(result.adjustmentFt).toBe(0.9);
+  expect(result.extremes[0].heightM).toBe(1.274);
+  expect(result.hourly[0].heightM).toBe(1.274);
   expect(mockCacheOptions).toHaveLength(0);
   expect(mockFetch).not.toHaveBeenCalled();
 });
@@ -108,7 +108,7 @@ it.each(["reference", "subordinate"] as const)(
   async (stationKind) => {
     const target = { ...station, station_kind: stationKind, reference_station_id: "9410230" };
     const previous = await getStationSeries(target, NOW);
-    expect(previous).toMatchObject({ status: "ok", adjustmentFt: 1.5 });
+    expect(previous).toMatchObject({ status: "ok", adjustmentFt: 0.9 });
     reload();
     mockFetch.mockClear().mockRejectedValue(new Error("snapshot should avoid network"));
     jest.mocked(console.warn).mockClear();
