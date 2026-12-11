@@ -1,15 +1,12 @@
 import FitParser, { getFitGarminProductDisplayName, type ParsedFit } from "fit-file-parser";
 import type { NormalizedTrack, TrackSample } from "./types";
 import { TrackFileError } from "./types";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 // FIT record timestamps become ISO-8601 UTC; semicircle coordinates use x * 180 / 2**31
 // (the decoder yields degrees). enhanced_speed ?? speed is m/s; temperature is °C,
 // and cadence is the record cadence.
 const DAWN_PATROL_APP_ID = "adb20c3398b5458981649e383a9ac1a1";
-
-function finiteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
 
 function timestamp(value: unknown): string | null {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
@@ -48,12 +45,12 @@ export function parseFit(bytes: Uint8Array): NormalizedTrack {
 
   const samples: TrackSample[] = (parsed.records ?? []).map((record) => ({
     t: timestamp(record.timestamp) ?? "",
-    lat: finiteNumber(record.position_lat),
-    lon: finiteNumber(record.position_long),
-    speedMps: finiteNumber(record.enhanced_speed ?? record.speed),
-    hr: finiteNumber(record.heart_rate),
-    tempC: finiteNumber(record.temperature),
-    cadence: finiteNumber(record.cadence),
+    lat: finiteNumberOrNull(record.position_lat),
+    lon: finiteNumberOrNull(record.position_long),
+    speedMps: finiteNumberOrNull(record.enhanced_speed ?? record.speed),
+    hr: finiteNumberOrNull(record.heart_rate),
+    tempC: finiteNumberOrNull(record.temperature),
+    cadence: finiteNumberOrNull(record.cadence),
   }));
   if (samples.some((sample) => !sample.t)) {
     throw new TrackFileError("bad_time", "The FIT file has a record with an invalid time");

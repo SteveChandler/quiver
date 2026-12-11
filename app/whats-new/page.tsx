@@ -23,7 +23,7 @@ export const revalidate = 3600;
 
 const PAGE_TITLE = "What's New in Quiver | Release Notes";
 const PAGE_DESCRIPTION =
-  "Every Quiver release, in plain English: what shipped in the iPhone app and on the website, where to find it, and what we are working on next.";
+  "Every Quiver release, in plain English: what shipped in the iPhone and Android apps and on the website, where to find it, and what we are working on next.";
 
 export const metadata: Metadata = buildPageMetadata({
   title: PAGE_TITLE,

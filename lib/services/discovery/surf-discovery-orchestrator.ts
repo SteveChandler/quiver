@@ -72,9 +72,6 @@ import { resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import { parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import { angleDifference, resolveOffshoreDeg } from '@/lib/domains/shared';
 import {
-  type BoardForPick,
-} from '@/lib/scoring';
-import {
   getNativeConditionMatchQuality,
   resolveNativeSkillLevel,
 } from '@/lib/scoring/native-condition-score';
@@ -148,6 +145,7 @@ import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
 import { withDisplayWindow } from './window-authority';
 import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
+import { haversineCentralAngle } from '@/lib/utils/geo-utils';
 import { rowToSwellPartition } from '@/lib/domains/conditions/map-forecast';
 import {
   apiReasons,
@@ -175,6 +173,7 @@ type BoardPickRow = {
   name: unknown;
   board_type: unknown;
   volume?: unknown;
+  dimensions?: unknown;
   sessions?: PersonalBoard["sessions"];
 };
 
@@ -185,7 +184,8 @@ type UserBoardContextRow = BoardPickRow & {
 interface UserBoardContext {
   dominantBoardClass: BoardClass | null;
   boardClasses: BoardClass[];
-  boardsForPicks: BoardForPick[];
+  // PersonalBoard, not BoardForPick: the pick reads each board's length and session history.
+  boardsForPicks: PersonalBoard[];
 }
 
 type BeachWithWavePunchiness = Beach & {
@@ -461,26 +461,14 @@ export async function getBatchSunTimes(
 // Helper Functions
 // ============================================================================
 
-/**
- * Calculate distance between two coordinates (Haversine formula)
- */
+// Discovery has always used 3959 mi, not EARTH_RADIUS_MI (3958.8); keep it so radius filters do not move.
+const DISCOVERY_EARTH_RADIUS_MI = 3959;
+
 function calculateDistance(
   from: { lat: number; lon: number },
   to: { lat: number; lon: number }
 ): number {
-  const R = 3959; // Earth radius in miles
-  const dLat = ((to.lat - from.lat) * Math.PI) / 180;
-  const dLon = ((to.lon - from.lon) * Math.PI) / 180;
-
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((from.lat * Math.PI) / 180) *
-      Math.cos((to.lat * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+  return DISCOVERY_EARTH_RADIUS_MI * haversineCentralAngle(from.lat, from.lon, to.lat, to.lon);
 }
 
 function boundingBoxForRadius(
@@ -713,6 +701,8 @@ function normalizeBoardForPick(row: BoardPickRow): PersonalBoard | null {
     name: row.name,
     board_type: row.board_type,
     volume,
+    // The pick sizes up a long fish or twin from its length.
+    dimensions: typeof row.dimensions === 'string' ? row.dimensions : null,
     sessions: row.sessions,
   };
 }
@@ -1290,7 +1280,7 @@ export async function fetchUserBoardContext(
     boardClasses: isSkillAwareGoChecksOn(userId) ? orderBoardClasses(boardClasses) : boardClasses,
     boardsForPicks: rows
       .map((row) => normalizeBoardForPick(row))
-      .filter((board): board is BoardForPick => board !== null),
+      .filter((board): board is PersonalBoard => board !== null),
   };
 }
 

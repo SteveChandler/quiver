@@ -55,6 +55,19 @@ test("renders the friendly empty state for a real zero-match query", async () =>
   ).toHaveAttribute("href", "/beaches/usa");
 });
 
+test("uses the caller's empty text for a zero-match query when one is given", async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true, data: [] }),
+  }) as unknown as typeof global.fetch;
+  const user = userEvent.setup();
+  render(<BeachSearchAutocomplete emptyMessage="No beach by that name. Try a city." />);
+  await user.type(screen.getByPlaceholderText(/search surf spots/i), "zzqq99");
+  await waitFor(() => screen.getByText("No beach by that name. Try a city."));
+  expect(screen.queryByText(/no beaches found matching/i)).toBeNull();
+  expect(screen.queryByText(/couldn['']?t search right now/i)).toBeNull();
+});
+
 test("renders results normally when the API returns matches", async () => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,

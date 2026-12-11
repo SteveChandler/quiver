@@ -57,6 +57,28 @@ describe("SurfDecisionCard live cells", () => {
     });
   });
 
+  // The raw selector window runs 8-11 AM; the beach page prints the display
+  // window, 8-10:30 AM. The card prints the same pair.
+  it("prints the display window when the report carries one", async () => {
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({ bestWindowStart: "2026-12-01T16:00:00Z", bestWindowEnd: "2026-12-01T19:00:00Z" }),
+      forecastContext: { displayWindowStart: "2026-12-01T16:00:00Z", displayWindowEnd: "2026-12-01T18:30:00Z" },
+    });
+    await renderCard();
+
+    expect(screen.getByText("8:00 AM-10:30 AM")).toBeInTheDocument();
+  });
+
+  it("prints the raw window when the report has no display window", async () => {
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({ bestWindowStart: "2026-12-01T16:00:00Z", bestWindowEnd: "2026-12-01T19:00:00Z" }),
+      forecastContext: null,
+    });
+    await renderCard();
+
+    expect(screen.getByText("8:00 AM-11:00 AM")).toBeInTheDocument();
+  });
+
   it("shows the live wind and tide readings when present", async () => {
     mockGetSpotSurfReportPublic.mockResolvedValue(report({}));
     await renderCard();

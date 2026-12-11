@@ -19,6 +19,7 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
@@ -170,7 +171,7 @@ const FAQ_ITEMS = [
   {
     question: "Is surf session logging free in Quiver?",
     answer:
-      "Yes. Session logging is available with a free signed-in account. Forecasts, conditions, and tides for 280+ breaks are also free, along with one watched beach and up to three alert rules. Personal match scores, ranked session windows, personal alerts, best-spot decisions, and board-aware picks are Quiver Pro features.",
+      `Yes. Session logging is available with a free signed-in account. Forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks are also free, along with one watched beach and up to three alert rules. Personal match scores, ranked session windows, personal alerts, best-spot decisions, and board-aware picks are Quiver Pro features.`,
   },
   {
     question: "What can I record in a surf session log?",

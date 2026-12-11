@@ -9,9 +9,11 @@ import type { CityMetadata } from "@/types/location";
 import type { WaterTempSource } from "@/types/forecast";
 import type { SurfIntentSlug } from "@/lib/data/surf-spots";
 import { getClimateZone } from "@/lib/seo/regional-surf-data";
-import { truncateTitleForSEO } from "@/lib/seo/meta";
+import { MAX_TITLE_LENGTH_BEFORE_SUFFIX, truncateTitleForSEO } from "@/lib/seo/meta";
 import { truncateMetaDescription } from "@/lib/utils/seo-utils";
+import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import { describeWaterFeel } from "@/lib/utils/wetsuit-utils";
+import { getCitySeoName } from "@/lib/seo/city-slug-utils";
 
 export interface IntentPageContent {
   title: string;
@@ -72,7 +74,18 @@ export function buildIntentPageContent(
   };
 
   const templates = getIntentTemplates(args);
-  return templates[intent];
+  const content = templates[intent];
+  const seoCityName = getCitySeoName(metadata.cityName, metadata.state);
+  if (seoCityName === metadata.cityName) return content;
+
+  return {
+    ...content,
+    title: truncateTitleForSEO(content.title.replace(metadata.cityName, seoCityName)),
+    metaDescription: truncateMetaDescription(
+      content.metaDescription.replace(metadata.cityName, seoCityName)
+        .replace(`${seoCityName}, ${metadata.stateName}`, seoCityName)
+    ),
+  };
 }
 
 /**
@@ -126,17 +139,28 @@ function getIntentTemplates(
     : beginnerCount > 0 ? beginnerCount : totalBeaches;
   const beginnerSpotNamesText = listedBeginnerSpots ? listedBeginnerSpots.slice(0, 3).join(", ") : topSpotNames;
   const DATA_FRESHNESS_SUFFIX = "Updated hourly with live buoy data.";
-  const waterTempFreshnessSuffix = waterTempData?.source === "ndbc"
-    ? DATA_FRESHNESS_SUFFIX
-    : waterTempData?.source === "ioos" || waterTempData?.source === "coops"
-      ? "Updated hourly with observed station data."
-      : "Updated hourly.";
+  const waterTempSource = waterTempData?.source;
+  const waterTempSourceDescription =
+    waterTempSource === "ndbc" ? "From a nearby NOAA buoy."
+      : waterTempSource === "coops" ? "From a nearby NOAA station."
+      : waterTempSource === "ioos" ? "From a nearby water sensor."
+      : waterTempSource === "latitude" ? "Seasonal estimate."
+      : "Source not on record.";
   const spotNoun = (n: number) => n === 1 ? "spot" : "spots";
   const breakNoun = (n: number) => n === 1 ? "break" : "breaks";
   const roundedWaterTemp =
     waterTempData?.currentTemp != null
       ? Math.round(waterTempData.currentTemp)
       : null;
+  // Google keeps a title for days, so tide titles and descriptions name no tide
+  // time or height; the page body shows the live ones.
+  const hasTideTimes = Boolean(tideData?.nextTideType && tideData?.nextTideTime);
+  const tideTitleTail = " Tide Chart Today: High & Low Tide Times";
+  // Measure the name the title shows: buildIntentPageContent adds the state to shared city names.
+  const tideTitle =
+    `${getCitySeoName(cityName, stateSlug)}${tideTitleTail}`.length <= MAX_TITLE_LENGTH_BEFORE_SUFFIX
+      ? `${cityName}${tideTitleTail}`
+      : `${cityName} Tide Chart Today`;
 
   return {
     beginner: {
@@ -163,16 +187,19 @@ function getIntentTemplates(
     },
     tide: {
       title: truncateTitleForSEO(
-        tideData?.nextTideType && tideData?.nextTideTime
-          ? `${cityName} Tide Chart Today: Next ${tideData.nextTideType} ${tideData.nextTideTime}`
+        hasTideTimes
+          ? tideTitle
           : `${cityName} Tide Charts Today | ${totalBeaches} Surf Spots`
       ),
       heading: `Tide conditions for ${cityName} surf spots`,
       intro: tideIntro,
+      // The page shows predicted tides ("Not live water levels"), so the
+      // "live buoy data" suffix stays off both descriptions. With no tide
+      // series the page shows no times, so that description names none.
       metaDescription: truncateMetaDescription(
-        tideData?.nextTideType && tideData?.nextTideTime && tideData?.nextTideHeight
-          ? `${cityName}, ${stateName} tides today: Next ${tideData.nextTideType} ${tideData.nextTideTime} (${tideData.nextTideHeight}). Charts for ${totalBeaches} ${breakNoun(totalBeaches)} including ${topSpotNames}. ${DATA_FRESHNESS_SUFFIX}`
-          : `${cityName}, ${stateName} tide charts today. High and low times for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. ${DATA_FRESHNESS_SUFFIX}`
+        hasTideTimes
+          ? `${cityName}, ${stateName} tide chart with high and low tide times for the next 7 days. Covers ${totalBeaches} ${breakNoun(totalBeaches)} including ${topSpotNames}.`
+          : `${cityName}, ${stateName} tide charts for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. Pick a break for its tide and surf forecast.`
       ),
     },
     "water-temp": {
@@ -185,8 +212,8 @@ function getIntentTemplates(
       intro: waterTempIntro,
       metaDescription: truncateMetaDescription(
         roundedWaterTemp != null
-          ? `${cityName} water temperature today is ${roundedWaterTemp}°F, so it's ${describeWaterFeel(roundedWaterTemp)}. Wetsuit guide, per-beach temps & surf report links. ${waterTempFreshnessSuffix}`
-          : `Current ${cityName} water temperature, wetsuit guide, seasonal ocean temps, and surf report links for ${totalBeaches} surf ${spotNoun(totalBeaches)} including ${topSpotNames}. ${waterTempFreshnessSuffix}`
+          ? `${cityName} water temperature today is ${roundedWaterTemp}°F, so it's ${describeWaterFeel(roundedWaterTemp)}. ${waterTempSourceDescription} Wetsuit guide, per-beach temps & surf report links.`
+          : `${cityName} water temperature and wetsuit guide. ${WATER_TEMP_SOURCE_OVERVIEW}`
       ),
     },
     longboard: {

@@ -80,12 +80,57 @@ export const INSTALL_ATTRIBUTION_CAMPAIGNS = [
   "invite_access",
 ] as const;
 
-export type InstallAttributionSource =
+/*
+ * Web-only values (post-signup payoff panel, #1601). The token table CHECK
+ * constraints and the native allowlist do not accept them yet, so they live on
+ * web links and click events but map to the defaults before a token is stored.
+ */
+export const WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES = [
+  "web_onboarding",
+  "download_platforms",
+  "swell_share",
+  "app_links",
+  // Guest home page v2 (landing_refresh_v2): the feature tour's store badges.
+  "landing_tour",
+] as const;
+export const WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES = [
+  "post_signup_handoff",
+  "swell_share",
+  "metadata",
+] as const;
+export const WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS = [
+  "onboarding_payoff",
+  "android_card",
+  "desktop_android",
+  "android_app_link",
+  "tour",
+] as const;
+
+const WEB_INSTALL_ATTRIBUTION_SOURCES = [
+  ...INSTALL_ATTRIBUTION_SOURCES,
+  ...WEB_ONLY_INSTALL_ATTRIBUTION_SOURCES,
+] as const;
+const WEB_INSTALL_ATTRIBUTION_SURFACES = [
+  ...INSTALL_ATTRIBUTION_SURFACES,
+  ...WEB_ONLY_INSTALL_ATTRIBUTION_SURFACES,
+] as const;
+const WEB_INSTALL_ATTRIBUTION_PLACEMENTS = [
+  ...INSTALL_ATTRIBUTION_PLACEMENTS,
+  ...WEB_ONLY_INSTALL_ATTRIBUTION_PLACEMENTS,
+] as const;
+
+type StorableInstallAttributionSource =
   (typeof INSTALL_ATTRIBUTION_SOURCES)[number];
-export type InstallAttributionSurface =
+type StorableInstallAttributionSurface =
   (typeof INSTALL_ATTRIBUTION_SURFACES)[number];
-export type InstallAttributionPlacement =
+type StorableInstallAttributionPlacement =
   (typeof INSTALL_ATTRIBUTION_PLACEMENTS)[number];
+export type InstallAttributionSource =
+  (typeof WEB_INSTALL_ATTRIBUTION_SOURCES)[number];
+export type InstallAttributionSurface =
+  (typeof WEB_INSTALL_ATTRIBUTION_SURFACES)[number];
+export type InstallAttributionPlacement =
+  (typeof WEB_INSTALL_ATTRIBUTION_PLACEMENTS)[number];
 export type InstallAttributionCampaign =
   (typeof INSTALL_ATTRIBUTION_CAMPAIGNS)[number];
 
@@ -96,7 +141,14 @@ export interface InstallAttribution {
   campaign: InstallAttributionCampaign;
 }
 
-const DEFAULT_ATTRIBUTION: InstallAttribution = {
+/** Values the token table and the native app accept. */
+interface StorableInstallAttribution extends InstallAttribution {
+  source: StorableInstallAttributionSource;
+  surface: StorableInstallAttributionSurface;
+  placement: StorableInstallAttributionPlacement;
+}
+
+const DEFAULT_ATTRIBUTION: StorableInstallAttribution = {
   source: "android_beta_page",
   surface: "android_beta",
   placement: "direct",
@@ -116,6 +168,34 @@ function allowedValue<const T extends readonly string[]>(
 export function normalizeInstallAttribution(
   input: Record<string, unknown>,
 ): InstallAttribution {
+  return {
+    source: allowedValue(
+      input.source,
+      WEB_INSTALL_ATTRIBUTION_SOURCES,
+      DEFAULT_ATTRIBUTION.source,
+    ),
+    surface: allowedValue(
+      input.surface,
+      WEB_INSTALL_ATTRIBUTION_SURFACES,
+      DEFAULT_ATTRIBUTION.surface,
+    ),
+    placement: allowedValue(
+      input.placement,
+      WEB_INSTALL_ATTRIBUTION_PLACEMENTS,
+      DEFAULT_ATTRIBUTION.placement,
+    ),
+    campaign: allowedValue(
+      input.campaign,
+      INSTALL_ATTRIBUTION_CAMPAIGNS,
+      DEFAULT_ATTRIBUTION.campaign,
+    ),
+  };
+}
+
+/** Narrows to the token table and native allowlists; web-only values fall back per field. */
+export function normalizeStorableInstallAttribution(
+  input: Record<string, unknown>,
+): StorableInstallAttribution {
   return {
     source: allowedValue(
       input.source,

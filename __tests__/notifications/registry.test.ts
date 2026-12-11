@@ -215,6 +215,22 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     expect(NOTIFICATION_REGISTRY).not.toHaveProperty("home_morning_call");
   });
 
+  it("home_break_ask is a push-only ask that routes on type alone", () => {
+    const def = NOTIFICATION_REGISTRY.home_break_ask;
+    expect(def.channels).toEqual(["push"]);
+    expect(def.prefs).toEqual({ master: { push: "notif_push_enabled" }, perType: {} });
+    expect(def.quietHours).toEqual({ mode: "defer", windowStart: 22, windowEnd: 4 });
+    expect(def.suppressSelfNotify).toBe(false);
+    expect(def).not.toHaveProperty("surfAlertPriority");
+    expect(() => def.validatePayload!({ beach_id: "x" })).toThrow();
+    const payload = def.validatePayload!({});
+    expect(def.buildPushPayload!(payload)).toEqual({
+      title: "Where do you surf?",
+      body: "Pick your home break and we'll tell you when it's on.",
+      data: { type: "home_break_ask" },
+    });
+  });
+
   it("weekend_window is registered as a push-only reminder", () => {
     const def = NOTIFICATION_REGISTRY.weekend_window;
     expect(def.channels).toEqual(["push"]);
@@ -285,6 +301,45 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     expect(def.buildPushPayload({ ...payload, qualifying_count: 1 }).title).toBe(
       "1 spot looks promising this weekend"
     );
+  });
+
+  it("weekend_window sends a v2 title and body only when the payload carries both", () => {
+    const def = NOTIFICATION_REGISTRY.weekend_window;
+    const payload = {
+      snapshot_id: "11111111-1111-4111-8111-111111111111",
+      weekend_start: "2026-07-25",
+      weekend_end: "2026-07-26",
+      qualifying_count: 1 as const,
+      beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_id: "22222222-2222-4222-8222-222222222222",
+      lead_beach_name: "Black's",
+      lead_window_local: "Saturday morning",
+      forecast_at: "2026-07-25T16:00:00.000Z",
+      policy_context: {
+        kind: "positive_session_recommendation" as const,
+        beach_id: "22222222-2222-4222-8222-222222222222",
+        starts_at: "2026-07-25T16:00:00.000Z",
+        ends_at: "2026-07-25T18:00:00.000Z",
+      },
+    };
+    const v2 = def.validatePayload({
+      ...payload,
+      alert_date: "2026-07-24",
+      title: "Saturday morning. Black's 7 to 9:30 AM",
+      body: "Chest high, 3–4 ft at 13s, with light offshore wind.",
+      body_version: "v2",
+    });
+    const push = def.buildPushPayload(v2);
+    expect({ title: push.title, body: push.body }).toEqual({
+      title: "Saturday morning. Black's 7 to 9:30 AM",
+      body: "Chest high, 3–4 ft at 13s, with light offshore wind.",
+    });
+    expect(push.data).not.toHaveProperty("alert_date");
+    expect(() => def.validatePayload({ ...payload, body_version: "v2", title: "Saturday morning" })).toThrow();
+    expect(() => def.validatePayload({ ...payload, alert_date: "Friday" })).toThrow();
+    // A title or body without the v2 tag is not sent.
+    expect(def.buildPushPayload(def.validatePayload({ ...payload, title: "x", body: "y" })).title)
+      .toBe("1 spot looks promising this weekend");
   });
 
   it("weekend_window rejects safety context that disagrees with the lead result", () => {
@@ -403,6 +458,9 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
       type: "daily_call",
       data: payload,
     });
+    expect(def.buildPushPayload!(payload).data).not.toHaveProperty("call_kind");
+    expect(def.buildPushPayload!(def.validatePayload!({ ...payload, call_kind: "fair" })).data)
+      .toMatchObject({ call_kind: "fair", window_end: payload.window_end });
     expect(def.buildPushPayload!(payload).data).not.toHaveProperty("options");
     expect(def.buildPushPayload!(payload).data).not.toHaveProperty("beaches");
     expect(def.buildPushPayload!(def.validatePayload!({ ...payload, options: [] })).data)

@@ -32,7 +32,7 @@ can change independently of this repo:
 
 ```bash
 curl -fsS "https://itunes.apple.com/lookup?id=6759300320&country=us"
-curl -I -L "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320"
+curl -I -L "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320"
 curl -I -L "https://testflight.apple.com/join/G31D4XW6"
 ```
 

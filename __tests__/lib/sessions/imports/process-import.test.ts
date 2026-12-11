@@ -564,6 +564,29 @@ it("stores the watch observation on a new session", async () => {
   expect(rows.sessions[0].wave_height_ft).toBe(3.5);
 });
 
+it("times a watch session from its lineup start but keeps track stats on the wave span", async () => {
+  // Five minutes sitting where the watch started, the surf about 70 m out, then a walk to the sand 250 m in.
+  const startMs = Date.parse("2026-10-20T14:30:00.000Z");
+  const metres = (second: number): number => second < 300 ? (second % 7) - 3
+    : second < 330 ? (second - 300) * (70 / 30)
+      : second < 1500 ? 70 + 20 * Math.sin((second - 330) / 45)
+        : second < 1700 ? 70 - (second - 1500) * 1.6 : -250 + (second % 5) - 2;
+  const samples = Array.from({ length: 1800 }, (_, second) => ({
+    t: new Date(startMs + second * 1000).toISOString(), lat: beach.lat,
+    lon: beach.lon + metres(second) / (111_320 * Math.cos(beach.lat * Math.PI / 180)),
+    speedMps: null, hr: null, tempC: 18, cadence: null,
+  }));
+  const track = setWatchImport({ meta: { format: "quiver_watch", sport: "surfing", subSport: null, recordedBy: null,
+    startedAt: samples[0].t, endedAt: samples.at(-1)!.t }, samples });
+  const summary = summarizeTrack(track);
+  expect(summary.sessionStart).toBe(samples[0].t);
+  expect(summary.inWaterStart > summary.sessionStart).toBe(true);
+  expect(await processImport(deps, importId, userId)).toMatchObject({ status: "completed" });
+  expect(rows.sessions[0]).toMatchObject({ arrival_time: summary.sessionStart,
+    duration_minutes: Math.round((Date.parse(summary.sessionEnd) - Date.parse(summary.sessionStart)) / 60000) });
+  expect(rows.session_tracks[0]).toMatchObject({ gps_coverage: summary.gpsCoverage, max_gap_s: summary.maxGapS });
+});
+
 it("links a recent exposed call for a new watch session", async () => {
   const track = setWatchImport(undefined, 3, 3.5);
   const arrivalTime = summarizeTrack(track).inWaterStart;
@@ -890,6 +913,37 @@ it("rejects a zero-fix watch surf shorter than 300 seconds", async () => {
   const longTrack = noGpsWatch();
   const samples = longTrack.samples.slice(0, 241);
   setWatchImport({ ...longTrack, samples, meta: { ...longTrack.meta, endedAt: samples.at(-1)!.t } });
+  await expect(processImport(deps, importId, userId)).rejects.toMatchObject({ code: "too_short" });
+  expect(inserts("sessions")).toHaveLength(0);
+});
+
+// GPS locks only in the last 128 s of a 65 min 38 s recording, all within about 13 m of the beach.
+function lateGpsWatch(seconds: number): NormalizedTrack {
+  const start = Date.parse("2026-10-17T16:20:00Z");
+  const samples = Array.from({ length: seconds + 1 }, (_, index) => {
+    const fix = index > seconds - 128;
+    const jitter = (index % 9) - 4;
+    return { t: new Date(start + index * 1000).toISOString(),
+      lat: fix ? beach.lat + jitter * 1e-5 : null, lon: fix ? beach.lon + jitter * 1e-5 : null,
+      speedMps: null, hr: null, tempC: 19, cadence: null };
+  });
+  return { meta: { format: "quiver_watch", sport: "surfing", subSport: null, recordedBy: null,
+    startedAt: samples[0].t, endedAt: samples.at(-1)!.t }, samples };
+}
+
+it("completes a watch surf whose GPS locked only in the last two minutes, timed from the recording", async () => {
+  const track = lateGpsWatch(3938);
+  setWatchImport(track);
+  expect(await processImport(deps, importId, userId)).toMatchObject({ status: "completed" });
+  expect(rows.session_imports[0]).toMatchObject({ status: "completed", error: null });
+  expect(inserts("sessions")).toHaveLength(1);
+  expect(rows.sessions[0]).toMatchObject({ source: "garmin_watch", beach_id: beach.id,
+    arrival_time: track.samples[0].t, duration_minutes: 66 });
+  expect(rows.session_imports[0].summary.gpsCoverage).toBeLessThan(0.05);
+});
+
+it("still rejects a watch recording shorter than 300 seconds as too_short", async () => {
+  setWatchImport(lateGpsWatch(240));
   await expect(processImport(deps, importId, userId)).rejects.toMatchObject({ code: "too_short" });
   expect(inserts("sessions")).toHaveLength(0);
 });

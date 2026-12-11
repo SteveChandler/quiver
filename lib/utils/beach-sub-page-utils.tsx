@@ -30,6 +30,7 @@ import { throwIfSubPageDataUnknown } from "@/lib/seo/sub-page-data-availability"
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
+import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
 import { getBeachBySlugOrId } from "@/lib/utils/beach-lookup-utils";
 import { isBeachSubPageInstallCtaEnabled } from "@/lib/flags/beach-subpage-install-cta";
 import {
@@ -38,6 +39,8 @@ import {
 } from "@/lib/utils/beach-sub-page-crawl-copy";
 import { buildBeachUrl, cityToSlug, isValidStateSlug, regionToSlug, stateToSlug } from "@/lib/utils/beach-url-utils";
 import { slugifyAscii } from "@/lib/utils/text-utils";
+import { buildCitySlug } from "@/lib/seo/city-slug-utils";
+import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
 import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
 import {
@@ -283,12 +286,6 @@ export async function renderBeachSubPage({
       {!hasTideHero && !hasWaterTempSummary && (
         <BeachSubPageCrawlIntro copy={crawlCopy} />
       )}
-      {pageType === "water-temp" && !hasWaterTempSummary && isGscPerformanceProtected(subPagePath) && (
-        <p className="container mx-auto px-4 py-2 text-sm text-medium">
-          No live water temperature reading right now. Check back for the next update.
-        </p>
-      )}
-
       {withStationTide(
         <BeachDetailClient
           beach={beach}
@@ -308,17 +305,19 @@ export async function renderBeachSubPage({
           heroSummarySlot={
             pageType === "tides" ? (
               <BeachTideNow beachName={beach.name} display={tideMeta} view={tidePage?.view ?? null} />
-            ) : hasWaterTempSummary && waterTempMeta ? (
+            ) : waterTempMeta ? (
               <WaterTempSummaryHero
                 beachName={beach.name}
                 seasonalTrendsHref={
                   // /water-temp/{city} guides exist only for US cities.
                   isValidStateSlug(stateToSlug(beach.state))
-                    ? `/water-temp/${cityToSlug(beach.city)}#seasonal-trends`
+                    ? `/water-temp/${buildCitySlug(beach.city ?? "", stateToSlug(beach.state), COLLISION_CITY_MAP)}#seasonal-trends`
                     : undefined
                 }
                 seasonalTrendsLocation={beach.city || "the area"}
                 waterTempData={waterTempMeta}
+                now={new Date()}
+                timeZone={resolveBeachTimezone(beachTimezone ?? beach.timezone)}
               />
             ) : undefined
           }

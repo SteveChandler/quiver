@@ -15,6 +15,8 @@
  * stays consistent across the pipeline.
  */
 
+import { getDirectionDegrees } from '@/lib/utils/number-parsing';
+
 export interface SwellPartition {
   readonly height: number;
   readonly period: number;
@@ -59,4 +61,49 @@ export function pickDominantSwell(parts: SwellPartitions): DominantSwell | null 
     .sort((a, b) => b.period - a.period);
 
   return sorted[0];
+}
+
+/** The stored partition columns `rowSwellPartitions` reads. A select that feeds it needs all nine. */
+export const SWELL_PARTITION_COLUMNS = [
+  'swell_1_height', 'swell_1_period', 'swell_1_direction',
+  'swell_2_height', 'swell_2_period', 'swell_2_direction',
+  'wind_wave_height', 'wind_wave_period', 'wind_wave_direction',
+] as const;
+
+type PartitionValue = string | number | null | undefined;
+
+export type RowSwellPartitionFields = Partial<
+  Record<(typeof SWELL_PARTITION_COLUMNS)[number], PartitionValue>
+>;
+
+/**
+ * Parse one stored partition. Returns `null` when height, period, OR direction
+ * is missing: a partition without a known direction can't be scored or shown
+ * geometrically, and fabricating one would invent a phantom W swell.
+ */
+function parseRowPartition(
+  height: PartitionValue,
+  period: PartitionValue,
+  direction: PartitionValue,
+): SwellPartition | null {
+  if (height == null || height === '' || period == null || period === '') return null;
+  const h = parseFloat(String(height));
+  const p = parseFloat(String(period).replace('s', ''));
+  if (!Number.isFinite(h) || !Number.isFinite(p) || h <= 0 || p <= 0) return null;
+  const cardinal = typeof direction === 'string' ? direction : null;
+  const d = getDirectionDegrees(direction ?? null, cardinal);
+  if (d == null) return null;
+  return { height: h, period: p, direction: d };
+}
+
+/**
+ * A stored forecast row's three partitions, parsed the one way the scoring
+ * snapshot and the display swell both read them.
+ */
+export function rowSwellPartitions(row: RowSwellPartitionFields | null | undefined): SwellPartitions {
+  return {
+    swell_1: parseRowPartition(row?.swell_1_height, row?.swell_1_period, row?.swell_1_direction),
+    swell_2: parseRowPartition(row?.swell_2_height, row?.swell_2_period, row?.swell_2_direction),
+    wind_wave: parseRowPartition(row?.wind_wave_height, row?.wind_wave_period, row?.wind_wave_direction),
+  };
 }

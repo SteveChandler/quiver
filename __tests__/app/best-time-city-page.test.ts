@@ -77,6 +77,26 @@ describe("best-time city SEO page", () => {
     expect(metadata.description).toContain("live conditions");
   });
 
+  it.each(["CA", "NY"])("qualifies Long Beach, %s in best-time metadata without changing H1", async (state) => {
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName: "Long Beach", state, stateName: state === "CA" ? "California" : "New York" },
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ city: `long-beach-${state.toLowerCase()}` }),
+    });
+    const copy = buildBestTimeMetadataCopy("Long Beach", `long-beach-${state.toLowerCase()}`, state);
+
+    expect(metadata.title).toBe(copy.title);
+    expect(metadata.description).toBe(copy.description);
+    expect(copy.title).toContain(`Long Beach, ${state}`);
+    expect(copy.description).toContain(`Long Beach, ${state}`);
+    expect(`${copy.title} | Quiver`.length).toBeLessThanOrEqual(60);
+    expect(copy.description.length).toBeLessThanOrEqual(160);
+    expect(copy.h1).toBe("Best Long Beach surf window today: tide and conditions");
+  });
+
   it("noindexes a city without approved best-time editorial", async () => {
     (findCityBySlug as jest.Mock).mockResolvedValue({
       success: true,

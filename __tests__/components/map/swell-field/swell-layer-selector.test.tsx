@@ -29,6 +29,13 @@ describe("SwellLayerSelector — pressed-button semantics", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
+  it("names the swell layers without a rank, so the map never claims the page's Primary", () => {
+    render(<SwellLayerSelector active="s1" onChange={jest.fn()} />);
+    expect(screen.getByTestId("swell-layer-s1")).toHaveTextContent(/^Swell$/);
+    expect(screen.getByTestId("swell-layer-s2")).toHaveTextContent(/^Swell 2$/);
+    expect(screen.queryByText(/primary|secondary/i)).toBeNull();
+  });
+
   it("calls onChange with the chosen layer id when a button is clicked", () => {
     const onChange = jest.fn();
     render(<SwellLayerSelector active="s1" onChange={onChange} />);
@@ -53,7 +60,7 @@ describe("SwellLayerSelector — combined chip composite swatch", () => {
   it("renders the Combined swatch as a composite of all three layer hues", () => {
     render(<SwellLayerSelector active="s1" onChange={jest.fn()} />);
     // The composite exposes ALL THREE single-layer hues (one solid band each) so
-    // Combined reads as "all layers" rather than a second Primary chip.
+    // Combined reads as "all layers" rather than a second Swell chip.
     expect(segBg("s1")).toBe(hexToRgb(SWELL_FIELD_PARTICLE_COLOR.s1));
     expect(segBg("s2")).toBe(hexToRgb(SWELL_FIELD_PARTICLE_COLOR.s2));
     expect(segBg("wind")).toBe(hexToRgb(SWELL_FIELD_PARTICLE_COLOR.wind));

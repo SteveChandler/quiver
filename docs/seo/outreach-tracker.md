@@ -1,6 +1,10 @@
 # SEO Outreach Tracker
 
-Last updated: 2026-11-20 (all six SEO drafts SENT 11-20 at Steven's chat request; at run time the three 11-13 drafts were unsent; 3 drafts: North Shore Surf Girls, Ventura Surf School and Shaka Surf School follow-ups)
+Last updated: 2026-12-04 (3 drafts created 02:37 PT and SENT 07:50 PT the same day at Steven's chat request: Noozhawk, Laguna Beach Independent, California King Tides Project follow-up; no SEO draft is unsent; the King Tides Project declined the same day)
+
+**Editor pitches since 2026-11-27: 4 sent, 0 replies, 0 live links** (stop rule, Steven 2026-11-24: the test is 20 pitches or 2027-01-31; sent 11-27: Chinook Observer, Lincoln County Leader; sent 12-04: Noozhawk, Laguna Beach Independent. The Ken Merrill question and the King Tides Project follow-up are not editor pitches and are not counted). Recount this line from `in:sent` at each run.
+
+**Editor pitches first (Steven, 2026-12-04; rule 7 in the routine's task file).** After the California King Tides Project declined ("not interested in partnering"), all three weekly slots go to editor pitches: a named editor or the editorial inbox of a local coastal news outlet, with dated data for one event at one place and one ask. No cold draft and no follow-up to a government agency or state program. A Surfrider chapter or Sea Grant program gets a slot only when fewer than three verified editors exist that week. No email offers a link, an embed or a page to post. A follow-up to an editor delivers only what the pitch promised. First in line: Lookout Santa Cruz, Santa Cruz Sentinel, Point Reyes Light (see the 2026-12-04 run log; recheck by curl).
 
 ## How This File Works
 
@@ -202,6 +206,8 @@ belong in the Date or Notes column. Found 2026-09-14, when six contacted rows we
 
 ## Surf School Targets (Playbook Section 1.3)
 
+> **Category stopped 2026-11-24 (Steven).** No cold email and no follow-up to any row in this section. Each row keeps its factual status.
+
 > **Verified live 2026-08-04, data re-checked 2026-08-05.** Every row was checked: DNS, homepage
 > status, real contact channel, and an embed slug confirmed to return HTTP 200 **and to render actual
 > conditions**. Three rows were dead or misidentified (see Rejected); two more are blocked on missing
@@ -229,13 +235,13 @@ belong in the Date or Notes column. Found 2026-09-14, when six contacted rows we
 | Santa Cruz Surf School | santacruzsurfschool.com | `steamer-lane-santa-cruz-ca` | **needs manual check** — site 200, no email/phone in raw HTML (JS-rendered) | queued | | |
 | Nor Cal Surf Shop | norcalsurfshop.com | `linda-mar-pacifica-ca` | mia@norcalsurfshop.com | sent | 2026-08-31 | **Sent 2026-08-31 10:50 PT** (row was left at `drafted`; corrected 2026-09-07 09:00 run). Contact form also present. Draft **rewritten in place 2026-08-31 10:2x PT** — the original carried the false "ML-tuned forecasts" claim, the doubled-`your` subject, and school/student wording aimed at a shop. Pitched the verified Linda Mar page as a shop, not a school. Sent as rewritten; no ML claim went out. Follow-up eligible 2026-09-14. **Not drafted on 09-14:** the three-draft cap went to the UML, Whatever Sportfishing and NJ Sea Grant follow-ups, each of which had a verified, still-broken target page to fix. No reply through 09-14. First in line next run. **2026-09-21: follow-up drafted** into the 08-31 thread. The shop's own "Surf Report" nav link still points at `magicseaweed.com/Linda-Mar-Pacifica-Surf-Report/819/`, which 301s to Surfline; the draft offers the Linda Mar page as the replacement. **Follow-up SENT 2026-09-21 10:19 PT**; no reply through 09-25. Follow-up exhausted; do not contact again. |
 | Ventura Surf School | venturasurfschool.com | `mondos-beach-ventura-ca` | venturasurfschool@gmail.com (`mailto:` and footer on its own homepage, 2026-11-06) | follow-up | 2026-11-20 | Ventura County's oldest school (est. 1996), lessons and camps at Mondos. Never contacted (Gmail `in:anywhere` by address and name, trash included: zero). Cold draft carries the 11-03 content Pitch: `/learn/what-is-wave-diffraction` (live, in sitemap) plus the Mondos page (200, embed renders: 2.4 ft @ 11s W after the 11-05 Ventura buoy move). **Sent 2026-11-06 06:13 PT** (Gmail, 11-13 reconciliation); no reply through 11-20. **2026-11-20: follow-up drafted** into the 11-06 thread (the one permitted): the Mondos tide page `/ca/ventura/mondos-beach-ventura-ca/tides` (200, in sitemap). Homepage has zero `quiversurf` references. Follow-up exhausted once sent. **Follow-up SENT 2026-11-20** (Steven's chat request). Follow-up exhausted. |
-| Ohana Surf Camp | ohanasurfcamp.com | `mondos-beach-ventura-ca` | ohanasurfcamp@gmail.com (`mailto:` on its own homepage, 2026-11-06) | queued | | Lessons at Mondos, camps at Marina Park. Never contacted. Verified and draftable; held 11-06 because the cold slot went to Ventura Surf School (same beach). Pitch the diffraction guide with a different opening. |
+| Ohana Surf Camp | ohanasurfcamp.com | `mondos-beach-ventura-ca` | ohanasurfcamp@gmail.com (`mailto:` on its own homepage, 2026-11-06) | queued | | Lessons at Mondos, camps at Marina Park. Never contacted. Verified and draftable; held 11-06 because the cold slot went to Ventura Surf School (same beach). Pitch the diffraction guide with a different opening.  **Category stopped 2026-11-24** (Steven: no cold email and no follow-up to surf schools, shops, hotels, tourism businesses or bloggers). Not drafted; stays `queued` as a record only. |
 
 ### Hawaii
 | Target | Website | Beach slug (verified 200) | Contact channel (verified) | Status | Date | Notes |
 |--------|---------|---------------------------|----------------------------|--------|------|-------|
 | Hans Hedemann Surf School | hhsurf.com | `waikiki-beach` | info@hhsurf.com | sent | 2026-09-07 | **Sent 2026-09-07 06:35 PT** (row was left at `drafted 2026-08-31`; corrected in the 09:00 run). Follow-up eligible 2026-09-21. **2026-09-25: follow-up drafted** into the 09-07 thread. Their `/oahu-surf-spots/` page describes Queens and Canoes; the draft offers `/hi/honolulu/waikiki-queens` and `/hi/honolulu/waikiki-canoes` (200, in sitemap, embeds render). The homepage no longer carries a YouTube cam embed, so the draft does not mention the cam. Unsent; follow-up exhausted once sent. **Runs own YouTube cam `c5vgnhcxgYU`** — lead with the cam partnership, not the widget. Draft **rewritten in place 2026-08-31 10:2x PT** — the original carried the false "ML-tuned forecasts" claim, the doubled-`your` subject, and ignored the cam angle. It leads with the cam offer and links the verified Waikiki Beach page. Sent as rewritten; no ML claim went out. |
-| North Shore Surf Girls | northshoresurfgirls.com | `puaena-point`, `chuns-reef` (was `haleiwa`; their site says lessons run at Puaena Point or Chun's Reef) | lessons@northshoresurfgirls.com (verified 2026-10-09 on `/contact-us`, Cloudflare-obfuscated `data-cfemail` decoded; the Codex 10-05 brief found it first; re-confirmed there 2026-11-20) | sent | 2026-11-20 | **Cold draft created 2026-11-20** (Steven's 11-13 decision). Hook: their `/chuns-beach/` page says winter swell moves first lessons from Chun's Reef to Puaena Point. Offers `/hi/haleiwa/puaena-point` and `/hi/haleiwa/chuns-reef` (200, in sitemap, embeds render) for those two pages. No cam on their site (no YouTube embed found 11-20). Follow-up eligible 14 days after it is sent. **Now draftable.** No Gmail history to the address or domain (searched 10-09, trash included). Not drafted 10-09: week 2, and the three-draft cap went to a Sea Grant follow-up and two Surfrider chapters. First in line for a week-1 run. **Held again 2026-10-30** (week 1): the three-draft cap went to the two due follow-ups and the SC guide pitch. **Held a third time 2026-11-06** (week 1): cap went to the two due Surfrider follow-ups and the diffraction guide pitch. **Held a fourth time 2026-11-13** (week 2). **Steven, 2026-11-13: it takes the next cold slot**, whatever the rotation week. Draft it first in the 2026-11-20 run (recheck the address on `/contact-us` and the `haleiwa` page and embed before creating). Phone 808-637-2977 and a contact form also on the site. **SENT 2026-11-20 by Steven's chat request** (Gmail). Follow-up eligible 2026-12-04. |
+| North Shore Surf Girls | northshoresurfgirls.com | `puaena-point`, `chuns-reef` (was `haleiwa`; their site says lessons run at Puaena Point or Chun's Reef) | lessons@northshoresurfgirls.com (verified 2026-10-09 on `/contact-us`, Cloudflare-obfuscated `data-cfemail` decoded; the Codex 10-05 brief found it first; re-confirmed there 2026-11-20) | sent | 2026-11-20 | **Cold draft created 2026-11-20** (Steven's 11-13 decision). Hook: their `/chuns-beach/` page says winter swell moves first lessons from Chun's Reef to Puaena Point. Offers `/hi/haleiwa/puaena-point` and `/hi/haleiwa/chuns-reef` (200, in sitemap, embeds render) for those two pages. No cam on their site (no YouTube embed found 11-20). Follow-up eligible 14 days after it is sent. **Now draftable.** No Gmail history to the address or domain (searched 10-09, trash included). Not drafted 10-09: week 2, and the three-draft cap went to a Sea Grant follow-up and two Surfrider chapters. First in line for a week-1 run. **Held again 2026-10-30** (week 1): the three-draft cap went to the two due follow-ups and the SC guide pitch. **Held a third time 2026-11-06** (week 1): cap went to the two due Surfrider follow-ups and the diffraction guide pitch. **Held a fourth time 2026-11-13** (week 2). **Steven, 2026-11-13: it takes the next cold slot**, whatever the rotation week. Draft it first in the 2026-11-20 run (recheck the address on `/contact-us` and the `haleiwa` page and embed before creating). Phone 808-637-2977 and a contact form also on the site. **SENT 2026-11-20 by Steven's chat request** (Gmail). Follow-up eligible 2026-12-04.  **Category stopped 2026-11-24** (Steven: no cold email and no follow-up to surf schools, shops, hotels, tourism businesses or bloggers). The follow-up that was eligible 2026-12-04 will not be drafted. No reply through 11-27. |
 | Hawaiian Surfing Adventures | hawaiiansurfingadventures.com | `hanalei-bay-kauai` | 808-482-0749 (no email published) | queued | | |
 
 ### East Coast
@@ -270,13 +276,15 @@ belong in the Date or Notes column. Found 2026-09-14, when six contacted rows we
 
 | Target | Contact | Status | Replacement offered | Notes |
 |--------|---------|--------|---------------------|-------|
-| Odyssey Surf School | info@odysseysurfschool.com | drafted | `/learn/how-to-read-surf-conditions` | Address and source page re-verified live. |
+| Odyssey Surf School | info@odysseysurfschool.com | sent | `/learn/how-to-read-surf-conditions` | Address and source page re-verified live. Sent 2026-08-31 (cell corrected 2026-11-27; the later copy of this table already said `sent`). Category stopped 2026-11-24. |
 | UMass Lowell Outdoor Adventure | OutdoorAdventure@uml.edu | follow-up | Hampton Beach and Narragansett Town Beach | Rye is not covered; the draft explicitly excludes it. Follow-up sent 2026-09-14 09:32 PT (see New Sources row). |
 | Whatever Sportfishing | freddy@foxwatersports.com | follow-up | Cape Hatteras Lighthouse forecast | Whatever's own page publishes the cross-domain address. Follow-up sent 2026-09-14 09:28 PT (see New Sources row). |
 
 ---
 
 ## Surf Bloggers & Micro-Influencers
+
+> **Category stopped 2026-11-24 (Steven).** No cold email and no follow-up to any row in this section. Each row keeps its factual status.
 
 | Target | Website/Channel | Contact | Status | Date | Notes |
 |--------|----------------|---------|--------|------|-------|
@@ -288,6 +296,8 @@ belong in the Date or Notes column. Found 2026-09-14, when six contacted rows we
 ---
 
 ## Coastal Businesses (Hotels, Tourism, Shops)
+
+> **Category stopped 2026-11-24 (Steven).** No cold email and no follow-up to any row in this section. Each row keeps its factual status.
 
 > **Recovered 2026-08-17.** These rows were created by the 2026-08-17 cloud run,
 > whose tracker commit (`88cfe03`) never pushed. The rows were reconstructed from
@@ -324,6 +334,8 @@ rotation.** Nothing came back by 2026-09-14: **follow-up exhausted; no response.
 ---
 
 ## Coastal Businesses & Surf Shops — 2026-08-20 batch (was missing from this file)
+
+> **Category stopped 2026-11-24 (Steven).** No cold email and no follow-up to any row in this section. Each row keeps its factual status.
 
 > Recorded 2026-08-24 from Gmail. None of these had a tracker row. All beach pages returned
 > 200 and rendered conditions when re-verified 2026-08-24.
@@ -375,6 +387,192 @@ Do not re-open this, redraft them, or append a correction. Forward looking rules
 new copy claims ML, AI, a spot count, or competitor superiority, and nothing links `/forecast-accuracy`.
 
 ---
+
+## Run log — 2026-12-04 (3 drafts: Noozhawk, Laguna Beach Independent, King Tides Project follow-up)
+
+Rotation **week 1 → surf schools** is recorded only. Digest `Brand-Vault/seo-audit/2026-12-04/OUTREACH-DIGEST.json`
+(Node 22): 101 rows, 2 candidates (Ohana Surf Camp, Visit Pacifica), **both in stopped categories**; not drafted.
+
+**Send by:** Noozhawk 2026-12-11 · Laguna Beach Independent 2026-12-11 · King Tides Project follow-up 2026-12-11 (all
+three name the Dec 23 to 25 king tides and promise swell numbers around Dec 17). Send the three in the same week.
+No dated draft from an earlier run is unsent, so nothing is stale.
+
+**Update 07:50 PT: Steven asked in chat to send the three drafts. All three were sent as drafted** (send by draft ID; the
+King Tides reply stayed in its thread). The "Send by" lines above are done. The swell and wind numbers that five mails
+promise come from `enhanced_forecasts` (the table behind the beach page), read at each morning's high tide hour around
+Dec 17 for: Long Beach Boardwalk WA, Agate Beach OR, Leadbetter, Brooks Street, La Jolla Shores, Huntington Beach Pier,
+Steamer Lane, Ocean Beach SF.
+
+**Update 08:50 PT: the California King Tides Project declined.** Annie Kohut Frankel (Public Education Program
+Manager, California Coastal Commission) replied on the thread: "We're not interested in partnering at this time." Row
+set to `declined`; no answer owed; do not contact again. It was not an editor pitch, so the stop-rule line is unchanged
+(4 sent, 0 replies, 0 live links). Reading: both mails to them offered something to link or post, and a state agency
+read that as a partnership ask. The two editor pitches sent today make no such offer. Swell numbers are now owed only to
+Chinook Observer and Lincoln County Leader (the 12-18 follow-up), and to Noozhawk or the Indy if they say yes.
+
+### Replies and their age (rule 1)
+
+| Reply | Date | Age on 12-04 | Answered by Steven? |
+|---|---|---|---|
+| Surfrider Monterey (Peter Adame, chair): "This is very cool" | 2026-10-07 | 58 days | **No. `[SEND EMAIL] OVERDUE`.** No inbox-owner draft exists in Drafts |
+| Oregon Coast Today (Gretchen Ammerman) | 2026-09-04 | 91 days | No. Inbox owner holds it as `waiting_for_contact` |
+| Stab Magazine, Surf Simply, Hawaii Public Radio | 07-29, 07-11, 06-23 | 128, 146, 164 days | No. Reply drafts deleted earlier |
+
+No new outreach reply since 11-27. Ken Merrill has not answered the 11-27 link question.
+
+### Gmail reconciliation (Step 0)
+
+Drafts: 10 before this run, one page, full view: two personal expense drafts (12-03), one inbox-owned welcome reply
+(12-03), one untitled (11-29), 5 Baja pilot drafts (11-26, another workflow), one untitled (10-24). **No SEO draft was
+left.** `in:sent` since 11-19 with the welcome subject excluded: 16 threads, one page. Inbound from every contacted
+outreach domain since 11-19, trash included: none. Bounces: one, to a welcome email (not outreach).
+
+| Finding | Correction |
+|---|---|
+| **Chinook Observer and Lincoln County Leader SENT 2026-11-27 05:56 PT** | Rows `drafted` → `sent`; stop-rule line now 2 sent |
+| **Ken Merrill link question SENT 2026-11-27 10:59 PT**, no reply | Noted on his row; no more drafts to him |
+| California King Tides Project: one message (11-20), no reply in 14 days | Follow-up drafted (below) |
+| November | **16 sent, final**, 0 responses, recounted from `in:sent` |
+
+Live links: homepages of capecodsurfrider.org, chinookobserver.com, newportnewstimes.com and the King Tides page were
+fetched; zero `quiversurf` on each. This is a homepage check only, not a site search.
+
+### Drafted (3)
+
+| Target | Email | Page (200, in sitemap, embed renders) | Kind |
+|---|---|---|---|
+| Noozhawk | gmagnoli@noozhawk.com | `/ca/santa-barbara/leadbetter-santa-barbara-ca` | cold, editor; Dec 23 to 25 king tides at Santa Barbara |
+| Laguna Beach Independent | aventer@timeslocalmedia.com | `/ca/laguna-beach/brooks-street` | cold, editor; Dec 23 to 25 king tides at Laguna |
+| California King Tides Project | kingtides@coastal.ca.gov | none (no URL in the draft) | the one permitted follow-up, threaded into the 11-20 original |
+
+Tide numbers came from the NOAA CO-OPS predictions API this run (stations 9411340 and 9410580, MLLW, local time). Both
+editors' roles and addresses were read on the outlets' own contact pages by curl this run, after a research agent
+found them. Hook stories fetched (200), headline, byline and date read. No link or embed is asked for; one ask each.
+Exact addresses and domains checked in Drafts and `in:anywhere` (trash included) before creation. `htmlBody` with the
+URL as the anchor text; the Noozhawk draft read back: visible text clean, href wrapped as documented. The King Tides
+reply kept thread `1a1d47c41bf09ce7`. Final list: 13 drafts, one for each of the three
+recipients. No dashes in prose, no competitor, no ML or accuracy claim, no campaign parameters. Openings, asks and
+closings differ from each other and from the 11-27 set. No test drafts. Signed "Steve". Voice: the 11-27 pitches were
+sent as drafted; no new founder-typed outreach mail exists, so voice matching is not verified.
+
+The Noozhawk line "the ocean ran more than a foot over the tide table" was checked: NOAA's observed water level at
+9411340 peaked at 8.21 ft MLLW at 9:00 a.m. on Nov 25 against a 7.05 ft prediction. `update_draft` was used once on that
+standalone cold draft, for the subject only (the first subject read as a forecast above the record); it kept its thread
+and body. The "+1.5 ft sea-level adjustment" sentence was read on `/tide/santa-barbara` and `/tide/laguna-beach`. The
+two linked beach pages show a current tide height that includes the adjustment, so an editor can see a small mismatch
+with NOAA's figures. The live sitemap returned 3,980 URLs; the 11-27 receipt says 6,403; the difference is not explained.
+Five mails now promise swell and wind numbers around Dec 16 to 17 (two sent, three drafted): someone must supply them
+if an editor says yes.
+
+### Not drafted, with cause
+
+| Target | Reason |
+|---|---|
+| 12-01 content Pitch (`/learn/how-to-turtle-roll-a-surfboard`) | Its audience is surf schools and rental shops: stopped categories |
+| Ohana Surf Camp, Visit Pacifica (digest candidates) | Category stopped 2026-11-24 |
+| Lookout Santa Cruz (lookout.co) | **Usable, first in line next run.** news@lookoutlocal.com ("story tips and corrections", `/contact`); Richard Martin, Executive Editor, richard@lookoutlocal.com on the same page (agent report 12-04; recheck by curl before drafting). Hooks: 11-24 beach and wharf closure story (Tania Ortiz), 11-30 Kelvin waves and flooding (Kate Lipsky). Pages: Santa Cruz Main Beach, Steamer Lane, Capitola. `/tide/santa-cruz` adds 1.5 ft: link a beach page. The Jan 21 to 22 king tides are the next dated event |
+| Santa Cruz Sentinel | Usable: Tom Wright, managing editor, twright@santacruzsentinel.com on `/contact-us` (agent report; recheck). Bay Area News Group; several hooks are syndicated. Do not pitch in the same week as Lookout |
+| Point Reyes Light | Role now confirmed: Tess Elliott, Editor and Co-publisher, editor@ptreyeslight.com on `/contact` (agent report; recheck). Newest hook is 2026-01-07. Pages: Bolinas, Stinson Beach; no Marin tide page |
+| Stu News Laguna | Editor@StuNewsLaguna.com on `/contact-us/`; no hook story found; same town as the Indy. Hold |
+| Coronado Eagle & Journal | editor.eaglenews@gmail.com (Associate Publisher/Editor, `/site/about.html`); newest hook is 2025-11-05 with no byline; no `/tide/coronado` page. Hold |
+| Coastal View News (Carpinteria) | news@coastalview.com, generic; same county as Noozhawk. Hold while Noozhawk is open |
+| VC Reporter, Newport Beach Independent | Same owner and editorial supervisor as the Laguna Beach Independent. Hold |
+| Coronado Times, The Cambrian | 403 to a browser UA. Rejected under gate 2 |
+| Seal Beach Sun | Contact and about pages 403. Not verified |
+| Malibu Times, Easy Reader | Home 200, no email in the contact page HTML. No-email guard |
+| Del Mar Times | Redirects to sandiegouniontribune.com (already rejected) |
+| Good Times Santa Cruz | Contact page masks every address. Rejected |
+| Imperial Beach Eagle & Times, Pacifica Tribune, Half Moon Bay Review, Monterey County Weekly, Carmel Pine Cone | No connection or contact paths 404. Not verified, not rejected |
+| Washington Sea Grant follow-up | Unchanged: their calendar already publishes the highs |
+
+### Eligible for a follow-up
+
+Chinook Observer and Lincoln County Leader from 2026-12-11, but hold the one follow-up for the 2026-12-18 run: the
+forecast reaches Dec 22 to 26 from about Dec 16, and the follow-up carries the promised swell and wind numbers. Every school, shop, hotel, tourism and blogger row is stopped.
+
+### Coverage gaps
+
+**Every California tide page checked this run shows NOAA plus 1.5 ft** (Santa Barbara, Laguna Beach, Santa Cruz,
+Pacifica, San Francisco), and `/tide/santa-barbara` uses the Gaviota gauge, about 30 miles from the city. A NOAA number
+quoted to a California editor does not match the tide page, so both cold drafts link a beach page. No tide page for
+Coronado or Carpinteria. Oxnard and Port Hueneme, Rye NH, Long Beach Island NJ and Ocean County NJ tides remain open.
+
+## Run log — 2026-11-27 (3 drafts: Ken Merrill link question, Chinook Observer, Lincoln County Leader)
+
+First run under the 2026-11-24 rules. Rotation **week 4 → publications** is recorded only; it no longer selects targets.
+Digest `Brand-Vault/seo-audit/2026-11-27/OUTREACH-DIGEST.json` (Node 22): 99 rows, **0 candidates**.
+
+**Send by:** Chinook Observer 2026-12-04 · Lincoln County Leader 2026-12-04 (both name the Dec 22 to 26 king tides). The Ken
+question has no date; send it with them. Send the three in the same week.
+
+### Replies and their age (rule 1)
+
+| Reply | Date | Age on 11-27 | Answered by Steven? |
+|---|---|---|---|
+| Surfrider Monterey (Peter Adame, chair): "This is very cool" | 2026-10-07 | 51 days | **No. `[SEND EMAIL] OVERDUE`.** No inbox-owner draft exists in Drafts |
+| Oregon Coast Today (Gretchen Ammerman): "I'll keep you posted" | 2026-09-04 | 84 days | No. Reply drafts deleted unsent 09-14; inbox owner holds it as `waiting_for_contact` |
+| Ken Merrill: "here is the updated page" | 2026-09-07 | answered 09-10 | Yes. Links since removed; link question drafted this run |
+| Island Free Press: passed | 2026-09-02 | closed | No answer owed |
+| Stab Magazine | 2026-07-29 | 121 days | No. Reply draft deleted by Steven 09-23 |
+| Surf Simply | 2026-07-11 | 139 days | No. Reply drafts deleted unsent 09-14 |
+| Hawaii Public Radio | 2026-06-23 | 157 days | No. Reply draft deleted by Steven 09-23 |
+
+No new outreach reply since 11-20.
+
+### Gmail reconciliation (Step 0)
+
+Drafts: 11 before this run, one page, full view: 5 welcome and review-ask drafts (11-27), 5 Baja pilot drafts in Spanish
+(11-26, another workflow; not touched), one untitled (10-24). **No SEO draft was left**: the six sent 11-20 are all in
+`in:sent`. `in:sent` since 11-12 with the welcome subjects excluded: 10 threads, one page; no SEO send after 11-20. Inbound
+from every contacted outreach domain since 11-12, trash included: none. Bounces: none to outreach (two unrelated). Gmail
+and this file agreed; the only repair is the stale Odyssey cell in the first MagicSeaweed table (`drafted` → `sent`).
+
+| Finding | Correction |
+|---|---|
+| North Shore Surf Girls, King Tides Project (sent 11-20): no reply | NSSG follow-up will not be drafted (category stopped). King Tides follow-up eligible 12-04 |
+| Ken Merrill: capecodsurfrider.org home 200, zero `quiversurf`; `/surf-report` 404 | Link question drafted (rule 5) |
+| November | **13 sent**, 0 responses, recounted from `in:sent` |
+
+### Drafted (3)
+
+| Target | Email | Page (200, in sitemap) | Kind |
+|---|---|---|---|
+| Ken Merrill, Cape Cod Surfrider | ken.merrillcc@gmail.com | none (no URL in the draft) | one-time link question, threaded on his 09-07 message |
+| Chinook Observer | matthew.winters@chinookobserver.com | `/tide/long-beach-wa` | cold, editor; Dec 22 to 26 king tides at Long Beach WA |
+| Lincoln County Leader | jruark@countrymedia.net | `/or/newport/agate-beach` | cold, editor; Dec 22 to 26 king tides at Newport OR |
+
+Tide numbers came from the NOAA CO-OPS predictions API this run (stations TWC0933 and 9435385, MLLW, local time). King
+tide dates were checked per state: Washington Sea Grant's calendar lists Dec 22 to 26 for the outer coast; the Leader's
+own 11-23 story gives Dec 22 to 26 for Oregon. No link or embed is asked for; each cold draft has one ask. Exact addresses
+checked in Drafts and `in:anywhere` (trash included) before creation. `htmlBody` only, URL as the anchor text; the Chinook
+draft read back: visible text clean, href wrapped as documented. The Ken reply kept thread `19e1e410ea63f5d0`.
+`update_draft` was used once on each of the two cold drafts (standalone, no thread to lose) to replace "this week" with fixed dates; never on the Ken reply. Final list: 14 drafts, one for each of the three recipients, all read back. No dashes in prose, no competitor, no ML or accuracy claim, no campaign parameters. Openings and
+closings differ. No test drafts. Signed "Steve". Voice: Steven's own typed 09-10 note to Ken is the only founder-typed
+outreach mail available; no newer sample.
+
+### Not drafted, with cause
+
+| Target | Reason |
+|---|---|
+| 11-24 content Pitch (`/learn/where-to-watch-mavericks`) | Its audience is visitor pages, harbor businesses and surf schools: all stopped categories. The guide is live and in the sitemap; not pitched |
+| Visit Pacifica, Ohana Surf Camp, North Shore Surf Girls follow-up | Category stopped 2026-11-24 |
+| Washington Sea Grant follow-up | Allowed, but their own calendar already publishes the Westport king tide highs. Held |
+| The Daily World (Aberdeen and Westport WA) | Home and About 200; no editorial email in the HTML (contact goes to the subscriber center). No-email guard |
+| Oregon King Tides Project (oregonkingtides.net) | Home is a script shell with no email; `/contact/` 404. Not verified |
+| Lincoln Chronicle (lincolnchronicle.org) | Only an unlabelled non-domain address on `/contact/`; role not confirmed. Same county as the Leader; hold |
+| Tillamook Headlight Herald, Cannon Beach Gazette | Same owner as the Leader (Country Media); contact paths 404. Hold while the Leader pitch is open |
+| The Astorian | Contact path 404; not verified |
+
+### Eligible for a follow-up
+
+California King Tides Project from 2026-12-04 (allowed category; the Dec 23 to 25 run is its hook). Washington Sea Grant
+and Surfrider national unchanged. Every school, shop, hotel, tourism and blogger row is stopped.
+
+### Coverage gaps
+
+None new. **The Newport, Oregon tide page shows NOAA plus 1.5 ft** (the page says so), so a NOAA number quoted to an
+Oregon editor does not match it; the Long Beach and Westport, Washington pages show NOAA unchanged. Oxnard and Port
+Hueneme, Rye NH, Long Beach Island NJ and Ocean County NJ tides remain open.
 
 ## Run log — 2026-11-20 (3 drafts: North Shore Surf Girls, Ventura Surf School and Shaka Surf School follow-ups)
 
@@ -1342,14 +1540,14 @@ candidate. Logged as a follow-up, not fixed here — this run was a process test
 | Surfrider Foundation (national) | NGO / media | media@surfrider.org | n/a | sent | High-authority `.org`. See the Cape Cod chapter row below — chapter-level is where the links actually live. Sent 2026-08-25; follow-up eligible since 09-08; **held 2026-10-09**: `media@` is a press address and surfrider.org has no resource list to attach to. Chapter-level outreach replaced it: Monterey (sent 10-04, **replied 10-07**), Rincón and Space Coast (drafted 10-09). |
 | Puerto Rico Sea Grant (UPRM) | `.edu` research/extension | seagrant@uprm.edu | `tres-palmas` (Rincón) | follow-up | Sent 2026-08-31. Quiver has 19 PR beaches across 8 towns. Tres Palmas is a designated marine reserve — squarely Sea Grant's subject matter, not a commercial pitch. **2026-10-09: follow-up drafted** into the 08-31 thread (the one permitted; Gmail shows exactly one prior send, no reply, no draft). Hook: their "Surfeando PR" surf-beach map (seagrantpr.org, Dec 2023, Spanish and English pages, both 200) lists surf beaches with CARICOOS forecast links; the draft offers the `/pr/rincon` hub (six breaks, 200, embeds render) to sit alongside. **Follow-up SENT 2026-10-18 14:24 UTC** (Gmail, 10-23 reconciliation; thread has exactly 2 sends, no reply). Follow-up exhausted; do not contact again. |
 | NJ Sea Grant Consortium | `.org` research/extension | skreisler@njseagrant.org — **Samantha Kreisler, Director of Communications** (confirmed on their staff page) | `asbury-park-asbury-park-nj` | follow-up | Sent 2026-08-31; **follow-up SENT 2026-09-14 09:28 PT**, with its visible link as Gmail's `google.com/url?q=` wrapper (lands correctly). Exactly one 09-14 send on the thread; the clean replacement draft was removed unsent. 26 NJ beaches across 13 towns at send time; **28 across 15** in the 09-14 sitemap. The 09-14 follow-up points at their `/ripcurrents/` page, which links the NWS surf zone forecast but no per-beach resource. Follow-up exhausted after it. They publish rip-current and coastal-safety material. |
-| Washington Sea Grant (UW) | `.edu` research/extension | seagrant@uw.edu | `westport-beach` | sent | Sent 2026-08-25. 13 WA beaches. Westport is the state's main surf town. Follow-up eligible since 09-08; **held 2026-10-09**: waseagrant.uw.edu (now the canonical host) rechecked, programs are coastal hazards, king tides, tsunami preparedness and sea-level rise; no beach conditions or resource list to attach a page to. Same reason Barefoot Surf was held 09-25. |
+| Washington Sea Grant (UW) | `.edu` research/extension | seagrant@uw.edu | `westport-beach` | sent | Sent 2026-08-25. 13 WA beaches. Westport is the state's main surf town. Follow-up eligible since 09-08; **held 2026-10-09**: waseagrant.uw.edu (now the canonical host) rechecked, programs are coastal hazards, king tides, tsunami preparedness and sea-level rise; no beach conditions or resource list to attach a page to. Same reason Barefoot Surf was held 09-25.  **2026-11-27: follow-up held again.** Allowed category, one follow-up left. Their own king tides calendar already lists the Westport highs for Dec 22 to 26 and Jan 20 to 24 (times and heights), so a tide table gives them nothing to publish. |
 
 ### Added 2026-10-02 through 2026-11-13 (local news, tourism, Surfrider chapters, SC surf schools, King Tides Project)
 
 | Target | Type | Contact (verified on their own site) | Beach slug (200 + renders) | Status | Date | Notes |
 |--------|------|--------------------------------------|----------------------------|--------|------|-------|
 | Maui Now (PMG Hawaii) | Local news, Maui | newsdesk@mauinow.com | `hookipa` (Paia) | follow-up | 2026-10-25 | Drafted 10-02, **sent 2026-10-04 16:45 PT**. Runs a Maui Surf Forecast section at `/surf/`. No reply through 10-23. Follow-up drafted 10-23, **sent 2026-10-25 07:05 PT**. No reply through 10-30. Follow-up exhausted; do not contact again unless they reply. |
-| Surfrider Foundation Monterey chapter | `.org` chapter | chair@monterey.surfrider.org | `del-monte-beach-monterey-ca` | responded | 2026-10-07 | Drafted 10-02, **sent 2026-10-04 16:45 PT**. Chair Peter Adame **replied 2026-10-07**: "This is very cool… checking out the various forecasts for a potential surf this weekend." No link ask was made; the email asked him to pass the page to Jeff White for the KRML report. **Inbox-owned** from here: a reply draft exists (10-08, unsent). This routine does not draft to it. |
+| Surfrider Foundation Monterey chapter | `.org` chapter | chair@monterey.surfrider.org | `del-monte-beach-monterey-ca` | responded | 2026-10-07 | Drafted 10-02, **sent 2026-10-04 16:45 PT**. Chair Peter Adame **replied 2026-10-07**: "This is very cool… checking out the various forecasts for a potential surf this weekend." No link ask was made; the email asked him to pass the page to Jeff White for the KRML report. **Inbox-owned** from here: a reply draft exists (10-08, unsent). This routine does not draft to it.  **2026-11-27: still unanswered.** The thread ends at Peter Adame's 10-07 reply (51 days); the 10-08 inbox-owned reply draft is not in Drafts and was not sent. Reported as `[SEND EMAIL] OVERDUE`. Still inbox-owned; not drafted here. **2026-12-04: still unanswered, 58 days.** No inbox-owner draft in Drafts. `[SEND EMAIL] OVERDUE` again. |
 | Surfrider Foundation Rincón chapter | `.org` chapter, Puerto Rico | chair@rincon.surfrider.org (`/about`) | `tres-palmas`, `domes` (`/pr/rincon` hub, six breaks) | follow-up | 2026-11-06 | Never contacted (Gmail by address and domain, trash included: zero). Their About page: chapter formed 2001 to create the Reserva Marina Tres Palmas; current goal a natural reserve "beginning at Little Malibu and going past Domes". Draft shares the Tres Palmas and Domes pages and asks for a pass-along to whoever runs the site. **Sent 2026-10-18; no reply through 11-06. Follow-up drafted 2026-11-06** into the 10-18 thread (the one permitted): the `/pr/rincon` hub. A first version claimed a "clean link" fix and was superseded the same run; delete the 10:37Z draft by hand. **Follow-up SENT 2026-11-06 06:12 PT** (the corrected 10:39Z draft). The superseded 10:37Z draft is gone from Drafts and was not sent (thread has two messages). No reply through 11-13. Follow-up exhausted. |
 | Surfrider Foundation Space Coast chapter | `.org` chapter, Brevard County FL | chair@spacecoast.surfrider.org (`/about`, `/beach-guardians`; a named program lead's address is also on `/beach-guardians`) | `cocoa-beach-pier-cocoa-beach-fl` (nine Brevard pages: Cocoa Beach ×2, Cherie Down Park, Indialantic, Satellite Beach ×3, Sebastian Inlet, Spanish House) | follow-up | 2026-11-06 | Never contacted. Their Beach Guardians program: volunteers each adopt a Brevard beach for monthly/quarterly cleanups, habitat monitoring and "extreme weather event documentation". Draft offers the Cocoa Beach Pier page as a resource for that page. **Sent 2026-10-18; no reply through 11-06. Follow-up drafted 2026-11-06** into the 10-18 thread (the one permitted): adds Satellite Beach. A first version claimed a "clean link" fix and was superseded the same run; delete the 10:37Z draft by hand. Ron Jon, the Inn at Cocoa Beach and Cocoa Beach Surf School are separate organisations already in this file. **TWO follow-ups SENT 2026-11-06**, 17 s apart: 06:12:31 PT the corrected draft, then 06:12:48 PT the **superseded** draft whose first line falsely says the last link "came through as a Google redirect". One over the limit. No reply through 11-13. Follow-up exhausted; do not contact again. **Settled 2026-11-13 (Steven): no correction. Do not re-raise or draft one.** |
 | Visit Carlsbad | Tourism board, Carlsbad CA | maria@visitcarlsbad.com (Maria Riley, PR and Communications Manager, `/press-media/`) | `/ca/carlsbad` hub; `/learn/beginner-breaks-carlsbad` | follow-up | 2026-11-06 | Never contacted. Their Weather & Surf Report page lists Tamarack, State Beach, Ponto and Terramar but embeds only a third-party South Carlsbad widget. Fits the 10-13 content Pitch. No reply through 10-30. **Follow-up drafted 2026-10-30** into the 10-16 thread (the one permitted; the surf report page still embeds only the South Carlsbad widget). Follow-up exhausted once sent. **Follow-up SENT 2026-11-06 06:14 PT**; no reply through 11-13. Follow-up exhausted; do not contact again unless they reply. |
@@ -1358,8 +1556,12 @@ candidate. Logged as a follow-up, not fixed here — this run was a process test
 | Jersey Shore Online (Micromedia Publications) | Local news, Ocean County NJ (Toms River Times, Berkeley, Brick, Manchester and other weeklies) | news@jerseyshoreonline.com (`/contact/`: newsroom address for "feedback or story ideas") | `ortley-beach-toms-river-nj`, `seaside-park-seaside-park-nj`; `/learn/can-you-surf-in-new-jersey` | follow-up | 2026-11-20 | **Sent 2026-10-25 08:01 PT**; no reply through 10-30; follow-up eligible 2026-11-08. Never contacted before. Covers rough-surf and surf-contest stories (Seaside Park, 2026-06-06). Carries the 10-20 content Pitch: the new NJ guide (live, in sitemap). Draft asks for a mention or a link from a beach story. **2026-11-13: follow-up drafted** into the 10-25 thread (the one permitted): the NJ guide again, framed for a fall, winter or nor'easter story (the guide says fall is best, winter most consistent). No Ocean County tide page exists (`/tide/seaside` is Seaside, Oregon). Follow-up exhausted once sent. **Follow-up SENT 2026-11-20** (Steven's chat request). Follow-up exhausted; do not contact again unless they reply. |
 | Shaka Surf School | Surf school, Folly Beach SC | follybeach@shakasurfschool.com (site contact email in its own schema.org and footer, `/` and `/about`) | `washout-north-folly-beach-sc`, `folly-beach-pier-northside-folly-beach-sc`; `/learn/can-you-surf-in-south-carolina` | follow-up | 2026-11-20 | Never contacted (Gmail `in:anywhere` + Drafts by address and domain, trash included: zero). Lessons at 6th Street East, between the pier and the Washout. Their `/about` FAQ answers "Where can I find more information on current surf conditions?" with a list of third-party forecast and cam links; the draft offers the Washout and pier pages for that list plus the new SC guide (10-27 content Pitch). Follow-up eligible 14 days after it is sent. **Sent 2026-11-06 06:14 PT**; no reply through 11-20. **2026-11-20: follow-up drafted** into the 11-06 thread (the one permitted): the Washout and pier tide pages (200, in sitemap). Their `/about` FAQ conditions list still has zero `quiversurf` references. Follow-up exhausted once sent. **Follow-up SENT 2026-11-20** (Steven's chat request). Follow-up exhausted. |
 | Isla Surf School | Surf school, Folly Beach and Isle of Palms SC | peter@ and shane@islasurfschool-charleston.com (on `/` and `/contact`, 200) | Folly pages | sent | 2026-06-29 | **Untracked send found 2026-10-30:** "Free surf conditions widget for Isla Surf School" went to peter@ on 2026-06-29 from the personal Gmail address, no reply. Never had a row. Over four months old with no reply; not a follow-up candidate. Do not cold pitch shane@ as if new. |
-| Visit Pacifica | Tourism site, Pacifica CA | info@visitpacifica.com (the site's Contact address on its homepage, 2026-11-20) | `linda-mar-pacifica-ca`, `rockaway-beach-pacifica-ca`, `sharp-park-beach-pacifica-ca`; `/learn/what-is-a-rogue-wave` | queued | | Never contacted (Gmail `in:anywhere` by domain, trash included: zero). Has Beaches and Surfing pages. Verified and draftable; held 11-20 because the cap went to North Shore Surf Girls and two due follow-ups. **First in line for the next cold slot**, with the 11-17 rogue wave Pitch (sneaker waves on Pacifica beaches). Nor Cal Surf Shop (Linda Mar) is a separate, exhausted row. |
-| California King Tides Project (California Coastal Commission) | `.gov` statewide program | kingtides@coastal.ca.gov (project contact, `mailto:` twice on `coastal.ca.gov/kingtides/`, 2026-11-13) | `/learn/what-is-a-king-tide`; `/tide/la-jolla`, `/tide/san-francisco` | sent | 2026-11-20 | Never contacted (Gmail `in:anywhere` + Drafts by address and domain, trash included: zero). Their page lists the same three statewide runs the guide uses (Nov 24-26, Dec 23-25, Jan 21-22), links NOAA tide predictions, and asks participants to prioritize safety. Carries the 11-10 content Pitch. Cold draft offers the guide plus city tide charts for picking a time and a safe spot. No proximity gate (statewide). Follow-up eligible 14 days after it is sent. **Still unsent 2026-11-20.** Time-sensitive: the first king tide run it names starts Nov 24; after Nov 26 its timing hook is weaker. **SENT 2026-11-20 by Steven's chat request** (Gmail), before the Nov 24 run. Follow-up eligible 2026-12-04. |
+| Visit Pacifica | Tourism site, Pacifica CA | info@visitpacifica.com (the site's Contact address on its homepage, 2026-11-20) | `linda-mar-pacifica-ca`, `rockaway-beach-pacifica-ca`, `sharp-park-beach-pacifica-ca`; `/learn/what-is-a-rogue-wave` | queued | | Never contacted (Gmail `in:anywhere` by domain, trash included: zero). Has Beaches and Surfing pages. Verified and draftable; held 11-20 because the cap went to North Shore Surf Girls and two due follow-ups. **First in line for the next cold slot**, with the 11-17 rogue wave Pitch (sneaker waves on Pacifica beaches). Nor Cal Surf Shop (Linda Mar) is a separate, exhausted row.  **Category stopped 2026-11-24** (Steven: no cold email and no follow-up to surf schools, shops, hotels, tourism businesses or bloggers). Not drafted; no longer first in line. |
+| California King Tides Project (California Coastal Commission) | `.gov` statewide program | kingtides@coastal.ca.gov (project contact, `mailto:` twice on `coastal.ca.gov/kingtides/`, 2026-11-13) | `/learn/what-is-a-king-tide`; `/tide/la-jolla`, `/tide/san-francisco` | declined | 2026-12-04 | Never contacted (Gmail `in:anywhere` + Drafts by address and domain, trash included: zero). Their page lists the same three statewide runs the guide uses (Nov 24-26, Dec 23-25, Jan 21-22), links NOAA tide predictions, and asks participants to prioritize safety. Carries the 11-10 content Pitch. Cold draft offers the guide plus city tide charts for picking a time and a safe spot. No proximity gate (statewide). Follow-up eligible 14 days after it is sent. **Still unsent 2026-11-20.** Time-sensitive: the first king tide run it names starts Nov 24; after Nov 26 its timing hook is weaker. **SENT 2026-11-20 by Steven's chat request** (Gmail), before the Nov 24 run. Follow-up eligible 2026-12-04. No reply through 11-27. Follow-up eligible 2026-12-04 (allowed category). **2026-12-04: follow-up drafted** into the 11-20 thread (the one permitted; thread has one message, no reply in 14 days). Their page already sends people to a tide map for local dates and times, so the draft quotes no heights and links nothing: it offers swell and wind for the Dec 23 to 25 mornings at four named spots around Dec 17. One ask. **Send by 2026-12-11.** Not an editor pitch; not counted in the stop rule. Follow-up exhausted once sent. **Follow-up SENT 2026-12-04 07:50 PT at Steven's chat request.** Follow-up exhausted; contact again only if they reply (then send the Dec 23 to 25 swell and wind numbers around Dec 17). **DECLINED 2026-12-04 08:50 PT**, one hour after the follow-up. Annie Kohut Frankel, Public Education Program Manager, California Coastal Commission: "We're not interested in partnering at this time." Explicit refusal; closed. Do not contact again. No answer is owed. The four California spots (La Jolla Shores, Huntington Beach Pier, Steamer Lane, Ocean Beach SF) no longer need swell numbers. |
+| Chinook Observer | Local news, Long Beach WA (Pacific County) | matthew.winters@chinookobserver.com (Matt Winters, Publisher & Editor, on `/services/contact-us/`, 2026-11-27) | `/tide/long-beach-wa`; `long-beach-boardwalk` (200, embed renders) | sent | 2026-11-27 | Never contacted (Gmail `in:anywhere` by address, domain and name, trash included: zero; no draft). Hook: their 2026-11-22 story "King tides threaten coastal flooding". Dated pitch: NOAA predicted highs at Tarlatt Slough (TWC0933, the station the Quiver page uses, no adjustment) for Dec 22 to 26, peak 11.8 ft at 1:05 p.m. Dec 24 against 11.6 ft on Nov 25. Offers swell and wind numbers around Dec 16. One ask: is this useful. **Send by 2026-12-04.** Editor pitch; counts toward the stop rule when sent. **SENT 2026-11-27 05:56 PT** (Gmail, 12-04 reconciliation). No reply and no bounce through 12-04. Homepage has zero `quiversurf` (homepage check only). Follow-up eligible 2026-12-11, but **hold the one follow-up for the 2026-12-18 run**, when the forecast reaches Dec 22 to 26 and it can carry the promised swell and wind numbers. |
+| Lincoln County Leader (Country Media; newportnewstimes.com) | Local news, Newport and Lincoln City OR | jruark@countrymedia.net (Jeremy Ruark, Editor, on `/site/contact.html`, 2026-11-27) | `/or/newport/agate-beach` (200, embed renders); Nelscott Reef named | sent | 2026-11-27 | Never contacted (Gmail: zero; no draft). Hook: Ruark's own king tide photo story (11-23, which gives the Oregon runs as Nov 23 to 27, Dec 22 to 26, Jan 20 to 24) and the Cutler City flooding update (11-26). Dated pitch: NOAA predicted highs at Yaquina USCG station (9435385) for Dec 22 to 26, peak 10.8 ft at 11:24 a.m. Dec 24 against 10.4 ft on Nov 25. **The numbers are NOAA's, named as NOAA's: the Quiver Newport tide page adds 1.5 ft, so the draft links the Agate Beach page, not the tide page.** Offers swell and wind for those mornings around Dec 16. **Send by 2026-12-04.** Country Media also owns the Tillamook Headlight Herald and Cannon Beach Gazette: do not pitch those while this is open. Do not confuse with Oregon Coast Today (Lincoln City, `responded`). **SENT 2026-11-27 05:56 PT** (Gmail, 12-04 reconciliation). No reply and no bounce through 12-04. Homepage has zero `quiversurf` (homepage check only). Follow-up eligible 2026-12-11, but **hold the one follow-up for the 2026-12-18 run**, when the forecast reaches Dec 22 to 26 and it can carry the promised swell and wind numbers. |
+| Noozhawk | Local news, Santa Barbara County CA (independent) | gmagnoli@noozhawk.com (Giana Magnoli, executive editor, on `/contact_noozhawk/`, 2026-12-04; the same page gives news@noozhawk.com for tips and names Tom Bolton as editor in chief) | `/ca/santa-barbara/leadbetter-santa-barbara-ca` (200, in sitemap, embed renders) | sent | 2026-12-04 | Never contacted (Gmail `in:anywhere` by address and domain, trash included: zero; no draft). Hook: Daniel Green's 2026-11-25 story "King Tides Pound Santa Barbara County Coast" (record 8.21 ft water level, per NWS). Dated pitch: NOAA predicted highs at Santa Barbara (9411340, MLLW) for Dec 23 to 25: 7.1 ft 7:59 a.m., 7.2 ft 8:46 a.m., 7.0 ft 9:35 a.m.; the Nov 25 prediction was 7.05 ft. The draft says the ocean ran more than a foot over the table on Nov 25: checked, NOAA's observed water level at 9411340 peaked at 8.21 ft MLLW at 9:00 a.m. that day. **`/tide/santa-barbara` uses the Gaviota gauge plus 1.5 ft, so the draft names NOAA and links the Leadbetter page, not the tide page.** Offers swell and wind for the three mornings around Dec 17. One ask. **Send by 2026-12-11.** Editor pitch; counts toward the stop rule when sent. Coastal View News (Carpinteria) covers the same county: do not pitch it while this is open. **SENT 2026-12-04 07:50 PT at Steven's chat request** (the draft, unchanged). Follow-up eligible 2026-12-18: it carries the promised swell and wind numbers. |
+| Laguna Beach Independent (Times Local Media) | Local news, Laguna Beach CA | aventer@timeslocalmedia.com (Alicia Venter, Editorial Supervisor, on `/site/contact.html`, 2026-12-04; Editor@LBIndy.com on `/about/` is labelled for letters to the editor only) | `/ca/laguna-beach/brooks-street` (200, in sitemap, embed renders); Thalia Street named | sent | 2026-12-04 | Never contacted (Gmail: zero by address and domain; no draft). Hook: Ella Boyd's 2026-11-27 story "King Tides, a Missing Ring and an El Niño Thanksgiving", which gives the next runs as Dec 23 to 25 and Jan 21 to 22. Dated pitch: NOAA predicted highs at Newport Bay Entrance (9410580, the station the Quiver Laguna tide page uses) for Dec 23 to 25: 7.1 ft 7:38 a.m., 7.2 ft 8:26 a.m., 7.0 ft 9:15 a.m.; Nov 25 was predicted at 7.0 ft. **`/tide/laguna-beach` adds 1.5 ft, so the draft names NOAA and links the Brooks Street page.** Offers a swell forecast by Dec 17. One ask. **Send by 2026-12-11.** Times Local Media also owns the Newport Beach Independent and VC Reporter (same editorial supervisor): do not pitch those while this is open. Stu News Laguna is a different owner in the same town: hold. **SENT 2026-12-04 07:50 PT at Steven's chat request** (the draft, unchanged). Follow-up eligible 2026-12-18: it carries the promised swell and wind numbers. |
 
 `.edu` and `.org` links from Sea Grant and Surfrider are worth materially more than a surf-shop
 footer link, and these organisations publish "coastal resources" pages that already link out to
@@ -1369,7 +1571,7 @@ third-party tools. The pitch is a safety/conditions resource, not a product.
 
 | Target | Contact | What happened |
 |--------|---------|---------------|
-| Ken Merrill — Cape Cod Surfrider | ken.merrillcc@gmail.com | **Drafted 2026-08-24** into the original thread, with Coast Guard Beach (Eastham) and Nauset Beach (Orleans) links — both verified 200 and rendering. On **2026-05-13** Ken replied *"I'll reset with your new links. Sounds great."* — agreeing to swap Magicseaweed/Surfline links for Quiver on the chapter's surf report page. **Verified 2026-08-24: it never happened.** capecodsurfrider.org still links Surfline, and the site contains zero Quiver references (the one "quiver" hit is a surfer describing his board quiver). An agreed-to `.org` backlink has been sitting uncollected for 3½ months. Cheapest win in this entire file. **Re-verified 2026-08-31: still uncollected.** capecodsurfrider.org returns 200, contains zero `quiversurf` references, and still links `surfline.com/surf-report/long-sands-beach` for the report/cam. **Re-checked 2026-09-07: the 08-24 reply draft was deleted, not sent** — the Gmail thread still ends at Steven's 2026-05-13 "No worries at all." So the agreed link is uncollected after ~4 months and no draft existed. **Re-drafted 2026-09-07** into the original thread; both beach URLs re-verified 200 this run. This is the highest-expected-value email in the file: the target already said yes. **SENT 2026-09-07 06:52 PT** — collected after ~4 months. Both URLs re-verified 200 again in the 09:00 run. **A second, rewritten Ken draft (created 06:55 PT, after the send) is still sitting in Drafts and is now a duplicate — it must be deleted by hand, not sent.** Sending it would put the same two links in front of Ken twice in one morning. capecodsurfrider.org re-checked 2026-09-07 09:00 PT: still zero `quiversurf` references, still one `surfline` link — expected, the email is hours old. Re-check 2026-09-21. **LINKS LIVE, verified 2026-09-14.** Ken replied 09-07 ("I'll take care of it"), the inbox owner saw both links up on 09-09, and Steve thanked him on 09-10. capecodsurfrider.org now links `coast-guard-beach-eastham-ma` and `nauset-beach-orleans-ma`. It is a Google Sites page, so each href goes through Google's `google.com/url?q=...&sa=D` outbound wrapper rather than pointing straight at quiversurf.app. The Surfline Long Sands cam link is still there too. Not yet in the Codex backlink proxy; whether Ahrefs credits a Sites-wrapped link is the question for the 2026-09-21 backlink check. First agreed link ever collected from outreach. **2026-10-09: THE LINKS ARE GONE.** Fetched uncached with a browser UA: home, surf-report, hanging-ten-with-ken, surf-shops, longboard-club, surfrider-museum and history-of-surfing-cape-cod all return 200 with **zero `quiversurf` references** (a Google-Sites `google.com/url?q=` wrapper would still match). The Surf Report page now reads "Posted Sept 7th 2026 KTM" and its Local Surf links are magicseaweed.com/Cape-Cod-Surf-Report/373/ (forwards to Surfline) and surfline.com/surf-forecasts/cape-cod, plus the Ships Knees Inn Nauset cam. Live 09-14 and 09-25; absent 10-09. Whether Ken reverted a page version or re-posted from an older draft is unknown. **Handed to the daily inbox owner** (Ken replied on this thread, so a note to him is theirs to draft; the inbox state still says "Placement and thank-you complete" and needs correcting). Not re-drafted here. Re-check 2026-10-16. **2026-10-23:** capecodsurfrider.org home 200, still zero `quiversurf`; `/surf-report` now returns **404** (200 on 10-09), so the page may have been moved or removed rather than reverted. Still inbox-owned; no Ken draft in Gmail. |
+| Ken Merrill — Cape Cod Surfrider | ken.merrillcc@gmail.com | **Drafted 2026-08-24** into the original thread, with Coast Guard Beach (Eastham) and Nauset Beach (Orleans) links — both verified 200 and rendering. On **2026-05-13** Ken replied *"I'll reset with your new links. Sounds great."* — agreeing to swap Magicseaweed/Surfline links for Quiver on the chapter's surf report page. **Verified 2026-08-24: it never happened.** capecodsurfrider.org still links Surfline, and the site contains zero Quiver references (the one "quiver" hit is a surfer describing his board quiver). An agreed-to `.org` backlink has been sitting uncollected for 3½ months. Cheapest win in this entire file. **Re-verified 2026-08-31: still uncollected.** capecodsurfrider.org returns 200, contains zero `quiversurf` references, and still links `surfline.com/surf-report/long-sands-beach` for the report/cam. **Re-checked 2026-09-07: the 08-24 reply draft was deleted, not sent** — the Gmail thread still ends at Steven's 2026-05-13 "No worries at all." So the agreed link is uncollected after ~4 months and no draft existed. **Re-drafted 2026-09-07** into the original thread; both beach URLs re-verified 200 this run. This is the highest-expected-value email in the file: the target already said yes. **SENT 2026-09-07 06:52 PT** — collected after ~4 months. Both URLs re-verified 200 again in the 09:00 run. **A second, rewritten Ken draft (created 06:55 PT, after the send) is still sitting in Drafts and is now a duplicate — it must be deleted by hand, not sent.** Sending it would put the same two links in front of Ken twice in one morning. capecodsurfrider.org re-checked 2026-09-07 09:00 PT: still zero `quiversurf` references, still one `surfline` link — expected, the email is hours old. Re-check 2026-09-21. **LINKS LIVE, verified 2026-09-14.** Ken replied 09-07 ("I'll take care of it"), the inbox owner saw both links up on 09-09, and Steve thanked him on 09-10. capecodsurfrider.org now links `coast-guard-beach-eastham-ma` and `nauset-beach-orleans-ma`. It is a Google Sites page, so each href goes through Google's `google.com/url?q=...&sa=D` outbound wrapper rather than pointing straight at quiversurf.app. The Surfline Long Sands cam link is still there too. Not yet in the Codex backlink proxy; whether Ahrefs credits a Sites-wrapped link is the question for the 2026-09-21 backlink check. First agreed link ever collected from outreach. **2026-10-09: THE LINKS ARE GONE.** Fetched uncached with a browser UA: home, surf-report, hanging-ten-with-ken, surf-shops, longboard-club, surfrider-museum and history-of-surfing-cape-cod all return 200 with **zero `quiversurf` references** (a Google-Sites `google.com/url?q=` wrapper would still match). The Surf Report page now reads "Posted Sept 7th 2026 KTM" and its Local Surf links are magicseaweed.com/Cape-Cod-Surf-Report/373/ (forwards to Surfline) and surfline.com/surf-forecasts/cape-cod, plus the Ships Knees Inn Nauset cam. Live 09-14 and 09-25; absent 10-09. Whether Ken reverted a page version or re-posted from an older draft is unknown. **Handed to the daily inbox owner** (Ken replied on this thread, so a note to him is theirs to draft; the inbox state still says "Placement and thank-you complete" and needs correcting). Not re-drafted here. Re-check 2026-10-16. **2026-10-23:** capecodsurfrider.org home 200, still zero `quiversurf`; `/surf-report` now returns **404** (200 on 10-09), so the page may have been moved or removed rather than reverted. Still inbox-owned; no Ken draft in Gmail.  **2026-11-27: Ken link question drafted** (rule 5 of 2026-11-24, one time only). One short reply in his thread, on his 09-07 message: the two Quiver links are gone, did something not work? No pitch, no URL. capecodsurfrider.org home 200, zero `quiversurf`, one `surfline`; `/surf-report` 404. **Do not draft to him again.** **2026-12-04: the link question was SENT 2026-11-27 10:59 PT** (Gmail). No reply in 7 days. capecodsurfrider.org home 200, zero `quiversurf`. Note: Ken link question drafted and sent; this routine does not draft to him again. |
 
 ### MagicSeaweed replacement drafts — 2026-08-25
 
@@ -1522,7 +1724,8 @@ The SEO Outreach Drafter agent follows this rotation:
 | August 2026 | **43 sent** (34 through 08-25 + a 9-send 08-31 batch the 08-31 recount pre-dated) | 2 (Oregon Coast Today, Island Free Press — both landed in September) | 0 | 0 |
 | September 2026 | **17 sent, 16 delivered** (09-26 08:43 PT follow-ups: Hans Hedemann, Ron Jon, Skudin added; 10-02 drafts Maui Now and Surfrider Monterey unsent) · earlier: **14 sent, 13 delivered** (recounted from `in:sent` 2026-09-25 · 09-07: Barefoot Surf, Hans Hedemann, Ken Merrill, Ron Jon · 09-08 19:03 PT follow-ups: OBX Surf School, Rincon Surf School, and Oregon Surf Adventures, which **bounced** · 09-14 09:28 PT follow-ups: NJ Sea Grant, Whatever Sportfishing · 09-14 09:32 PT follow-up: UMass Lowell · 09-21 10:19 PT follow-ups: Nor Cal Surf Shop, Shoreline OBX, Inn at Cocoa Beach, Coastal Review) · unsent SEO drafts as of 12:10 PT 09-25: this run's 3 follow-ups (Hans Hedemann, Ron Jon, Skudin) | 3 (Island Free Press passed 09-02, Oregon Coast Today intrigued 09-04, Ken Merrill agreed 09-07); none since | **1 link placement, since lost** (capecodsurfrider.org, 2 links, live 09-09 through 09-25, **gone by 10-09**; links, not an embed) | 0 confirmed. Not in GSC Links (09-24 or 10-08); the Ahrefs credit check is **blocked**: newest per-domain export is still 2026-08-25 |
 | October 2026 | **10 sent, final** (re-checked 2026-11-06: no outreach sent after 10-25), recounted from `in:sent` 2026-10-30 (10-25 07:05 to 08:01 PT: Maui Now follow-up, OCNJ Daily, Jersey Shore Online; 10-04 16:45 PT: Maui Now, Surfrider Monterey; 10-16 17:08 PT: Visit Carlsbad, Lost Coast Outpost; 10-18 07:08 PT: Surfrider Rincón, Surfrider Space Coast; 10-18 07:24 PT: PR Sea Grant follow-up) · unsent SEO drafts as of 10-30: this run's 3 (Visit Carlsbad follow-up, Lost Coast Outpost follow-up, Shaka Surf School) | 1 (Surfrider Monterey chair, 10-07: "This is very cool", exploring the forecasts; inbox-owned reply draft 10-08, unsent) | 0 | 0 |
-| November 2026 | **7 sent** through 2026-11-13, recounted from `in:sent` (all 2026-11-06 06:12 to 06:14 PT: follow-ups to Visit Carlsbad, Lost Coast Outpost, Surfrider Rincón, Surfrider Space Coast ×2 (the second is the superseded draft); cold: Shaka Surf School, Ventura Surf School) · **13 sent as of 2026-11-20**: the 7 on 11-06 plus 6 sent 2026-11-20 at Steven's chat request (King Tides Project, North Shore Surf Girls; follow-ups to OCNJ Daily, Jersey Shore Online, Ventura Surf School, Shaka Surf School); none bounced at check time · at run time: 7 (recounted from `in:sent`; no outreach after 11-06) · unsent SEO drafts as of 11-20: the 3 from 11-13 (OCNJ Daily and Jersey Shore Online follow-ups, California King Tides Project) and the 3 from 11-20 (North Shore Surf Girls; Ventura Surf School and Shaka Surf School follow-ups) | 0 | 0 | 0 |
+| November 2026 | **7 sent** through 2026-11-13, recounted from `in:sent` (all 2026-11-06 06:12 to 06:14 PT: follow-ups to Visit Carlsbad, Lost Coast Outpost, Surfrider Rincón, Surfrider Space Coast ×2 (the second is the superseded draft); cold: Shaka Surf School, Ventura Surf School) · **13 sent as of 2026-11-20**: the 7 on 11-06 plus 6 sent 2026-11-20 at Steven's chat request (King Tides Project, North Shore Surf Girls; follow-ups to OCNJ Daily, Jersey Shore Online, Ventura Surf School, Shaka Surf School); none bounced at check time · at run time: 7 (recounted from `in:sent`; no outreach after 11-06) · unsent SEO drafts as of 11-20: the 3 from 11-13 (OCNJ Daily and Jersey Shore Online follow-ups, California King Tides Project) and the 3 from 11-20 (North Shore Surf Girls; Ventura Surf School and Shaka Surf School follow-ups) · **13 sent, final check 2026-11-27** (recounted from `in:sent`: nothing after 11-20; none bounced) · unsent SEO drafts as of 11-27: this run's 3 (Ken Merrill question, Chinook Observer, Lincoln County Leader) · **16 sent, final** (recounted from `in:sent` 2026-12-04: the 13 plus Chinook Observer and Lincoln County Leader at 05:56 PT and the Ken Merrill question at 10:59 PT, all 2026-11-27; none bounced) | 0 | 0 | 0 |
+| December 2026 | **3 sent** through 2026-12-04 (07:50 PT, Steven's chat request: Noozhawk, Laguna Beach Independent, King Tides Project follow-up), recounted from the send results · unsent SEO drafts: none | 1 (California King Tides Project declined 12-04: "not interested in partnering at this time") | 0 | 0 |
 
 **Recounted 2026-08-31 from Gmail**, not from this file. The 08-24 recount said 15; the real August
 figure is **34**. Two independent omissions, in opposite directions in time:

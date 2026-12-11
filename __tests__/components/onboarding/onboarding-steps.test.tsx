@@ -807,6 +807,8 @@ describe("Onboarding Step Components - New 3-Step Flow", () => {
     });
 
     it("completes onboarding and stays on the current page (no navigation)", async () => {
+      // Flag off: the app handoff panel does not open, so "Let's go" closes the dialog.
+      process.env.NEXT_PUBLIC_POST_SIGNUP_APP_HANDOFF = "false";
       const mockPush = jest.fn();
       const mockRefresh = jest.fn();
 
@@ -855,6 +857,194 @@ describe("Onboarding Step Components - New 3-Step Flow", () => {
       // not /?tab=forecast, not anything. See project_onboarding_payoff_step_bug.md
       // for why the previous navigation behavior was a bug.
       expect(mockPush).not.toHaveBeenCalled();
+      delete process.env.NEXT_PUBLIC_POST_SIGNUP_APP_HANDOFF;
+    });
+  });
+
+  describe("PayoffStep app handoff (post_signup_app_handoff)", () => {
+    const IPHONE_UA =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+    const ANDROID_UA =
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+    const MAC_UA =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    let mockRefresh: jest.Mock;
+
+    function setDevice(userAgent: string, maxTouchPoints = 0): void {
+      jest.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
+      // jsdom has no maxTouchPoints; define it for the iPad check.
+      Object.defineProperty(window.navigator, "maxTouchPoints", {
+        configurable: true,
+        get: () => maxTouchPoints,
+      });
+    }
+
+    async function finish(beachName: string | null = "Huntington Beach Pier") {
+      mockUseOnboardingStore.mockReturnValue({
+        ...defaultStore,
+        data: { homeBeachId: "beach-123", homeBeachName: beachName },
+      });
+      const user = userEvent.setup();
+      render(<PayoffStep />);
+      const cta = await screen.findByRole("button", { name: /Let's go/i });
+      await user.click(cta);
+      return user;
+    }
+
+    beforeEach(() => {
+      delete process.env.NEXT_PUBLIC_POST_SIGNUP_APP_HANDOFF;
+      window.sessionStorage.clear();
+      mockRefresh = jest.fn();
+      jest.spyOn(require("next/navigation"), "useRouter").mockReturnValue({
+        push: jest.fn(),
+        refresh: mockRefresh,
+      });
+      mockSaveOnboardingData.mockResolvedValue({
+        success: true,
+        data: { success: true, profile: { id: "user-123" } },
+      });
+      mockGetDaily.mockResolvedValue(null);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("iPhone: opens the panel after the save, and Not now finishes onboarding", async () => {
+      setDevice(IPHONE_UA);
+      const user = await finish();
+
+      const panel = await screen.findByTestId("post-signup-handoff");
+      expect(panel).toHaveAttribute("data-platform", "iphone");
+      expect(mockSaveOnboardingData).toHaveBeenCalled();
+      expect(
+        screen.getByRole("heading", { name: "Free alerts for Huntington Beach Pier" }),
+      ).toBeInTheDocument();
+      const cta = screen.getByTestId("post-signup-handoff-cta");
+      expect(cta).toHaveTextContent("Get the app");
+      expect(cta.getAttribute("href")).toContain("go.quiversurf.app/app/handoff");
+      expect(cta.getAttribute("href")).toContain("surface=post_signup_handoff");
+      expect(screen.getByText("Free on the App Store")).toBeInTheDocument();
+      // The dialog stays open until the user leaves the panel.
+      expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+      // One ask per visit: the panel claims the visit.
+      expect(window.sessionStorage.getItem("quiver_install_ask_claimed_v1")).not.toBeNull();
+
+      await user.click(screen.getByTestId("post-signup-handoff-not-now"));
+      expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith("Welcome to Quiver!");
+      expect(screen.queryByTestId("post-signup-handoff")).not.toBeInTheDocument();
+    });
+
+    it("chips repeat the values on the payoff card (best window and hold)", async () => {
+      setDevice(IPHONE_UA);
+      mockGetDaily.mockResolvedValue({
+        best_window_start: "06:00:00",
+        best_window_end: "09:00:00",
+        current_wave_height_label: "2-3ft",
+        best_window_wave_height_label: "3-4ft",
+        wind_quality: "offshore",
+        wind_speed_mph: 7,
+        wind_direction_text: "W",
+      });
+      await finish();
+
+      const chips = await screen.findByTestId("post-signup-handoff-chips");
+      expect(chips).toHaveTextContent("3-4ft");
+      expect(chips).toHaveTextContent("offshore 7mph");
+      expect(chips).not.toHaveTextContent("2-3ft");
+    });
+
+    it("chips during a hold use the current height and wind, as the card does", async () => {
+      setDevice(IPHONE_UA);
+      mockGetDaily.mockResolvedValue({
+        current_wave_height_label: "4-5ft",
+        best_window_wave_height_label: "5-6ft",
+        wind_quality: "offshore",
+        wind_speed_mph: 10,
+        wind_direction_text: "E",
+        recommendationAvailability: { state: "none", reasonCode: "major_event_hold", holdEpoch: "e" },
+      });
+      await finish();
+
+      const chips = await screen.findByTestId("post-signup-handoff-chips");
+      expect(chips).toHaveTextContent("4-5ft");
+      expect(chips).toHaveTextContent("10mph E");
+      expect(chips).not.toHaveTextContent("5-6ft");
+      expect(chips).not.toHaveTextContent("offshore");
+    });
+
+    it("does not open the panel when the save fails", async () => {
+      setDevice(IPHONE_UA);
+      mockSaveOnboardingData.mockResolvedValue({ success: false, error: "Database error" });
+      await finish();
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(screen.queryByTestId("post-signup-handoff")).not.toBeInTheDocument();
+      expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+    });
+
+    it("Android: offers the beta handoff and does not refresh over its in-app link", async () => {
+      // This case covers the flag-off fallback; a local .env with the Play
+      // flag on must not change it.
+      const playFlag = process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+      delete process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+      try {
+        setDevice(ANDROID_UA);
+        const user = await finish();
+
+        const panel = await screen.findByTestId("post-signup-handoff");
+        expect(panel).toHaveAttribute("data-platform", "android");
+        const cta = screen.getByTestId("android-waitlist-cta");
+        expect(cta).toHaveTextContent("Get the Android beta");
+        expect(cta.getAttribute("href")).toContain("/android-beta");
+        expect(screen.getByText("Google Play beta · free")).toBeInTheDocument();
+
+        await user.click(cta);
+        expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
+        expect(mockRefresh).not.toHaveBeenCalled();
+      } finally {
+        if (playFlag !== undefined) {
+          process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED = playFlag;
+        }
+      }
+    });
+
+    it("desktop: shows the send-to-phone QR code", async () => {
+      setDevice(MAC_UA);
+      await finish();
+
+      const panel = await screen.findByTestId("post-signup-handoff");
+      expect(panel).toHaveAttribute("data-platform", "desktop");
+      expect(await screen.findByTestId("app-handoff-qr")).toBeInTheDocument();
+    });
+
+    it("iPad: no panel, onboarding finishes as before", async () => {
+      setDevice(MAC_UA, 5);
+      await finish();
+
+      await waitFor(() => expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId("post-signup-handoff")).not.toBeInTheDocument();
+    });
+
+    it("flag off: no panel, onboarding finishes as before", async () => {
+      process.env.NEXT_PUBLIC_POST_SIGNUP_APP_HANDOFF = "false";
+      setDevice(IPHONE_UA);
+      await finish();
+
+      await waitFor(() => expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId("post-signup-handoff")).not.toBeInTheDocument();
+    });
+
+    it("no beach name: falls back to the approved home-break headline", async () => {
+      setDevice(IPHONE_UA);
+      await finish(null);
+
+      expect(
+        await screen.findByRole("heading", { name: "Free alerts for your home break" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("post-signup-handoff-chips")).not.toBeInTheDocument();
     });
   });
 });

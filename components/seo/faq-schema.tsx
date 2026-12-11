@@ -5,6 +5,8 @@
  * healthcare sites.
  */
 
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
+import { WATER_TEMP_SOURCE_OVERVIEW } from "@/lib/seo/water-temp-source-copy";
 import type { RichContent } from "@/lib/seo/rich-content";
 
 export interface FAQItem {
@@ -39,7 +41,7 @@ export function BeachFAQSchema({ beachName }: { beachName: string }) {
     },
     {
       question: `What is the water temperature at ${beachName}?`,
-      answer: `Check the current water temperature at ${beachName}. We provide real-time conditions and wetsuit recommendations based on seasonal trends.`,
+      answer: `Check the current water temperature at ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW}`,
     },
     {
       question: `What size waves at ${beachName} right now?`,
@@ -71,7 +73,7 @@ export function TideFAQSchema({ beachName }: { beachName: string }) {
     },
     {
       question: `What wetsuit do I need for ${beachName}?`,
-      answer: `Wetsuit recommendations for ${beachName} are based on real-time water temperature from the nearest CDIP or NDBC buoy. Check the water temperature page for ${beachName} to get today's reading and a gear recommendation.`,
+      answer: `Wetsuit recommendations use the temperature shown for ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW} Check the water temperature page for ${beachName} to get today's reading and a gear recommendation.`,
     },
   ];
 
@@ -83,11 +85,11 @@ export function WaterTempFAQSchema({ beachName }: { beachName: string }) {
   const faqItems: FAQItem[] = [
     {
       question: `What wetsuit do I need for ${beachName}?`,
-      answer: `The wetsuit recommendation for ${beachName} is based on today's live water temperature from the nearest buoy. Visit the ${beachName} water temperature page for the current reading and a specific wetsuit thickness recommendation (e.g., 3/2mm, 4/3mm, or boardshorts).`,
+      answer: `The wetsuit recommendation uses the temperature shown for ${beachName}. ${WATER_TEMP_SOURCE_OVERVIEW} Visit the ${beachName} water temperature page for the current reading and a specific wetsuit thickness recommendation (e.g., 3/2mm, 4/3mm, or boardshorts).`,
     },
     {
       question: `What is the water temperature at ${beachName} right now?`,
-      answer: `Current water temperature at ${beachName} is sourced from CDIP and NDBC buoy networks and updated multiple times per day. The page also shows seasonal trends and monthly averages so you can plan trips in advance.`,
+      answer: `${WATER_TEMP_SOURCE_OVERVIEW} The page also shows seasonal trends and monthly averages so you can plan trips in advance.`,
     },
     {
       question: `Is the water warm enough to surf without a wetsuit at ${beachName}?`,
@@ -106,7 +108,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "What is Quiver?",
     answer:
-      "Quiver is a free surf report and forecast app that tells you when to go surfing at your beach. It uses real buoy data from CDIP, NDBC, and IOOS networks to build a forecast model for each of its 279+ beaches across California, Hawaii, Oregon, Washington, Florida, the East Coast, and Puerto Rico. The forecast updates every 3 hours and gets more accurate as surfers log sessions and report conditions. Features include surf reports, tide charts, crowd data, best-time-to-surf windows, session tracking, and a surf community — all free.",
+      `Quiver is a free surf report and forecast app that tells you when to go surfing at your beach. It uses real buoy data from CDIP, NDBC, and IOOS networks to build a forecast model for each of its ${PUBLIC_BREAK_COUNT_LABEL} beaches across California, Hawaii, Oregon, Washington, Florida, the East Coast, Puerto Rico, and Baja California. The forecast updates every 3 hours and gets more accurate as surfers log sessions and report conditions. Features include surf reports, tide charts, crowd data, best-time-to-surf windows, session tracking, and a surf community — all free.`,
   },
   {
     question: "How do I track surf sessions on Quiver?",
@@ -121,7 +123,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "Is Quiver free to use?",
     answer:
-      "Quiver's iPhone app is live on the App Store, and the Android beta is open through Google Play closed testing. Open the App Store listing for the current iPhone app flow, or get Android beta access from the app handoff page.",
+      "Yes. Quiver is free to start on the web, the App Store and Google Play. Forecasts, tides and session logging are free. Quiver Pro adds personal forecasting, with 14 days free.",
   },
   {
     question: "How accurate are the surf forecasts?",
@@ -136,7 +138,7 @@ export const QUIVER_FAQ_ITEMS: FAQItem[] = [
   {
     question: "What areas does Quiver cover?",
     answer:
-      "Quiver covers 279+ surf spots across the US, including California, Hawaii, Florida, Oregon, Washington, the East Coast (NJ, NY, NC, SC), New England, Texas, and Baja Mexico. Every spot includes live conditions, forecasts, tide charts, and crowd data — all free.",
+      `Quiver covers ${PUBLIC_BREAK_COUNT_LABEL} surf spots across the US and Baja California, including California, Hawaii, Florida, Oregon, Washington, the East Coast (NJ, NY, NC, SC), New England, and Texas. Every spot includes live conditions, forecasts, tide charts, and crowd data — all free.`,
   },
   {
     question: "Is my data private on Quiver?",

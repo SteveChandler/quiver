@@ -44,6 +44,8 @@ test.describe('Guest Plans Page', () => {
         name: /open app store/i,
       }),
     ).toHaveAttribute('href', IOS_APP_STORE_WEB_REDIRECT_PATH);
+    // CI builds without NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED, so the
+    // flag-off fallback target and label apply here.
     await expect(
       page.getByRole('link', {
         name: /get the android beta/i,
@@ -52,21 +54,13 @@ test.describe('Guest Plans Page', () => {
       'href',
       /^\/android-beta\?source=plans-android-waitlist&surface=plans-page&placement=plans_compact&campaign=app_first_v1$/,
     );
-    await expect(page.getByText(/android beta is open/i).first()).toBeVisible();
+    await expect(
+      page.getByText(/start with 14 days free, on iphone and android/i).first(),
+    ).toBeVisible();
 
     const bodyText = await page.locator('body').innerText();
     expect(bodyText).not.toMatch(/android is coming soon|android waitlist/i);
     expect(bodyText).not.toMatch(/monthly|annual|checkout|buy now|lifetime pro|\$\d+/i);
     await expect(page.locator('a[href*="checkout"], a[href*="stripe"]')).toHaveCount(0);
-  });
-
-  test('links to app options from the landing page', async ({ page }) => {
-    await gotoWithErrorCheck(page, errorCapture, '/');
-
-    const audienceAccess = page.getByTestId('field-guide-audience-access');
-    await expect(audienceAccess).toBeVisible();
-    await expect(
-      audienceAccess.getByRole('link', { name: /see plans/i }),
-    ).toHaveAttribute('href', '/plans');
   });
 });

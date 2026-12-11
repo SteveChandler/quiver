@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 
 import { NativeAppFunnelCta } from "@/components/app-store/native-app-funnel-cta";
+import { useInstallAskClaim } from "@/hooks/use-install-ask-claim";
 import {
   getFirstTouchPlatform,
   type FirstTouchPlatform,
@@ -27,8 +28,8 @@ const VALUE_CHIPS = ["Dawn patrol", "Session log", "Alerts"];
 
 /**
  * In-content install section for SEO/long-form surfaces (Plan 063 T1).
- * Device-aware via NativeAppFunnelCta: iOS → App Store, Android → beta
- * waitlist, desktop → send-to-phone.
+ * Device-aware via NativeAppFunnelCta: iOS → App Store, Android → Google Play
+ * via /app (the beta page with the Play flag off), desktop → send-to-phone.
  *
  * Renders on the server when `platform` is supplied, which avoids the
  * client-only null flash; it falls back to client detection only when the
@@ -52,8 +53,10 @@ export function InstallAppCtaSection({
   }, [platform]);
 
   const resolvedPlatform = platform ?? detectedPlatform;
+  // The cam install sheet owns the rest of the visit once it has shown.
+  const claim = useInstallAskClaim();
 
-  if (!resolvedPlatform) return null;
+  if (!resolvedPlatform || claim !== "none") return null;
 
   return (
     <section

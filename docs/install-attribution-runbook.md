@@ -2,6 +2,11 @@
 
 ## Contract
 
+Scope: this runbook covers the `/android-beta` path, which invite, partner,
+redeem and tester journeys still use. Since 2026-12-03 public Android journeys
+go to the Google Play handoff page in every country; see "Android destination"
+in `docs/WEB_APP_HANDOFF_GO_HOST.md`.
+
 The `/android-beta` acquisition path keeps Google Group membership, closed-test
 opt-in, attributed install, first open, and authenticated join as separate
 evidence stages. After the existing handoff is unlocked, the page requests a

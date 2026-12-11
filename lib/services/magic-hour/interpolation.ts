@@ -10,12 +10,14 @@
  */
 
 /**
- * Formats time as "8:30 AM" or "9:00 AM".
+ * Formats time as "8:30 AM" or "9:00 AM". Without a zone it uses the process
+ * zone, which is UTC on the server; pass the beach zone for server labels.
  */
-export function formatTime(date: Date): string {
+export function formatTime(date: Date, timeZone?: string): string {
   return date.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    ...(timeZone ? { timeZone } : {}),
   });
 }

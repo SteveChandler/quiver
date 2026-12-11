@@ -39,16 +39,16 @@ function deviceRank(claim: ClaimRow, deviceId: string | null): number {
 
 export async function findClaimTarget(
   deps: { userClient: SupabaseClient; serviceClient: SupabaseClient },
-  claim: { userId: string; importId: string; deviceId: string | null; inWaterStart: string; inWaterEnd: string },
+  claim: { userId: string; importId: string; deviceId: string | null; sessionStart: string; sessionEnd: string },
 ): Promise<ClaimTarget | null> {
   const { userClient, serviceClient } = deps;
-  const startMs = Date.parse(claim.inWaterStart);
-  const endMs = Date.parse(claim.inWaterEnd);
+  const startMs = Date.parse(claim.sessionStart);
+  const endMs = Date.parse(claim.sessionEnd);
   const { data, error } = await serviceClient.from("session_watch_claims")
     .select("session_id, device_id, window_start, window_end, created_at")
     .eq("user_id", claim.userId)
-    .lte("window_start", claim.inWaterEnd)
-    .gte("window_end", claim.inWaterStart)
+    .lte("window_start", claim.sessionEnd)
+    .gte("window_end", claim.sessionStart)
     .or(`claimed_import_id.is.null,claimed_import_id.eq.${claim.importId}`);
   if (isMissingTable(error)) return null;
   if (error) throw error;
@@ -111,7 +111,7 @@ export async function recordMergeResult(
 export async function claimForTimeAttach(
   serviceClient: SupabaseClient,
   claim: { userId: string; sessionId: string; importId: string; deviceId: string | null;
-    inWaterStart: string; inWaterEnd: string },
+    sessionStart: string; sessionEnd: string },
   now: Date,
 ): Promise<"inserted" | "held" | "other"> {
   if (await reserveClaim(serviceClient, claim.userId, claim.sessionId, claim.importId, now)) return "held";
@@ -120,11 +120,11 @@ export async function claimForTimeAttach(
   if (isMissingTable(error)) return "other";
   if (error) throw error;
   if (existing) return "other";
-  const startMs = Date.parse(claim.inWaterStart);
-  const endMs = Math.min(Math.max(Date.parse(claim.inWaterEnd), startMs + 1000), startMs + MAX_WINDOW_MS);
+  const startMs = Date.parse(claim.sessionStart);
+  const endMs = Math.min(Math.max(Date.parse(claim.sessionEnd), startMs + 1000), startMs + MAX_WINDOW_MS);
   const { error: insertError } = await serviceClient.from("session_watch_claims").insert({
     session_id: claim.sessionId, user_id: claim.userId, device_id: claim.deviceId,
-    window_start: claim.inWaterStart, window_end: new Date(endMs).toISOString(),
+    window_start: claim.sessionStart, window_end: new Date(endMs).toISOString(),
     claimed_import_id: claim.importId, claimed_at: now.toISOString(),
   });
   // A phone claim written in between wins the row; try to take it the normal way.

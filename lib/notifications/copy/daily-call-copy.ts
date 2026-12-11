@@ -8,13 +8,14 @@ import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
  * that was not evaluated.
  */
 
-const LIGHT_WIND_MPH = 5;
+export const LIGHT_WIND_MPH = 5;
 const PARK_SUFFIX = /\s+(State Beach|State Park|County Park|Beach Park)$/i;
 
 // Thresholds for naming the reason the winner beat home.
 const BIGGER_BY_FT = 1;
 const LONGER_PERIOD_BY_S = 3;
 const LESS_WIND_BY_MPH = 4;
+const UNNAMED_COMPARISON = "Rated higher than";
 
 interface ForecastNumbers {
   wave_height?: string | number | null;
@@ -180,5 +181,10 @@ export function comparisonLine(winner: ComparedBeach, home: ComparedBeach & { na
   if (height >= BIGGER_BY_FT) return `Bigger than ${home.name} today`;
   if (period >= LONGER_PERIOD_BY_S) return `Longer-period swell than ${home.name} today`;
   if (wind >= LESS_WIND_BY_MPH) return `Less wind than ${home.name} today`;
-  return `Rated higher than ${home.name} today`;
+  return `${UNNAMED_COMPARISON} ${home.name} today`;
+}
+
+/** True when the line names why the winner beat home (size, period or wind), not only that it did. */
+export function comparisonNamesReason(line: string): boolean {
+  return !line.startsWith(UNNAMED_COMPARISON);
 }

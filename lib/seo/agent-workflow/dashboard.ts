@@ -12,6 +12,7 @@ import {
   type SeoRecommendationSource,
   type SeoStatus,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 const DEFAULT_SEO_DASHBOARD_PATH = path.join(
   process.cwd(),
@@ -323,10 +324,6 @@ function mergeRecommendations(
   for (const item of existing) byId.set(item.id, item);
   for (const item of incoming) byId.set(item.id, item);
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function stringValue(value: unknown): string {

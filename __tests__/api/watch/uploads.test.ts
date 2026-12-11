@@ -10,6 +10,8 @@ const mockRpc = jest.fn();
 const mockService = { rpc: mockRpc, from: mockFrom, storage: { from: mockStorageFrom } };
 const mockProcess = jest.fn();
 const mockEnqueue = jest.fn();
+const mockCaptureMessage = jest.fn();
+jest.mock("@sentry/nextjs", () => ({ captureMessage: (...args: unknown[]) => mockCaptureMessage(...args) }));
 jest.mock("@/lib/notifications/enqueue", () => ({ enqueueNotification: (...args: unknown[]) => mockEnqueue(...args) }));
 jest.mock("@/lib/supabase", () => ({
   ...jest.requireActual("@/lib/supabase"),
@@ -284,6 +286,44 @@ it("maps no_gps to final failed", async () => {
   expect(await response.json()).toMatchObject({ data: { status: "failed", sessionId: null } });
 });
 
+it("alerts ops once for a failed import and keeps the failed answer on a repeated complete", async () => {
+  await uploadAll();
+  mockProcess.mockImplementationOnce(async (_deps: unknown, id: string) => {
+    Object.assign(tables.session_imports.find(row => row.id === id)!, { status: "failed", error: "too_short" });
+    throw new TrackFileError("too_short", "Too short");
+  });
+  const first = await complete(request(), context());
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({ data: { status: "failed", sessionId: null } });
+  const importId = tables.session_imports[0].id;
+  expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+  expect(mockCaptureMessage).toHaveBeenCalledWith("Watch import failed", {
+    level: "error", tags: { component: "watch-upload" },
+    extra: { importId, surfId, code: "too_short", appVersion: "1.0" },
+    fingerprint: ["watch-import-failed", "too_short"],
+  });
+  expect(JSON.stringify(mockCaptureMessage.mock.calls)).not.toContain(userId);
+
+  const second = await complete(request(), context());
+  expect(second.status).toBe(200);
+  expect(await second.json()).toMatchObject({ data: { status: "failed", sessionId: null } });
+  expect(mockProcess).toHaveBeenCalledTimes(1);
+  expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the failed answer when the ops alert throws", async () => {
+  await uploadAll(); mockProcess.mockRejectedValueOnce(new TrackFileError("no_gps", "No GPS"));
+  mockCaptureMessage.mockImplementationOnce(() => { throw new Error("sentry down"); });
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const response = await complete(request(), context());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { status: "failed", sessionId: null } });
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+    expect(mockRemove).toHaveBeenCalled();
+  } finally { warn.mockRestore(); }
+});
+
 it("enqueues a ready push once for a fresh completed import, including an attached session", async () => {
   await uploadAll();
   mockProcess.mockImplementationOnce(async (_deps: unknown, id: string) => {
@@ -505,6 +545,7 @@ it("preserves chunks and returns a real failure on unexpected processing errors"
   try {
     expect((await complete(request(), context())).status).toBe(500);
     expect(mockRemove).not.toHaveBeenCalled();
+    expect(mockCaptureMessage).not.toHaveBeenCalled();
   } finally { errorLog.mockRestore(); }
 });
 

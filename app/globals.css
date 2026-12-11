@@ -448,6 +448,18 @@ html.has-auth-cookie #ssr-beach-links {
   display: none !important;
 }
 
+/* Guest home page v2 footer (landing_refresh_v2): guests only. Signed-in
+   visitors on / keep the signed-in home without a footer, as before. */
+body.authenticated .guest-home-footer,
+html.has-auth-cookie .guest-home-footer {
+  display: none;
+}
+
+/* The footer's mt-12 shows a navy strip under the photo CTA; v2 ends flush. */
+.guest-home-footer > footer {
+  margin-top: 0;
+}
+
 /* =============================================================================
    RETRO SURF DARK THEME — Global
    The .theme-retro-dark class on <body> activates these override selectors.
@@ -1174,4 +1186,18 @@ html.has-auth-cookie #ssr-beach-links {
 @media (prefers-reduced-motion: reduce) {
   [style*="animationDelay"] { animation: none !important; }
   .alert-breath { animation: none !important; }
+}
+
+/* map_globe_intro: one flat ring on a "Worth it" region dot. No glow, no blur. */
+@keyframes map-region-ping {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.map-region-ping {
+  animation: map-region-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-region-ping { animation: none; display: none; }
 }

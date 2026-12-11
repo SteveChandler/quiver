@@ -9,9 +9,11 @@ import {
 import { FALLBACK_IMAGE_BY_NAME } from "@/lib/constants/featured-beaches-config";
 import { getProxiedImageUrl } from "@/lib/utils/image-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 import { getBeachLocation } from "@/lib/utils/beach-card-utils";
+import { getScoreLabelColorClasses } from "@/lib/utils/score-color-utils";
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
-import { HalftonePhoto, DoodleStar } from "./atoms";
+import { HalftonePhoto } from "./atoms";
 
 interface ZineNearbySpotsProps {
   beaches: EnrichedNearbyBeach[];
@@ -97,6 +99,7 @@ export function ZineNearbySpots({
         </div>
         <Link
           href={mapLink}
+          rel={getMapLinkRel(mapLink)}
           style={{
             fontFamily: "var(--font-mono), monospace",
             fontSize: 12,
@@ -141,14 +144,15 @@ function NearbyCard({
   }) || "/";
   const location = getBeachLocation(beach);
   const skill = beach.skill_level || null;
-  const wave = beach.waveHeight != null ? formatWave(beach.waveHeight) : null;
+  // The linked page's own headline height, printed as the page prints it.
+  const wave = beach.waveHeight;
   const photoUrl = getNearbyCardPhotoUrl(beach);
 
   return (
     <Link
       href={href}
       prefetch={false}
-      onClick={() => trackNearbyBeachClick(beach.name, index + 1, beach.score ?? 0)}
+      onClick={() => trackNearbyBeachClick(beach.name, index + 1, beach.pageScore ?? 0)}
       className="block group"
     >
       <article
@@ -198,7 +202,7 @@ function NearbyCard({
               fontWeight: 700,
             }}
           >
-            {wave && <span>{wave}</span>}
+            {wave && <span data-testid="nearby-spot-height">{wave}</span>}
             {wave && skill && <span style={{ opacity: 0.4 }}>·</span>}
             {skill && <span>{skill}</span>}
           </div>
@@ -218,34 +222,48 @@ function NearbyCard({
             </div>
           )}
 
-          {typeof beach.score === "number" && beach.score > 0 && (
-            <div
-              className="mt-2.5 inline-flex items-center gap-1.5 self-start"
-              style={{
-                background: "#8A5E00",
-                color: "#F4EBD8",
-                padding: "3px 10px",
-                fontFamily: "var(--font-zine-display), 'Space Grotesk', sans-serif",
-                fontWeight: 400,
-                fontSize: 13,
-                letterSpacing: "0.04em",
-                border: "2px solid #11100D",
-                boxShadow: "2px 2px 0 rgba(17,16,13,0.5)",
-              }}
-            >
-              <DoodleStar size={11} color="#F4EBD8" filled />
-              {Math.round(beach.score)}
+          {(beach.callLabel || (beach.isTomorrow && wave)) && (
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+              {beach.callLabel && (
+                <span
+                  data-testid="nearby-spot-call"
+                  className={getScoreLabelColorClasses(beach.callLabel).bg}
+                  style={{
+                    // White on the call fills: teal 5.6:1, gold 5.0:1 (cream on gold is 4.2:1).
+                    color: "#FFFFFF",
+                    padding: "3px 10px",
+                    fontFamily: "var(--font-zine-display), 'Space Grotesk', sans-serif",
+                    fontWeight: 400,
+                    fontSize: 13,
+                    letterSpacing: "0.04em",
+                    border: "2px solid #11100D",
+                    boxShadow: "2px 2px 0 rgba(17,16,13,0.5)",
+                  }}
+                >
+                  {beach.callLabel}
+                </span>
+              )}
+              {beach.isTomorrow && (
+                <span
+                  data-testid="nearby-spot-tomorrow"
+                  style={{
+                    fontFamily: "var(--font-mono), monospace",
+                    fontSize: 11,
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    color: "#4A463C",
+                    fontWeight: 700,
+                  }}
+                >
+                  Tomorrow
+                </span>
+              )}
             </div>
           )}
         </div>
       </article>
     </Link>
   );
-}
-
-function formatWave(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return `${rounded}ft`;
 }
 
 function getNearbyCardPhotoUrl(beach: EnrichedNearbyBeach): string | null {

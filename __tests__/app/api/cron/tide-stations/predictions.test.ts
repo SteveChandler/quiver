@@ -55,6 +55,12 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
   coverageFilters: string[];
   conflictTargets: string[];
   attempts: Map<string, Attempt>;
+  viewsRead: string[];
+  coverageWrites: Array<{ station_id: string; coverage_end: string }>;
+  stored: Map<string, string | null>;
+  v2Error?: { code: string; message: string };
+  coverageWriteError?: string;
+  pruneError?: string;
   onPredictionWrite?: () => void;
   attemptWriteError?: string;
 } {
@@ -66,13 +72,20 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
   const attempts = new Map<string, Attempt>(stations.flatMap((station) => station.attempted_at
     ? [[station.id, { station_id: station.id, attempted_at: station.attempted_at, outcome: station.outcome! }]]
     : []));
+  // The legacy view reads the prediction rows; the v2 view reads tide_station_prediction_coverage_ends.
   const coverage = new Map(stations.map((station) => [station.id, station.coverage_end]));
+  const stored = new Map(stations.map((station) => [station.id, station.coverage_end]));
+  const viewsRead: string[] = [];
+  const coverageWrites: Array<{ station_id: string; coverage_end: string }> = [];
   const result = {
-    upserts, deletes, orders, coverageFilters, conflictTargets, attempts,
+    upserts, deletes, orders, coverageFilters, conflictTargets, attempts, viewsRead, coverageWrites, stored,
+    v2Error: undefined as { code: string; message: string } | undefined,
+    coverageWriteError: undefined as string | undefined,
+    pruneError: undefined as string | undefined,
     onPredictionWrite: undefined as (() => void) | undefined,
     attemptWriteError: undefined as string | undefined,
   };
-  const coverageQuery = {
+  const coverageQuery = (view: string) => ({
     select: (_columns: string, options?: { count: string }) => {
       const filters: Array<(row: CoverageRow) => boolean> = [];
       const sorting: Array<{ field: keyof CoverageRow; ascending: boolean; nullsFirst: boolean }> = [];
@@ -106,9 +119,14 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
           return query;
         },
         limit: async (limit: number) => {
+          viewsRead.push(view);
+          if (view === "tide_station_prediction_coverage_v2" && result.v2Error) {
+            return { data: null, count: null, error: result.v2Error };
+          }
+          const source = view === "tide_station_prediction_coverage_v2" ? stored : coverage;
           const rows: CoverageRow[] = stations.map((station) => ({
             ...station,
-            coverage_end: coverage.get(station.id) ?? null,
+            coverage_end: source.get(station.id) ?? null,
             attempted_at: attempts.get(station.id)?.attempted_at ?? null,
             outcome: attempts.get(station.id)?.outcome ?? null,
             never_attempted: !attempts.has(station.id),
@@ -132,10 +150,23 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
       };
       return query;
     },
-  };
+  });
   (createSupabaseServiceRoleClient as jest.Mock).mockReturnValue({
     from: (table: string) => {
-      if (table === "tide_station_prediction_coverage") return coverageQuery;
+      if (table === "tide_station_prediction_coverage_v2" || table === "tide_station_prediction_coverage") {
+        return coverageQuery(table);
+      }
+      if (table === "tide_station_prediction_coverage_ends") return {
+        upsert: async (row: { station_id: string; coverage_end: string }, options: { onConflict: string }) => {
+          expect(options.onConflict).toBe("station_id");
+          coverageWrites.push(row);
+          if (result.coverageWriteError) return { error: { message: result.coverageWriteError } };
+          // Mirrors the keep-latest trigger.
+          const previous = stored.get(row.station_id);
+          if (!previous || Date.parse(previous) < Date.parse(row.coverage_end)) stored.set(row.station_id, row.coverage_end);
+          return { error: null };
+        },
+      };
       if (table === "cron_runs") return { insert: async () => ({ error: null }) };
       if (table === "tide_station_prediction_attempts") return {
         upsert: async (rows: Attempt[], options: { onConflict: string }) => {
@@ -159,6 +190,7 @@ function mockDatabase(stations: Candidate[], upsertError: string | null = null):
         delete: () => ({ eq: (field: string, stationId: string) => ({
           lt: async (column: string, cutoff: string) => {
             deletes.push({ stationId, cutoff });
+            if (result.pruneError) return { count: null, error: { message: result.pruneError } };
             return { count: 2, error: null };
           },
         }) }),
@@ -194,6 +226,12 @@ it("orders earliest coverage first, fetches hourly only for references, writes r
   ]);
   const body = await run();
   expect(db.orders).toEqual(["never_attempted", "coverage_end", "id"]);
+  expect(db.viewsRead).toEqual(["tide_station_prediction_coverage_v2", "tide_station_prediction_coverage_v2"]);
+  expect(db.coverageWrites).toEqual([
+    { station_id: "noaa:first", coverage_end: "2026-12-31T01:00:00Z" },
+    { station_id: "noaa:early", coverage_end: "2026-12-31T00:00:00Z" },
+    { station_id: "noaa:late", coverage_end: "2026-12-31T00:00:00Z" },
+  ]);
   expect(db.coverageFilters).toEqual([
     "coverage_end.is.null,coverage_end.lt.2026-12-06T12:00:00.000Z",
     "attempted_at.is.null,outcome.eq.written,attempted_at.lte.2026-11-15T12:00:00.000Z",
@@ -455,4 +493,63 @@ it("counts only fetched stations when the deadline arrives while launching a bat
   expect(body.data.stationsAttempted).toBe(1);
   expect(fetchHighLowTidePredictions).toHaveBeenCalledTimes(1);
   expect([...db.attempts.keys()]).toEqual(["noaa:a"]);
+});
+
+it("does not record coverage for a station whose NOAA fetch failed", async () => {
+  const db = mockDatabase([candidate("bad", "subordinate", "2026-11-25T00:00:00Z"), candidate("good", "subordinate")]);
+  (fetchHighLowTidePredictions as jest.Mock).mockImplementation((id: string) =>
+    id === "bad" ? Promise.reject(new NoaaTideRequestError("NOAA tide failed: 504", 504)) : Promise.resolve(hilo));
+  await run();
+  expect(db.coverageWrites).toEqual([{ station_id: "noaa:good", coverage_end: "2026-12-31T00:00:00Z" }]);
+  expect(db.stored.get("noaa:bad")).toBe("2026-11-25T00:00:00Z");
+});
+
+it("advances stored coverage before the prune, so a prune failure cannot leave it stale", async () => {
+  const db = mockDatabase([candidate("a", "subordinate", "2026-11-20T00:00:00Z")]);
+  db.pruneError = "prune failed";
+  await expect(run()).rejects.toThrow("Failed to prune noaa:a: prune failed");
+  expect(db.stored.get("noaa:a")).toBe("2026-12-31T00:00:00Z");
+});
+
+it("fails the run when the coverage write fails, before the prune", async () => {
+  const db = mockDatabase([candidate("a", "subordinate")]);
+  db.coverageWriteError = "coverage write failed";
+  await expect(run()).rejects.toThrow("Failed to record coverage for noaa:a: coverage write failed");
+  expect(db.deletes).toEqual([]);
+  expect(db.attempts.get("noaa:a")?.outcome).toBe("error");
+});
+
+it("does not select a station again once its written coverage is stored past the refresh horizon", async () => {
+  mockDatabase([candidate("a", "subordinate", "2026-11-20T00:00:00Z")]);
+  expect((await run()).data.stationsWritten).toBe(1);
+  (fetchHighLowTidePredictions as jest.Mock).mockClear();
+  jest.spyOn(Date, "now").mockReturnValue(NOW + 3_600_000);
+  const body = await run();
+  expect(fetchHighLowTidePredictions).not.toHaveBeenCalled();
+  expect(body.data).toMatchObject({ stationsAttempted: 0, coverageGap: { count: 0, earliestCoverageEnd: null } });
+});
+
+it.each(["PGRST205", "42P01"])("falls back to the legacy view and skips coverage writes when the v2 view is missing (%s)", async (code) => {
+  jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  const db = mockDatabase([candidate("a", "subordinate")]);
+  db.v2Error = { code, message: "relation \"public.tide_station_prediction_coverage_v2\" does not exist" };
+  const body = await run();
+  expect(db.viewsRead).toEqual([
+    "tide_station_prediction_coverage_v2", "tide_station_prediction_coverage", "tide_station_prediction_coverage",
+  ]);
+  expect(body.data).toMatchObject({ stationsWritten: 1, coverageGap: { count: 0, earliestCoverageEnd: null } });
+  expect(db.coverageWrites).toEqual([]);
+  expect(Sentry.captureException).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["57014", "canceling statement due to statement timeout"],
+  ["42501", "permission denied for view tide_station_prediction_coverage_v2"],
+  ["PGRST204", "Could not find the 'coverage_end' column"],
+])("fails the run on any other v2 read error (%s) without using the legacy view", async (code, message) => {
+  const db = mockDatabase([candidate("a", "subordinate")]);
+  db.v2Error = { code, message };
+  await expect(run()).rejects.toThrow(`Failed to select tide stations: ${message}`);
+  expect(db.viewsRead).toEqual(["tide_station_prediction_coverage_v2"]);
+  expect(fetchHighLowTidePredictions).not.toHaveBeenCalled();
 });

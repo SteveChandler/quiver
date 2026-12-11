@@ -2,6 +2,7 @@ import type {
   NativeFunnelMetric,
   PostHogExportInput,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 interface PostHogWebEventRow {
   event: string;
@@ -235,8 +236,4 @@ function stringOrFallback(raw: unknown, fallback: string): string {
 
 function nullableString(raw: unknown): string | null {
   return typeof raw === "string" && raw.trim().length > 0 ? raw : null;
-}
-
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }

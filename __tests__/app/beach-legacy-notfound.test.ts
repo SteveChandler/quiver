@@ -11,8 +11,11 @@ jest.mock("react", () => {
   };
 });
 
+import { renderToStaticMarkup } from "react-dom/server";
+import AppSpotHandoffPage from "@/app/app/spot/[slug]/page";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import BeachDetailBySlugPage, { generateMetadata } from "@/app/beach/[slug]/page";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 import { canShareLatestCountyRun } from "@/lib/recommendations/major-event-hold/read-scope";
 import { createPublicReadClient, createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -85,6 +88,22 @@ jest.mock("@/components/seo/inline-signup-cta", () => ({
   InlineSignupCta: () => null,
 }));
 
+jest.mock("next/headers", () => ({
+  headers: async () => new Headers({ host: "www.quiversurf.app" }),
+}));
+
+jest.mock("@/lib/share/forecast-window-share", () => ({
+  loadForecastWindowShareMetadata: jest.fn().mockResolvedValue({ isFallback: true, beachName: "Windansea" }),
+}));
+
+jest.mock("@/app/app/spot/[slug]/share-link-open-tracker", () => ({
+  ShareLinkOpenTracker: () => null,
+}));
+
+jest.mock("@/app/app/spot/[slug]/share-landing-store-cta", () => ({
+  ShareLandingStoreCta: () => null,
+}));
+
 describe("legacy /beach/[slug] route", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -97,6 +116,38 @@ describe("legacy /beach/[slug] route", () => {
       success: false,
       data: null,
     });
+  });
+
+  it.each([
+    ["2026-11-29T00:00:00.000Z", true],
+    ["2026-12-01T18:00:00.000Z", false],
+  ])("preserves the start through both share hops and recovers only the past start: %s", async (start, expired) => {
+    const beach = {
+      id: "beach-id-1", slug: "windansea", name: "Windansea", city: "La Jolla",
+      state: "CA", country: "USA", timezone: "America/Los_Angeles", lat: 32.83, lon: -117.28,
+    };
+    jest.mocked(getBeachesBySlugFromDb).mockResolvedValue({
+      success: true, data: [beach],
+    } as Awaited<ReturnType<typeof getBeachesBySlugFromDb>>);
+    jest.mocked(permanentRedirect).mockImplementationOnce((url) => {
+      throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;${url}` });
+    });
+    const params = Promise.resolve({ slug: beach.slug });
+    const share = await AppSpotHandoffPage({ params, searchParams: Promise.resolve({ window: start }) });
+    const fallbackHref = renderToStaticMarkup(share).match(/href="(\/beach\/windansea[^"]*)"/)?.[1];
+    expect(fallbackHref).toEqual(expect.stringMatching(/^\/beach\/windansea\?/));
+    const fallback = new URL(fallbackHref!, "https://www.quiversurf.app");
+    expect([...fallback.searchParams]).toEqual([["window", start]]);
+
+    await expect(BeachDetailBySlugPage({
+      params, searchParams: Promise.resolve(Object.fromEntries(fallback.searchParams)),
+    })).rejects.toMatchObject({ digest: expect.stringContaining("NEXT_REDIRECT") });
+    const canonical = new URL(jest.mocked(permanentRedirect).mock.calls[0][0], fallback.origin);
+    expect(canonical.pathname).toBe("/ca/la-jolla/windansea");
+    expect([...canonical.searchParams]).toEqual([["window", start]]);
+    expect(Boolean(getExpiredForecastWindow(
+      Object.fromEntries(canonical.searchParams), beach.timezone, Date.parse("2026-11-30T18:00:00Z"),
+    ))).toBe(expired);
   });
 
   it("returns a true 404 (NEXT_NOT_FOUND) when a beach cannot be resolved", async () => {

@@ -15,6 +15,7 @@ const projectId = process.env.VERCEL_PROJECT_ID ?? "prj_z7DDSIF65y1EbOfuDrZfYsx9
 const teamId = process.env.VERCEL_WEB_ANALYTICS_TEAM_ID ?? "stcha0004-9905s-projects";
 const token = process.env.VERCEL_TOKEN ?? readVercelCliToken();
 const { from, to } = defaultDateRange();
+const baselineRange = priorWindow(from);
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 void main();
@@ -40,8 +41,10 @@ async function main(): Promise<void> {
     fetchVercel("overview", { withBounceRate: "true" }),
     fetchVercel("stats", { type: "path", limit: "20" }),
     fetchVercel("stats", { type: "referrer", limit: "20" }),
-    fetchVercel("stats", { type: "country", limit: "15" }),
+    // Burst detection needs the long tail; the export still keeps the top 15.
+    fetchVercel("stats", { type: "country", limit: "100" }),
     fetchVercel("stats", { type: "device_type" }),
+    fetchBaselineCountries(),
     ...DEFAULT_BOT_PATHS.map((botPath) =>
       fetchVercel("overview", {
         filter: JSON.stringify({ path: { operator: "eq", values: [botPath] } }),
@@ -49,9 +52,9 @@ async function main(): Promise<void> {
       }),
     ),
   ]).then((responses) => {
-    const [overview, pages, referrers, countries, devices, ...botOverviews] = responses;
+    const [overview, pages, referrers, countries, devices, baselineCountries, ...botOverviews] = responses;
     return buildVercelExport(
-      { overview, pages, referrers, countries, devices, botOverviews },
+      { overview, pages, referrers, countries, devices, baselineCountries, botOverviews },
       new Date().toISOString(),
       { from, to },
     );
@@ -94,6 +97,17 @@ async function fetchVercel(endpoint: string, params: Record<string, string> = {}
   return response.json();
 }
 
+// A failed baseline only drops the burst-filter fields; it must not fail the export.
+async function fetchBaselineCountries(): Promise<unknown> {
+  try {
+    return await fetchVercel("stats", { type: "country", limit: "100", ...baselineRange });
+  } catch (error) {
+    if (!isRemoteFetchError(error)) throw error;
+    console.warn(`Vercel baseline country fetch failed; burst filter skipped: ${normalizeFetchError(error)}`);
+    return undefined;
+  }
+}
+
 function readVercelCliToken(): string | null {
   const authPath = path.join(os.homedir(), "Library/Application Support/com.vercel.cli/auth.json");
   if (!fs.existsSync(authPath)) return null;
@@ -106,6 +120,15 @@ function defaultDateRange(): { from: string; to: string } {
   const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
   return {
     from: start.toISOString().slice(0, 19),
+    to: end.toISOString().slice(0, 19),
+  };
+}
+
+function priorWindow(start: string): { from: string; to: string } {
+  const end = new Date(`${start}Z`);
+  const begin = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+  return {
+    from: begin.toISOString().slice(0, 19),
     to: end.toISOString().slice(0, 19),
   };
 }

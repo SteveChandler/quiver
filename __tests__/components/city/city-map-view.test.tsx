@@ -494,7 +494,7 @@ describe("CityMapView Component", () => {
         />
       );
 
-      expect(screen.getByText("1 spots")).toBeInTheDocument();
+      expect(screen.getByText("1 spot")).toBeInTheDocument();
       expect(screen.getByTestId("beach-count")).toHaveTextContent("1 beaches");
     });
   });

@@ -30,8 +30,14 @@ class UncacheableCityEditorial extends Error {
   }
 }
 
+export interface CityEditorialRead {
+  editorial: CityEditorialContent | null;
+  /** The lookup failed, so a missing row is unknown rather than absent. */
+  readFailed: boolean;
+}
+
 const getCityEditorialMemo = cache((..._args: CityEditorialLookup): {
-  read?: Promise<CityEditorialContent | null>;
+  read?: Promise<CityEditorialRead>;
 } => ({}));
 
 function readCachedCityEditorial(...args: CityEditorialLookup): Promise<CityEditorialContent | null> {
@@ -73,17 +79,43 @@ export async function getCityEditorialContent(
   intent: CityEditorialIntent = null,
   allowBaseCityFallback: boolean = true,
 ): Promise<CityEditorialContent | null> {
+  const { editorial } = await getCityEditorialRead(
+    citySlug,
+    stateSlug,
+    countrySlug,
+    intent,
+    allowBaseCityFallback,
+  );
+  return editorial;
+}
+
+/**
+ * Same lookup as getCityEditorialContent, but says when the read failed, so an
+ * indexing rule can tell "no editorial row" from "row unknown".
+ */
+export async function getCityEditorialRead(
+  citySlug: string,
+  stateSlug: string = "ca",
+  countrySlug: string = "usa",
+  intent: CityEditorialIntent = null,
+  allowBaseCityFallback: boolean = true,
+): Promise<CityEditorialRead> {
   const args: CityEditorialLookup = [citySlug, stateSlug, countrySlug, intent, allowBaseCityFallback];
   const memo = getCityEditorialMemo(...args);
   const read = process.env.PUBLIC_CITY_EDITORIAL_CACHE === "false"
     ? fetchCityEditorialContent
     : readCachedCityEditorial;
 
-  return (memo.read ??= read(...args).catch((error: unknown) => {
-    delete memo.read;
-    if (error instanceof UncacheableCityEditorial) return error.editorial;
-    throw error;
-  }));
+  return (memo.read ??= read(...args).then(
+    (editorial): CityEditorialRead => ({ editorial, readFailed: false }),
+    (error: unknown): CityEditorialRead => {
+      delete memo.read;
+      if (error instanceof UncacheableCityEditorial) {
+        return { editorial: error.editorial, readFailed: true };
+      }
+      throw error;
+    },
+  ));
 }
 
 async function fetchCityEditorialContent(
@@ -158,8 +190,9 @@ function normalizeCityEditorial(result: CityEditorialContent, citySlug: string):
   };
 }
 
+/** Every city editorial row, or null when the read failed. */
 export async function getReviewedCityEditorialContent(): Promise<
-  CityEditorialContent[]
+  CityEditorialContent[] | null
 > {
   const supabase = createPublicReadClient();
   const { data, error } = await supabase
@@ -168,7 +201,7 @@ export async function getReviewedCityEditorialContent(): Promise<
 
   if (error) {
     console.error("[getReviewedCityEditorialContent] Error fetching editorial content:", error);
-    return [];
+    return null;
   }
 
   return (data ?? []).map((row) => {

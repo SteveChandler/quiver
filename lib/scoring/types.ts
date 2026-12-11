@@ -3,8 +3,6 @@
  */
 
 import type { EnhancedForecastEntity } from '@/types/forecast';
-import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
-import type { BoardClass } from '@/lib/domains/rideability';
 import { resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import { parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 
@@ -99,65 +97,6 @@ export interface ConditionScore {
 }
 
 /**
- * Reason for window boundary
- */
-export interface WindowBoundaryReason {
-  time: Date;
-  factor: 'tide' | 'wind' | 'sunset' | 'score';
-  description: string;
-}
-
-/**
- * Optimal surf window with context
- */
-export interface OptimalWindow {
-  start: Date;
-  end: Date;
-  startReason: WindowBoundaryReason;
-  endReason: WindowBoundaryReason;
-  /** Natural language description */
-  message: string;
-  /** Peak score time within window */
-  peakTime?: Date;
-  /** Score at peakTime; the render-facing decision score for this window */
-  peakScore?: number;
-  /** Average score across all forecasts within this window (0-100) */
-  avgScore?: number;
-  /** Qualitative character of conditions during this window */
-  character?: ConditionCharacter;
-}
-
-/**
- * Result of multi-window calculation — multiple viable windows ranked by score
- */
-export interface MultiWindowResult {
-  /** Up to 3 windows (or maxWindows), ranked by average score descending */
-  windows: OptimalWindow[];
-  /** The highest-scored window, or null if no viable windows */
-  bestWindow: OptimalWindow | null;
-}
-
-/**
- * Options for window calculation
- */
-export interface WindowCalculatorOptions {
-  /** Max hours ahead to consider */
-  horizonHours?: number;
-  /** Sunset time to cap window */
-  sunsetTime?: Date;
-  /** Minimum score to consider viable */
-  minScoreThreshold?: number;
-  /** Minimum session length in hours */
-  minSessionHours?: number;
-  /** Viewer skill level for native-compatible condition scoring */
-  skillLevel?: SkillLevel | string | null;
-  /** IANA timezone used to exclude non-daylight forecast rows */
-  beachTimezone?: string;
-  /** Saved board classes used to score the best available board fit */
-  boardClasses?: readonly BoardClass[];
-}
-
-/**
  * Simplified forecast data for scoring
  */
 export interface ForecastForScoring {
@@ -179,22 +118,6 @@ export interface ForecastForScoring {
     confirmedPeriodS: number;
     confirmedDirectionDeg: number;
   };
-}
-
-/**
- * Relative context for today's conditions vs the rest of the week
- */
-export interface RelativeContext {
-  isBestOfWeek: boolean;
-  trend: 'improving' | 'declining' | 'stable';
-  /** Score difference from yesterday (positive = improving) */
-  trendDelta: number;
-  incomingSwell?: {
-    /** ISO date string */
-    date: string;
-    description: string;
-    estimatedScore: number;
-  } | null;
 }
 
 /**

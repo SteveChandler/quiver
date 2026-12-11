@@ -1,4 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
+import { localDate } from "@/lib/services/discovery/local-date";
+
+export { localDate };
 
 export const INTERNAL_ANALYTICS_PROFILE_IDS: ReadonlyMap<string, string> = new Map([
   ["610a5745-1fac-429c-8f5a-8d085783a5ea", "founder_primary"],
@@ -140,11 +143,6 @@ function dateParts(instant: Date, timeZone: string): Record<string, number> {
   }).formatToParts(instant);
   return Object.fromEntries(parts.filter((part) => part.type !== "literal")
     .map((part) => [part.type, Number(part.value)]));
-}
-
-export function localDate(instant: Date, timeZone: string): string {
-  const { year, month, day } = dateParts(instant, timeZone);
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function parseLocalDate(value: string): number {

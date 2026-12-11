@@ -1,7 +1,7 @@
 export const IOS_APP_STORE_APP_ID = "6759300320";
 
 export const IOS_APP_STORE_URL =
-  "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320";
+  "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320";
 
 export const IOS_APP_STORE_CAMPAIGNS = {
   WEB: "web",
@@ -161,5 +161,10 @@ export const ANDROID_BETA_CONTACT_MAILTO = `mailto:${ANDROID_BETA_CONTACT_EMAIL}
 export const ANDROID_BETA_PLAY_URL: string | null =
   "https://play.google.com/apps/testing/app.quiversurf.surf";
 
-export const ANDROID_PLAY_STORE_LISTING_URL =
-  "https://play.google.com/store/apps/details?id=app.quiversurf.surf";
+export const ANDROID_APP_PACKAGE = "app.quiversurf.surf";
+
+export const ANDROID_PLAY_STORE_LISTING_URL = `https://play.google.com/store/apps/details?id=${ANDROID_APP_PACKAGE}`;
+
+/** Labels used only with NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED=true. */
+export const ANDROID_PLAY_STORE_CTA = "Get it on Google Play";
+export const ANDROID_APP_CTA = "Get Quiver for Android";

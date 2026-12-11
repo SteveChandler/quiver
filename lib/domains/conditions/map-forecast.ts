@@ -19,6 +19,16 @@ export interface HourlySwellTimeline {
   partitionsByBeach: Record<string, Array<SwellPartition | null>>;
   hasMore: boolean;
   nextStart: string | null;
+  /** Only with timelineLight=true: each beach's daylight gate at the first hour. */
+  lightByBeach?: Record<string, TimelineBeachLight>;
+}
+
+export interface TimelineBeachLight {
+  /** The first hour's label is gated by daylight (a dark hour reads Skip). */
+  outsideLight: boolean;
+  /** The next usable light (first light to last light) after the first hour, when it is dark. */
+  nextLightStart: string | null;
+  nextLightEnd: string | null;
 }
 
 const COMPASS_16 = [

@@ -9,12 +9,15 @@ import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { ZineNearbySpots } from "@/components/beach-detail/zine/zine-nearby-spots";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { BeachDetailInstallCta } from "@/components/app-store/beach-detail-install-cta";
 import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
+import { CamInstallSheetMount } from "@/components/app-store/cam-install-sheet-mount";
+import { selectSpotAskTomorrowHeight } from "@/lib/app-store/spot-ask-tomorrow-height";
 
 import type { Metadata } from "next";
 import { buildPageMetadata, buildDynamicBeachMetadata } from "@/lib/seo/meta";
@@ -51,6 +54,7 @@ import {
 import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import { sanitizeBeachEditorialContent } from "@/lib/seo/editorial-integrity";
 import {
+  selectPublicDecisionWindow,
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
@@ -80,6 +84,7 @@ const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 interface PageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     intent: string; // This is actually a state slug for beach URLs (e.g., "or", "wa", "hi")
     city: string;
@@ -246,11 +251,21 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     selectPublicForecastContextFacts(forecastContext);
   // getSpotSurfReportPublic computes without a user: the general call.
   const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
-  const publicDecisionWindow = {
-    start: forecastContext?.displayWindowStart ?? surfCallReport?.bestWindowStart ?? null,
-    end: forecastContext?.displayWindowEnd ?? surfCallReport?.bestWindowEnd ?? null,
-  };
+  // The CDN can serve this expiry snapshot for up to 15 minutes.
+  const expiredWindow = getExpiredForecastWindow(
+    (await props.searchParams) ?? {},
+    publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+    Date.now(),
+  );
+  const publicDecisionWindow = selectPublicDecisionWindow(forecastContext, surfCallReport);
   const returnTo = buildBeachUrl(publicBeach);
+  // Copy B of the install asks: tomorrow's height from the hero's own rows,
+  // only when it is bigger than the hero's figure today. Null means copy A.
+  const askTomorrowHeight = selectSpotAskTomorrowHeight({
+    today: forecastContext,
+    heroIsTomorrow: surfCallIsTomorrow,
+    tomorrow: surfReportResult?.tomorrowAsk,
+  });
 
   return (
     <div className="min-h-screen">
@@ -313,7 +328,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       )}
 
       {/* Client detail component with auth tracking */}
-      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id}>
+      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
         <BeachDetailClient
           beach={publicBeach}
           slug={beachSlug}
@@ -417,14 +432,19 @@ export default async function GenericBeachDetailPage(props: PageProps) {
         }}
         bar={{
           placeName: beach.name,
-          valueLabel:
-            forecastContext?.waveHeightRangeLabel ??
-            forecastContext?.waveHeight ??
-            null,
-          isTomorrow: surfCallIsTomorrow,
+          tomorrowHeight: askTomorrowHeight,
           source: `beach-detail-${beachSlug}`,
         }}
       />
+
+      {liveCameraUrl ? (
+        <CamInstallSheetMount
+          spotName={beach.name}
+          tomorrowHeight={askTomorrowHeight}
+          source={`beach-detail-${beachSlug}`}
+          target={`beach:${beachSlug}`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -557,6 +577,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
         name: beach.name,
+        slug: beach.slug,
         city: beach.city,
         state: beach.state,
         break_type: beach.break_type,
