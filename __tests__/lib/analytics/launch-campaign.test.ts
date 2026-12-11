@@ -46,7 +46,7 @@ describe("launch campaign analytics helpers", () => {
     );
     expect(
       getLaunchDestinationType(
-        "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320"
+        "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320"
       )
     ).toBe("app_store");
   });

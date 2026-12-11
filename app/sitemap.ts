@@ -974,18 +974,20 @@ export async function buildIntentRoutes(
         if (!citySlug) continue;
 
         // Single-beach cities: allow only in thin states (<20 beaches) WITH editorial content
-        if (cityRecord.beachCount === 1) {
-          const stateTotal = stateBeachCounts.get(cityRecord.state) ?? 0;
-          if (stateTotal >= 20 || !cityRecord.hasEditorialContent) continue;
-        }
-
-        // For cities with exactly 2 beaches, require editorial quality content
-        // (description + at least one editorial field on both beaches).
-        // Cities with 3+ beaches have sufficient content depth without this check.
-        if (cityRecord.beachCount === 2 && !cityRecord.hasEditorialContent)
-          continue;
+        const stateTotal = stateBeachCounts.get(cityRecord.state) ?? 0;
+        const thinCityWithoutEditorial =
+          (cityRecord.beachCount === 1 &&
+            (stateTotal >= 20 || !cityRecord.hasEditorialContent)) ||
+          // For cities with exactly 2 beaches, require editorial quality content
+          // (description + at least one editorial field on both beaches).
+          // Cities with 3+ beaches have sufficient content depth without this check.
+          (cityRecord.beachCount === 2 && !cityRecord.hasEditorialContent);
 
         for (const intent of intents) {
+          const dataBacked = isDataBackedCityIntent(intent);
+          // Tide and water-temp pages earn indexability from their data at any
+          // beach count, so the sitemap lists them by the same rule as the page.
+          if (thinCityWithoutEditorial && !dataBacked) continue;
           const editorial = cityEditorialRoutes.get(
             cityEditorialKey(
               "usa",
@@ -1010,10 +1012,14 @@ export async function buildIntentRoutes(
             continue;
 
           const canonicalPath = `/${intent}/${citySlug}`;
+          // The page sets dataRich true for these intents when the data exists;
+          // the checks above already drop a city without it.
           const dataRich =
-            cityRecord.beachCount >= 3 || cityRecord.hasEditorialContent;
+            dataBacked ||
+            cityRecord.beachCount >= 3 ||
+            cityRecord.hasEditorialContent;
 
-          const indexable = isDataBackedCityIntent(intent)
+          const indexable = dataBacked
             ? evaluateCityDataIntentIndexability(
                 toCityEditorialInput(editorial?.editorial),
                 canonicalPath,

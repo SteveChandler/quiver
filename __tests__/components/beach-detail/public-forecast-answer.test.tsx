@@ -851,6 +851,180 @@ describe("public forecast context consistency", () => {
   });
 });
 
+describe("selected window bounds", () => {
+  // A recommendation link carries the raw selector window, 8 AM-12 PM. The
+  // scoped call's display window is 9-11 AM.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T19:00:00Z";
+  const scopedReport = { ...report, bestWindowStart: rawStart, bestWindowEnd: rawEnd };
+  const scopedContext = {
+    ...context,
+    localDate: "2026-09-10",
+    startTime: rawStart,
+    endTime: rawEnd,
+    displayWindowStart: "2026-09-10T16:00:00Z",
+    displayWindowEnd: "2026-09-10T18:00:00Z",
+  };
+
+  function statusLine(): HTMLElement {
+    return screen.getByText(/Selected comparison window:/);
+  }
+
+  function bestWindowRow(): HTMLElement | null {
+    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+  });
+
+  it("prints the resolved call's display window in the status line and the Best window row", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: scopedReport, forecastContext: scopedContext, isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+  });
+
+  it("prints the raw pair in both places when the call has no display window", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: scopedReport,
+      forecastContext: { ...scopedContext, displayWindowStart: null, displayWindowEnd: null },
+      isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^8:00 AM–12:00 PM$/);
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(screen.getByTestId("public-forecast-answer")).not.toHaveTextContent(/undefined|Invalid Date/);
+  });
+
+  it("keeps the link's window in the status line when the call resolves to another window", async () => {
+    // The forecast moved after the link was made: the call now selects 1-4 PM.
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: { ...report, bestWindowStart: "2026-09-10T20:00:00Z", bestWindowEnd: "2026-09-10T23:00:00Z" },
+      forecastContext: {
+        ...scopedContext,
+        startTime: "2026-09-10T20:00:00Z",
+        endTime: "2026-09-10T23:00:00Z",
+        displayWindowStart: "2026-09-10T21:00:00Z",
+        displayWindowEnd: "2026-09-10T22:30:00Z",
+      },
+      isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^2:00 PM–3:30 PM$/);
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link's window in the status line until the call resolves", () => {
+    global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
+    renderAnswer();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+});
+
+describe("selected window bounds on the public call", () => {
+  // The link carries the raw window, 8 AM-12 PM. The public display pair is 9-11 AM.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T19:00:00Z";
+  const publicPair = { start: "2026-09-10T16:00:00Z", end: "2026-09-10T18:00:00Z" };
+  // A real page strips the raw window from the public report.
+  const publicReport = selectPublicForecastReportFacts(report) as unknown as SurfCallResult;
+  const publicContext = selectPublicForecastContextFacts({
+    ...context,
+    localDate: "2026-09-10",
+    startTime: rawStart,
+    endTime: rawEnd,
+  }) as unknown as ForecastRecommendationContext;
+
+  function statusLine(): HTMLElement {
+    return screen.getByText(/Selected comparison window:/);
+  }
+
+  function bestWindowRow(): HTMLElement | null {
+    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
+  }
+
+  function renderPublic(publicWindow: { start: string; end: string } = publicPair): ReturnType<typeof renderAnswer> {
+    return renderAnswer({ answerReport: publicReport, answerContext: publicContext, publicWindow });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn();
+  });
+
+  it("prints the public display pair for a signed-out visitor when the link span holds it", () => {
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
+  });
+
+  it("keeps the link pair when the link names another window of the day", () => {
+    mockSearch = new URLSearchParams({ window: "2026-09-10T20:00:00Z", windowEnd: "2026-09-10T23:00:00Z" });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 1:00 PM–4:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the start-only label when the link has no end", () => {
+    mockSearch = new URLSearchParams({ window: rawStart });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair is only partly inside the link span", () => {
+    renderPublic({ start: "2026-09-10T18:00:00Z", end: "2026-09-10T20:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair starts before the link span", () => {
+    renderPublic({ start: "2026-09-10T14:00:00Z", end: "2026-09-10T16:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("prints the public display pair once the personal call is unavailable", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 500 }));
+    renderPublic();
+
+    await waitFor(() => expect(screen.getByText(/Selected call unavailable/)).toBeInTheDocument());
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while the personal call loads", () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
+    renderPublic();
+
+    expect(screen.getByText(/Loading the selected call/)).toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while auth loads", () => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: true } as ReturnType<typeof useAuth>);
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+});
+
 function DecisionProbe() {
   const decision = useAuthenticatedForecastDecision();
   return <span data-testid="decision-beach">{decision.context?.beachId ?? "unavailable"}</span>;

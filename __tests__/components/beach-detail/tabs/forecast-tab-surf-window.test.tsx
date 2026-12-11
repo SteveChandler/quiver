@@ -72,7 +72,11 @@ const report: SurfCallResult = {
   rideableWavesPerHour: null,
   dominantBeatIntervalS: null,
 };
-let mockDecision: { isLoading: boolean; report: SurfCallResult | null };
+let mockDecision: {
+  isLoading: boolean;
+  report: SurfCallResult | null;
+  context?: { displayWindowStart: string | null; displayWindowEnd: string | null } | null;
+};
 
 jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -173,6 +177,40 @@ describe("Forecast tab surf window", () => {
 
     expect(within(panel).getByText("Best Surf Window Today")).toBeVisible();
     expect(within(panel).getByText(report.whySentence)).toBeVisible();
+  });
+
+  // The raw selector window runs 8-11 AM; the answer deck prints the display
+  // window, 8-10:30 AM. The card must print the same end.
+  it("prints the decision's display window, not the raw selector end", async () => {
+    mockDecision.report = report;
+    mockDecision.context = {
+      displayWindowStart: "2026-12-01T16:00:00Z",
+      displayWindowEnd: "2026-12-01T18:30:00Z",
+    };
+    const panel = await renderForecastTab(report);
+
+    expect(within(panel).getByText("10:30 AM")).toBeVisible();
+    expect(within(panel).queryByText("11:00 AM")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the raw pair when the decision has no display window", async () => {
+    mockDecision.report = report;
+    mockDecision.context = { displayWindowStart: null, displayWindowEnd: null };
+    const panel = await renderForecastTab(report);
+
+    expect(within(panel).getByText("11:00 AM")).toBeVisible();
+    expect(panel).not.toHaveTextContent(/undefined|Invalid Date/);
+  });
+
+  it("ignores a display window that belongs to a different report", async () => {
+    mockDecision.report = { ...report };
+    mockDecision.context = {
+      displayWindowStart: "2026-12-01T16:00:00Z",
+      displayWindowEnd: "2026-12-01T18:30:00Z",
+    };
+    const panel = await renderForecastTab(report);
+
+    expect(within(panel).queryByText("10:30 AM")).not.toBeInTheDocument();
   });
 
   it("renders the skeleton without a window while the decision loads", async () => {
