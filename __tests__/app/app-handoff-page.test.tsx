@@ -320,7 +320,7 @@ describe("/app handoff page", () => {
 
     expect(links).toEqual([
       {
-        href: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+        href: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
         text: "Download Quiver on the App Store",
       },
       {

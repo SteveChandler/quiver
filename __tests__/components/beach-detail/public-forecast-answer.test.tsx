@@ -933,6 +933,98 @@ describe("selected window bounds", () => {
   });
 });
 
+describe("selected window bounds on the public call", () => {
+  // The link carries the raw window, 8 AM-12 PM. The public display pair is 9-11 AM.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T19:00:00Z";
+  const publicPair = { start: "2026-09-10T16:00:00Z", end: "2026-09-10T18:00:00Z" };
+  // A real page strips the raw window from the public report.
+  const publicReport = selectPublicForecastReportFacts(report) as unknown as SurfCallResult;
+  const publicContext = selectPublicForecastContextFacts({
+    ...context,
+    localDate: "2026-09-10",
+    startTime: rawStart,
+    endTime: rawEnd,
+  }) as unknown as ForecastRecommendationContext;
+
+  function statusLine(): HTMLElement {
+    return screen.getByText(/Selected comparison window:/);
+  }
+
+  function bestWindowRow(): HTMLElement | null {
+    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
+  }
+
+  function renderPublic(publicWindow: { start: string; end: string } = publicPair): ReturnType<typeof renderAnswer> {
+    return renderAnswer({ answerReport: publicReport, answerContext: publicContext, publicWindow });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn();
+  });
+
+  it("prints the public display pair for a signed-out visitor when the link span holds it", () => {
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
+  });
+
+  it("keeps the link pair when the link names another window of the day", () => {
+    mockSearch = new URLSearchParams({ window: "2026-09-10T20:00:00Z", windowEnd: "2026-09-10T23:00:00Z" });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 1:00 PM–4:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the start-only label when the link has no end", () => {
+    mockSearch = new URLSearchParams({ window: rawStart });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair is only partly inside the link span", () => {
+    renderPublic({ start: "2026-09-10T18:00:00Z", end: "2026-09-10T20:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair starts before the link span", () => {
+    renderPublic({ start: "2026-09-10T14:00:00Z", end: "2026-09-10T16:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("prints the public display pair once the personal call is unavailable", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 500 }));
+    renderPublic();
+
+    await waitFor(() => expect(screen.getByText(/Selected call unavailable/)).toBeInTheDocument());
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while the personal call loads", () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
+    renderPublic();
+
+    expect(screen.getByText(/Loading the selected call/)).toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while auth loads", () => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: true } as ReturnType<typeof useAuth>);
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+});
+
 function DecisionProbe() {
   const decision = useAuthenticatedForecastDecision();
   return <span data-testid="decision-beach">{decision.context?.beachId ?? "unavailable"}</span>;
