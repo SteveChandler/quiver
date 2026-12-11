@@ -63,12 +63,12 @@ describe("noaa-tide-service", () => {
     expect(result).toEqual([
       {
         ts: "2026-06-30T01:12:00.000Z",
-        tide_height_m: 1.691, // 1.234 + 1.5 ft
+        tide_height_m: 1.508, // 1.234 + 0.9 ft
         type: "high",
       },
       {
         ts: "2026-06-30T07:44:00.000Z",
-        tide_height_m: 0.559, // 0.102 + 1.5 ft
+        tide_height_m: 0.376, // 0.102 + 0.9 ft
         type: "low",
       },
     ]);
@@ -83,7 +83,7 @@ describe("noaa-tide-service", () => {
     const raw = await fetchHighLowTidePredictions("9410230", start, end, { raw: true });
     const adjusted = await fetchHighLowTidePredictions("9410230", start, end);
     expect(raw[0].tide_height_m).toBe(1.2345);
-    expect(adjusted[0].tide_height_m).toBe(1.692);
+    expect(adjusted[0].tide_height_m).toBe(1.509);
     expect(mockFetchWithTimeout).toHaveBeenCalledTimes(2);
   });
 
