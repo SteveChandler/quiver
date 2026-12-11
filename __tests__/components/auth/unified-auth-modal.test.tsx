@@ -142,6 +142,24 @@ describe("UnifiedAuthModal", () => {
       expect(authEvents.trackSignupStarted).not.toHaveBeenCalled();
     });
 
+    it("opens in signup mode on the first click of the beach header Sign up", async () => {
+      const user = userEvent.setup();
+      jest.mocked(useRoutePathname).mockReturnValue("/ca/huntington-beach/huntington-beach-pier");
+      render(<AppHeader />);
+
+      await user.click(screen.getByRole("button", { name: /^sign up$/i }));
+
+      const dialog = within(screen.getByRole("dialog"));
+      expect(dialog.getByRole("heading", { name: "Sign up" })).toBeVisible();
+
+      await user.click(dialog.getByRole("button", { name: "Continue with Google" }));
+      expect(authEvents.trackSignupStarted).toHaveBeenCalledWith(
+        "google",
+        expect.objectContaining({ source: "app-header" }),
+      );
+      expect(authEvents.trackLoginStarted).not.toHaveBeenCalled();
+    });
+
     it("does not overwrite the return destination while the header modal is closed", () => {
       render(<UnifiedAuthModal isOpen={false} onClose={mockOnClose} mode="signup" returnTo="/auth/sign-up" />);
       expect(authUtils.setAuthRedirect).not.toHaveBeenCalled();

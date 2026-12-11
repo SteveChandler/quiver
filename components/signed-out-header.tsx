@@ -9,7 +9,7 @@ import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
 import { NavbarNativeCta } from "@/components/landing-page/navbar";
 import { LANDING_NAV_LINKS, trackNavClick, type NavLinkKey } from "@/components/landing-page/v2/landing-nav";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
+import { trackSigninCtaClick, trackSignupCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import { getFirstTouchPlatform, type FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +46,7 @@ const safeAreaStyles: CSSProperties & { "--app-safe-area-top": string } = {
 export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: SignedOutHeaderProps): ReactElement {
   const [platform, setPlatform] = useState<FirstTouchPlatform>("desktop");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "signup" | null>(null);
 
   useEffect(() => {
     setPlatform(getFirstTouchPlatform());
@@ -55,7 +55,13 @@ export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: S
   function openLogin(source: "app-header" | "app-header-mobile"): void {
     trackSigninCtaClick({ source });
     setMenuOpen(false);
-    setLoginOpen(true);
+    setAuthMode("login");
+  }
+
+  function openSignup(source: "app-header" | "app-header-mobile"): void {
+    trackSignupCtaClick({ source });
+    setMenuOpen(false);
+    setAuthMode("signup");
   }
 
   return (
@@ -104,6 +110,17 @@ export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: S
                 onClick={() => openLogin("app-header")}
               >
                 Log in
+              </button>
+              {/* Phones get Sign up in the menu; the bar has no room for three actions. */}
+              <button
+                type="button"
+                className={cn(
+                  LINK_FOCUS,
+                  "hidden min-h-11 items-center justify-center whitespace-nowrap rounded-full border-2 border-[#F5EEDC] px-5 font-heading text-[15px] font-bold text-[#F5EEDC] transition-colors hover:border-[#F78E42] hover:text-[#F78E42] md:inline-flex",
+                )}
+                onClick={() => openSignup("app-header")}
+              >
+                Sign up
               </button>
               {hideAppCta ? null : (
                 <NavbarNativeCta
@@ -164,6 +181,14 @@ export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: S
                 >
                   Log in
                 </button>
+                <button
+                  type="button"
+                  className="border-t border-[#404C92] py-3.5 text-left text-lg font-bold text-[#F78E42]"
+                  onClick={() => openSignup("app-header-mobile")}
+                  data-testid="mobile-nav-signup"
+                >
+                  Sign up
+                </button>
               </nav>
             </SheetContent>
           </Sheet>
@@ -171,9 +196,9 @@ export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: S
       </div>
 
       <UnifiedAuthModal
-        isOpen={loginOpen}
-        onClose={() => setLoginOpen(false)}
-        mode="login"
+        isOpen={authMode !== null}
+        onClose={() => setAuthMode(null)}
+        mode={authMode ?? "login"}
         source="app-header"
         returnTo={pathname}
       />

@@ -912,11 +912,12 @@ describe("AppHeader", () => {
       render(<AppHeader />);
     };
 
-    // Intended change (#1762): the sign-up button gave way to the home v2 "Get the app".
-    it("desktop header has no sign-up button; Get the app uses the home v2 control under header attribution", () => {
+    // Intended change (#1762): one "Sign up" replaces the page-specific sign-up labels, beside the home v2 "Get the app".
+    it("desktop header has Sign up, no old sign-up label; Get the app uses the home v2 control under header attribution", () => {
       renderGuestHeader("/map");
 
-      expect(screen.queryByRole("button", { name: /get started|sign up/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^sign up$/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /get started/i })).not.toBeInTheDocument();
       const appCta = screen.getByTestId("header-app-cta");
       expect(appCta).toHaveTextContent("Get the app");
       expect(appCta).toHaveAttribute("data-source", "app-header");
@@ -936,8 +937,29 @@ describe("AppHeader", () => {
       expect(payload).not.toHaveProperty("surface");
     });
 
-    // Intended change (#1762): the mobile menu lists the four home v2 links and Log in, no sign-up.
-    it("mobile menu on /features lists Forecasts, Map, Tides and Cams with Log in and no sign-up", async () => {
+    it("desktop Sign up on /map tracks the header source", () => {
+      renderGuestHeader("/map");
+
+      fireEvent.click(screen.getByRole("button", { name: /^sign up$/i }));
+
+      expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
+      expect((trackSignupCtaClick as jest.Mock).mock.calls[0][0]).toEqual({ source: "app-header" });
+      expect(trackSigninCtaClick).not.toHaveBeenCalled();
+    });
+
+    it("mobile Sign up on /features tracks the mobile header source", async () => {
+      const user = userEvent.setup();
+      renderGuestHeader("/features");
+
+      await user.click(screen.getByTestId("mobile-menu-button"));
+      await user.click(await screen.findByTestId("mobile-nav-signup"));
+
+      expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
+      expect((trackSignupCtaClick as jest.Mock).mock.calls[0][0]).toEqual({ source: "app-header-mobile" });
+    });
+
+    // Intended change (#1762): the mobile menu lists the four home v2 links, Log in and Sign up.
+    it("mobile menu on /features lists Forecasts, Map, Tides and Cams with Log in and Sign up", async () => {
       const user = userEvent.setup();
       renderGuestHeader("/features");
 
@@ -953,7 +975,7 @@ describe("AppHeader", () => {
         ["Cams", "/cams"],
       ]);
       expect(screen.getByTestId("mobile-nav-login")).toBeInTheDocument();
-      expect(screen.queryByTestId("mobile-nav-signup")).not.toBeInTheDocument();
+      expect(screen.getByTestId("mobile-nav-signup")).toHaveTextContent("Sign up");
     });
 
     it("mobile Log in on /features keeps mobile header source and omits surface", async () => {
@@ -997,6 +1019,7 @@ describe("AppHeader", () => {
 
       expect(screen.getByTestId("loader-icon")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^log in$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^sign up$/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId("header-app-cta")).not.toBeInTheDocument();
     });
 
