@@ -25,6 +25,7 @@ jest.mock("@/hooks/use-cached-profile", () => ({
 
 jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({
   trackSignupCtaClick: jest.fn(),
+  trackSigninCtaClick: jest.fn(),
 }));
 
 jest.mock("@/lib/auth/auth-utils", () => ({
@@ -125,15 +126,31 @@ describe("UnifiedAuthModal", () => {
   });
 
   describe("Modal rendering", () => {
-    it("opens in signup mode on the first click of the beach header CTA", async () => {
+    // Intended change (#1762): the signed-out header has no sign-up button; its Log in opens the modal.
+    it("opens in login mode on the first click of the beach header Log in", async () => {
       const user = userEvent.setup();
       jest.mocked(useRoutePathname).mockReturnValue("/ca/huntington-beach/huntington-beach-pier");
       render(<AppHeader />);
 
-      await user.click(screen.getByRole("button", { name: /see your forecast/i }));
+      await user.click(screen.getByRole("button", { name: /^log in$/i }));
 
       const dialog = within(screen.getByRole("dialog"));
-      expect(dialog.getByText(/already have an account/i)).toBeVisible();
+      expect(dialog.getByRole("heading", { name: "Log in" })).toBeVisible();
+
+      await user.click(dialog.getByRole("button", { name: "Continue with Google" }));
+      expect(authEvents.trackLoginStarted).toHaveBeenCalledWith("google");
+      expect(authEvents.trackSignupStarted).not.toHaveBeenCalled();
+    });
+
+    it("opens in signup mode on the first click of the beach header Sign up", async () => {
+      const user = userEvent.setup();
+      jest.mocked(useRoutePathname).mockReturnValue("/ca/huntington-beach/huntington-beach-pier");
+      render(<AppHeader />);
+
+      await user.click(screen.getByRole("button", { name: /^sign up$/i }));
+
+      const dialog = within(screen.getByRole("dialog"));
+      expect(dialog.getByRole("heading", { name: "Sign up" })).toBeVisible();
 
       await user.click(dialog.getByRole("button", { name: "Continue with Google" }));
       expect(authEvents.trackSignupStarted).toHaveBeenCalledWith(
