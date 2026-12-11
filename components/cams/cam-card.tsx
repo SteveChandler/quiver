@@ -1,57 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MapPin } from "lucide-react";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
-import {
-  CAM_CARD_FALLBACK_IMAGE_URL,
-  getDisplayCamThumbnailUrls,
-} from "@/lib/media/cam-thumbnail";
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
-import { getProxiedImageUrl } from "@/lib/utils/image-utils";
+import { useCamPreviewImage } from "./use-cam-preview-image";
 
 interface CamCardProps {
   beach: CamBeachWithRegion;
 }
 
 export function CamCard({ beach }: CamCardProps) {
-  const fallbackImageUrl = beach.photo_url;
-  const thumbnailUrls = useMemo(
-    () =>
-      getDisplayCamThumbnailUrls({
-        cameraUrl: beach.camera_url,
-        thumbnailUrl: beach.thumbnail_url,
-        fallbackImageUrl,
-      }).filter((url) => url !== CAM_CARD_FALLBACK_IMAGE_URL),
-    [beach.camera_url, beach.thumbnail_url, fallbackImageUrl],
-  );
-  const [thumbnailIndex, setThumbnailIndex] = useState(0);
-  const [imgError, setImgError] = useState(false);
-  const imageRef = useRef<HTMLImageElement | null>(null);
-  const thumbnailUrl = thumbnailUrls[thumbnailIndex] ?? null;
-  const photoUrl = fallbackImageUrl ? getProxiedImageUrl(fallbackImageUrl) : null;
-  const showThumbnail = Boolean(thumbnailUrl) && !imgError;
-
-  const handleImageError = useCallback((): void => {
-    const nextIndex = thumbnailIndex + 1;
-    if (nextIndex < thumbnailUrls.length) {
-      setThumbnailIndex(nextIndex);
-      return;
-    }
-
-    setImgError(true);
-  }, [thumbnailIndex, thumbnailUrls.length]);
-
-  useEffect(() => {
-    if (!showThumbnail) return;
-
-    const image = imageRef.current;
-    if (!image?.complete || image.naturalWidth > 0) return;
-
-    handleImageError();
-  }, [handleImageError, showThumbnail, thumbnailUrl]);
+  const preview = useCamPreviewImage(beach);
+  const thumbnailUrl = preview.url;
+  const showThumbnail = thumbnailUrl !== null;
 
   const beachUrl = buildBeachUrl({
     slug: beach.slug,
@@ -82,13 +45,13 @@ export function CamCard({ beach }: CamCardProps) {
           <>
             <Image
               key={thumbnailUrl}
-              ref={imageRef}
+              ref={preview.imageRef}
               src={thumbnailUrl}
-              alt={thumbnailUrl === photoUrl ? `${beach.name} beach photo` : `${beach.name} live camera`}
+              alt={preview.alt}
               fill
               className="object-cover"
               sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              onError={handleImageError}
+              onError={preview.onError}
             />
             {/* Dark gradient overlay at bottom for beach name readability */}
             <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
