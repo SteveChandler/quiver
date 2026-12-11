@@ -139,7 +139,7 @@ describe("SMHI latest observations", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it.each([["1", 404, 5], ["8", 503, 5], ["8", 403, 4]] as const)(
+  it.each([["1", 404, 5], ["8", 403, 4]] as const)(
     "fails when parameter %s returns HTTP %i",
     async (parameter, status, calls) => {
       const fetchMock = mockParameter(parameter, new Response(null, { status }), new Response(null, { status }));
@@ -155,6 +155,20 @@ describe("SMHI latest observations", () => {
     },
   );
 
+  it("fails when parameter 8 returns HTTP 503", async () => {
+    const fetchMock = mockParameter("8", new Response(null, { status: 503 }), new Response(null, { status: 503 }));
+
+    await expect(runLatest()).resolves.toEqual([{
+      source: "smhi",
+      ok: false,
+      error: expect.stringContaining("HTTP 503"),
+      upstreamServerError: true,
+    }]);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(console.warn).toHaveBeenCalledWith("[WaveStations] smhi upstream error:", expect.stringContaining("HTTP 503"));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it("fails when a secondary parameter returns HTTP 503 and then HTTP 404", async () => {
     const fetchMock = mockParameter("10", new Response(null, { status: 503 }), new Response(null, { status: 404 }));
 
@@ -162,9 +176,11 @@ describe("SMHI latest observations", () => {
       source: "smhi",
       ok: false,
       error: expect.stringContaining("HTTP 503"),
+      upstreamServerError: true,
     }]);
     expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("[WaveStations] smhi upstream error:", expect.stringContaining("HTTP 503"));
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each([
