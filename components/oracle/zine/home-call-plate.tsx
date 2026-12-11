@@ -260,7 +260,7 @@ function ConditionStrip({
 }) {
   const cells = [
     {
-      label: "SWELL",
+      label: "SURF",
       icon: <DoodleWave size={26} />,
       big: waveHeight,
       ariaLabel: `Wave height ${waveHeight}`,

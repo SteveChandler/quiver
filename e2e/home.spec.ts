@@ -169,19 +169,19 @@ test.describe('Home Page - Layout', () => {
       }
     });
 
-    test('should display conditions stats (swell, tide, water) @smoke', async ({ page }) => {
+    test('should display conditions stats (surf, tide, water) @smoke', async ({ page }) => {
       const hero = page.locator('section[role="banner"]').first();
       const heroVisible = await isVisibleSafe(hero, { timeout: TIMEOUTS.medium });
 
       if (heroVisible) {
-        // SwellStat labels are uppercase: "SWELL", "TIDE", "WATER"
-        const swellLabel = hero.locator('text=/swell/i');
+        // Condition strip labels are uppercase: "SURF", "TIDE", "WATER"
+        const surfLabel = hero.getByText('SURF', { exact: true });
         const tideLabel = hero.locator('text=/tide/i');
         const waterLabel = hero.locator('text=/water/i');
 
-        const swellVisible = await isVisibleSafe(swellLabel.first(), { timeout: TIMEOUTS.short });
-        if (swellVisible) {
-          await expect(swellLabel.first()).toBeVisible();
+        const surfVisible = await isVisibleSafe(surfLabel.first(), { timeout: TIMEOUTS.short });
+        if (surfVisible) {
+          await expect(surfLabel.first()).toBeVisible();
           await expect(tideLabel.first()).toBeVisible();
           await expect(waterLabel.first()).toBeVisible();
         }
