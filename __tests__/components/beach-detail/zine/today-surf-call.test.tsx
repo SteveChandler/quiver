@@ -148,6 +148,54 @@ describe("TodaySurfCall", () => {
     expect(screen.getByText("Skip it")).toBeInTheDocument();
     expect(screen.queryByText("NO")).not.toBeInTheDocument();
   });
+
+  it("says TOO BIG under a skip that the size limit made, as the reason does", () => {
+    render(
+      <TodaySurfCall
+        beach={createMockBeach({ name: "Cardiff Reef" })}
+        surfCallReport={{
+          verdict: "NO",
+          score: null,
+          bestWindowStart: null,
+          bestWindowEnd: null,
+          waveHeight: "4.1 ft",
+          whySentence: "Above the beginner limit.",
+          tiers: null,
+          userTier: "beginner",
+          waveHeightExceedsSkill: true,
+          updatedAt: "2026-12-11T18:32:00.000Z",
+        } as any}
+      />,
+    );
+
+    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expect(screen.getByText("TOO BIG")).toBeInTheDocument();
+    expect(screen.getByText("Above the beginner limit.")).toBeInTheDocument();
+    expect(screen.queryByText("WAIT FOR SWELL")).not.toBeInTheDocument();
+  });
+
+  it("keeps WAIT FOR SWELL under a small-surf skip", () => {
+    render(
+      <TodaySurfCall
+        beach={createMockBeach({ name: "Seaside Reef" })}
+        surfCallReport={{
+          verdict: "NO",
+          score: 22,
+          bestWindowStart: null,
+          bestWindowEnd: null,
+          waveHeight: "0.5 ft",
+          whySentence: "Flat.",
+          tiers: null,
+          userTier: "beginner",
+          updatedAt: "2026-12-11T18:32:00.000Z",
+        } as any}
+      />,
+    );
+
+    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expect(screen.getByText("WAIT FOR SWELL")).toBeInTheDocument();
+    expect(screen.queryByText("TOO BIG")).not.toBeInTheDocument();
+  });
 });
 
 
