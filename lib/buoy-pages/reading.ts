@@ -7,6 +7,7 @@
 import type { WaveObservationValues } from "@/lib/services/wave-stations/types";
 import { compassPoint, formatHeightFt, formatPeriod, metersToFeetRounded } from "./format";
 import type { HeightTrend } from "./series";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 /** Below this the buoy is close to flat (about 1 ft). */
 const FLAT_BELOW_M = 0.3;
@@ -36,10 +37,6 @@ function describePeriodClass(seconds: number): string {
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function finite(value: number | null | undefined): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 /** "3.3 ft [of noun] at 14 s from the W", leaving out parts the buoy did not send. */
@@ -86,14 +83,14 @@ export function buildReadingSentence(
   observation: ReadingInput | null,
   trend: HeightTrend | null,
 ): string | null {
-  if (!observation || !finite(observation.wave_height_m)) return null;
+  if (!observation || !isFiniteNumber(observation.wave_height_m)) return null;
   const sentences: string[] = [];
   const hs = observation.wave_height_m;
 
   if (hs < FLAT_BELOW_M) {
     sentences.push(`Close to flat at the buoy: ${formatHeightFt(hs)} of total wave height.`);
-  } else if (finite(observation.swell_height_m) && finite(observation.wind_wave_height_m)) {
-    const swellKind = finite(observation.swell_period_s)
+  } else if (isFiniteNumber(observation.swell_height_m) && isFiniteNumber(observation.wind_wave_height_m)) {
+    const swellKind = isFiniteNumber(observation.swell_period_s)
       ? describePeriodClass(observation.swell_period_s)
       : "swell";
     const swellArgs = [observation.swell_height_m, observation.swell_period_s, observation.swell_direction_deg] as const;
@@ -112,7 +109,7 @@ export function buildReadingSentence(
       sentences.push(`Wind waves lead: ${component(...windArgs)}, over ${component(...swellArgs, swellKind)}.`);
     }
   } else {
-    const kind = finite(observation.dominant_period_s)
+    const kind = isFiniteNumber(observation.dominant_period_s)
       ? describePeriodClass(observation.dominant_period_s)
       : "waves";
     sentences.push(

@@ -385,20 +385,9 @@ describe("Sitemap Generation", () => {
       expect(route).not.toBeUndefined();
     });
 
-    it("leaves /download out when the v2 home page is on, and nothing else", async () => {
-      const flag = "NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED";
-      const before = process.env[flag];
-      const withFlagOff = (await sitemap()).map((route) => route.url);
-      process.env[flag] = "true";
-      try {
-        const withFlagOn = (await sitemap()).map((route) => route.url);
-        expect(withFlagOff).toContain(`${baseUrl}/download`);
-        expect(withFlagOn).not.toContain(`${baseUrl}/download`);
-        expect(withFlagOn).toEqual(withFlagOff.filter((url) => url !== `${baseUrl}/download`));
-      } finally {
-        if (before === undefined) delete process.env[flag];
-        else process.env[flag] = before;
-      }
+    it("leaves /download out (it redirects to /)", async () => {
+      const urls = (await sitemap()).map((route) => route.url);
+      expect(urls).not.toContain(`${baseUrl}/download`);
     });
 
     it("includes indexable public routes and keeps campaign routes out", async () => {
@@ -407,9 +396,6 @@ describe("Sitemap Generation", () => {
         result.map((route) => [route.url, route] as const),
       );
 
-      expect(routesByUrl.get(`${baseUrl}/download`)?.lastModified).toBe(
-        "2026-07-15",
-      );
       expect(routesByUrl.get(`${baseUrl}/android-beta`)?.lastModified).toBe(
         "2026-07-22",
       );
@@ -684,6 +670,62 @@ describe("Sitemap Generation", () => {
       },
     );
 
+    it("lists tide and water-temp pages of 1- and 2-beach cities by the page rule", async () => {
+      const smallCity = (city: string, beachCount: number) => ({
+        city,
+        state: "OR",
+        country: "USA",
+        beachCount,
+        hasBeginnerBeaches: true,
+        hasLeastCrowdedBeaches: true,
+        hasEditorialContent: false,
+        hasTideData: true,
+        hasWaterTempData: true,
+      });
+      // Oregon here has 20+ beaches, so the 1-beach city is not in a thin state.
+      (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [
+          smallCity("Arch Cape", 1),
+          smallCity("Bandon", 2),
+          smallCity("Lincoln City", 20),
+        ],
+      });
+
+      const urls = (await buildIntentRoutes(new Map())).map((route) => route.url);
+
+      expect(urls).toEqual(
+        expect.arrayContaining([
+          `${baseUrl}/tide/arch-cape`,
+          `${baseUrl}/water-temp/arch-cape`,
+          `${baseUrl}/tide/bandon`,
+          `${baseUrl}/water-temp/bandon`,
+        ]),
+      );
+      expect(urls).not.toContain(`${baseUrl}/beginner/arch-cape`);
+      expect(urls).not.toContain(`${baseUrl}/beginner/bandon`);
+    });
+
+    it("keeps a small city's tide page out when it has no tide data", async () => {
+      (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [{
+          city: "Bandon",
+          state: "OR",
+          country: "USA",
+          beachCount: 2,
+          hasEditorialContent: false,
+          hasTideData: false,
+          hasWaterTempData: true,
+        }],
+      });
+
+      const urls = (await buildIntentRoutes(new Map())).map((route) => route.url);
+
+      expect(urls).not.toContain(`${baseUrl}/tide/bandon`);
+      expect(urls).toContain(`${baseUrl}/water-temp/bandon`);
+    });
+
     it("still withholds a beginner city page with no editorial row", async () => {
       (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
         success: true,
@@ -723,7 +765,8 @@ describe("Sitemap Generation", () => {
       });
       (getAllBeachLocations as jest.Mock).mockResolvedValue({
         success: true,
-        data: [{ city: "Jacksonville", state: "FL", country: "USA", beachCount: 3 }],
+        // Two beaches: below the data rule, so the city page stays unproven.
+        data: [{ city: "Jacksonville", state: "FL", country: "USA", beachCount: 2 }],
       });
 
       const result = await sitemap();
@@ -794,6 +837,31 @@ describe("Sitemap Generation", () => {
       expect(urls.has(`${baseUrl}/water-temp/santa-cruz`)).toBe(true);
       expect(urls.has(`${baseUrl}/longboard/san-diego`)).toBe(true);
       expect(urls.has(`${baseUrl}/best-time-to-surf/la-jolla`)).toBe(true);
+      expect(urls.has(`${baseUrl}/ca/san-diego`)).toBe(true);
+    });
+
+    it("includes a metro-slug city hub with exactly one beach under the data rule", async () => {
+      (getReviewedCityEditorialContent as jest.Mock).mockResolvedValue([]);
+      (getBeaches as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [{
+          id: "san-diego-beach",
+          slug: "unproven-san-diego-break",
+          city: "San Diego",
+          state: "CA",
+          country: "USA",
+          description: "Substantive local beach content.",
+          wave_tips: "Use the forecast before choosing the peak.",
+        }],
+      });
+      (getAllBeachLocations as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [{ city: "San Diego", state: "CA", country: "USA", beachCount: 1 }],
+      });
+
+      const result = await sitemap();
+      const urls = new Set(result.map((route) => route.url));
+
       expect(urls.has(`${baseUrl}/ca/san-diego`)).toBe(true);
     });
 
@@ -1017,7 +1085,7 @@ describe("Sitemap Generation", () => {
       expect(result.find((r) => r.url === `${baseUrl}/longboard/cocoa-beach`)).not.toBeUndefined();
     });
 
-    it("should exclude single-beach city intent routes in large states", async () => {
+    it("should exclude single-beach city editorial intent routes in large states", async () => {
       (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
         success: true,
         data: [
@@ -1031,13 +1099,15 @@ describe("Sitemap Generation", () => {
 
       const result = await sitemap();
 
-      // Single-beach city in large state → excluded even with editorial content
-      expect(result.find((r) => r.url === `${baseUrl}/tide/tiny-cove`)).toBeUndefined();
+      // Single-beach city in large state → editorial intents excluded even with editorial content
+      expect(result.find((r) => r.url === `${baseUrl}/dawn-patrol/tiny-cove`)).toBeUndefined();
+      // Tide pages follow the page rule (data, not beach count)
+      expect(result.find((r) => r.url === `${baseUrl}/tide/tiny-cove`)).not.toBeUndefined();
       // Multi-beach cities still included
-      expect(result.find((r) => r.url === `${baseUrl}/tide/san-diego`)).not.toBeUndefined();
+      expect(result.find((r) => r.url === `${baseUrl}/dawn-patrol/san-diego`)).not.toBeUndefined();
     });
 
-    it("should exclude single-beach city intent routes without editorial content", async () => {
+    it("should exclude single-beach city editorial intent routes without editorial content", async () => {
       (getAllCitiesWithBeachSkills as jest.Mock).mockResolvedValue({
         success: true,
         data: [
@@ -1050,10 +1120,12 @@ describe("Sitemap Generation", () => {
 
       const result = await sitemap();
 
-      // No editorial → excluded
-      expect(result.find((r) => r.url === `${baseUrl}/tide/no-content-beach`)).toBeUndefined();
+      // No editorial → editorial intents excluded
+      expect(result.find((r) => r.url === `${baseUrl}/dawn-patrol/no-content-beach`)).toBeUndefined();
+      // Tide pages follow the page rule (data, not editorial content)
+      expect(result.find((r) => r.url === `${baseUrl}/tide/no-content-beach`)).not.toBeUndefined();
       // Has editorial in thin state → included
-      expect(result.find((r) => r.url === `${baseUrl}/tide/quality-beach`)).not.toBeUndefined();
+      expect(result.find((r) => r.url === `${baseUrl}/dawn-patrol/quality-beach`)).not.toBeUndefined();
     });
 
     it("should exclude non-US cities from intent routes", async () => {

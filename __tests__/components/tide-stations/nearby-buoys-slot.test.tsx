@@ -33,13 +33,17 @@ describe("NearbyBuoysSlot on tide station pages", () => {
     expect(screen.queryByText(/ft|seconds|\bs\b/)).toBeNull();
   });
 
-  it("renders nothing when the wave catalogue is not migrated yet", async () => {
+  it("logs and renders nothing when the nearby RPC is missing", async () => {
     const missing = Object.assign(new Error("getNearbyStations: Could not find the function public.get_nearby_wave_stations"), {
       code: "PGRST202",
     });
     (getNearbyStations as jest.Mock).mockRejectedValue(missing);
+    const warn = jest.spyOn(console, "warn");
 
     await expect(renderSlot()).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith("Nearby buoys for tide station failed", { message: missing.message });
+    warn.mockRestore();
+    expectConsoleWarnings([/Nearby buoys for tide station failed/]);
   });
 
   it("logs and renders nothing on any other read failure", async () => {

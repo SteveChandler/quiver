@@ -160,6 +160,7 @@ import {
   formatWaveHeightRange,
   formatWindSpeed,
 } from "@/lib/formatters/surf-data";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 // Mapbox CSS is imported globally in app/globals.css
 
@@ -346,10 +347,6 @@ interface MapSpotConditionsContext {
   recommendationLabelMap: Map<string, RecommendationLabel>;
   displaySwellMap: Map<string, DisplaySwell>;
   isCalibratedMap: Map<string, boolean>;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function mapSpotConditions(

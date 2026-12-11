@@ -571,6 +571,95 @@ describe("SEO Meta Builder", () => {
       });
     });
 
+    describe("beaches whose short names collide", () => {
+      const collidingPairs = [
+        {
+          plain: { name: "Mission Beach", slug: "mission-beach", city: "San Diego", state: "CA" },
+          other: { name: "Mission Beach (Central)", slug: "mission-beach-central", city: "San Diego", state: "CA" },
+          height: "4-5 ft",
+        },
+        {
+          plain: { name: "1st Street Jetty", slug: "1st-street-jetty-ocean-city-nj", city: "Ocean City", state: "NJ" },
+          other: { name: "1st Street Jetty (Virginia Beach)", slug: "1st-street-jetty-virginia-beach-va", city: "Virginia Beach", state: "VA" },
+          height: "1-2 ft",
+        },
+        {
+          plain: { name: "Seaside Cove", slug: "seaside-cove", city: "Seaside", state: "OR" },
+          other: { name: "Seaside Cove (Oregon)", slug: "seaside-cove-oregon-seaside-or", city: "Seaside", state: "OR" },
+          height: "13-14 ft",
+        },
+        {
+          plain: { name: "Ocean Shores", slug: "ocean-shores", city: "Ocean Shores", state: "WA" },
+          other: { name: "Ocean Shores / North Beaches", slug: "ocean-shores-north-beaches", city: "Ocean Shores", state: "WA" },
+          height: "12-13 ft",
+        },
+      ];
+
+      it.each(collidingPairs)("gives $plain.name and $other.name different titles at the same height", ({ plain, other, height }) => {
+        const plainTitle = buildDynamicBeachMetadata({ beach: plain, forecast: { wave_height: height } }).title;
+        const otherTitle = buildDynamicBeachMetadata({ beach: other, forecast: { wave_height: height } }).title;
+
+        expect(plainTitle).not.toBe(otherTitle);
+      });
+
+      it.each([
+        ["mission-beach-central", "Mission Beach (Central)", "San Diego", "CA", "4-5 ft", "Mission Beach (Central): 4-5 ft Surf Report"],
+        ["1st-street-jetty-ocean-city-nj", "1st Street Jetty", "Ocean City", "NJ", "1-2 ft", "1st Street Jetty (Ocean City): 1-2 ft Surf Report"],
+        ["1st-street-jetty-virginia-beach-va", "1st Street Jetty (Virginia Beach)", "Virginia Beach", "VA", "1-2 ft", "1st Street Jetty Virginia Beach: 1-2 ft Surf Report"],
+        ["seaside-cove-oregon-seaside-or", "Seaside Cove (Oregon)", "Seaside", "OR", "13-14 ft", "Seaside Cove (Oregon): 13-14 ft Surf Report"],
+        ["ocean-shores-north-beaches", "Ocean Shores / North Beaches", "Ocean Shores", "WA", "12-13 ft", "Ocean Shores / North Beaches: 12-13 ft Surf Report"],
+      ])("titles %s with its place words", (slug, name, city, state, height, expected) => {
+        const result = buildDynamicBeachMetadata({ beach: { name, slug, city, state }, forecast: { wave_height: height } });
+
+        expect(result.title).toBe(expected);
+        expect(result.title.length).toBeLessThanOrEqual(51);
+      });
+
+      it("keeps a two-digit height on the Virginia Beach title without cutting a word", () => {
+        const result = buildDynamicBeachMetadata({
+          beach: { name: "1st Street Jetty (Virginia Beach)", slug: "1st-street-jetty-virginia-beach-va", city: "Virginia Beach", state: "VA" },
+          forecast: { wave_height: "10-12 ft" },
+        });
+
+        expect(result.title).toBe("1st Street Jetty Virginia Beach: 10-12 ft Surf Report");
+      });
+
+      it("keeps the place words in the no-forecast title", () => {
+        const central = buildDynamicBeachMetadata({
+          beach: { name: "Mission Beach (Central)", slug: "mission-beach-central", city: "San Diego", state: "CA" },
+          forecast: null,
+        });
+        const virginia = buildDynamicBeachMetadata({
+          beach: { name: "1st Street Jetty (Virginia Beach)", slug: "1st-street-jetty-virginia-beach-va", city: "Virginia Beach", state: "VA" },
+          forecast: null,
+        });
+
+        expect(central.title).toBe("Mission Beach (Central) Surf Report & Forecast");
+        expect(virginia.title).toBe("1st Street Jetty Virginia Beach Surf Report");
+      });
+
+      it("keeps \"& Forecast\" on a collision title that is exactly 51 characters", () => {
+        const result = buildDynamicBeachMetadata({
+          beach: { name: "Ocean Shores / North Beaches", slug: "ocean-shores-north-beaches", city: "Ocean Shores", state: "WA" },
+          forecast: null,
+        });
+
+        expect(result.title).toBe("Ocean Shores / North Beaches Surf Report & Forecast");
+        expect(result.title.length).toBe(51);
+      });
+
+      it.each([
+        ["Mission Beach", "mission-beach", "San Diego", "CA", "4-5 ft", "Mission Beach: 4-5 ft Surf Report & Forecast | CA"],
+        ["Seaside Cove", "seaside-cove", "Seaside", "OR", "13-14 ft", "Seaside Cove: 13-14 ft Surf Report & Forecast | OR"],
+        ["Ocean Shores", "ocean-shores", "Ocean Shores", "WA", "12-13 ft", "Ocean Shores: 12-13 ft Surf Report & Forecast | WA"],
+        ["Diamond Head (Cliffs)", "diamond-head-cliffs", "Honolulu", "HI", "3-4 ft", "Diamond Head: 3-4 ft Surf Report & Forecast | HI"],
+      ])("keeps the current title for %s", (name, slug, city, state, height, expected) => {
+        const result = buildDynamicBeachMetadata({ beach: { name, slug, city, state }, forecast: { wave_height: height } });
+
+        expect(result.title).toBe(expected);
+      });
+    });
+
     describe("Fix 2: description improvements", () => {
       it("forecast description uses the surf report and forecast template", () => {
         const result = buildDynamicBeachMetadata({

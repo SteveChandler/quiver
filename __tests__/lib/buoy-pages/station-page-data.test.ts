@@ -4,7 +4,7 @@
 
 import { createFixtureSource } from "@/lib/buoy-pages/dev-fixture-source";
 import { loadAreaHub, loadRootHub, mapPins } from "@/lib/buoy-pages/hub-data";
-import { isMissingCatalogueError, type BuoyPageSource } from "@/lib/buoy-pages/source";
+import type { BuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage, resolveStationSlug, withinNearbyRadius } from "@/lib/buoy-pages/station-page-data";
 import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
 import type { WaveStationRow } from "@/lib/services/wave-stations/types";
@@ -206,7 +206,7 @@ describe("loadStationPage", () => {
     await expect(loadStationPage(source(), "9414750-alameda-ca-aamc1", NOW)).resolves.toEqual({ kind: "not-found" });
   });
 
-  it("treats a catalogue that is not migrated yet as not found", async () => {
+  it("rethrows a missing catalogue table instead of answering 404", async () => {
     const missing = source({
       getStationBySlug: async () => {
         throw MISSING_TABLE;
@@ -215,7 +215,7 @@ describe("loadStationPage", () => {
         throw MISSING_TABLE;
       },
     });
-    await expect(loadStationPage(missing, "torrey-pines-outer-ca-46225", NOW)).resolves.toEqual({ kind: "not-found" });
+    await expect(loadStationPage(missing, "torrey-pines-outer-ca-46225", NOW)).rejects.toThrow(/Could not find the table/);
   });
 
   it("rethrows other read errors so ISR keeps the last good page", async () => {
@@ -358,13 +358,13 @@ describe("hubs", () => {
     await expect(loadAreaHub(source(), "us", "ak", NOW)).resolves.toBeNull();
   });
 
-  it("returns null for the root hub when the catalogue is missing", async () => {
+  it("rethrows a missing catalogue table for the root hub", async () => {
     const missing = source({
       listStations: async () => {
         throw new Error("listStations: relation \"public.wave_stations\" does not exist");
       },
     });
-    await expect(loadRootHub(missing, NOW)).resolves.toBeNull();
+    await expect(loadRootHub(missing, NOW)).rejects.toThrow(/does not exist/);
   });
 
   it("lists countries without assuming the US", async () => {
@@ -383,23 +383,3 @@ describe("hubs", () => {
   });
 });
 
-describe("isMissingCatalogueError", () => {
-  const withCode = (message: string, code: string) => Object.assign(new Error(message), { code });
-
-  it("matches a missing catalogue table or RPC only", () => {
-    expect(isMissingCatalogueError(MISSING_TABLE)).toBe(true);
-    expect(isMissingCatalogueError(withCode(MISSING_TABLE.message, "PGRST205"))).toBe(true);
-    expect(isMissingCatalogueError(new Error('relation "public.wave_stations" does not exist'))).toBe(true);
-    expect(
-      isMissingCatalogueError(withCode("getNearbyStations: Could not find the function public.get_nearby_wave_stations", "PGRST202")),
-    ).toBe(true);
-  });
-
-  it("does not hide a missing column, another table or a transient failure", () => {
-    const column = "listStations: Could not find the 'region' column of 'wave_stations' in the schema cache";
-    expect(isMissingCatalogueError(new Error(column))).toBe(false);
-    expect(isMissingCatalogueError(withCode(column, "PGRST204"))).toBe(false);
-    expect(isMissingCatalogueError(withCode("Could not find the table 'public.beaches' in the schema cache", "PGRST205"))).toBe(false);
-    expect(isMissingCatalogueError(new Error("fetch failed"))).toBe(false);
-  });
-});

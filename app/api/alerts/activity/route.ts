@@ -7,7 +7,7 @@ import {
 } from "@/lib/middleware/api-wrappers";
 import { majorSwellSurfWindowSchema } from "@/lib/notifications/types/major-swell";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
-import { isRecord } from "@/lib/utils/guards";
+import { finiteNumberOrNull, isRecord } from "@/lib/utils/guards";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,10 +65,6 @@ function parseDays(rawDays: string | null): number {
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
-
-function finiteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function firstMatch(data: Record<string, unknown>): Record<string, unknown> | null {
@@ -237,7 +233,7 @@ function normalizeActivityItem(row: NotificationRow): AlertActivityItem {
       "window_local",
       "display_time_label",
     ]),
-    score: canonical.state === "no" ? null : finiteNumber(data.score),
+    score: canonical.state === "no" ? null : finiteNumberOrNull(data.score),
     read_at: row.read_at,
     created_at: row.created_at,
     ...(watched && nonEmptyString(data.category)

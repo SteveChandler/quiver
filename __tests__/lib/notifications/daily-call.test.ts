@@ -50,6 +50,12 @@ describe("dailyCallPayloadSchema", () => {
     expect(parseDailyCallPayload(validPayload)).toEqual(validPayload);
   });
 
+  it("parses a payload with and without body_version, and keeps it when present", () => {
+    expect(parseDailyCallPayload(validPayload)).not.toHaveProperty("body_version");
+    expect(parseDailyCallPayload({ ...validPayload, body_version: "v2" })).toEqual({ ...validPayload, body_version: "v2" });
+    expect(() => parseDailyCallPayload({ ...validPayload, body_version: "" })).toThrow();
+  });
+
   it("rejects titles over 40 Unicode characters", () => {
     expect(() =>
       parseDailyCallPayload({ ...validPayload, title: "x".repeat(41) }),

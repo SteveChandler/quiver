@@ -1,8 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { fetchWaterTemperature } from "@/lib/services/noaa-coops/api-client";
 import { getStationDistanceKm } from "@/lib/services/noaa-coops/station-resolver";
 import { COOPS_STATION_DETAILS } from "@/lib/services/noaa-coops/constants/station-coordinates";
+import { COOPS_WATER_TEMP_FALLBACKS } from "@/lib/services/noaa-coops/constants/water-temp-fallbacks";
+import { isWaterTempStationFallbackEnabled } from "@/lib/flags/water-temp-station-fallback";
+import { NDBC_WATER_TEMP_BUOYS } from "@/lib/services/noaa-coops/constants/water-temp-buoys";
+import { isWaterTempNdbcBuoyEnabled } from "@/lib/flags/water-temp-ndbc-buoy";
 import type { Coordinates } from "@/lib/types/coordinates";
 import { bearingFromTo, calculateDistance } from "@/lib/utils/distance-utils";
 import { getNearestTideStation } from "@/lib/services/noaa-tide-service";
@@ -221,7 +226,7 @@ export class EnhancedForecastService {
         // Note: NDBC buoy fetch was removed — it picked a random buoy (no geographic
         // filtering) so its wave/temp data was incorrect for non-local beaches.
         // Water temp is now sourced from IOOS; wave data from CDIP + WaveWatch.
-        const [waveData, tideData, weatherData, cdipData, ioosWaterTempResult, coopsWaterTempResult, cloudCoverData] =
+        const [waveData, tideData, weatherData, cdipData, ioosWaterTempResult, coopsWaterTempResult, ndbcWaterTempResult, cloudCoverData] =
           await Promise.allSettled([
             this.fetchWaveDataWithRetry(beach),
             this.fetchTidalDataWithRetry(beach),
@@ -229,6 +234,7 @@ export class EnhancedForecastService {
             this.fetchCDIPDataWithRetry(beach),
             this.fetchIOOSWaterTemp(beach),
             this.fetchCOOPSWaterTemp(beach),
+            this.fetchNDBCWaterTemp(beach),
             fetchHourlyCloudCover(beach.lat, beach.lon, 14),
           ]);
         // Process results and handle failures gracefully
@@ -243,6 +249,7 @@ export class EnhancedForecastService {
           cdipData: cdipData.status === "fulfilled" ? cdipData.value.data : null,
           ioosWaterTemperature: ioosWaterTempResult.status === "fulfilled" ? ioosWaterTempResult.value : null,
           coopsWaterTemperature: coopsWaterTempResult.status === "fulfilled" ? coopsWaterTempResult.value : null,
+          ndbcWaterTemperature: ndbcWaterTempResult.status === "fulfilled" ? ndbcWaterTempResult.value : null,
           nowcastAnchor,
           southOcSanoShadowZoneSnapshot,
           buildAnchorAt,
@@ -282,6 +289,11 @@ export class EnhancedForecastService {
           logError(coopsWaterTempResult.reason, {
             beachId: beach.id,
             dataSource: "coops_water_temp",
+          });
+        if (ndbcWaterTempResult.status === "rejected")
+          logError(ndbcWaterTempResult.reason, {
+            beachId: beach.id,
+            dataSource: "ndbc_water_temp",
           });
         // Process and combine all data sources
         const forecasts = await this.combineDataSources(processedData);
@@ -600,58 +612,145 @@ export class EnhancedForecastService {
 
   /**
    * Fetch the latest CO-OPS water temperature for a beach.
-   * Uses the CO-OPS station resolver to find the mapped station,
-   * then fetches the latest water_temperature reading.
+   * Reads the tide station from the CO-OPS resolver, then, when it gives no
+   * reading, each station COOPS_WATER_TEMP_FALLBACKS lists for it.
    */
   private async fetchCOOPSWaterTemp(beach: Beach): Promise<WaterTempObservation | null> {
     const { lat, lon } = beach;
     if (lat == null || lon == null) return null;
     if (!hasNoaaTideCoverage(beach)) return null;
 
-    const stationId = this.dataSourceManager
+    const tideStationId = this.dataSourceManager
       .getCOOPSService()
       .getStationForLocation(beach.name, lat, lon);
+    // The tide station can lack a water sensor or lose it for weeks (Newport Bay
+    // Entrance, Golden Gate); without a next station the row fell to the estimate.
+    const stationIds = isWaterTempStationFallbackEnabled()
+      ? [tideStationId, ...(COOPS_WATER_TEMP_FALLBACKS[tideStationId] ?? [])]
+      : [tideStationId];
 
-    // Past its name matches the resolver falls back to the nearest region at
-    // any range: Scorpion Bay (San Juanico) resolves to San Diego, 850 km
-    // north. A station too far away to share this beach's water is no reading.
-    const stationKm = getStationDistanceKm(stationId, lat, lon);
-    if (stationKm === null || stationKm > EnhancedForecastService.COOPS_WATER_TEMP_MAX_KM) {
+    for (const stationId of stationIds) {
+      // Past its name matches the resolver falls back to the nearest region at
+      // any range: Scorpion Bay (San Juanico) resolves to San Diego, 850 km
+      // north. A station too far away to share this beach's water is no reading.
+      const stationKm = getStationDistanceKm(stationId, lat, lon);
+      if (stationKm === null || stationKm > EnhancedForecastService.COOPS_WATER_TEMP_MAX_KM) {
+        log.debug(
+          `CO-OPS station ${stationId} is ${stationKm === null ? "unlocated" : `${Math.round(stationKm)} km`} from ${beach.name}, skipping water temp`
+        );
+        continue;
+      }
+
+      // fetchWaterTemperature returns null on a request error, so a timeout also
+      // moves on to the next station; only a throw from elsewhere rejects here.
+      const observation = await withRetry(() => this.readCOOPSWaterTemp(beach, stationId, stationKm));
+      if (observation) return observation;
+    }
+    return null;
+  }
+
+  private async readCOOPSWaterTemp(
+    beach: Beach,
+    stationId: string,
+    stationKm: number,
+  ): Promise<WaterTempObservation | null> {
+    const result = await fetchWaterTemperature(stationId);
+
+    if (!result) {
+      return null;
+    }
+
+    // Staleness check
+    const observedAtMs = new Date(result.observedAt).getTime();
+    const obsAge = Date.now() - observedAtMs;
+    const stalenessMs =
+      EnhancedForecastService.COOPS_STALENESS_HOURS * 60 * 60 * 1000;
+    if (obsAge > stalenessMs) {
       log.debug(
-        `CO-OPS station ${stationId} is ${stationKm === null ? "unlocated" : `${Math.round(stationKm)} km`} from ${beach.name}, skipping water temp`
+        `CO-OPS water temp for ${beach.name} from ${stationId} is stale (${Math.round(obsAge / 3600000)}h old), skipping`
       );
       return null;
     }
 
+    const station = COOPS_STATION_DETAILS[stationId];
+    return {
+      tempC: result.tempC,
+      station: {
+        water_temp_station_id: stationId,
+        ...(station?.name && { water_temp_station_name: station.name }),
+        ...getWaterTempStationLocation(beach, station, stationKm),
+        ...(Number.isFinite(observedAtMs) && {
+          water_temp_observed_at: new Date(observedAtMs).toISOString(),
+        }),
+      },
+    };
+  }
+
+  /** Maximum age (in hours) for an NDBC buoy water temperature to be considered valid */
+  private static readonly NDBC_STALENESS_HOURS = 48;
+
+  /**
+   * Fetch the latest water temperature from the NDBC buoy that
+   * NDBC_WATER_TEMP_BUOYS maps to this beach's tide station. Reads the
+   * wave_station_observations row the buoy pages show; name, place and time
+   * come from that one station and row.
+   */
+  private async fetchNDBCWaterTemp(beach: Beach): Promise<WaterTempObservation | null> {
+    const { lat, lon } = beach;
+    if (lat == null || lon == null) return null;
+    if (!isWaterTempNdbcBuoyEnabled() || !hasNoaaTideCoverage(beach)) return null;
+
+    const tideStationId = this.dataSourceManager
+      .getCOOPSService()
+      .getStationForLocation(beach.name, lat, lon);
+    const buoy = NDBC_WATER_TEMP_BUOYS[tideStationId];
+    if (!buoy) return null;
+
     return withRetry(async () => {
-      const result = await fetchWaterTemperature(stationId);
+      // wave_stations is not in the generated types (lib/services/wave-stations reads it untyped too).
+      const supabase = (await createSupabaseServiceRoleClient()) as unknown as SupabaseClient;
+      const stationKey = `ndbc:${buoy.stationId}`;
+      const stalenessMs = EnhancedForecastService.NDBC_STALENESS_HOURS * 60 * 60 * 1000;
+      const cutoff = new Date(Date.now() - stalenessMs).toISOString();
 
-      if (!result) {
+      const [stationResult, obsResult] = await Promise.all([
+        supabase.from("wave_stations").select("name, lat, lon").eq("id", stationKey).maybeSingle(),
+        supabase
+          .from("wave_station_observations")
+          .select("water_temp_c, observed_at")
+          .eq("station_id", stationKey)
+          .not("water_temp_c", "is", null)
+          .gte("observed_at", cutoff)
+          .order("observed_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      // A failed read is an error for logError, not "no buoy reading".
+      if (stationResult.error) throw new Error(`wave_stations read failed: ${stationResult.error.message}`);
+      if (obsResult.error) throw new Error(`wave_station_observations read failed: ${obsResult.error.message}`);
+
+      const station = stationResult.data as { name: string | null; lat: number; lon: number } | null;
+      const obs = obsResult.data as { water_temp_c: number; observed_at: string } | null;
+      if (!station || !obs) return null;
+
+      const coordinates = { lat: Number(station.lat), lon: Number(station.lon) };
+      const km = calculateDistance({ lat, lon }, coordinates, "km");
+      if (!Number.isFinite(km) || km > buoy.maxKm) {
+        log.debug(`NDBC buoy ${buoy.stationId} is ${Math.round(km)} km from ${beach.name}, past its ${buoy.maxKm} km cap`);
         return null;
       }
 
-      // Staleness check
-      const observedAtMs = new Date(result.observedAt).getTime();
-      const obsAge = Date.now() - observedAtMs;
-      const stalenessMs =
-        EnhancedForecastService.COOPS_STALENESS_HOURS * 60 * 60 * 1000;
-      if (obsAge > stalenessMs) {
-        log.debug(
-          `CO-OPS water temp for ${beach.name} is stale (${Math.round(obsAge / 3600000)}h old), skipping`
-        );
-        return null;
-      }
+      const tempC = Number(obs.water_temp_c);
+      const observedAtMs = new Date(obs.observed_at).getTime();
+      if (!Number.isFinite(tempC) || !Number.isFinite(observedAtMs)) return null;
 
-      const station = COOPS_STATION_DETAILS[stationId];
       return {
-        tempC: result.tempC,
+        tempC,
         station: {
-          water_temp_station_id: stationId,
-          ...(station?.name && { water_temp_station_name: station.name }),
-          ...getWaterTempStationLocation(beach, station, stationKm),
-          ...(Number.isFinite(observedAtMs) && {
-            water_temp_observed_at: new Date(observedAtMs).toISOString(),
-          }),
+          water_temp_station_id: buoy.stationId,
+          ...(station.name && { water_temp_station_name: station.name }),
+          ...getWaterTempStationLocation(beach, coordinates, km),
+          water_temp_observed_at: new Date(observedAtMs).toISOString(),
         },
       };
     });
@@ -670,6 +769,7 @@ export class EnhancedForecastService {
     cdipData,
     ioosWaterTemperature,
     coopsWaterTemperature,
+    ndbcWaterTemperature,
     nowcastAnchor,
     southOcSanoShadowZoneSnapshot,
     buildAnchorAt,
@@ -683,6 +783,7 @@ export class EnhancedForecastService {
     cdipData: CDIPBuoyData | null;
     ioosWaterTemperature: WaterTempObservation | null;
     coopsWaterTemperature: WaterTempObservation | null;
+    ndbcWaterTemperature: WaterTempObservation | null;
     nowcastAnchor: NowcastAnchor | null;
     southOcSanoShadowZoneSnapshot: SouthOcSanoShadowZoneSnapshot | null;
     buildAnchorAt: Date | null;
@@ -711,9 +812,11 @@ export class EnhancedForecastService {
       cdipData,
       ioosWaterTempC: ioosWaterTemperature?.tempC ?? null,
       coopsWaterTempC: coopsWaterTemperature?.tempC ?? null,
+      ndbcWaterTempC: ndbcWaterTemperature?.tempC ?? null,
       waterTempStations: {
         ioos: ioosWaterTemperature?.station,
         coops: coopsWaterTemperature?.station,
+        ndbc: ndbcWaterTemperature?.station,
       },
       nowcastAnchor,
       southOcSanoShadowZoneSnapshot,

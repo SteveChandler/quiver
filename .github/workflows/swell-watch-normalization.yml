@@ -11,10 +11,13 @@ on:
       - "supabase/tests/match_score_hashable_joins.sql"
       - "supabase/migrations/20261124180000_match_score_max_logged_wave.sql"
       - "supabase/tests/match_score_max_logged_wave.sql"
+      - "supabase/migrations/20261205120000_match_score_new_break_type_copy.sql"
+      - "supabase/tests/match_score_new_break_type_copy.sql"
       - "scripts/*swell-watch*"
       - "scripts/test-match-score-missing-inputs-postgres.sh"
       - "scripts/test-match-score-hashable-joins-postgres.sh"
       - "scripts/test-match-score-max-logged-wave-postgres.sh"
+      - "scripts/test-match-score-new-break-type-copy-postgres.sh"
       - "supabase/migrations/*session_match_comparison*"
       - "supabase/tests/session_match_comparison_unknown_inputs.sql"
       - "scripts/test-session-match-comparison-postgres.sh"
@@ -25,6 +28,7 @@ on:
       - "supabase/tests/session_wave_size_vs_forecast.sql"
       - "scripts/test-session-wave-size-vs-forecast-postgres.sh"
       - "supabase/migrations/*founding_surfer_access*"
+      - "supabase/migrations/*founding_access_signup_cutoff*"
       - "supabase/tests/founding_surfer_access.sql"
       - "scripts/test-founding-access-postgres.sh"
       - "__tests__/lib/alerts/swell-watch/**"
@@ -38,6 +42,7 @@ on:
       - "__tests__/migrations/match-score-missing-inputs-neutral.test.ts"
       - "__tests__/migrations/match-score-hashable-joins.test.ts"
       - "__tests__/migrations/match-score-max-logged-wave.test.ts"
+      - "__tests__/migrations/match-score-new-break-type-copy.test.ts"
       - ".github/workflows/swell-watch-normalization.yml"
 permissions:
   contents: read
@@ -82,6 +87,7 @@ jobs:
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-match-score-missing-inputs-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/match-score.log
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-match-score-hashable-joins-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/match-score-hashable-joins.log
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-match-score-max-logged-wave-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/match-score-max-logged-wave.log
+          docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-match-score-new-break-type-copy-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/match-score-new-break-type-copy.log
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-session-match-comparison-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/session-match.log
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-session-wave-height-source-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/session-wave-height-source.log
           docker run --rm --user postgres -v "$PWD:/workspace:ro" -w /workspace -e MODEL_PG_BIN=/usr/lib/postgresql/15/bin postgres:15 bash scripts/test-session-wave-size-vs-forecast-postgres.sh 2>&1 | tee /tmp/swell-normalization-artifact/session-wave-size-vs-forecast.log

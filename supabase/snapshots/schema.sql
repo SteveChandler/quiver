@@ -742,6 +742,88 @@ $$;
 ALTER FUNCTION "public"."allocate_experiment_batch"("p_experiment_key" "text", "p_user_ids" "uuid"[], "p_index_at" timestamp with time zone) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."android_launch_email_check"("p_user_id" "uuid", "p_ignore_attempt" "uuid" DEFAULT NULL::"uuid") RETURNS "text"
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE p public.profiles%ROWTYPE; s public.email_contact_state%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.user_android_launch_recipients WHERE user_id=p_user_id) THEN RETURN 'not_listed'; END IF;
+  IF EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE user_id=p_user_id AND lifecycle_job='android_launch'
+    AND episode='android-launch-2026-12' AND id IS DISTINCT FROM p_ignore_attempt AND state NOT IN ('cancelled','failed')) THEN
+    RETURN 'already_attempted'; END IF;
+  SELECT * INTO p FROM public.profiles WHERE id=p_user_id;
+  IF p.id IS NULL OR p.analytics_is_real_user IS DISTINCT FROM true OR p.deleted_at IS NOT NULL
+    OR p.notif_email_enabled IS DISTINCT FROM true OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id=p_user_id
+      AND u.email_confirmed_at IS NOT NULL AND lower(trim(u.email))=lower(trim(p.email))) THEN
+    RETURN 'ineligible_profile'; END IF;
+  IF (SELECT count(*) FROM public.profiles WHERE lower(trim(email))=lower(trim(p.email))) <> 1 THEN RETURN 'ambiguous_identity'; END IF;
+  IF EXISTS (SELECT 1 FROM public.email_suppression_list WHERE lower(trim(email))=lower(trim(p.email)))
+    OR EXISTS (SELECT 1 FROM public.user_email_prefs WHERE user_id=p_user_id AND email_frequency='off') THEN
+    RETURN 'suppressed'; END IF;
+  SELECT * INTO s FROM public.email_contact_state WHERE user_id=p_user_id;
+  IF s.paused_at IS NOT NULL THEN RETURN 'paused'; END IF;
+  IF s.user_id IS NULL OR NOT public.lifecycle_permission_verified(s) THEN RETURN 'permission_unverified'; END IF;
+  -- claim_requested_email_alert holds an alert for 24 h after any contact, so a launch send would silence a requested alert.
+  IF EXISTS (SELECT 1 FROM public.alert_rules WHERE user_id=p_user_id AND enabled AND notify_email) THEN RETURN 'has_email_alert'; END IF;
+  -- Deferrals: the row stays pending and is checked again later.
+  -- An earlier handoff with no provider id is unresolved; never stack a second email on it.
+  IF EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE user_id=p_user_id AND provider_id IS NULL
+    AND id IS DISTINCT FROM p_ignore_attempt AND state NOT IN ('cancelled','failed')) THEN
+    RETURN 'unresolved_handoff'; END IF;
+  IF EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE user_id=p_user_id AND id IS DISTINCT FROM p_ignore_attempt
+      AND state NOT IN ('cancelled','failed') AND claimed_at > now()-interval '72 hours')
+    OR EXISTS (SELECT 1 FROM public.email_send_log WHERE user_id=p_user_id AND sent_at > now()-interval '72 hours') THEN
+    RETURN 'recent_contact'; END IF;
+  RETURN 'eligible';
+END; $$;
+
+
+ALTER FUNCTION "public"."android_launch_email_check"("p_user_id" "uuid", "p_ignore_attempt" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."android_launch_email_gate"("p_content_hash" "text") RETURNS "text"
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE c public.email_campaigns%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.email_contact_controls WHERE singleton AND enabled AND lifecycle_enabled) THEN RETURN 'disabled'; END IF;
+  SELECT * INTO c FROM public.email_campaigns WHERE id='android-launch-2026-12';
+  IF c.id IS NULL OR c.status <> 'approved' OR c.approved_at > now() OR c.expires_at <= now() THEN RETURN 'campaign_unapproved'; END IF;
+  IF c.content_hash IS DISTINCT FROM p_content_hash THEN RETURN 'version_mismatch'; END IF;
+  RETURN 'ok';
+END; $$;
+
+
+ALTER FUNCTION "public"."android_launch_email_gate"("p_content_hash" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."android_launch_email_preview"("p_content_hash" "text", "p_after" "uuid" DEFAULT NULL::"uuid", "p_limit" integer DEFAULT 25) RETURNS "jsonb"
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  WITH page AS (
+    SELECT r.user_id FROM public.user_android_launch_recipients r
+    WHERE r.skip_reason IS NULL AND (p_after IS NULL OR r.user_id > p_after)
+    ORDER BY r.user_id LIMIT least(greatest(coalesce(p_limit,25),1),100))
+  SELECT jsonb_build_object(
+    'gate', public.android_launch_email_gate(p_content_hash),
+    'listed', (SELECT count(*) FROM public.user_android_launch_recipients),
+    'variants', coalesce((SELECT jsonb_object_agg(variant, n) FROM (
+      SELECT variant, count(*) AS n FROM public.user_android_launch_recipients GROUP BY variant) v), '{}'::jsonb),
+    'skipped', coalesce((SELECT jsonb_object_agg(skip_reason, n) FROM (
+      SELECT skip_reason, count(*) AS n FROM public.user_android_launch_recipients WHERE skip_reason IS NOT NULL GROUP BY skip_reason) k), '{}'::jsonb),
+    'reasons', coalesce((SELECT jsonb_object_agg(reason, n) FROM (
+      SELECT public.android_launch_email_check(page.user_id) AS reason, count(*) AS n FROM page GROUP BY 1) e), '{}'::jsonb),
+    'page_size', (SELECT count(*) FROM page),
+    'next_after', (SELECT max(page.user_id::text) FROM page));
+$$;
+
+
+ALTER FUNCTION "public"."android_launch_email_preview"("p_content_hash" "text", "p_after" "uuid", "p_limit" integer) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."anonymize_android_waitlist_for_account"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -3014,6 +3096,43 @@ COMMENT ON FUNCTION "public"."backfill_ml_observations_batch"("batch_size" integ
 
 
 
+CREATE OR REPLACE FUNCTION "public"."begin_android_launch_email"("p_attempt_id" "uuid", "p_payload" "jsonb") RETURNS boolean
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE a public.email_contact_attempts%ROWTYPE; g text; reason text; v_email text; v_variant text;
+BEGIN
+  PERFORM pg_advisory_xact_lock(739301);
+  SELECT * INTO a FROM public.email_contact_attempts WHERE id=p_attempt_id FOR UPDATE;
+  IF a.state IS DISTINCT FROM 'reserved' OR a.lifecycle_job IS DISTINCT FROM 'android_launch' THEN RETURN false; END IF;
+  g := public.android_launch_email_gate(a.content_hash);
+  reason := public.android_launch_email_check(a.user_id, a.id);
+  SELECT lower(trim(email)) INTO v_email FROM public.profiles WHERE id=a.user_id;
+  SELECT variant INTO v_variant FROM public.user_android_launch_recipients WHERE user_id=a.user_id;
+  IF g <> 'ok' OR reason <> 'eligible' OR a.claimed_at < now()-interval '5 minutes'
+    OR md5(v_email||':'||v_variant) IS DISTINCT FROM a.source_hash THEN
+    UPDATE public.email_contact_attempts SET state='cancelled', error_code='eligibility_changed' WHERE id=a.id;
+    IF g = 'ok' AND reason IN ('unresolved_handoff','recent_contact') THEN
+      UPDATE public.user_android_launch_recipients SET evaluated_at=now() WHERE user_id=a.user_id;
+    ELSIF g = 'ok' AND reason <> 'eligible' THEN
+      UPDATE public.user_android_launch_recipients SET evaluated_at=now(), skip_reason=reason WHERE user_id=a.user_id;
+    END IF;
+    RETURN false;
+  END IF;
+  IF p_payload->>'to' IS DISTINCT FROM v_email OR nullif(p_payload->>'subject','') IS NULL
+    OR nullif(p_payload->>'html','') IS NULL OR nullif(p_payload->>'text','') IS NULL
+    OR nullif(p_payload->'headers'->>'List-Unsubscribe','') IS NULL
+    OR p_payload->'headers'->>'List-Unsubscribe-Post' IS DISTINCT FROM 'List-Unsubscribe=One-Click' THEN
+    RAISE EXCEPTION 'Invalid android launch payload'; END IF;
+  UPDATE public.email_contact_attempts SET state='handoff_started', handoff_at=now(), payload=p_payload,
+    payload_hash=encode(sha256(convert_to(p_payload::text,'UTF8')),'hex') WHERE id=a.id;
+  RETURN true;
+END; $$;
+
+
+ALTER FUNCTION "public"."begin_android_launch_email"("p_attempt_id" "uuid", "p_payload" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."begin_email_lifecycle"("p_attempt_id" "uuid", "p_payload" "jsonb") RETURNS boolean
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'pg_temp'
@@ -3465,6 +3584,55 @@ ALTER FUNCTION "public"."check_ml_ground_truth_health"() OWNER TO "postgres";
 COMMENT ON FUNCTION "public"."check_ml_ground_truth_health"() IS 'Health checks for ML ground truth matching pipeline.
 Returns metrics with status (ok/warning/critical) and human-readable messages.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."claim_android_launch_email"("p_content_hash" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE g text; r public.user_android_launch_recipients%ROWTYPE; reason text; v_email text; v_version integer; attempt uuid;
+BEGIN
+  PERFORM pg_advisory_xact_lock(739301);
+  -- A reservation that never began handoff in 5 minutes can never begin (begin refuses it); release it here
+  -- so its user is not hidden until the lifecycle cron reconciles. Unknown attempts are never touched.
+  UPDATE public.email_contact_attempts SET state='cancelled', error_code='reservation_expired'
+    WHERE lifecycle_job='android_launch' AND episode='android-launch-2026-12' AND state='reserved' AND claimed_at < now()-interval '5 minutes';
+  g := public.android_launch_email_gate(p_content_hash);
+  IF g <> 'ok' THEN RETURN jsonb_build_object('allowed',false,'reason',g,'final',true); END IF;
+  SELECT * INTO r FROM public.user_android_launch_recipients x WHERE x.skip_reason IS NULL
+    AND (x.evaluated_at IS NULL OR x.evaluated_at <= now()-interval '10 minutes')
+    AND NOT EXISTS (SELECT 1 FROM public.email_contact_attempts a WHERE a.user_id=x.user_id AND a.lifecycle_job='android_launch'
+      AND a.episode='android-launch-2026-12' AND a.state NOT IN ('cancelled','failed'))
+    ORDER BY x.evaluated_at NULLS FIRST, x.listed_at, x.user_id LIMIT 1 FOR UPDATE;
+  IF r.user_id IS NULL THEN
+    IF EXISTS (SELECT 1 FROM public.user_android_launch_recipients x WHERE x.skip_reason IS NULL
+      AND NOT EXISTS (SELECT 1 FROM public.email_contact_attempts a WHERE a.user_id=x.user_id AND a.lifecycle_job='android_launch'
+        AND a.episode='android-launch-2026-12' AND a.state NOT IN ('cancelled','failed'))) THEN
+      RETURN jsonb_build_object('allowed',false,'reason','only_deferred_left','final',true); END IF;
+    IF EXISTS (SELECT 1 FROM public.email_contact_attempts WHERE lifecycle_job='android_launch' AND episode='android-launch-2026-12'
+      AND state IN ('reserved','handoff_started')) THEN
+      RETURN jsonb_build_object('allowed',false,'reason','in_flight','final',true); END IF;
+    RETURN jsonb_build_object('allowed',false,'reason','list_done','final',true);
+  END IF;
+  reason := public.android_launch_email_check(r.user_id);
+  IF reason IN ('unresolved_handoff','recent_contact') THEN
+    UPDATE public.user_android_launch_recipients SET evaluated_at=now() WHERE user_id=r.user_id;
+    RETURN jsonb_build_object('allowed',false,'reason',reason,'final',false);
+  END IF;
+  IF reason <> 'eligible' THEN
+    UPDATE public.user_android_launch_recipients SET evaluated_at=now(), skip_reason=reason WHERE user_id=r.user_id;
+    RETURN jsonb_build_object('allowed',false,'reason',reason,'final',false);
+  END IF;
+  SELECT lower(trim(email)) INTO v_email FROM public.profiles WHERE id=r.user_id;
+  SELECT version INTO v_version FROM public.email_campaigns WHERE id='android-launch-2026-12';
+  INSERT INTO public.email_contact_attempts(user_id,email_type,campaign_id,campaign_version,lifecycle_job,episode,state,source_hash,content_hash)
+  VALUES (r.user_id,'android_launch','android-launch-2026-12',v_version,'android_launch','android-launch-2026-12','reserved',
+    md5(v_email||':'||r.variant),p_content_hash) RETURNING id INTO attempt;
+  RETURN jsonb_build_object('allowed',true,'attempt_id',attempt,'user_id',r.user_id,'email',v_email,'variant',r.variant);
+END; $$;
+
+
+ALTER FUNCTION "public"."claim_android_launch_email"("p_content_hash" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."claim_android_tester_roster_sync"("p_actor_user_id" "uuid", "p_observed_at" timestamp with time zone) RETURNS "uuid"
@@ -5453,7 +5621,7 @@ WITH board_usage AS (
       'skill_used',skill_used,'skill_source',skill_source,'board_class',board_class)
     WHEN p_count = 0 AND a_count = 0 THEN jsonb_build_object(
       'state','avoidance_learned','score',NULL,'board_tip',NULL,'fit_label','Need a few more ratings',
-      'reason_bullets',jsonb_build_array('We know what you tend to avoid. Rate a few good sessions to sharpen your match.'),
+      'reason_bullets',jsonb_build_array('Not enough rated sessions at this kind of break yet. Rate one here and this gets personal.'),
       'sessions_in_profile',session_count,'profile_kind','neutral','quality_band','mixed_signal')
     WHEN p_count = 0 THEN jsonb_build_object(
       'state','avoidance_learned','board_tip',NULL,'session_count',session_count,'sessions_needed',0,
@@ -17881,6 +18049,22 @@ $$;
 ALTER FUNCTION "public"."reject_trusted_forecast_mutation"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."release_android_launch_email"("p_attempt_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_user uuid;
+BEGIN
+  PERFORM pg_advisory_xact_lock(739301);
+  UPDATE public.email_contact_attempts SET state='cancelled', error_code='run_disabled'
+    WHERE id=p_attempt_id AND state='reserved' AND lifecycle_job='android_launch' RETURNING user_id INTO v_user;
+  IF v_user IS NULL THEN RAISE EXCEPTION 'No reserved android launch attempt'; END IF;
+END; $$;
+
+
+ALTER FUNCTION "public"."release_android_launch_email"("p_attempt_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."release_android_tester_roster_sync_claim"("p_claim_token" "uuid") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -19614,6 +19798,24 @@ COMMENT ON FUNCTION "public"."set_updated_at"() IS 'Trigger function to automati
 
 
 
+CREATE OR REPLACE FUNCTION "public"."skip_android_launch_email"("p_attempt_id" "uuid", "p_reason" "text") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_user uuid;
+BEGIN
+  IF p_reason IS DISTINCT FROM 'invalid_email' THEN RAISE EXCEPTION 'Unsupported android launch skip reason'; END IF;
+  PERFORM pg_advisory_xact_lock(739301);
+  UPDATE public.email_contact_attempts SET state='cancelled', error_code=p_reason
+    WHERE id=p_attempt_id AND state='reserved' AND lifecycle_job='android_launch' RETURNING user_id INTO v_user;
+  IF v_user IS NULL THEN RAISE EXCEPTION 'No reserved android launch attempt'; END IF;
+  UPDATE public.user_android_launch_recipients SET skip_reason=p_reason WHERE user_id=v_user;
+END; $$;
+
+
+ALTER FUNCTION "public"."skip_android_launch_email"("p_attempt_id" "uuid", "p_reason" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."soft_delete_entity"("table_name" "text", "entity_id" "uuid") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'extensions', 'pg_temp'
@@ -21235,6 +21437,21 @@ ALTER FUNCTION "public"."sync_session_wave_observation_candidate"("p_session_id"
 
 COMMENT ON FUNCTION "public"."sync_session_wave_observation_candidate"("p_session_id" "uuid", "p_user_id" "uuid", "p_beach_id" "uuid", "p_arrival_time" timestamp with time zone, "p_status" "text", "p_wave_height_ft" numeric, "p_source_created_by" "text") IS 'Stores user-logged sessions.wave_height_ft as weak observation candidates matched to the nearest face-Hs display ml_predictions_log.predicted_at within +/- 6 hours. Phase 0 tie-breaks same-slot snapshots toward the shortest forecast horizon. Heights with sessions.wave_height_source = forecast_prefill are rejected as forecast_prefilled_wave_height unless the surfer answered wave_size_vs_forecast = about_right. Every candidate copies the size answer and the shown height. It snapshots model values for analytics and never updates ml_predictions_log.observed_m.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."tide_station_prediction_coverage_ends_keep_latest"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+BEGIN
+  NEW.coverage_end := GREATEST(OLD.coverage_end, NEW.coverage_end);
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."tide_station_prediction_coverage_ends_keep_latest"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."toggle_favorite_beach_guarded"("p_beach_id" "uuid") RETURNS "text"
@@ -23597,7 +23814,7 @@ CREATE TABLE IF NOT EXISTS "public"."email_send_log" (
     "clicked_at" timestamp with time zone,
     "bounced_at" timestamp with time zone,
     "message_instance_id" "uuid",
-    CONSTRAINT "email_send_log_email_type_check" CHECK (("email_type" = ANY (ARRAY['welcome'::"text", 'forecast_digest'::"text", 'reengagement'::"text", 'weekly_recap'::"text", 'conditions_alert'::"text", 'session_prompt'::"text", 'first_session_nudge'::"text", 'swell_watch'::"text", 'trial_started'::"text", 'trial_ending'::"text", 'trial_ended'::"text", 'trial_invitation'::"text", 'founder_story'::"text"])))
+    CONSTRAINT "email_send_log_email_type_check" CHECK (("email_type" = ANY (ARRAY['welcome'::"text", 'forecast_digest'::"text", 'reengagement'::"text", 'weekly_recap'::"text", 'conditions_alert'::"text", 'session_prompt'::"text", 'first_session_nudge'::"text", 'swell_watch'::"text", 'trial_started'::"text", 'trial_ending'::"text", 'trial_ended'::"text", 'trial_invitation'::"text", 'founder_story'::"text", 'android_launch'::"text"])))
 );
 
 
@@ -23612,7 +23829,7 @@ COMMENT ON COLUMN "public"."email_send_log"."email_type" IS 'Type of email sent:
 
 
 
-COMMENT ON CONSTRAINT "email_send_log_email_type_check" ON "public"."email_send_log" IS 'Allowed email types: welcome, forecast_digest, reengagement, weekly_recap, conditions_alert, session_prompt, first_session_nudge, swell_watch, trial_started, trial_ending, trial_ended, trial_invitation, founder_story';
+COMMENT ON CONSTRAINT "email_send_log_email_type_check" ON "public"."email_send_log" IS 'Allowed email types: welcome, forecast_digest, reengagement, weekly_recap, conditions_alert, session_prompt, first_session_nudge, swell_watch, trial_started, trial_ending, trial_ended, trial_invitation, founder_story, android_launch';
 
 
 
@@ -24142,7 +24359,7 @@ COMMENT ON COLUMN "public"."sessions"."session_board_fit" IS 'Generated v1 board
 
 
 
-COMMENT ON COLUMN "public"."sessions"."recommendation_id" IS 'Deterministic recommendation identifier passed when a session is logged from a recommendation surface.';
+COMMENT ON COLUMN "public"."sessions"."recommendation_id" IS 'Deterministic recommendation identifier of the recommendation a session is attributed to. Set when the session is logged from a recommendation surface, or by an inferred link; recommendation_session_contexts.link_method says which.';
 
 
 
@@ -28745,33 +28962,6 @@ COMMENT ON TABLE "public"."recommendation_impressions" IS 'Durable authenticated
 
 
 
-CREATE OR REPLACE VIEW "public"."recommendation_feedback_summary" WITH ("security_invoker"='true') AS
- SELECT "ri"."user_id",
-    "ri"."recommendation_id",
-    "ri"."beach_id",
-    "ri"."surface",
-    "ri"."rank",
-    "ri"."score",
-    "ri"."window_start",
-    "ri"."window_end",
-    "ri"."created_at" AS "impression_at",
-    "s"."id" AS "session_id",
-    "s"."created_at" AS "session_created_at",
-    "s"."rating",
-    "s"."recommendation_call_accuracy",
-    "s"."wave_height_correct",
-    "s"."tide_status_correct"
-   FROM ("public"."recommendation_impressions" "ri"
-     LEFT JOIN "public"."sessions" "s" ON ((("s"."user_id" = "ri"."user_id") AND ("s"."recommendation_id" = "ri"."recommendation_id") AND ("s"."deleted_at" IS NULL))));
-
-
-ALTER TABLE "public"."recommendation_feedback_summary" OWNER TO "postgres";
-
-
-COMMENT ON VIEW "public"."recommendation_feedback_summary" IS 'Forward-looking attribution view linking recommendation impressions to subsequently attributed sessions.';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."recommendation_session_contexts" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
@@ -28791,8 +28981,10 @@ CREATE TABLE IF NOT EXISTS "public"."recommendation_session_contexts" (
     "ranking_position" integer NOT NULL,
     "fallback_horizon_hours" integer,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "link_method" "text" DEFAULT 'explicit'::"text" NOT NULL,
     CONSTRAINT "recommendation_session_contexts_condition_score_check" CHECK ((("condition_score" >= (0)::numeric) AND ("condition_score" <= (100)::numeric))),
     CONSTRAINT "recommendation_session_contexts_fallback_horizon_hours_check" CHECK ((("fallback_horizon_hours" IS NULL) OR ("fallback_horizon_hours" > 0))),
+    CONSTRAINT "recommendation_session_contexts_link_method_check" CHECK (("link_method" = ANY (ARRAY['explicit'::"text", 'inferred'::"text"]))),
     CONSTRAINT "recommendation_session_contexts_overall_score_check" CHECK ((("overall_score" >= (0)::numeric) AND ("overall_score" <= (100)::numeric))),
     CONSTRAINT "recommendation_session_contexts_personal_match_score_check" CHECK ((("personal_match_score" >= (0)::numeric) AND ("personal_match_score" <= (10)::numeric))),
     CONSTRAINT "recommendation_session_contexts_ranking_position_check" CHECK (("ranking_position" > 0)),
@@ -28805,6 +28997,42 @@ ALTER TABLE "public"."recommendation_session_contexts" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."recommendation_session_contexts" IS 'Attribution context captured when a user logs a session from a recommendation surface.';
+
+
+
+COMMENT ON COLUMN "public"."recommendation_session_contexts"."link_method" IS 'explicit = the surfer logged the session from a recommendation button; inferred = the surfer saw the call for this beach earlier and later logged a session near its window without the button.';
+
+
+
+CREATE OR REPLACE VIEW "public"."recommendation_feedback_summary" WITH ("security_invoker"='true') AS
+ SELECT "ri"."user_id",
+    "ri"."recommendation_id",
+    "ri"."beach_id",
+    "ri"."surface",
+    "ri"."rank",
+    "ri"."score",
+    "ri"."window_start",
+    "ri"."window_end",
+    "ri"."created_at" AS "impression_at",
+    "s"."id" AS "session_id",
+    "s"."created_at" AS "session_created_at",
+    "s"."rating",
+    "s"."recommendation_call_accuracy",
+    "s"."wave_height_correct",
+    "s"."tide_status_correct",
+        CASE
+            WHEN ("s"."id" IS NULL) THEN NULL::"text"
+            ELSE COALESCE("rsc"."link_method", 'explicit'::"text")
+        END AS "link_method"
+   FROM (("public"."recommendation_impressions" "ri"
+     LEFT JOIN "public"."sessions" "s" ON ((("s"."user_id" = "ri"."user_id") AND ("s"."recommendation_id" = "ri"."recommendation_id") AND ("s"."deleted_at" IS NULL))))
+     LEFT JOIN "public"."recommendation_session_contexts" "rsc" ON ((("rsc"."user_id" = "s"."user_id") AND ("rsc"."session_id" = "s"."id") AND ("rsc"."recommendation_id" = "s"."recommendation_id"))));
+
+
+ALTER TABLE "public"."recommendation_feedback_summary" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."recommendation_feedback_summary" IS 'Forward-looking attribution view linking recommendation impressions to subsequently attributed sessions.';
 
 
 
@@ -30557,6 +30785,38 @@ CREATE OR REPLACE VIEW "public"."tide_station_prediction_coverage" WITH ("securi
 ALTER TABLE "public"."tide_station_prediction_coverage" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."tide_station_prediction_coverage_ends" (
+    "station_id" "text" NOT NULL,
+    "coverage_end" timestamp with time zone NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."tide_station_prediction_coverage_ends" OWNER TO "postgres";
+
+
+CREATE OR REPLACE VIEW "public"."tide_station_prediction_coverage_v2" WITH ("security_invoker"='true') AS
+ SELECT "s"."id",
+    "s"."source_station_id",
+    "s"."station_kind",
+    COALESCE("c"."coverage_end", "probe"."ts") AS "coverage_end",
+    "a"."attempted_at",
+    "a"."outcome",
+    ("a"."station_id" IS NULL) AS "never_attempted"
+   FROM ((("public"."tide_stations" "s"
+     LEFT JOIN "public"."tide_station_prediction_coverage_ends" "c" ON (("c"."station_id" = "s"."id")))
+     LEFT JOIN LATERAL ( SELECT "p"."ts"
+           FROM "public"."tide_station_predictions" "p"
+          WHERE (("c"."station_id" IS NULL) AND ("p"."station_id" = "s"."id"))
+          ORDER BY "p"."ts" DESC
+         LIMIT 1) "probe" ON (true))
+     LEFT JOIN "public"."tide_station_prediction_attempts" "a" ON (("a"."station_id" = "s"."id")))
+  WHERE (("s"."source" = 'noaa'::"text") AND "s"."active");
+
+
+ALTER TABLE "public"."tide_station_prediction_coverage_v2" OWNER TO "postgres";
+
+
 CREATE OR REPLACE VIEW "public"."tide_station_region_counts" WITH ("security_invoker"='true') AS
  SELECT "tide_stations"."country_code",
     "tide_stations"."country_slug",
@@ -30924,6 +31184,23 @@ ALTER TABLE "public"."trusted_forecast_serving_projections" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."trusted_forecast_serving_projections" IS 'Mutable service-role-only serving state for the latest regenerated baseline. Immutable Phase 21 audit history remains in trusted_forecast_applications.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."user_android_launch_recipients" (
+    "user_id" "uuid" NOT NULL,
+    "variant" "text" NOT NULL,
+    "listed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "evaluated_at" timestamp with time zone,
+    "skip_reason" "text",
+    CONSTRAINT "user_android_launch_recipients_variant_check" CHECK (("variant" = ANY (ARRAY['web'::"text", 'app'::"text"])))
+);
+
+
+ALTER TABLE "public"."user_android_launch_recipients" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."user_android_launch_recipients"."evaluated_at" IS 'Last check that ended in a skip or a deferral. A pending row with a recent value waits 10 minutes before the next check.';
 
 
 
@@ -33230,6 +33507,11 @@ ALTER TABLE ONLY "public"."tide_station_prediction_attempts"
 
 
 
+ALTER TABLE ONLY "public"."tide_station_prediction_coverage_ends"
+    ADD CONSTRAINT "tide_station_prediction_coverage_ends_pkey" PRIMARY KEY ("station_id");
+
+
+
 ALTER TABLE ONLY "public"."tide_station_predictions"
     ADD CONSTRAINT "tide_station_predictions_pkey" PRIMARY KEY ("station_id", "ts", "kind");
 
@@ -33397,6 +33679,11 @@ ALTER TABLE ONLY "public"."forecast_accuracy_votes"
 
 ALTER TABLE ONLY "public"."user_activities"
     ADD CONSTRAINT "user_activities_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."user_android_launch_recipients"
+    ADD CONSTRAINT "user_android_launch_recipients_pkey" PRIMARY KEY ("user_id");
 
 
 
@@ -34480,14 +34767,6 @@ CREATE INDEX "idx_marine_forecasts_beach_observed_created_desc" ON "public"."mar
 
 
 
-CREATE INDEX "idx_marine_forecasts_beach_ts_utc" ON "public"."marine_forecasts" USING "btree" ("beach_id", "ts_utc");
-
-
-
-CREATE INDEX "idx_marine_forecasts_nws_wind_mv_lookup" ON "public"."marine_forecasts" USING "btree" ("beach_id", "ts") INCLUDE ("wind_speed_ms", "wind_direction_deg") WHERE ("source" = 'nws_wind'::"text");
-
-
-
 CREATE INDEX "idx_milestones_user_unshown" ON "public"."personalization_milestones" USING "btree" ("user_id") WHERE ("shown_at" IS NULL);
 
 
@@ -34541,10 +34820,6 @@ CREATE INDEX "idx_ml_predictions_pending_observation" ON "public"."ml_prediction
 
 
 CREATE INDEX "idx_mpl_offset_window" ON "public"."ml_predictions_log" USING "btree" ("beach_id", "predicted_at" DESC) WHERE (("observed_m" IS NOT NULL) AND ("raw_display_height_m" IS NOT NULL));
-
-
-
-CREATE INDEX "idx_mpl_v5_shadow_comparator" ON "public"."ml_predictions_log" USING "btree" ("predicted_at" DESC, "beach_id") WHERE (("observed_m" IS NOT NULL) AND ("wave_height_om" IS NOT NULL) AND ("v5_shadow_height_m" IS NOT NULL) AND ("offset_corrected_display_height_m" IS NOT NULL));
 
 
 
@@ -36038,6 +36313,10 @@ CREATE OR REPLACE TRIGGER "swell_watch_study_evaluations_guard" BEFORE INSERT OR
 
 
 CREATE OR REPLACE TRIGGER "swell_watch_study_recovery_failures_append_only" BEFORE INSERT OR DELETE OR UPDATE ON "public"."swell_watch_study_recovery_failures" FOR EACH ROW EXECUTE FUNCTION "public"."swell_watch_append_only_trigger"();
+
+
+
+CREATE OR REPLACE TRIGGER "tide_station_prediction_coverage_ends_keep_latest" BEFORE UPDATE ON "public"."tide_station_prediction_coverage_ends" FOR EACH ROW EXECUTE FUNCTION "public"."tide_station_prediction_coverage_ends_keep_latest"();
 
 
 
@@ -37613,6 +37892,11 @@ ALTER TABLE ONLY "public"."tide_station_prediction_attempts"
 
 
 
+ALTER TABLE ONLY "public"."tide_station_prediction_coverage_ends"
+    ADD CONSTRAINT "tide_station_prediction_coverage_ends_station_id_fkey" FOREIGN KEY ("station_id") REFERENCES "public"."tide_stations"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."tide_station_predictions"
     ADD CONSTRAINT "tide_station_predictions_station_id_fkey" FOREIGN KEY ("station_id") REFERENCES "public"."tide_stations"("id") ON DELETE CASCADE;
 
@@ -37720,6 +38004,11 @@ ALTER TABLE ONLY "public"."trusted_forecast_serving_projections"
 
 ALTER TABLE ONLY "public"."user_activities"
     ADD CONSTRAINT "user_activities_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."user_android_launch_recipients"
+    ADD CONSTRAINT "user_android_launch_recipients_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -39736,6 +40025,9 @@ CREATE POLICY "tide_forecasts_select_all" ON "public"."tide_forecasts" FOR SELEC
 ALTER TABLE "public"."tide_station_prediction_attempts" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."tide_station_prediction_coverage_ends" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."tide_station_predictions" ENABLE ROW LEVEL SECURITY;
 
 
@@ -39812,6 +40104,9 @@ CREATE POLICY "user_activities_insert_own" ON "public"."user_activities" FOR INS
 
 CREATE POLICY "user_activities_select_all" ON "public"."user_activities" FOR SELECT USING (true);
 
+
+
+ALTER TABLE "public"."user_android_launch_recipients" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."user_badges" ENABLE ROW LEVEL SECURITY;
@@ -42456,6 +42751,21 @@ GRANT ALL ON FUNCTION "public"."allocate_experiment_batch"("p_experiment_key" "t
 
 
 
+REVOKE ALL ON FUNCTION "public"."android_launch_email_check"("p_user_id" "uuid", "p_ignore_attempt" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."android_launch_email_check"("p_user_id" "uuid", "p_ignore_attempt" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."android_launch_email_gate"("p_content_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."android_launch_email_gate"("p_content_hash" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."android_launch_email_preview"("p_content_hash" "text", "p_after" "uuid", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."android_launch_email_preview"("p_content_hash" "text", "p_after" "uuid", "p_limit" integer) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."anonymize_android_waitlist_for_account"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."anonymize_android_waitlist_for_account"() TO "service_role";
 
@@ -42567,6 +42877,11 @@ GRANT ALL ON FUNCTION "public"."backfill_ml_observations_batch"("batch_size" int
 
 
 
+REVOKE ALL ON FUNCTION "public"."begin_android_launch_email"("p_attempt_id" "uuid", "p_payload" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."begin_android_launch_email"("p_attempt_id" "uuid", "p_payload" "jsonb") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."begin_email_lifecycle"("p_attempt_id" "uuid", "p_payload" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."begin_email_lifecycle"("p_attempt_id" "uuid", "p_payload" "jsonb") TO "service_role";
 
@@ -42637,6 +42952,11 @@ GRANT ALL ON FUNCTION "public"."check_ml_drift"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."check_ml_ground_truth_health"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."check_ml_ground_truth_health"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."claim_android_launch_email"("p_content_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."claim_android_launch_email"("p_content_hash" "text") TO "service_role";
 
 
 
@@ -44159,6 +44479,11 @@ GRANT ALL ON FUNCTION "public"."reject_trusted_forecast_mutation"() TO "service_
 
 
 
+REVOKE ALL ON FUNCTION "public"."release_android_launch_email"("p_attempt_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."release_android_launch_email"("p_attempt_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."release_android_tester_roster_sync_claim"("p_claim_token" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."release_android_tester_roster_sync_claim"("p_claim_token" "uuid") TO "service_role";
 
@@ -44370,6 +44695,11 @@ GRANT ALL ON FUNCTION "public"."similarity_op"("text", "text") TO "service_role"
 
 
 
+REVOKE ALL ON FUNCTION "public"."skip_android_launch_email"("p_attempt_id" "uuid", "p_reason" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."skip_android_launch_email"("p_attempt_id" "uuid", "p_reason" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."soft_delete_entity"("table_name" "text", "entity_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."soft_delete_entity"("table_name" "text", "entity_id" "uuid") TO "service_role";
 
@@ -44534,6 +44864,11 @@ GRANT ALL ON FUNCTION "public"."swell_windows_overlap"("p_min1" numeric, "p_max1
 
 REVOKE ALL ON FUNCTION "public"."sync_session_wave_observation_candidate"("p_session_id" "uuid", "p_user_id" "uuid", "p_beach_id" "uuid", "p_arrival_time" timestamp with time zone, "p_status" "text", "p_wave_height_ft" numeric, "p_source_created_by" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."sync_session_wave_observation_candidate"("p_session_id" "uuid", "p_user_id" "uuid", "p_beach_id" "uuid", "p_arrival_time" timestamp with time zone, "p_status" "text", "p_wave_height_ft" numeric, "p_source_created_by" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."tide_station_prediction_coverage_ends_keep_latest"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."tide_station_prediction_coverage_ends_keep_latest"() TO "service_role";
 
 
 
@@ -46225,15 +46560,15 @@ GRANT ALL ON TABLE "public"."recommendation_impressions" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "anon";
-GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "authenticated";
-GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."recommendation_session_contexts" TO "anon";
 GRANT ALL ON TABLE "public"."recommendation_session_contexts" TO "authenticated";
 GRANT ALL ON TABLE "public"."recommendation_session_contexts" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "anon";
+GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "authenticated";
+GRANT ALL ON TABLE "public"."recommendation_feedback_summary" TO "service_role";
 
 
 
@@ -46557,6 +46892,14 @@ GRANT ALL ON TABLE "public"."tide_station_prediction_coverage" TO "service_role"
 
 
 
+GRANT ALL ON TABLE "public"."tide_station_prediction_coverage_ends" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."tide_station_prediction_coverage_v2" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."tide_station_region_counts" TO "service_role";
 GRANT SELECT ON TABLE "public"."tide_station_region_counts" TO "anon";
 GRANT SELECT ON TABLE "public"."tide_station_region_counts" TO "authenticated";
@@ -46610,6 +46953,10 @@ GRANT SELECT,INSERT ON TABLE "public"."trusted_forecast_issues" TO "service_role
 
 
 GRANT SELECT,INSERT,UPDATE ON TABLE "public"."trusted_forecast_serving_projections" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."user_android_launch_recipients" TO "service_role";
 
 
 

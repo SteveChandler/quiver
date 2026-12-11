@@ -18,6 +18,16 @@ function canonicalStart(window: WeekScoutWindowResponse): string {
 }
 
 /**
+ * The window ends more than the close buffer from now, by the same end selectDayCall reads
+ * (the display end, or the raw end when the display pair is not valid).
+ */
+export function isDayCallWindowOpen(window: WeekScoutWindowResponse, now: Date, closeBufferMs: number): boolean {
+  const endMs = Date.parse(canonicalEnd(window));
+  const nowMs = now.getTime();
+  return endMs - nowMs >= closeBufferMs && endMs > nowMs;
+}
+
+/**
  * Mirrors native Home's canonical-week-scout.ts projectDayBestWindow;
  * parity is pinned in quiver-native src/__tests__/day-call-parity.test.ts.
  */
@@ -28,11 +38,7 @@ export function selectDayCall(
 ): WeekScoutWindowResponse | null {
   if (day.bestWindowId === null) return null;
 
-  const nowMs = now.getTime();
-  const isOpen = (window: WeekScoutWindowResponse): boolean => {
-    const endMs = Date.parse(canonicalEnd(window));
-    return endMs - nowMs >= options.closeBufferMs && endMs > nowMs;
-  };
+  const isOpen = (window: WeekScoutWindowResponse): boolean => isDayCallWindowOpen(window, now, options.closeBufferMs);
   const nominated = day.windows.find((window) => window.id === day.bestWindowId);
   if (nominated && isOpen(nominated)) return nominated;
 

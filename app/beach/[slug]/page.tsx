@@ -14,7 +14,7 @@ import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-
 import {
   buildPageMetadata,
   buildDynamicBeachMetadata,
-  shortenBeachNameForSerpTitle,
+  getSerpBeachName,
 } from "@/lib/seo/meta";
 import { getBeachForecastPreview } from "@/actions/forecast-actions";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -225,7 +225,7 @@ export async function generateMetadata(
     // metadata only matters at the canonical destination.
     if (canonicalPath !== `/beach/${params.slug}`) {
       const metadata = buildPageMetadata({
-        title: `${shortenBeachNameForSerpTitle(beach.name)} Surf Report & Forecast`,
+        title: `${getSerpBeachName(beach)} Surf Report & Forecast`,
         description: `Open the canonical live surf report, forecast, wind, tide, crowd intel, and local notes for ${beach.name}.`,
         path: canonicalPath,
       });
@@ -257,6 +257,7 @@ export async function generateMetadata(
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
         name: beach.name,
+        slug: beach.slug,
         city: beach.city,
         state: beach.state,
         break_type: beach.break_type,

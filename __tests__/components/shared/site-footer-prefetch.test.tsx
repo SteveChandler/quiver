@@ -22,7 +22,11 @@ describe("SiteFooter prefetch", () => {
   it("does not prefetch any footer link", () => {
     render(<SiteFooter />);
     const footer = within(screen.getByRole("contentinfo"));
-    const hrefs = Object.values(FOOTER_LINKS).flat().map((link) => link.href);
+    // The footer leaves /download out: it redirects to /.
+    const hrefs = Object.values(FOOTER_LINKS)
+      .flat()
+      .map((link) => link.href)
+      .filter((href) => href !== "/download");
 
     for (const href of hrefs) {
       const link = footer

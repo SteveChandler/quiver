@@ -8,7 +8,7 @@ import { AndroidWaitlistCta } from "@/components/pricing/android-waitlist-cta";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { cn } from "@/lib/utils";
 
-export const LANDING_V2_VARIANT = "landing_v2";
+const LANDING_V2_VARIANT = "landing_v2";
 
 type Store = "app_store" | "google_play";
 
@@ -36,11 +36,11 @@ const BADGES: Record<Store, { src: string; alt: string; width: number; height: n
 export const STORE_TRADEMARK_CREDIT =
   "App Store and the Apple logo are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.";
 
-export const STORE_BADGE_CLASS =
+const STORE_BADGE_CLASS =
   "inline-flex h-11 items-center rounded-[8px] no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
 
 /** The badge face. Passed as children into the tracked CTA links. */
-export function StoreBadge({ store }: { store: Store }): ReactElement {
+function StoreBadge({ store }: { store: Store }): ReactElement {
   const badge = BADGES[store];
   return (
     <Image
@@ -138,7 +138,7 @@ export function LandingStoreButtons({
  * face is the nav's orange pill (v2 primary), at 44 px for touch, with the
  * badges' orange focus ring.
  */
-export const STORE_TEXT_BUTTON_CLASS =
+const STORE_TEXT_BUTTON_CLASS =
   "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-[#F78E42] px-[18px] py-2 text-[14.5px] font-bold text-[#11100D] no-underline transition hover:bg-[#FDB84B] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42]";
 
 /**

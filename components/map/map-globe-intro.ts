@@ -5,6 +5,7 @@
  */
 
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 /** intro: planet with the idle turn. intro-still: planet, no turn (reduced motion). */
 export type MapGlobeMode = "off" | "projection" | "intro" | "intro-still";
@@ -129,14 +130,14 @@ const REGION_GROUP_STEP_ZOOM_TOLERANCE = 0.05;
 // map.project() also places dots on the far side of the planet; those are hidden.
 const NEAR_SIDE_MAX_DEGREES = 90;
 
-export interface ProjectedRegionDot {
+interface ProjectedRegionDot {
   id: string;
   x: number;
   y: number;
   center: { lat: number; lon: number };
 }
 
-export type RegionDotTapPlan =
+type RegionDotTapPlan =
   | { kind: "region-dive" }
   | { kind: "group-step"; center: { lat: number; lon: number }; zoom: number };
 
@@ -292,7 +293,7 @@ export function timelineIndexForHour(timestamps: readonly string[], hour: string
   return index >= 0 ? index : null;
 }
 
-export interface MapViewPadding {
+interface MapViewPadding {
   top: number;
   right: number;
   bottom: number;
@@ -333,8 +334,6 @@ function latOfY(y: number, worldSize: number): number {
   const n = Math.PI * (1 - (2 * y) / worldSize);
   return (Math.atan(Math.sinh(n)) * 180) / Math.PI;
 }
-
-const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /**
  * The centre a region dive flies to, at the region's own zoom. A fixed centre can leave
