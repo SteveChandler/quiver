@@ -221,6 +221,7 @@ export function MapView() {
   const preserveSearchStateOnNextUrlClearRef = useRef(false);
 
   const [showSwellField, setShowSwellField] = useState(true);
+  const [isEditingSearch, setIsEditingSearch] = useState(false);
   const [swellLayerId, setSwellLayerId] = useState<SwellLayerId>("s1");
   const [locationDeniedPromptDismissed, setLocationDeniedPromptDismissed] =
     useState(false);
@@ -495,6 +496,7 @@ export function MapView() {
 
   const handleBeachSelect = useCallback(
     (beach: Beach) => {
+      setIsEditingSearch(false);
       setSelectedBeach(beach);
       setLocationDeniedPromptDismissed(true);
       if (isFiniteNumber(beach.lat) && isFiniteNumber(beach.lon)) {
@@ -614,6 +616,7 @@ export function MapView() {
   }, [viewCenter, userLocation, loadNearbyBeaches, getUserLocation]);
 
   const handleClearSearch = useCallback(() => {
+    setIsEditingSearch(false);
     clearSearch();
     stripMapUrlParams(["search"]);
     reloadNearbyAroundView();
@@ -621,6 +624,7 @@ export function MapView() {
 
   const handleSearchChange = useCallback(
     (query: string) => {
+      setIsEditingSearch(Boolean(query.trim()));
       setSelectedBeach(null);
       setSearchQuery(query);
       stripMapUrlParams(["search"], { preserveSearchState: true });
@@ -711,6 +715,10 @@ export function MapView() {
     searchInputRef.current?.focus();
   }, []);
 
+  // The search hook highlights the first match before the surfer picks a beach.
+  const showSuggestions =
+    resultsQuery === searchQuery.trim() && (isEditingSearch || !selectedBeach);
+
   return (
     <div className="flex-1 flex flex-col min-h-0" data-testid="map-view">
       <MapToolbar
@@ -718,7 +726,7 @@ export function MapView() {
         onSearchChange={handleSearchChange}
         searchInputRef={searchInputRef}
         onClearSearch={handleClearSearch}
-        suggestions={selectedBeach ? [] : filteredBeaches.slice(0, 6)}
+        suggestions={showSuggestions ? filteredBeaches.slice(0, 6) : []}
         onSuggestionSelect={handleSuggestionSelect}
         onUseMyLocation={handleUseMyLocation}
         filters={filters}
