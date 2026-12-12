@@ -492,8 +492,9 @@ describe("surf authority producer contract", () => {
 
       expect(ends).toEqual([scoped.displayWindowEnd!.toISOString(), scoped.displayWindowEnd!.toISOString()]);
       expect(result.nowRecommendation.window.displayWindowStart!.toISOString()).toBe(CURRENT_AT);
-      // The 14:00 row starts 150 minutes before 16:30 PDT; both are before last light.
-      expect(ends[0]).toBe("2026-09-10T23:30:00.000Z");
+      // quiver#728: the same conditions hold from the 14:00 row past dusk, so the NOW end is
+      // last light (19:05 PDT sunset plus 20 minutes), not the 150-minute band edge at 16:30 PDT.
+      expect(ends[0]).toBe("2026-09-11T02:25:00.000Z");
     });
   });
 

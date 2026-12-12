@@ -143,7 +143,7 @@ import type { ScoringEngine } from '@/lib/domains/scoring';
 import { resolveWavePunchiness } from '@/lib/domains/spot-profile/wave-punchiness';
 import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
-import { withDisplayWindow } from './window-authority';
+import { withDisplayWindow, withImmediateDisplayWindow } from './window-authority';
 import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
 import { haversineCentralAngle } from '@/lib/utils/geo-utils';
 import { rowToSwellPartition } from '@/lib/domains/conditions/map-forecast';
@@ -2225,6 +2225,7 @@ async function discoverSurfSpotsInner(
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
     const displaySources = new Map<PersonalizedForecastWindow, PersonalizedForecastWindow>();
+    const immediateWindows = new Set<PersonalizedForecastWindow>();
     let selectedWindows =
       forecastAt
         ? (() => {
@@ -2235,6 +2236,7 @@ async function discoverSurfSpotsInner(
             if (!immediate.window && immediate.afterDark && scopedForecast) {
               windowRejection = { gate: 'daylight', observed: { count: 1 } };
             }
+            if (scopedForecast && immediate.window) immediateWindows.add(immediate.window);
             return scopedForecast && immediate.window ? [immediate.window] : [];
           })()
         : discoveryMode === 'now'
@@ -2258,6 +2260,7 @@ async function discoverSurfSpotsInner(
                 ));
               }
               if (immediate.window) {
+                immediateWindows.add(immediate.window);
                 displaySources.set(immediate.window, immediateDisplaySource(
                   immediate.window,
                   forecasts,
@@ -2315,9 +2318,12 @@ async function discoverSurfSpotsInner(
 
     // Immediate (now and scoped) windows carry raw bucket bounds that ignore
     // light, so their display bounds are what keeps an end from running past
-    // last light. Raw start/end stay untouched for the NOW open-window checks.
+    // last light. Their display end follows the conditions, not the band.
+    // Raw start/end stay untouched for the NOW open-window checks.
     selectedWindows = selectedWindows.map((window) =>
-      withDisplayWindow(window, sunTimesCache.get(beach.id), displaySources.get(window)),
+      immediateWindows.has(window)
+        ? withImmediateDisplayWindow(window, sunTimesCache.get(beach.id), displaySources.get(window))
+        : withDisplayWindow(window, sunTimesCache.get(beach.id), displaySources.get(window)),
     );
 
     if (forecastAt && lightMetadataForInterval(lightInterval, beachTz, beachSunTimes).isDark) {
