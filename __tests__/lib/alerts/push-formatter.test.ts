@@ -346,6 +346,14 @@ describe("dash-free condition titles", () => {
     expect(formatPushNotification([match], "maybe").title).toBe(`${phrase} at Scripps, 8 to 10 AM`);
   });
 
+  it("keys a dawn push on the beach's local day", () => {
+    // 4:00 AM EST best hour; the app's 7 AM window on the same day prints "Could be fun".
+    const match = makeMatch({ beach_id: "e5d99942-3d12-55eb-9354-5b771036b1a9", beach_name: "Flagler Ave",
+      beach_timezone: "America/New_York", best_hour: "2026-12-16T09:00:00Z",
+      window_start: "2026-12-16T09:00:00Z", window_end: "2026-12-16T11:30:00Z" });
+    expect(formatPushNotification([match], "maybe").title).toMatch(/^Could be fun at Flagler Ave, /);
+  });
+
   it("uses window start when best hour is absent", () => {
     expect(formatPushNotification([makeMatch({ beach_id: "beach-blacks", best_hour: undefined,
       window_start: "2026-10-18T15:00:00Z", window_end: "2026-10-18T17:00:00Z" })], "maybe").title)
