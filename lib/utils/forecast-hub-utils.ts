@@ -271,11 +271,13 @@ export function createEmptyRegionalSummary(
  *
  * The /forecast hub uses this path after resolving the active region so a
  * single page request does not aggregate every Quiver forecast region.
+ * Failed batch reads throw (unless allowForecastReadFailure) so revalidation
+ * keeps the last good page data instead of caching a page with no forecasts.
  */
 export async function getRegionalSummary(
   region: ForecastRegion,
   beaches?: Beach[],
-  options: GetRegionalSummariesOptions = {}
+  options: GetRegionalSummariesOptions & { allowForecastReadFailure?: boolean } = {}
 ): Promise<RegionalForecastSummary> {
   const allBeaches = await resolveBeaches(beaches);
   if (!allBeaches) {
@@ -297,6 +299,11 @@ export async function getRegionalSummary(
 
   for (const beach of regionBeaches) {
     const result = forecastMap.get(beach.id);
+    if (!options.allowForecastReadFailure && result?.metadata.readFailed) {
+      throw new Error(
+        `Unable to load forecasts for region: ${region.slug} (${result.metadata.reason ?? "unknown reason"})`,
+      );
+    }
     if (result && result.forecasts.length > 0) {
       regionForecastMap.set(beach.id, result.forecasts);
     }
@@ -397,7 +404,7 @@ export async function getCachedRegionalForecastPageData(
 
 /**
  * The /forecast hub's summary for its active region. The cached regional payload throws when beaches can't
- * load or a region has none; the hub renders an empty summary instead, as it did before it read the cache.
+ * load, a region has none, or the batch forecast read fails; the hub renders an empty summary instead.
  * The catch stays outside unstable_cache so a transient failure isn't cached for the whole window.
  */
 export async function getHubRegionalSummary(
@@ -613,6 +620,7 @@ export async function getTopBeachesRightNow(
         await getRegionalSummary(closestRegion, allBeaches, {
           includeBestSurfWindows: false,
           includePhotos: false,
+          allowForecastReadFailure: true,
           profileExperience,
         }),
       ];
