@@ -84,6 +84,58 @@ describe('POST /api/surf/week-scout', () => {
     }));
   }
 
+  it('returns a non-cached deadline response while the profile read is still pending', async () => {
+    jest.useFakeTimers();
+    try {
+      const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+      const maybeSingle = jest.fn(async () => {
+        await new Promise<void>((resolve) => { setTimeout(resolve, 25_000); });
+        return { data: null, error: null };
+      });
+      const from = tables({}).mockImplementationOnce(() => ({
+        select: jest.fn(() => ({ eq: () => ({ maybeSingle }) })),
+      }));
+      const settled = jest.fn();
+      const pending = callRoute({
+        candidateBeachIds: [BEACH_A], localTimezone: 'Pacific/Honolulu', startLocalDate: '2026-07-15', dayCount: 7,
+      }, { from }).then((response) => {
+        settled();
+        return response;
+      });
+
+      await jest.advanceTimersByTimeAsync(19_999);
+      expect(from).toHaveBeenCalledWith('profiles');
+      expect(maybeSingle).toHaveBeenCalledTimes(1);
+      expect(settled).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledTimes(1);
+
+      const response = await pending;
+      expect(response.status).toBe(504);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store, no-cache, must-revalidate');
+      expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+      expect(await response.json()).toEqual({ success: false, error: 'Week Scout request timed out' });
+      expect(mockGenerateWeekScoutForecast).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith(expect.stringContaining('"outcome":"deadline"'));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('preserves an unrelated forecast rejection for the auth error handler', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const error = new Error('Forecast read failed');
+    mockGenerateWeekScoutForecast.mockRejectedValueOnce(error);
+
+    // The mocked auth wrapper lets us verify the original error reaches it.
+    await expect(callRoute({
+      candidateBeachIds: [BEACH_A], localTimezone: 'Pacific/Honolulu', startLocalDate: '2026-07-15', dayCount: 7,
+    })).rejects.toBe(error);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info).not.toHaveBeenCalledWith(expect.stringContaining('"outcome":"deadline"'));
+  });
+
   it.each([
     ["complete-radius", "beginner"],
     ["legacy", "beginner"],
