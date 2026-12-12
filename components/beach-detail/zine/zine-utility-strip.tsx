@@ -45,7 +45,7 @@ export function ZineUtilityStrip({ beach, amenities, waterQuality, onWriteReview
   return (
     <section className="utility-strip mt-7" aria-label="Spot facts and utility">
       {showAnyRail && (
-        <div className="grid gap-5 md:grid-cols-2 md:items-start">
+        <div className={showWater && showAmenities ? "grid gap-5 md:grid-cols-2 md:items-start" : "grid gap-5"}>
           {showWater && (
             <WaterQualityBadge waterQuality={waterQuality ?? null} beachState={beach.state} />
           )}

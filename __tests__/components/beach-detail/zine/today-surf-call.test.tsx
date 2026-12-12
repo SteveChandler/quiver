@@ -148,6 +148,54 @@ describe("TodaySurfCall", () => {
     expect(screen.getByText("Skip it")).toBeInTheDocument();
     expect(screen.queryByText("NO")).not.toBeInTheDocument();
   });
+
+  it("says TOO BIG under a skip that the size limit made, as the reason does", () => {
+    render(
+      <TodaySurfCall
+        beach={createMockBeach({ name: "Cardiff Reef" })}
+        surfCallReport={{
+          verdict: "NO",
+          score: null,
+          bestWindowStart: null,
+          bestWindowEnd: null,
+          waveHeight: "4.1 ft",
+          whySentence: "Above the beginner limit.",
+          tiers: null,
+          userTier: "beginner",
+          waveHeightExceedsSkill: true,
+          updatedAt: "2026-12-11T18:32:00.000Z",
+        } as any}
+      />,
+    );
+
+    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expect(screen.getByText("TOO BIG")).toBeInTheDocument();
+    expect(screen.getByText("Above the beginner limit.")).toBeInTheDocument();
+    expect(screen.queryByText("WAIT FOR SWELL")).not.toBeInTheDocument();
+  });
+
+  it("keeps WAIT FOR SWELL under a small-surf skip", () => {
+    render(
+      <TodaySurfCall
+        beach={createMockBeach({ name: "Seaside Reef" })}
+        surfCallReport={{
+          verdict: "NO",
+          score: 22,
+          bestWindowStart: null,
+          bestWindowEnd: null,
+          waveHeight: "0.5 ft",
+          whySentence: "Flat.",
+          tiers: null,
+          userTier: "beginner",
+          updatedAt: "2026-12-11T18:32:00.000Z",
+        } as any}
+      />,
+    );
+
+    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expect(screen.getByText("WAIT FOR SWELL")).toBeInTheDocument();
+    expect(screen.queryByText("TOO BIG")).not.toBeInTheDocument();
+  });
 });
 
 
@@ -284,5 +332,51 @@ describe("TodaySurfCall time and the answer deck's window", () => {
 
     expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
     expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
+  });
+});
+
+describe("TodaySurfCall call row", () => {
+  const rowReport = {
+    verdict: "YES",
+    bestWindowStart: null,
+    bestWindowEnd: null,
+    waveHeight: "2-3 ft",
+    windCompass: "W",
+    windSpeed: "6 mph",
+    windType: "offshore",
+    tidePhase: "rising",
+    tideHeight: "3.1 ft",
+    whySentence: "Clean and playful.",
+    updatedAt: "2026-04-30T12:30:00.000Z",
+  } as unknown as SurfCallResult;
+
+  it("uses the three-reading strip, not the four-track Home strip", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={rowReport} />);
+
+    expect(screen.getByRole("group", { name: "Current conditions" })).toHaveClass("condition-strip", "condition-strip-3");
+  });
+
+  it("puts the why sentence and readings in one column beside the call caption", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={rowReport} />);
+
+    const readings = screen.getByRole("group", { name: "Current conditions" });
+    const why = screen.getByText("Clean and playful.");
+    const label = screen.getByText("GOOD");
+    const column = readings.parentElement as HTMLElement;
+    const row = column.parentElement as HTMLElement;
+
+    expect(column).toContainElement(why);
+    expect(column).not.toContainElement(label);
+    expect(row).toContainElement(label);
+    expect(label.compareDocumentPosition(readings) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("keeps a wind speed range on one line beside the caption", () => {
+    const windy = { ...rowReport, windCompass: "WNW", windSpeed: "12–18 mph" } as unknown as SurfCallResult;
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={windy} />);
+
+    const speed = screen.getByText("12–18 mph");
+    expect(speed).toHaveClass("lg:whitespace-nowrap");
+    expect(speed.parentElement).toHaveTextContent("WNW 12–18 mph");
   });
 });

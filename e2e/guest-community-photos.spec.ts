@@ -56,7 +56,7 @@ test.describe("Community photo public and admin boundaries", () => {
       /\/auth\/sign-in\?redirectTo=%2Fadmin|\/auth\/sign-in\?redirectTo=\/admin/,
     );
     await expect(
-      page.getByRole("dialog", { name: /log in to quiver/i }),
+      page.getByRole("dialog", { name: /^log in$/i }),
     ).toBeVisible();
   });
 
