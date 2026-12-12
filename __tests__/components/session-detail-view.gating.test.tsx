@@ -44,7 +44,22 @@ jest.mock("@/lib/analytics/web-context", () => ({
   getFirstTouchPlatform: jest.fn(() => "android"),
 }));
 
-jest.mock("next/dynamic", () => jest.fn(() => () => null));
+jest.mock("next/dynamic", () => {
+  const React = jest.requireActual("react");
+  return jest.fn((loader) => {
+    const Lazy = React.lazy(loader);
+    return function DynamicComponent(props: Record<string, unknown>) {
+      return React.createElement(React.Suspense, { fallback: null }, React.createElement(Lazy, props));
+    };
+  });
+});
+
+jest.mock("@/actions/session-media-actions", () => ({
+  deleteSessionPhotoAction: jest.fn(),
+  updatePhotoCaptionAction: jest.fn(),
+  getSessionPhotosAction: jest.fn(),
+  uploadSessionPhotosAction: jest.fn(),
+}));
 
 jest.mock("@/components/map-image", () => ({
   MapImage: () => null,
@@ -115,10 +130,39 @@ describe("SessionDetailView (gating)", () => {
     (useAuth as jest.Mock).mockReturnValue({ user: { id: "user-1" }, isLoading: false });
     global.fetch = jest.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ data: { session: {
       id: "session-1", user_id: "user-1", beach_name: "Test Beach", arrival_time: "2026-08-13T08:00:00Z", has_track,
-    } } }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) });
+    } } }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ data: { photos: [] } }) });
     render(<SessionDetailView id="session-1" />);
     await screen.findByRole("button", { name: "Delete session" });
     expect(screen.queryByTestId("session-waves") !== null).toBe(has_track === true);
+  });
+
+  it.each([
+    { photos: [], button: "Add Photos" },
+    { photos: null, button: "Add Photos" },
+    {
+      photos: [{ id: "photo-1", public_url: "/surf.jpg", caption: "Outside peak" }],
+      button: "View photo: Outside peak",
+    },
+  ])("reopens a saved session with photos=$photos", async ({ photos, button }) => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: "user-1" }, isLoading: false });
+    const session = {
+      id: "session-1",
+      user_id: "user-1",
+      beach: { name: "Ward Avenue Beach" },
+      arrival_time: "2026-12-11T16:00:00Z",
+    };
+    const originalFetch = global.fetch;
+    try {
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { session } }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { photos } }) });
+      render(<SessionDetailView id="session-1" />);
+      expect(await screen.findByRole("button", { name: button })).toBeVisible();
+      expect(screen.getByText(/Ward Avenue Beach/)).toBeVisible();
+      expect(global.fetch).toHaveBeenCalledWith("/api/sessions/session-1/photos", expect.anything());
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   it("gives the destructive session action an accessible name", async () => {
@@ -153,7 +197,7 @@ describe("SessionDetailView (gating)", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ data: [] }),
+        json: async () => ({ data: { photos: [] } }),
       });
 
     render(<SessionDetailView id="session-1" />);
