@@ -43,6 +43,20 @@ describe("useBeachSearch", () => {
   });
 
   describe("search functionality", () => {
+    it("includes nearby localities and keeps the two Samoa results separate", async () => {
+      const names = ["North Jetty (Samoa Dunes Surf Area)", "Samoa Beach – Power Poles", "Mad River Beach", "Venice North Jetty"];
+      mockGetBeaches.mockResolvedValueOnce({
+        success: true,
+        data: names.map((name, i) => ({ ...mockBeaches[i], name, city: ["Samoa", "Samoa Peninsula", "Arcata", "Nokomis"][i] })),
+      });
+      const { result } = renderHook(() => useBeachSearch());
+      await act(async () => { await result.current.loadBeaches(); });
+      for (const [query, indexes] of [["Eureka", [0, 1, 2]], ["Samoa", [0, 1]], ["North Jetty", [0, 3]], ["North Jetty Eureka", [0]]] as const) {
+        act(() => result.current.setSearchQuery(query));
+        expect(result.current.filteredBeaches.map((beach) => beach.name).sort()).toEqual(indexes.map((i) => names[i]).sort());
+      }
+    });
+
     it("should filter beaches by name", async () => {
       const { result } = renderHook(() => useBeachSearch());
 

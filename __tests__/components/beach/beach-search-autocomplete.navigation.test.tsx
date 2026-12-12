@@ -3,7 +3,7 @@
  * behavior. Pins the contract that — absent an `onSelect` override — clicking
  * a suggestion routes to the hierarchical beach detail URL (NOT /map).
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 
@@ -55,4 +55,26 @@ test("clicking a suggestion still routes to detail when navbar-style props are s
   await user.click(screen.getByText("Ocean Beach"));
   expect(pushMock).toHaveBeenCalledWith("/ca/san-diego/ocean-beach");
   expect(onFallback).not.toHaveBeenCalled();
+});
+
+test("selecting North Jetty uses the returned beach without another search", async () => {
+  const user = userEvent.setup();
+  const samoa = {
+    ...oceanBeach,
+    name: "North Jetty (Samoa Dunes Surf Area)",
+    slug: "samoa-dunes-surf-area-ca",
+    city: "Samoa",
+  };
+  (global.fetch as jest.Mock).mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true, data: [samoa] }),
+  });
+  render(<BeachSearchAutocomplete />);
+  fireEvent.change(screen.getByPlaceholderText(/search surf spots/i), {
+    target: { value: "North Jetty" },
+  });
+  await user.click(await screen.findByText(samoa.name));
+  expect(pushMock).toHaveBeenCalledWith("/ca/samoa/samoa-dunes-surf-area-ca");
+  expect(global.fetch).toHaveBeenCalledWith("/api/beaches/search?query=North%20Jetty");
+  expect(global.fetch).toHaveBeenCalledTimes(1);
 });

@@ -63,6 +63,8 @@ export function useBeachAutocomplete(options: UseBeachAutocompleteOptions = {}) 
     error,
   } = useDataFetcher<Beach[]>(fetchBeaches, {
     immediate: false,
+    // Picking a result fills the input and closes the menu. Only search typed text.
+    skip: debouncedQuery.length >= minQueryLength && (!isOpen || query !== debouncedQuery),
     initialData: [],
   });
 
