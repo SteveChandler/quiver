@@ -1,73 +1,38 @@
 import { getBeachesFromDb } from "@/lib/services/beach-query-service";
 import type { Beach } from "@/types/database";
+import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
 import {
-  normalizeSearchText,
-  expandSearchWithAliases,
-  NORTH_COAST_ALIASES,
-} from "@/lib/utils/text-normalization";
-import { matchBeach } from "@/lib/utils/beach-search/match-beach";
-import { BeachRelevanceScorer } from "@/lib/utils/beach-search/beach-relevance-scorer";
+  describeBeachSearchPlace,
+  suggestBeachSpelling,
+  type BeachSearchPlace,
+  type BeachSpellingSuggestion,
+} from "@/lib/beach-search/beach-search-match";
 
-/**
- * Search for beaches by name with fuzzy matching - returns array of all matches
- * Refactored to use Strategy pattern for maintainability and reduced complexity
- */
-export async function searchBeachesMultiple(
-  searchText: string
-): Promise<Beach[]> {
-  try {
-    console.log(`🔍 searchBeachesMultiple called with: "${searchText}"`);
+export interface BeachCatalogSearch {
+  /** Every matching beach, best first (the shared matcher's order). */
+  beaches: Beach[];
+  /** The town, region or place the query names when no break name matches it. */
+  place: BeachSearchPlace | null;
+  /** "Did you mean" for a likely typo; only when nothing matched. */
+  suggestion: BeachSpellingSuggestion | null;
+}
 
-    // Fetch all beaches
-    const allBeachesResult = await getBeachesFromDb();
-    if (!allBeachesResult.success || !allBeachesResult.data) {
-      console.log(`❌ Failed to get beaches:`, allBeachesResult.error);
-      return [];
-    }
-
-    console.log(`📊 Found ${allBeachesResult.data.length} beaches in database`);
-
-    // Normalize search text and check for aliases
-    const [normalizedSearch, ...targets] = expandSearchWithAliases(searchText);
-    const aliasTarget = targets.length === 1 ? targets[0] : null;
-    const exactAlias = Object.hasOwn(NORTH_COAST_ALIASES, normalizedSearch);
-
-    // Initialize scorer
-    const scorer = new BeachRelevanceScorer(normalizedSearch, aliasTarget);
-
-    // Find and score matches
-    const scoredMatches = allBeachesResult.data
-      .map((beach) => {
-        if (exactAlias) {
-          return normalizeSearchText(beach.name) === aliasTarget
-            ? scorer.score(beach, "alias-exact", 900)
-            : null;
-        }
-        if (targets.length > 1 && targets.includes(normalizeSearchText(beach.name))) {
-          return scorer.score(beach, "alias-exact", 900);
-        }
-        const result = matchBeach(beach, normalizedSearch, aliasTarget);
-        return result.matches
-          ? scorer.score(beach, result.matchType!, result.score)
-          : null;
-      })
-      .filter((match): match is NonNullable<typeof match> => match !== null);
-
-    // Sort and extract beaches
-    const sortedBeaches = BeachRelevanceScorer.sort(scoredMatches);
-
-    console.log(
-      `🎯 Found ${sortedBeaches.length} matching beaches:`,
-      sortedBeaches.map((b) => b.name)
-    );
-
-    if (sortedBeaches.length > 0) {
-      console.log(`🏆 Best match: "${sortedBeaches[0].name}"`);
-    }
-
-    return sortedBeaches;
-  } catch (error) {
-    console.error("💥 Error searching beaches by name:", error);
-    return [];
+/** A failed catalog read throws, so callers can show an error instead of "no match". */
+async function loadBeachCatalog(): Promise<Beach[]> {
+  const result = await getBeachesFromDb();
+  if (!result.success || !result.data) {
+    throw new Error(result.error || "Failed to load beaches");
   }
+  return result.data;
+}
+
+/** Search the public beach catalog with the matcher native uses (quiver-native#889). */
+export async function searchBeachCatalog(searchText: string): Promise<BeachCatalogSearch> {
+  const catalog = await loadBeachCatalog();
+  const beaches = matchWebBeaches(searchText, catalog);
+  return {
+    beaches,
+    place: describeBeachSearchPlace(searchText, beaches),
+    suggestion: beaches.length === 0 ? suggestBeachSpelling(searchText, catalog) : null,
+  };
 }

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { getBeaches, getMapRegionSetBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import type { Beach } from "@/types/database";
-import { normalizeSearchText, expandSearchWithAliases } from "@/lib/utils/text-normalization";
+import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
 
 const MAX_DISTANCE_MILES = 30;
 
@@ -150,50 +150,9 @@ export function useBeachSearch() {
         });
       }
 
-      // Fuzzy search with punctuation-insensitive normalization and alias support
-      const searchVariants = expandSearchWithAliases(query);
-
-      // If no normalized query, return all filtered beaches
-      if (searchVariants.length === 0 || !searchVariants[0]) {
-        return working;
-      }
-
-      // Score and filter beaches by relevance
-      const scored: { beach: Beach; score: number }[] = [];
-
-      for (const beach of working) {
-        const normalizedName = normalizeSearchText(beach.name);
-        const normalizedLocation = normalizeSearchText(
-          [beach.city, beach.state].filter(Boolean).join(" ")
-        );
-        const hay = `${normalizedName} ${normalizedLocation}`;
-
-        let bestScore = 0;
-        for (const variant of searchVariants) {
-          const tokens = variant.split(/\s+/g).filter(Boolean);
-          if (!tokens.every((t) => hay.includes(t))) continue;
-
-          // All tokens match somewhere — now score by WHERE they match
-          let score = 1;
-          const allInName = tokens.every((t) => normalizedName.includes(t));
-          if (allInName) {
-            score = normalizedName === variant ? 1000 // exact name match
-              : normalizedName.startsWith(variant) ? 800 // name starts with query
-              : normalizedName.includes(variant) ? 600 // name contains full query as substring
-              : 400; // all tokens in name but not contiguous
-          }
-          // tokens split across name and location get score = 1
-
-          bestScore = Math.max(bestScore, score);
-        }
-
-        if (bestScore > 0) {
-          scored.push({ beach, score: bestScore });
-        }
-      }
-
-      scored.sort((a, b) => b.score - a.score);
-      return scored.map((s) => s.beach);
+      if (!query.trim()) return working;
+      // The shared matcher (same rows and order as native and the search API).
+      return matchWebBeaches(query, working);
     },
     []
   );

@@ -273,13 +273,15 @@ export async function createCachedResponse<T>(
   data: T,
   duration: typeof CacheDuration[keyof typeof CacheDuration] = CacheDuration.MEDIUM,
   meta?: PaginationMeta,
-  status = 200
+  status = 200,
+  extra?: Record<string, unknown>
 ): Promise<NextResponse<ApiSuccess<T>>> {
-  const eTag = await generateETag(data);
+  const eTag = await generateETag(extra ? { data, extra } : data);
   const cacheHeaders = createCacheHeaders(duration, eTag);
 
   return NextResponse.json(
     {
+      ...extra,
       success: true,
       data,
       timestamp: new Date().toISOString(),
@@ -339,9 +341,11 @@ export async function checkNotModified(
 export async function createPaginatedResponse<T>(
   data: T[],
   pagination: PaginationMeta,
-  duration: typeof CacheDuration[keyof typeof CacheDuration] = CacheDuration.MEDIUM
+  duration: typeof CacheDuration[keyof typeof CacheDuration] = CacheDuration.MEDIUM,
+  /** Additive top-level fields beside `data` (never replaces success, data, timestamp or meta). */
+  extra?: Record<string, unknown>
 ): Promise<NextResponse<ApiSuccess<T[]>>> {
-  return await createCachedResponse(data, duration, pagination);
+  return await createCachedResponse(data, duration, pagination, 200, extra);
 }
 
 // Re-export cache utilities for convenience
