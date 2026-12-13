@@ -81,13 +81,13 @@ export const BEACH_MATCH_TIER = {
 } as const;
 export type BeachMatchTier = (typeof BEACH_MATCH_TIER)[keyof typeof BEACH_MATCH_TIER];
 
-/** Lower case, no accents, no apostrophes, any other punctuation is one space. */
+/** Lower case, no accents, no apostrophes (okina too), any other punctuation is one space. */
 export function normalizeSearchText(text: string | null | undefined): string {
   return (text ?? '')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
-    .replace(/['‘’`]/g, '')
+    .replace(/['‘’`ʻʼ]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
@@ -301,6 +301,19 @@ export function suggestBeachSpelling(
     if (city && !options.has(city)) options.set(city, { text: beach.city as string, kind: 'town' });
   }
 
+  const whole = closestSpelling(text, limit, options);
+  if (whole !== null) return whole === 'tie' ? null : whole;
+  // A typo in one word of a longer name ("Huntingtn" for Huntington Beach) is too far from
+  // the whole name: compare the same number of words, and suggest those words.
+  const word = closestSpelling(text, limit, nameWordRuns(text.split(' ').length, beaches));
+  return word === 'tie' ? null : word;
+}
+
+function closestSpelling(
+  text: string,
+  limit: number,
+  options: ReadonlyMap<string, BeachSpellingSuggestion>,
+): BeachSpellingSuggestion | 'tie' | null {
   let best: { distance: number; suggestion: BeachSpellingSuggestion; key: string } | null = null;
   let tied = false;
   for (const [key, suggestion] of options) {
@@ -314,7 +327,32 @@ export function suggestBeachSpelling(
       tied = true;
     }
   }
-  return best && !tied ? best.suggestion : null;
+  if (!best) return null;
+  return tied ? 'tie' : best.suggestion;
+}
+
+/** Each run of `size` words in a beach or town name, keyed by its normalised text. */
+function nameWordRuns(
+  size: number,
+  beaches: readonly BeachSearchCandidate[],
+): Map<string, BeachSpellingSuggestion> {
+  const runs = new Map<string, BeachSpellingSuggestion>();
+  const add = (raw: string | null | undefined, kind: BeachSpellingSuggestion['kind']): void => {
+    if (!raw) return;
+    const words = raw.split(/\s+/).filter((word) => normalizeSearchText(word) !== '');
+    const keys = words.map(normalizeSearchText);
+    // A word that normalises to two ("Swami's/Reef") would misalign the shown text: skip.
+    if (keys.some((key) => key.includes(' ')) || words.length <= size) return;
+    for (let start = 0; start + size <= words.length; start += 1) {
+      const key = keys.slice(start, start + size).join(' ');
+      if (!runs.has(key)) runs.set(key, { text: words.slice(start, start + size).join(' '), kind });
+    }
+  };
+  for (const beach of beaches) {
+    add(beach.name, 'beach');
+    add(beach.city, 'town');
+  }
+  return runs;
 }
 
 export type BeachSearchViewState =
@@ -342,7 +380,8 @@ export function beachSearchViewState(input: BeachSearchViewInput): BeachSearchVi
   if (input.isError) return 'error';
   if (input.isLoading) return 'loading';
   if (input.resultCount > 0) return 'results';
-  if (input.suggestion) return 'suggestion';
+  // A real place with no breaks is not a typo of another name.
   if (input.coveragePlaceName) return 'no_coverage';
+  if (input.suggestion) return 'suggestion';
   return 'no_match';
 }

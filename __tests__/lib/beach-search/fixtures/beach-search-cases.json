@@ -47,6 +47,15 @@
       "lon": -117.312
     },
     {
+      "id": "e6cec9c8-ab43-4ff8-9d79-cb297422b529",
+      "name": "Ho'okipa",
+      "city": "Paia",
+      "state": "HI",
+      "region": "Maui",
+      "lat": 20.935,
+      "lon": -156.356
+    },
+    {
       "id": "4dd216b1-edc3-46b6-aabb-66beb467bcaf",
       "name": "Honolua Bay",
       "city": "Kapalua",
@@ -56,13 +65,22 @@
       "lon": -156.64
     },
     {
-      "id": "e6cec9c8-ab43-4ff8-9d79-cb297422b529",
-      "name": "Ho'okipa",
-      "city": "Paia",
-      "state": "HI",
-      "region": "Maui",
-      "lat": 20.935,
-      "lon": -156.356
+      "id": "071db1df-b5ee-4af6-a022-ea8a09667cbe",
+      "name": "Huntington Beach Pier",
+      "city": "Huntington Beach",
+      "state": "CA",
+      "region": "Orange County",
+      "lat": 33.655,
+      "lon": -118.004
+    },
+    {
+      "id": "502bd50f-21c8-4cdc-ae96-1d53fcbc34de",
+      "name": "Huntington State Beach",
+      "city": "Huntington Beach",
+      "state": "CA",
+      "region": "Orange County",
+      "lat": 33.638,
+      "lon": -117.973
     },
     {
       "id": "ac6d886e-7326-5710-91e7-0bc3c7f21e70",
@@ -342,6 +360,79 @@
       "names": [],
       "place": null,
       "suggestion": null
+    },
+    {
+      "query": "San Diego CA",
+      "names": [
+        "Crystal Pier",
+        "Pacific Beach",
+        "Ocean Beach Pier",
+        "Tourmaline Beach"
+      ],
+      "place": {
+        "label": "San Diego, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Hoʻokipa",
+      "names": [
+        "Ho'okipa"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Hoʼokipa",
+      "names": [
+        "Ho'okipa"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal  Pier",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal-Pier",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal Pier.",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Stensin",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Stinson",
+        "kind": "beach"
+      }
+    },
+    {
+      "query": "Huntingtn",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Huntington",
+        "kind": "beach"
+      }
     }
   ]
 }
