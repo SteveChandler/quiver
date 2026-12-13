@@ -107,4 +107,35 @@ describe("BeachSelector", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /Coronado North Jetty/ })).toBeNull());
     expect(onBeachSelected).toHaveBeenLastCalledWith(expect.objectContaining({ id: "", name: "North Jetty" }));
   });
+
+  describe("a one-letter query", () => {
+    const dropdown = (container: HTMLElement): Element | null => container.querySelector(".top-full");
+
+    it("opens no empty box while the search runs", () => {
+      global.fetch = jest.fn().mockReturnValue(new Promise(() => {}));
+      const { container } = render(<BeachSelector onBeachSelected={jest.fn()} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "x" } });
+      expect(dropdown(container)).toBeNull();
+    });
+
+    it.each([
+      ["fails", { ok: false, status: 500 }],
+      ["finds nothing", { ok: true, json: async () => ({ data: [] }) }],
+    ])("opens no empty box when the search %s", async (_label, response) => {
+      global.fetch = jest.fn().mockResolvedValue(response);
+      const { container } = render(<BeachSelector onBeachSelected={jest.fn()} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "x" } });
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(dropdown(container)).toBeNull();
+    });
+
+    it("still lists the breaks it finds", async () => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [coronado] }) });
+      const { container } = render(<BeachSelector onBeachSelected={jest.fn()} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "c" } });
+      expect(await screen.findByRole("button", { name: /Coronado North Jetty/ })).toBeInTheDocument();
+      expect(dropdown(container)).not.toBeNull();
+    });
+  });
 });

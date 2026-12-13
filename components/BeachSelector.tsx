@@ -28,6 +28,9 @@ export function BeachSelector({
     isOpen, setIsOpen, setQuery, clearSearch,
   } = useBeachAutocomplete({ minQueryLength: 1, maxResults: 20 });
   const pending = loading || debouncedQuery !== query;
+  const hasResults = !pending && !error && suggestions.length > 0;
+  // The shared states start at 2 letters: below that, only results open the dropdown.
+  const showDropdown = isOpen && Boolean(query) && (query.trim().length >= 2 || hasResults);
   const searchOutcome = useBeachSearchOutcome({
     source: "beach_selector",
     query: debouncedQuery,
@@ -100,10 +103,10 @@ export function BeachSelector({
           <span aria-hidden="true">×</span>
         </button>
       )}
-      {isOpen && query && (
+      {showDropdown && (
         <div className="absolute top-full left-0 right-0 z-50 mt-1 border rounded bg-white shadow-lg max-h-60 overflow-auto">
           <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
-          {!pending && !error && suggestions.length ? (
+          {hasResults ? (
             <ul aria-label={place ? placePickerHeader(place) : "Beaches"}>
               {place ? (
                 <li className="px-2 pt-2 text-xs font-bold text-gray-600">{placePickerHeader(place)}</li>
