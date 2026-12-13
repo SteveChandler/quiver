@@ -2,7 +2,7 @@ import {
   searchBeachesMultiple,
 } from "@/lib/utils/beach-search-utils";
 import { normalizeSearchText } from "@/lib/utils/text-normalization";
-import { beachesSearchFixture } from "../../fixtures/beach-search-fixtures";
+import { beachesSearchFixture, makeBeach } from "../../fixtures/beach-search-fixtures";
 
 jest.mock("@/lib/services/beach-query-service", () => ({
   getBeachesFromDb: jest.fn(),
@@ -23,6 +23,35 @@ describe("beach-search-utils", () => {
   afterAll(() => {
     logSpy.mockRestore();
     errorSpy.mockRestore();
+  });
+
+  describe("North Coast catalog", () => {
+    const catalog = [
+      ["Virgin Creek Beach", "Fort Bragg"],
+      ["Pudding Creek Beach", "Fort Bragg"],
+      ["Caspar Beach", "Caspar"],
+      ["Ward Avenue Beach", "Cleone"],
+      ["Samoa Beach – Power Poles", "Samoa Peninsula"],
+      ["Mad River Beach", "Arcata"],
+      ["North Jetty (Samoa Dunes Surf Area)", "Samoa"],
+      ["Coronado North Jetty", "San Diego"],
+      ["Venice North Jetty", "Nokomis"],
+      ["C Street / Ventura Point", "Ventura"],
+    ].map(([name, city], index) => makeBeach({ id: String(index), name, city }));
+
+    it.each([
+      ["Fort Bragg", "0123"], ["Fort Bragg, CA", "0123"], ["Eureka", "456"],
+      ["North Jetty", "678"], ["Humboldt Bay North Jetty", "6"],
+      ["North Jetty Eureka", "6"], ["North Jetty Samoa", "6"],
+      ["Samoa Dunes Surf Area", "6"], ["Samoa", "46"], ["Power Pole", "4"],
+      ["Caspar Headlands State Beach", "2"], ["Caspar Creek", "2"], ["Caspar Cove", "2"],
+      ["Ward Ave.", "3"], ["Mad River Beach County Park", "5"], ["Eureka, MO", ""],
+    ])("resolves %s once per beach and retains the locality", async (query, ids) => {
+      getBeachesMock.mockResolvedValue({ success: true, data: catalog });
+      const results = await searchBeachesMultiple(query);
+      expect(results.map(({ id }) => id).sort()).toEqual(ids.split(""));
+      for (const beach of results) expect(beach.city).toBe(catalog[Number(beach.id)].city);
+    });
   });
 
   describe("searchBeachesMultiple", () => {

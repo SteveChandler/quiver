@@ -32,7 +32,24 @@ export function normalizeSearchText(text: string): string {
  * Common beach name aliases (after normalizeSearchText is applied)
  * Maps abbreviated or common searches to their full forms
  */
+const SAMOA_DUNES = "north jetty samoa dunes surf area";
+const POWER_POLES = "samoa beach – power poles";
+
+export const NORTH_COAST_ALIASES: Record<string, string> = {
+  "humboldt bay north jetty": SAMOA_DUNES,
+  "north jetty eureka": SAMOA_DUNES,
+  "north jetty samoa": SAMOA_DUNES,
+  "caspar headlands state beach": "caspar beach",
+  "caspar creek": "caspar beach",
+  "caspar cove": "caspar beach",
+  "ward ave": "ward avenue beach",
+  "mad river beach county park": "mad river beach",
+  "power pole": POWER_POLES,
+  "samoa beach power poles": POWER_POLES,
+};
+
 export const BEACH_ALIASES: Record<string, string> = {
+  ...NORTH_COAST_ALIASES,
   'blacks': 'blacks beach',
   'pb': 'pacific beach',
   'ob': 'ocean beach',
@@ -60,6 +77,13 @@ export const BEACH_ALIASES: Record<string, string> = {
  */
 export function expandSearchWithAliases(query: string): string[] {
   const normalized = normalizeSearchText(query);
-  const expansion = BEACH_ALIASES[normalized];
+  // A search area can include breaks in neighboring towns. Keep their real cities.
+  const area = normalized.replace(/(?:,\s*|\s+)ca$/, "");
+  if (area === "fort bragg") {
+    return [normalized, "virgin creek beach", "pudding creek beach", "caspar beach", "ward avenue beach"];
+  }
+  if (area === "eureka") return [normalized, POWER_POLES, "mad river beach", SAMOA_DUNES];
+  if (area === "north jetty") return [normalized, SAMOA_DUNES];
+  const expansion = Object.hasOwn(BEACH_ALIASES, normalized) ? BEACH_ALIASES[normalized] : null;
   return expansion ? [normalized, expansion] : [normalized];
 }
