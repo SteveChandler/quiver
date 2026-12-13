@@ -246,7 +246,7 @@
     "path-to-regexp": "^8.0.0",
     "smol-toml": "^1.7.1",
     "yaml": "^2.8.0",
-    "protobufjs": "^7.6.5",
+    "protobufjs": "^7.6.6",
     "websocket-driver": "^0.7.5",
     "@protobufjs/utf8": "^1.1.1",
     "protocol-buffers-schema": "^3.6.1",
