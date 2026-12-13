@@ -1,6 +1,8 @@
 // Port of native `src/lib/place-search.ts`: same place types, limit and relevance rule,
 // so web and native name the same place for the same search.
 
+import { normalizeSearchText } from "@/lib/beach-search/beach-search-match";
+
 /** A town, neighbourhood or postcode a surfer can scout around. */
 export interface PlaceResult {
   id: string;
@@ -54,12 +56,17 @@ export function parsePlaceResults(payload: unknown): PlaceResult[] {
 
 /**
  * Places worth offering for a typed query: the name holds the whole query, so
- * "Trestles" (a beach) does not surface Trestle Glen, Oakland.
+ * "Trestles" (a beach) does not surface Trestle Glen, Oakland. Text compares normalised,
+ * and a trailing state or province code may drop ("Tofino, BC" keeps Tofino).
  */
 export function relevantPlaces(places: readonly PlaceResult[], query: string): PlaceResult[] {
-  const needle = query.trim().toLowerCase();
+  const needle = normalizeSearchText(query);
   if (!needle) return [];
-  return places.filter((place) => place.name.toLowerCase().includes(needle));
+  const withoutRegion = /^(.+) [a-z]{2}$/.exec(needle)?.[1] ?? null;
+  return places.filter((place) => {
+    const name = normalizeSearchText(place.name);
+    return name.includes(needle) || (withoutRegion !== null && name.includes(withoutRegion));
+  });
 }
 
 /** Towns and neighbourhoods matching `query` (Mapbox forward geocoding). No token: no places. */

@@ -38,6 +38,14 @@ describe("relevantPlaces", () => {
     expect(relevantPlaces([place("Trestle Glen"), place("Trestle Ford")], "Trestles")).toEqual([]);
     expect(relevantPlaces([place("Anaheim")], "  ")).toEqual([]);
   });
+
+  it.each(["Tofino, BC", "tofino bc", "TOFINO", "Tofino."])("keeps Tofino for %j", (query) => {
+    expect(relevantPlaces([place("Tofino")], query).map((p) => p.name)).toEqual(["Tofino"]);
+  });
+
+  it("still drops Trestle Glen for Trestles with a state", () => {
+    expect(relevantPlaces([place("Trestle Glen")], "Trestles, CA")).toEqual([]);
+  });
 });
 
 describe("searchPlaces", () => {
