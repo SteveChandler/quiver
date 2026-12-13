@@ -128,7 +128,7 @@ describe("MapToolbar search states (#889)", () => {
     );
 
     expect(screen.getByText("Places")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Explore San Diego, CA, Town · 20+ breaks" }));
+    await user.click(screen.getByRole("button", { name: "Explore San Diego, CA, Town · 22 breaks" }));
     expect(onPlaceSelect).toHaveBeenCalledTimes(1);
     expect(onSearchChange).not.toHaveBeenCalled();
     expect(trackMock).toHaveBeenCalledTimes(1);

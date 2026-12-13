@@ -5,18 +5,15 @@ import { ChevronRight } from "lucide-react";
 import type { BeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
 import type { BeachSearchPlace } from "@/lib/beach-search/beach-search-match";
 
-// Same cap and words as native (`beach-search-states.tsx`): native shows at most 20 results.
-const PLACE_COUNT_CAP = 20;
-
+// Same words as native (`beach-search-states.tsx`). Web matches the full catalogue in
+// memory, so `place.count` is the true total and shows exactly (no "20+" cap).
 function formatPlaceBreakCount(count: number): string {
-  if (count >= PLACE_COUNT_CAP) return `${PLACE_COUNT_CAP}+ breaks`;
   return count === 1 ? "1 break" : `${count} breaks`;
 }
 
-/** "Pick a break in San Diego, CA · 12": the header over a picker's place results. */
+/** "Pick a break in San Diego, CA · 23": the header over a picker's place results. */
 export function placePickerHeader(place: BeachSearchPlace): string {
-  const count = place.count >= PLACE_COUNT_CAP ? `${PLACE_COUNT_CAP}+` : `${place.count}`;
-  return `Pick a break in ${place.label} · ${count}`;
+  return `Pick a break in ${place.label} · ${place.count}`;
 }
 
 const PLACE_KIND_LABEL: Record<BeachSearchPlace["kind"], string> = {
