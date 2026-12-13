@@ -218,8 +218,9 @@ export function BeachSearchAutocomplete({
   const openPlace = useCallback((): void => {
     if (!place) return;
     markPicked();
-    router.push(`/map?search=${encodeURIComponent(place.label)}`);
-  }, [markPicked, place, router]);
+    // The typed text, not the label: the matcher does not resolve "Leucadia, Encinitas, CA".
+    router.push(`/map?search=${encodeURIComponent(debouncedQuery.trim())}`);
+  }, [debouncedQuery, markPicked, place, router]);
 
   return (
     <Command
