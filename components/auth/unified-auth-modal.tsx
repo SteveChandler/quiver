@@ -117,7 +117,8 @@ interface UnifiedAuthModalProps {
   /** Callback when modal is closed */
   onClose: () => void;
   /**
-   * Callback when the visitor dismisses the modal without an auth action.
+   * Callback when the visitor dismisses the modal before an auth outcome,
+   * including after an unfinished provider attempt.
    * Dedicated auth pages use it to leave the page; defaults to `onClose`.
    */
   onDismiss?: () => void;
@@ -570,17 +571,17 @@ export function UnifiedAuthModal({
     }
   };
 
-  /**
-   * Handle modal close — fires auth_modal_closed_without_action when the user
-   * dismisses without completing an auth flow.
-   */
-  const handleClose = () => {
-    if (!authActionTakenRef.current && view !== "verify-email" && view !== "success") {
-      trackAuthModalClosedWithoutAction({ mode, source });
-      (onDismiss ?? onClose)();
+  const handleClose = (): void => {
+    if (view === "verify-email" || view === "success") {
+      onClose();
       return;
     }
-    onClose();
+    // An unfinished provider attempt is still a dismissal: Close must leave
+    // through onDismiss, not the completion path.
+    if (!authActionTakenRef.current) {
+      trackAuthModalClosedWithoutAction({ mode, source });
+    }
+    (onDismiss ?? onClose)();
   };
 
   /**

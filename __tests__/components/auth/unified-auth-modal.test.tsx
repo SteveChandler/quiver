@@ -9,6 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { AppHeader } from "@/components/app-header";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
 import { useRoutePathname } from "@/hooks/use-route-pathname";
+import SignInPage from "@/app/auth/sign-in/page";
+import SignUpClient from "@/app/auth/sign-up/sign-up-client";
 
 // Mock dependencies
 jest.mock("@/context/auth-context", () => ({
@@ -122,6 +124,189 @@ describe("UnifiedAuthModal", () => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
       expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+
+    function clickClose(): Promise<void> {
+      return userEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]);
+    }
+
+    it("calls onDismiss from the X when no auth action was taken", async () => {
+      const onDismiss = jest.fn();
+      render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} onDismiss={onDismiss} mode="signup" source="auth-page" />);
+
+      await clickClose();
+
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
+    it.each(["signup", "login"] as const)(
+      "calls onDismiss, not onClose, after a failed Google attempt in %s mode",
+      async (mode) => {
+        const onDismiss = jest.fn();
+        (authUtils.initiateOAuthFlow as jest.Mock).mockResolvedValue({ error: "provider failed" });
+        render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} onDismiss={onDismiss} mode={mode} source="auth-page" />);
+
+        await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+        await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
+        await clickClose();
+
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+        expect(mockOnClose).not.toHaveBeenCalled();
+        // An attempted flow is not a dismissal without action.
+        expect(authEvents.trackAuthModalClosedWithoutAction).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["signup", "login"] as const)(
+      "calls onDismiss after Back from Google restores the %s page from the page cache",
+      async (mode) => {
+        const onDismiss = jest.fn();
+        render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} onDismiss={onDismiss} mode={mode} source="auth-page" />);
+
+        await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalledTimes(1));
+        mockOnClose.mockClear();
+
+        // The back-forward cache restores the mounted dialog and its refs.
+        fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+        await clickClose();
+
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+        expect(mockOnClose).not.toHaveBeenCalled();
+        expect(authEvents.trackAuthModalClosedWithoutAction).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps onClose for the X on the verify-email view", async () => {
+      const onDismiss = jest.fn();
+      render(<UnifiedAuthModal isOpen={true} onClose={mockOnClose} onDismiss={onDismiss} mode="login" source="auth-page" />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Continue with email link" }));
+      await userEvent.type(screen.getByLabelText("Email Address"), "surfer@example.com");
+      await userEvent.click(screen.getByRole("button", { name: /send magic link/i }));
+      await screen.findByText(/check your email/i);
+      await clickClose();
+
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it("closes the inline header modal in place after a failed Google attempt", async () => {
+      const user = userEvent.setup();
+      const router = useRouter();
+      (authUtils.initiateOAuthFlow as jest.Mock).mockResolvedValue({ error: "provider failed" });
+      jest.mocked(useRoutePathname).mockReturnValue("/surf-cams/orange-county");
+      render(<AppHeader />);
+
+      await user.click(screen.getByRole("button", { name: /^log in$/i }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Continue with Google" }));
+      await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
+      await user.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(router.push).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+      expect(router.back).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Close on a dedicated auth page", () => {
+    const ORIGIN = "/surf-cams/orange-county?view=grid#cam-2";
+
+    function storeUnarmedOrigin(url: string): void {
+      window.sessionStorage.setItem("quiver_auth_origin", JSON.stringify({ url, len: -1 }));
+    }
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+      jest.mocked(useRoutePathname).mockReturnValue("/auth/sign-up");
+    });
+
+    async function closeCard(): Promise<void> {
+      await userEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" })[0]);
+    }
+
+    it.each([
+      ["sign-up", () => <SignUpClient />],
+      ["sign-in", () => <SignInPage />],
+    ])("returns %s to the exact origin when no attempt was made", async (_label, page) => {
+      const router = useRouter();
+      storeUnarmedOrigin(ORIGIN);
+      render(page());
+
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith(ORIGIN);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["sign-up", () => <SignUpClient />],
+      ["sign-in", () => <SignInPage />],
+    ])("returns %s to the exact origin after a failed Google attempt", async (_label, page) => {
+      const router = useRouter();
+      storeUnarmedOrigin(ORIGIN);
+      (authUtils.initiateOAuthFlow as jest.Mock).mockResolvedValue({ error: "provider failed" });
+      render(page());
+
+      await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+      await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith(ORIGIN);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("returns sign-up to the exact origin after Back from Google restores the page", async () => {
+      const router = useRouter();
+      storeUnarmedOrigin(ORIGIN);
+      render(<SignUpClient />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+      await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+      jest.mocked(router.push).mockClear();
+      fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith(ORIGIN);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("returns sign-up to the exact origin on a fresh mount after the provider", async () => {
+      const router = useRouter();
+      storeUnarmedOrigin(ORIGIN);
+      const first = render(<SignUpClient />);
+      await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+      await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
+      first.unmount();
+      jest.mocked(router.push).mockClear();
+
+      render(<SignUpClient />);
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith(ORIGIN);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("replaces sign-up with home on direct entry with no trusted origin", async () => {
+      const router = useRouter();
+      render(<SignUpClient />);
+
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith("/");
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("ignores an external stored origin", async () => {
+      const router = useRouter();
+      storeUnarmedOrigin("//evil.example/x");
+      render(<SignUpClient />);
+
+      await closeCard();
+
+      expect(router.replace).toHaveBeenCalledWith("/");
     });
   });
 
