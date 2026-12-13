@@ -306,6 +306,14 @@ export function UnifiedAuthModal({
     }
   }, [isOpen, initialMode]);
 
+  // A started web OAuth flow is leaving for the provider. On a dedicated auth
+  // page, onClose pushes a route, which would put that page under the
+  // provider in history; Back must return to the auth page instead.
+  const closeAfterOAuthStart = (): void => {
+    if (pathname === "/auth/sign-up" || pathname === "/auth/sign-in") return;
+    onClose();
+  };
+
   /**
    * Handle Apple Sign-In
    */
@@ -361,7 +369,7 @@ export function UnifiedAuthModal({
     }
     setLoading(false);
     setPendingProvider(null);
-    onClose();
+    closeAfterOAuthStart();
   };
 
   /**
@@ -419,7 +427,7 @@ export function UnifiedAuthModal({
     }
     setLoading(false);
     setPendingProvider(null);
-    onClose();
+    closeAfterOAuthStart();
   };
 
   /**

@@ -264,13 +264,55 @@ describe("UnifiedAuthModal", () => {
       render(<SignUpClient />);
 
       await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
-      await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
-      jest.mocked(router.push).mockClear();
+      await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
       fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
       await closeCard();
 
       expect(router.replace).toHaveBeenCalledWith(ORIGIN);
       expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["sign-up", "/auth/sign-up", () => <SignUpClient />],
+      ["sign-in", "/auth/sign-in", () => <SignInPage />],
+    ])("adds no history entry when Google starts on %s", async (_label, path, page) => {
+      const router = useRouter();
+      jest.mocked(useRoutePathname).mockReturnValue(path);
+      render(page());
+
+      await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+      await waitFor(() => expect(authUtils.initiateOAuthFlow).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled(),
+      );
+
+      expect(router.push).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+      expect(router.back).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["sign-up", "/auth/sign-up", () => <SignUpClient />],
+      ["sign-in", "/auth/sign-in", () => <SignInPage />],
+    ])("adds no history entry when Apple starts on %s", async (_label, path, page) => {
+      const router = useRouter();
+      process.env.NEXT_PUBLIC_APPLE_CLIENT_ID = "com.example.test";
+      jest.mocked(useRoutePathname).mockReturnValue(path);
+      try {
+        render(page());
+
+        await userEvent.click(screen.getByRole("button", { name: "Continue with Apple" }));
+        await waitFor(() => expect(appleSignIn.signInWithApple).toHaveBeenCalledTimes(1));
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeEnabled(),
+        );
+
+        expect(router.push).not.toHaveBeenCalled();
+        expect(router.replace).not.toHaveBeenCalled();
+        expect(router.back).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.NEXT_PUBLIC_APPLE_CLIENT_ID;
+      }
     });
 
     it("returns sign-up to the exact origin on a fresh mount after the provider", async () => {
