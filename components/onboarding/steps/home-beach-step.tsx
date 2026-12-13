@@ -15,6 +15,13 @@ import { Label } from "@/components/ui/label";
 import { CheckCircle, MapPin } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { HOME_HEADER_MOTION } from "@/lib/constants/animations";
+import { useBeachAutocomplete } from "@/hooks/use-beach-autocomplete";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import {
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+  placePickerHeader,
+} from "@/components/beach-search/beach-search-states";
 
 interface Beach {
   id: string;
@@ -34,7 +41,6 @@ export function HomeBeachStep() {
   const { track } = useTrackEvent();
   const [selectedBeach, setSelectedBeach] = useState<Beach | null>(null);
   const [celebratingBeachId, setCelebratingBeachId] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
   const [geolocationState, setGeolocationState] =
     useState<GeolocationState>("pending");
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(
@@ -79,38 +85,32 @@ export function HomeBeachStep() {
     }
   }, [data.homeBeachId, data.homeBeachName]);
 
-  const fetchSearchResults = useCallback(async () => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) return [] as Beach[];
-
-    const res = await fetch(
-      `/api/beaches/search?query=${encodeURIComponent(trimmed)}`
-    );
-    if (!res.ok) throw new Error(`Beach search failed (HTTP ${res.status})`);
-    const result = await res.json();
-    return (result?.data || []) as Beach[];
-  }, [query]);
-
+  // The shared web search (#889): towns, regions and spelling, one request per typed
+  // query. A pick clears the text, so it sends no further search.
   const {
-    data: searchResultsData,
-    loading: isSearching,
+    query,
+    debouncedQuery,
+    suggestions: searchResults,
+    place: searchPlace,
+    spellingSuggestion,
+    loading: searchLoading,
     error: searchError,
-    refetch: refetchSearch,
-  } = useDataFetcher<Beach[]>(fetchSearchResults, {
-    immediate: false,
-    skip: query.trim().length < 2,
-    initialData: [],
+    retry: retrySearch,
+    setQuery,
+    clearSearch,
+  } = useBeachAutocomplete({ maxResults: 20 });
+  const searchPending = searchLoading || debouncedQuery !== query;
+  const searchOutcome = useBeachSearchOutcome({
+    source: "onboarding_home_beach",
+    query: debouncedQuery,
+    isLoading: searchPending,
+    isError: Boolean(searchError),
+    resultCount: searchResults.length,
+    suggestion: spellingSuggestion,
+    setQuery,
   });
-
-  // Debounce search while typing
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) return;
-    const timer = setTimeout(() => {
-      refetchSearch();
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [query, refetchSearch]);
+  const showSearchResults =
+    query.trim().length >= 2 && !searchPending && !searchError && searchResults.length > 0;
 
   const fetchNearbyBeaches = useCallback(async () => {
     if (!coords) return [] as Beach[];
@@ -132,10 +132,6 @@ export function HomeBeachStep() {
     initialData: [],
   });
 
-  const searchResults = useMemo(
-    () => searchResultsData || [],
-    [searchResultsData]
-  );
 
   const nearbyBeaches = useMemo(
     () => nearbyBeachesData || [],
@@ -224,9 +220,10 @@ export function HomeBeachStep() {
   // from /auth/callback.
 
   const selectBeach = (beach: Beach) => {
+    if (query.trim()) searchOutcome.markPicked();
     setSelectedBeach(beach);
     setCelebratingBeachId(beach.id);
-    setQuery("");
+    clearSearch();
     setValue("homeBeachId", beach.id, { shouldValidate: true });
     setValue("homeBeachName", beach.name, { shouldValidate: true });
     setValue("homeBeachSlug", beach.slug || undefined, { shouldValidate: true });
@@ -355,17 +352,28 @@ export function HomeBeachStep() {
             id="beachSearch"
             placeholder="e.g., Malibu, Pipeline, Rincon..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              searchOutcome.clearCorrection();
+              setQuery(e.target.value);
+            }}
             autoComplete="off"
             className="w-full px-4 py-2.5 rounded-lg bg-white/[0.06] border border-white/[0.12] text-white placeholder:text-white/30 text-sm focus:outline-none focus:ring-2 focus:ring-[#F78E42]/40 focus:border-[#F78E42]/40"
           />
-          {isSearching && (
+          {searchPending && query.trim().length >= 2 && (
             <div className="absolute right-3 top-1/2 -translate-y-1/2">
               <div className="animate-spin h-4 w-4 border-2 border-white/30 border-t-white/70 rounded-full" />
             </div>
           )}
-          {searchResults.length > 0 && (
+          {showSearchResults && (
             <div className="absolute z-10 w-full mt-1 bg-[#1A3A5C] border border-white/[0.12] rounded-lg shadow-xl max-h-60 overflow-y-auto">
+              {searchOutcome.correctedFrom !== null && (
+                <div className="bg-[#F4EBD8]">
+                  <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+                </div>
+              )}
+              {searchPlace && (
+                <p className="px-4 pt-3 pb-1 text-xs font-bold text-white/70">{placePickerHeader(searchPlace)}</p>
+              )}
               {searchResults.map((beach) => (
                 <button
                   key={beach.id}
@@ -376,9 +384,9 @@ export function HomeBeachStep() {
                   <MapPin className="h-4 w-4 text-white/50 flex-shrink-0" />
                   <div>
                     <div className="font-medium text-white">{beach.name}</div>
-                    {(beach.region || beach.country) && (
+                    {(beach.city || beach.state || beach.region) && (
                       <div className="text-sm text-white/50">
-                        {[beach.region, beach.country].filter(Boolean).join(", ")}
+                        {[beach.city, beach.state || beach.region].filter(Boolean).join(", ")}
                       </div>
                     )}
                   </div>
@@ -387,11 +395,17 @@ export function HomeBeachStep() {
             </div>
           )}
         </div>
-        {searchError && (
-          <p className="text-sm text-red-400 mt-2" role="alert">
-            {searchError}
-          </p>
+        {query.trim().length >= 2 && !showSearchResults && (
+          <div className="mt-1 rounded-lg border border-[#11100D] bg-[#F4EBD8] text-[#11100D]">
+            <BeachSearchStatePanel
+              outcome={searchOutcome}
+              query={debouncedQuery}
+              onRetry={() => void retrySearch()}
+              testIdPrefix="onboarding-beach-search"
+            />
+          </div>
         )}
+
         {nearbyError && geolocationState === "granted" && !showPendingPlaceholder && (
           <p className="text-sm text-white/40 mt-2">
             Couldn&apos;t load nearby spots — search by name above.
