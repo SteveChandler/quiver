@@ -3,6 +3,12 @@ import { getBeaches, getMapRegionSetBeaches, getNearbyBeaches } from "@/lib/map-
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import type { Beach } from "@/types/database";
 import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
+import {
+  describeBeachSearchPlace,
+  suggestBeachSpelling,
+  type BeachSearchPlace,
+  type BeachSpellingSuggestion,
+} from "@/lib/beach-search/beach-search-match";
 
 const MAX_DISTANCE_MILES = 30;
 
@@ -42,6 +48,8 @@ export function useBeachSearch() {
     error: null,
   });
   const [hasLoadedAllBeaches, setHasLoadedAllBeaches] = useState(false);
+  // Only a failed catalogue load is a search error; a failed nearby load is not.
+  const [catalogFailed, setCatalogFailed] = useState(false);
   // The last nearby result, kept apart from the catalogue a search loads into `beaches`.
   // An empty query browses this set, so no path back from a search (backspace, Clear all,
   // a late catalogue response) renders hundreds of markers and their forecast batches.
@@ -216,6 +224,7 @@ export function useBeachSearch() {
     }
 
     allBeachesLoadingRef.current = true;
+    setCatalogFailed(false);
     setBeachesState((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const result = await fetchBeaches();
@@ -227,6 +236,7 @@ export function useBeachSearch() {
       setHasLoadedAllBeaches(true);
     } catch (err) {
       console.error("Error loading beaches:", err);
+      setCatalogFailed(true);
       setBeachesState((prev) => ({
         ...prev,
         loading: false,
@@ -467,8 +477,28 @@ export function useBeachSearch() {
     return state.filteredBeaches.slice(0, 5);
   }, [state.filteredBeaches, state.selectedBeach, selectedBeachNearby]);
 
+  // The search states (#889): the place a query names, "Did you mean" when nothing
+  // matched, and loading or error until the whole catalogue has answered.
+  const trimmedSearch = state.searchQuery.trim();
+  const searchSettled = trimmedSearch.length > 0 && hasLoadedAllBeaches && state.resultsQuery === trimmedSearch;
+  const searchPlace = useMemo<BeachSearchPlace | null>(
+    () => (searchSettled ? describeBeachSearchPlace(trimmedSearch, state.filteredBeaches) : null),
+    [searchSettled, state.filteredBeaches, trimmedSearch],
+  );
+  const searchSuggestion = useMemo<BeachSpellingSuggestion | null>(
+    () => (searchSettled && state.filteredBeaches.length === 0 ? suggestBeachSpelling(trimmedSearch, beaches) : null),
+    [beaches, searchSettled, state.filteredBeaches.length, trimmedSearch],
+  );
+  const searchError = trimmedSearch.length > 0 && catalogFailed && !hasLoadedAllBeaches;
+  const searchPending = trimmedSearch.length > 0 && !searchSettled && !searchError;
+
   return {
     ...state,
+    searchPlace,
+    searchSuggestion,
+    searchPending,
+    searchError,
+    retrySearch: loadBeaches,
     beaches,
     loading,
     error,
