@@ -17,11 +17,21 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { HOME_HEADER_MOTION } from "@/lib/constants/animations";
 import { useBeachAutocomplete } from "@/hooks/use-beach-autocomplete";
 import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import type { BeachSearchViewState } from "@/lib/beach-search/beach-search-match";
 import {
   BeachSearchCorrectionLine,
   BeachSearchStatePanel,
   placePickerHeader,
 } from "@/components/beach-search/beach-search-states";
+
+// The states the panel draws; idle and results draw nothing, so no empty box shows.
+const SEARCH_PANEL_STATES: ReadonlySet<BeachSearchViewState> = new Set<BeachSearchViewState>([
+  "loading",
+  "error",
+  "suggestion",
+  "no_coverage",
+  "no_match",
+]);
 
 interface Beach {
   id: string;
@@ -395,7 +405,7 @@ export function HomeBeachStep() {
             </div>
           )}
         </div>
-        {query.trim().length >= 2 && !showSearchResults && (
+        {query.trim().length >= 2 && !showSearchResults && SEARCH_PANEL_STATES.has(searchOutcome.viewState) && (
           <div className="mt-1 rounded-lg border border-[#11100D] bg-[#F4EBD8] text-[#11100D]">
             <BeachSearchStatePanel
               tone="paper"

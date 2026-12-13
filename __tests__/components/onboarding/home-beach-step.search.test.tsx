@@ -95,4 +95,17 @@ describe("HomeBeachStep search (#889)", () => {
     expect(await screen.findByTestId("onboarding-beach-search-suggestion")).toHaveTextContent("Did you mean Stinson Beach?");
     expect(input).toHaveValue("Stensin beach");
   });
+
+  it("draws no empty cream box before the search state is known", async () => {
+    global.fetch = jest.fn().mockReturnValue(new Promise(() => {})) as unknown as typeof fetch;
+    const { container } = render(<HomeBeachStep />);
+    const creamBox = (): Element | null => container.querySelector('[class*="bg-[#F4EBD8]"]');
+
+    fireEvent.change(screen.getByLabelText("Search for your beach"), { target: { value: "Le" } });
+    expect(creamBox()).toBeNull();
+
+    // Once the debounced search runs, the loading rows sit in the box.
+    expect(await screen.findByTestId("onboarding-beach-search-loading")).toBeInTheDocument();
+    expect(creamBox()).not.toBeNull();
+  });
 });
