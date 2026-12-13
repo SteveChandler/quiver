@@ -5,6 +5,7 @@ import {
 } from "@/lib/utils/text-normalization";
 import {
   matchBeaches,
+  normalizeSearchText,
   type BeachSearchCandidate,
 } from "@/lib/beach-search/beach-search-match";
 
@@ -26,5 +27,30 @@ export function matchWebBeaches<T extends BeachSearchCandidate>(
   const aliasMatches = aliasTarget ? matchBeaches(aliasTarget, catalog) : [];
   const seen = new Set(aliasMatches.map((beach) => beach.id));
   const typedMatches = matchBeaches(searchText, catalog).filter((beach) => !seen.has(beach.id));
-  return [...aliasMatches, ...typedMatches];
+  const matches = [...aliasMatches, ...typedMatches];
+  if (matches.length > 0) return matches;
+  return matchNameWithOwnPlace(searchText, catalog);
+}
+
+/**
+ * Web only, and only when nothing else matched: a break name followed by its own town or
+ * state ("Blacks Beach San Diego", "Blacks Beach San Diego, CA", "Blacks Beach CA").
+ * Native fetches by name, so it never sees these rows; the shared matcher stays unchanged.
+ */
+function matchNameWithOwnPlace<T extends BeachSearchCandidate>(
+  searchText: string,
+  catalog: readonly T[],
+): T[] {
+  const text = normalizeSearchText(searchText);
+  if (!text.includes(" ")) return [];
+  return catalog.filter((beach) => {
+    const city = normalizeSearchText(beach.city);
+    const state = normalizeSearchText(beach.state);
+    const places = [city, state, city && state ? `${city} ${state}` : ""].filter(Boolean);
+    const names = new Set([
+      normalizeSearchText(beach.name),
+      normalizeSearchText(beach.name.replace(/\s*\([^)]*\)\s*$/, "")),
+    ]);
+    return [...names].some((name) => name && places.some((place) => text === `${name} ${place}`));
+  });
 }

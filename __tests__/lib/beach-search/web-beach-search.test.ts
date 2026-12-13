@@ -1,6 +1,6 @@
 import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
-import { describeBeachSearchPlace } from "@/lib/beach-search/beach-search-match";
-import { makeBeach } from "../../fixtures/beach-search-fixtures";
+import { describeBeachSearchPlace, suggestBeachSpelling } from "@/lib/beach-search/beach-search-match";
+import { beachesSearchFixture, makeBeach } from "../../fixtures/beach-search-fixtures";
 import type { Beach } from "@/types/database";
 
 function names(query: string, catalog: Beach[]): string[] {
@@ -74,6 +74,69 @@ describe("matchWebBeaches", () => {
 
     it("matches a name substring (scripps)", () => {
       expect(names("scripps", catalog)).toEqual(["Scripps Pier"]);
+    });
+  });
+
+  // Native resolves these in getBeachSearchQuery (beach-search-aliases.ts) before the matcher.
+  describe("nickname aliases resolve before the shared matcher, as on native", () => {
+    const catalog = [
+      ...beachesSearchFixture,
+      makeBeach({ id: "jacks-ext", name: "Jacks Beach Extension", city: "Santa Cruz", state: "CA" }),
+      makeBeach({ id: "38-north", name: "38th Avenue North", city: "Santa Cruz", state: "CA" }),
+    ];
+
+    it.each(["Jack's", "jacks"])("%s gives 38th Avenue (Santa Cruz) first", (query) => {
+      expect(names(query, catalog)[0]).toBe("38th Avenue (Santa Cruz)");
+    });
+
+    it.each(["hook", "the hook"])("%s gives The Hook first", (query) => {
+      expect(names(query, catalog)[0]).toBe("The Hook");
+    });
+  });
+
+  describe("cases the old web scorer handled (#889 follow-up)", () => {
+    const catalog = [
+      ...beachesSearchFixture,
+      makeBeach({ id: "pacific", name: "Pacific", city: "Pacifica", state: "CA" }),
+      makeBeach({ id: "stinson", name: "Stinson Beach", city: "Stinson Beach", state: "CA" }),
+    ];
+    const outcome = (query: string) => {
+      const matched = matchWebBeaches(query, catalog);
+      return {
+        names: matched.map((beach) => beach.name),
+        place: describeBeachSearchPlace(query, matched),
+        suggestion: matched.length === 0 ? suggestBeachSpelling(query, catalog) : null,
+      };
+    };
+
+    // Web-only fallback: the name plus its own town or state, only when nothing else matched.
+    it.each([
+      "blacks beach san diego",
+      "Blacks Beach San Diego, CA",
+      "Black's Beach CA",
+    ])("finds Blacks Beach for its name plus its own place: %j", (query) => {
+      expect(outcome(query)).toEqual({
+        names: ["Black's Beach", "Blacks Beach"],
+        place: null,
+        suggestion: null,
+      });
+    });
+
+    it("does not use another town or state (blacks beach la jolla)", () => {
+      expect(outcome("blacks beach la jolla")).toEqual({ names: [], place: null, suggestion: null });
+      expect(outcome("blacks beach hi").names).toEqual([]);
+    });
+
+    it("keeps typed matches ahead of the fallback (Stinson Beach CA is a town query)", () => {
+      expect(outcome("Stinson Beach CA").names).toEqual(["Stinson Beach"]);
+    });
+
+    it("finds nothing for partial words (black bea): no break and no suggestion", () => {
+      expect(outcome("black bea")).toEqual({ names: [], place: null, suggestion: null });
+    });
+
+    it("pb gives only the Pacific Beach breaks, not a beach named Pacific", () => {
+      expect(outcome("pb").names).toEqual(["Pacific Beach", "Pacific Beach Pier"]);
     });
   });
 });
