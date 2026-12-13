@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -17,10 +17,14 @@ import { cn } from "@/lib/utils";
 import { useBeachAutocomplete } from "@/hooks/use-beach-autocomplete";
 import { useTrackEvent } from "@/hooks/use-track-event";
 import type { Beach } from "@/types/database";
-import type {
-  BeachSearchMetadata,
-  BeachSearchResultClickMetadata,
-} from "@/types/implicit-preferences";
+import type { BeachSearchResultClickMetadata } from "@/types/implicit-preferences";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import {
+  BeachSearchAreaRow,
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+  placePickerHeader,
+} from "@/components/beach-search/beach-search-states";
 import { getBeachLocation } from "@/lib/utils/beach-card-utils";
 import { beachNavigation } from "@/lib/navigation-utils";
 
@@ -66,8 +70,6 @@ interface BeachSearchAutocompleteProps {
    * used to distinguish where a search originated.
    */
   source?: string;
-  /** Text for a search with no match. Defaults to naming the query. */
-  emptyMessage?: string;
 }
 
 /**
@@ -89,7 +91,6 @@ export function BeachSearchAutocomplete({
   maxResults = 5,
   initialValue = "",
   onFallback,
-  emptyMessage,
   requireExplicitSelection = false,
   autoNavigateSingleResult = true,
   onQueryChange,
@@ -101,8 +102,11 @@ export function BeachSearchAutocomplete({
     query,
     debouncedQuery,
     suggestions,
+    place,
+    spellingSuggestion,
     loading,
     error,
+    retry,
     isOpen,
     selectedIndex,
     setQuery,
@@ -110,38 +114,24 @@ export function BeachSearchAutocomplete({
     handleSelect,
   } = useBeachAutocomplete({ maxResults, initialQuery: initialValue });
 
-  // Fire beach_search AFTER the debounced fetch resolves (not on every keystroke).
-  // We track prev loading state and emit when loading transitions true -> false
-  // for any query of minimum length.
-  const prevLoadingRef = useRef<boolean>(false);
-  const lastEmittedQueryRef = useRef<string>("");
-  useEffect(() => {
-    const wasLoading = prevLoadingRef.current;
-    prevLoadingRef.current = loading;
-
-    if (!wasLoading || loading) return;
-    if (debouncedQuery.length < 2) return;
-    // Debounce-identical emissions: don't re-fire for the same resolved query
-    if (lastEmittedQueryRef.current === debouncedQuery) return;
-    lastEmittedQueryRef.current = debouncedQuery;
-
-    const resultCount = suggestions.length;
-    const metadata: BeachSearchMetadata = {
-      result_count: resultCount,
-      query_length: debouncedQuery.length,
-      zero_results: resultCount === 0,
-      source,
-    };
-    // Raw query is deliberately NOT included (PII concerns)
-    void track("beach_search", { metadata });
-  }, [loading, debouncedQuery, suggestions, source, track]);
+  const searchOutcome = useBeachSearchOutcome({
+    source,
+    query: debouncedQuery,
+    isLoading: loading || debouncedQuery !== query,
+    isError: Boolean(error),
+    resultCount: suggestions.length,
+    suggestion: spellingSuggestion,
+    setQuery,
+  });
+  const { clearCorrection, markPicked, viewState } = searchOutcome;
 
   const handleQueryChange = useCallback(
     (value: string) => {
       setQuery(value);
+      clearCorrection();
       onQueryChange?.(value);
     },
-    [onQueryChange, setQuery],
+    [clearCorrection, onQueryChange, setQuery],
   );
 
   const handleBeachSelect = useCallback(
@@ -161,6 +151,7 @@ export function BeachSearchAutocomplete({
         metadata,
       });
 
+      markPicked();
       handleSelect(beach);
 
       if (onSelect) {
@@ -173,6 +164,7 @@ export function BeachSearchAutocomplete({
     [
       debouncedQuery.length,
       handleSelect,
+      markPicked,
       onSelect,
       router,
       source,
@@ -223,6 +215,11 @@ export function BeachSearchAutocomplete({
   );
 
   const showDropdown = isOpen && query.length >= 2;
+  const openPlace = useCallback((): void => {
+    if (!place) return;
+    markPicked();
+    router.push(`/map?search=${encodeURIComponent(place.label)}`);
+  }, [markPicked, place, router]);
 
   return (
     <Command
@@ -258,18 +255,21 @@ export function BeachSearchAutocomplete({
             "rounded-lg border bg-background shadow-lg",
           )}
         >
-          {/* Error state — distinct from empty state. Surfaced when the
-              search API errored (e.g. transient 5xx, rate limit) so users
-              don't see a misleading "No beaches found" for a fetch failure. */}
-          {!loading && error && (
-            <div className="py-6 px-4 text-center">
-              <p className="text-sm text-muted-foreground">
-                Couldn&apos;t search right now.
-              </p>
+          <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+          {/* One state set for every web beach search (#889). An error never reads
+              as no match. */}
+          <BeachSearchStatePanel
+            outcome={searchOutcome}
+            query={debouncedQuery}
+            onRetry={() => void retry()}
+            testIdPrefix="beach-autocomplete"
+          />
+          {viewState === "error" && (
+            <div className="px-4 pb-4 text-center">
               <Link
                 href="/beaches/usa"
                 prefetch={false}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
               >
                 <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 Browse all beaches by state
@@ -278,26 +278,16 @@ export function BeachSearchAutocomplete({
             </div>
           )}
 
-          {/* Custom empty state - don't use CommandEmpty as it conflicts with shouldFilter={false} */}
-          {!loading && !error && suggestions.length === 0 && (
-            <div className="py-6 px-4 text-center">
-              <p className="text-sm text-muted-foreground">
-                {emptyMessage ?? <>No beaches found matching &quot;{query}&quot;</>}
-              </p>
-              <Link
-                href="/beaches/usa"
-                prefetch={false}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
-              >
-                <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                Don&apos;t see your spot? Browse all beaches by state
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </div>
+          {place && !onSelect && suggestions.length > 0 && viewState === "results" && (
+            <CommandGroup heading="Places">
+              <div className="p-1">
+                <BeachSearchAreaRow place={place} onSelect={openPlace} />
+              </div>
+            </CommandGroup>
           )}
 
-          {suggestions.length > 0 && (
-            <CommandGroup heading="Surf Spots">
+          {suggestions.length > 0 && viewState === "results" && (
+            <CommandGroup heading={place && onSelect ? placePickerHeader(place) : "Surf Spots"}>
               {suggestions.map((beach, index) => (
                 <CommandItem
                   key={beach.id}
@@ -322,7 +312,7 @@ export function BeachSearchAutocomplete({
               treat it as a result and so the user gets a real anchor
               focus ring. Hidden when the empty-state or error-state branch
               already renders its own browse link to avoid duplication. */}
-          {!error && !(suggestions.length === 0 && !loading) && (
+          {viewState !== "error" && viewState !== "loading" && (
             <>
               <CommandSeparator />
               <div className="p-2">
