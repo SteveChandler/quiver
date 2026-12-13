@@ -74,6 +74,9 @@ test("offers one Did you mean row for a likely typo and keeps the typed text", a
   const input = screen.getByPlaceholderText(/search surf spots/i);
   await user.type(input, "Stensin beach");
   await waitFor(() => screen.getByText('No breaks match "Stensin beach".'));
+  // The dropdown is the navy stage (bg-background): white-on-dark text, not paper ink.
+  expect(screen.getByTestId("beach-autocomplete-empty")).toHaveAttribute("data-tone", "stage");
+  expect(screen.getByText('No breaks match "Stensin beach".')).toHaveClass("text-high");
   expect(screen.getByRole("button", { name: /did you mean stinson beach/i })).toBeInTheDocument();
   expect(input).toHaveValue("Stensin beach");
 });

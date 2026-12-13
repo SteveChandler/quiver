@@ -540,6 +540,7 @@ export function AlertsManagementPage() {
               ) : null}
 
               <BeachSearchStatePanel
+                tone="paper"
                 outcome={searchOutcome}
                 query={debouncedQuery}
                 onRetry={() => void retrySearch()}
@@ -547,7 +548,7 @@ export function AlertsManagementPage() {
               />
 
               {showBeachResults ? (
-                <BeachSearchCorrectionLine outcome={searchOutcome} shownText={searchQuery} />
+                <BeachSearchCorrectionLine tone="paper" outcome={searchOutcome} shownText={searchQuery} />
               ) : null}
               {showBeachResults && searchPlace ? (
                 <p className="text-xs font-bold text-[#403A2E]">{placePickerHeader(searchPlace)}</p>

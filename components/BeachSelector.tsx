@@ -102,11 +102,11 @@ export function BeachSelector({
       )}
       {isOpen && query && (
         <div className="absolute top-full left-0 right-0 z-50 mt-1 border rounded bg-white shadow-lg max-h-60 overflow-auto">
-          <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+          <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
           {!pending && !error && suggestions.length ? (
             <ul aria-label={place ? placePickerHeader(place) : "Beaches"}>
               {place ? (
-                <li className="px-2 pt-2 text-xs font-bold text-[#4A463C]">{placePickerHeader(place)}</li>
+                <li className="px-2 pt-2 text-xs font-bold text-gray-600">{placePickerHeader(place)}</li>
               ) : null}
               {suggestions.map((beach) => (
                 <li key={beach.id}>
@@ -126,6 +126,7 @@ export function BeachSelector({
             </ul>
           ) : (
             <BeachSearchStatePanel
+              tone="stage"
               outcome={searchOutcome}
               query={debouncedQuery}
               onRetry={() => void retry()}

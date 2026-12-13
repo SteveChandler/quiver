@@ -48,26 +48,73 @@ export function BeachSearchAreaRow({ place, onSelect }: BeachSearchAreaRowProps)
   );
 }
 
+/**
+ * The surface a state sits on. Each host passes its own, so the text reads on it:
+ * - `paper`: cream paper (`--paper` and its variants) with ink text.
+ * - `stage`: the twilight stage and its navy cards (`bg-background`, and `bg-white` /
+ *   `bg-gray-50`, which `.theme-retro-dark` paints navy) with the white-on-dark tiers.
+ */
+export type BeachSearchTone = "paper" | "stage";
+
+interface ToneClasses {
+  /** Body text: the empty line, "Did you mean". */
+  body: string;
+  /** Secondary text: "Showing …". */
+  quiet: string;
+  /** The suggested name and the "Search <typed>" link: bold and underlined, not colour alone. */
+  emphasis: string;
+  suggestionBorder: string;
+  skeleton: string;
+  button: string;
+  focus: string;
+}
+
+const TONE_CLASSES: Record<BeachSearchTone, ToneClasses> = {
+  // Ink 16:1 and ink at 70% 6.6:1 on paper; orange ink #AA4918 4.8:1 (style guide links).
+  paper: {
+    body: "text-ink",
+    quiet: "text-ink/70",
+    emphasis: "font-bold text-[#AA4918] underline underline-offset-2",
+    suggestionBorder: "border-[#AA4918]",
+    skeleton: "bg-[#E5D4B3]/60",
+    button: "border-ink text-ink hover:bg-[#E5D4B3]",
+    focus: "focus:ring-ink",
+  },
+  // White-on-dark tiers: text-high 7.4:1 and text-medium 5.4:1 on the lightest host (#354090).
+  stage: {
+    body: "text-high",
+    quiet: "text-medium",
+    emphasis: "font-bold text-white underline underline-offset-2",
+    suggestionBorder: "border-[#F78E42]",
+    skeleton: "bg-muted",
+    button: "border-white/60 text-white hover:bg-muted",
+    focus: "focus:ring-[#F78E42]",
+  },
+};
+
 interface BeachSearchCorrectionLineProps {
   outcome: BeachSearchOutcome;
   shownText: string;
+  tone: BeachSearchTone;
 }
 
 /** "Showing Stinson Beach. Search Stensin beach": one click back to what was typed. */
 export function BeachSearchCorrectionLine({
   outcome,
   shownText,
+  tone,
 }: BeachSearchCorrectionLineProps): React.JSX.Element | null {
   const typed = outcome.correctedFrom;
   if (typed === null) return null;
+  const classes = TONE_CLASSES[tone];
   return (
-    <p className="px-2 py-1 text-xs text-[#4A463C]" data-testid="beach-search-correction">
+    <p className={`px-2 py-1 text-xs ${classes.quiet}`} data-testid="beach-search-correction" data-tone={tone}>
       {`Showing ${shownText.trim()}. `}
       <button
         type="button"
         onClick={outcome.restoreTyped}
         onMouseDown={(event) => event.preventDefault()}
-        className="font-bold text-[#AA4918] underline focus:outline-none focus:ring-2 focus:ring-[#11100D]"
+        className={`${classes.emphasis} focus:outline-none focus:ring-2 ${classes.focus}`}
       >
         {`Search ${typed}`}
       </button>
@@ -79,13 +126,12 @@ interface BeachSearchStatePanelProps {
   outcome: BeachSearchOutcome;
   query: string;
   onRetry: () => void;
+  /** The host surface, so the text takes the host's colours. */
+  tone: BeachSearchTone;
   /** Links under the empty line, such as Browse by state. */
   emptyActions?: ReactNode;
   testIdPrefix: string;
 }
-
-const ghostButtonClass =
-  "mt-2 inline-flex min-h-11 items-center justify-center rounded-md border border-[#11100D] px-3 py-2 text-sm font-medium text-[#11100D] hover:bg-[#E5D4B3] focus:outline-none focus:ring-2 focus:ring-[#11100D]";
 
 /**
  * Loading, error, Did you mean and no match: one copy set for every web beach search,
@@ -95,34 +141,36 @@ export function BeachSearchStatePanel({
   outcome,
   query,
   onRetry,
+  tone,
   emptyActions,
   testIdPrefix,
 }: BeachSearchStatePanelProps): React.JSX.Element | null {
   const { viewState, suggestion } = outcome;
   const trimmed = query.trim();
+  const classes = TONE_CLASSES[tone];
 
   if (viewState === "idle" || viewState === "results") return null;
 
   if (viewState === "loading") {
     return (
-      <div data-testid={`${testIdPrefix}-loading`} aria-label="Searching beaches" className="space-y-1 p-1">
-        <div className="h-9 rounded bg-[#E5D4B3]/60" />
-        <div className="h-9 rounded bg-[#E5D4B3]/60" />
-        <div className="h-9 rounded bg-[#E5D4B3]/60" />
+      <div data-testid={`${testIdPrefix}-loading`} data-tone={tone} aria-label="Searching beaches" className="space-y-1 p-1">
+        <div className={`h-9 rounded ${classes.skeleton}`} />
+        <div className={`h-9 rounded ${classes.skeleton}`} />
+        <div className={`h-9 rounded ${classes.skeleton}`} />
       </div>
     );
   }
 
   if (viewState === "error") {
     return (
-      <div role="alert" className="flex flex-col items-center px-4 py-4 text-center" data-testid={`${testIdPrefix}-error`}>
-        <p className="text-sm text-[#4A463C]">Couldn&apos;t search right now.</p>
+      <div role="alert" className="flex flex-col items-center px-4 py-4 text-center" data-testid={`${testIdPrefix}-error`} data-tone={tone}>
+        <p className={`text-sm ${classes.body}`}>Couldn&apos;t search right now.</p>
         <button
           type="button"
           onClick={onRetry}
           onMouseDown={(event) => event.preventDefault()}
           aria-label="Try the search again"
-          className={ghostButtonClass}
+          className={`mt-2 inline-flex min-h-11 items-center justify-center rounded-md border px-3 py-2 text-sm font-bold focus:outline-none focus:ring-2 ${classes.button} ${classes.focus}`}
         >
           Try again
         </button>
@@ -135,19 +183,19 @@ export function BeachSearchStatePanel({
     : `No breaks or towns match "${trimmed}". Check the spelling or try a town.`;
 
   return (
-    <div className="flex flex-col items-center px-3 py-3 text-center" data-testid={`${testIdPrefix}-empty`}>
+    <div className="flex flex-col items-center px-3 py-3 text-center" data-testid={`${testIdPrefix}-empty`} data-tone={tone}>
       {suggestion ? (
         <button
           type="button"
           onClick={outcome.applySuggestion}
           onMouseDown={(event) => event.preventDefault()}
           data-testid={`${testIdPrefix}-suggestion`}
-          className="w-full rounded-md border-[1.5px] border-dashed border-[#AA4918] px-3 py-2 text-left text-sm text-[#11100D] focus:outline-none focus:ring-2 focus:ring-[#11100D]"
+          className={`w-full rounded-md border-[1.5px] border-dashed px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 ${classes.suggestionBorder} ${classes.body} ${classes.focus}`}
         >
-          Did you mean <b className="text-[#AA4918]">{suggestion.text}</b>?
+          Did you mean <b className={classes.emphasis}>{suggestion.text}</b>?
         </button>
       ) : null}
-      <p className="py-2 text-sm text-[#4A463C]">{emptyLine}</p>
+      <p className={`py-2 text-sm ${classes.body}`}>{emptyLine}</p>
       {emptyActions}
     </div>
   );

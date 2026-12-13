@@ -255,10 +255,11 @@ export function BeachSearchAutocomplete({
             "rounded-lg border bg-background shadow-lg",
           )}
         >
-          <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+          <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
           {/* One state set for every web beach search (#889). An error never reads
               as no match. */}
           <BeachSearchStatePanel
+            tone="stage"
             outcome={searchOutcome}
             query={debouncedQuery}
             onRetry={() => void retry()}

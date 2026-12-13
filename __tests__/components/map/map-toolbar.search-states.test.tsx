@@ -109,6 +109,9 @@ describe("MapToolbar search states (#889)", () => {
     const input = screen.getByRole("combobox", { name: "Search beaches, spots, or cities" });
     expect(input).toHaveValue("Stensin beach");
     expect(screen.getByText('No breaks match "Stensin beach".')).toBeInTheDocument();
+    // The map dropdown is paper (#F5EEDC): ink text.
+    expect(screen.getByTestId("map-search-empty")).toHaveAttribute("data-tone", "paper");
+    expect(screen.getByText('No breaks match "Stensin beach".')).toHaveClass("text-ink");
     await user.click(screen.getByTestId("map-search-suggestion"));
     expect(onSearchChange).toHaveBeenCalledWith("Stinson Beach");
   });

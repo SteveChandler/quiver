@@ -368,7 +368,7 @@ export function HomeBeachStep() {
             <div className="absolute z-10 w-full mt-1 bg-[#1A3A5C] border border-white/[0.12] rounded-lg shadow-xl max-h-60 overflow-y-auto">
               {searchOutcome.correctedFrom !== null && (
                 <div className="bg-[#F4EBD8]">
-                  <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+                  <BeachSearchCorrectionLine tone="paper" outcome={searchOutcome} shownText={query} />
                 </div>
               )}
               {searchPlace && (
@@ -398,6 +398,7 @@ export function HomeBeachStep() {
         {query.trim().length >= 2 && !showSearchResults && (
           <div className="mt-1 rounded-lg border border-[#11100D] bg-[#F4EBD8] text-[#11100D]">
             <BeachSearchStatePanel
+              tone="paper"
               outcome={searchOutcome}
               query={debouncedQuery}
               onRetry={() => void retrySearch()}

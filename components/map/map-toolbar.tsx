@@ -236,7 +236,7 @@ export function MapToolbar({
                 className="absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-[9px_4px_10px_5px] border-2 border-[#11100D] bg-[#F5EEDC] text-[#11100D] shadow-[3px_4px_0_rgba(17,16,13,0.28)]"
               >
               {showCorrection && searchOutcome && (
-                <BeachSearchCorrectionLine outcome={searchOutcome} shownText={searchQuery} />
+                <BeachSearchCorrectionLine tone="paper" outcome={searchOutcome} shownText={searchQuery} />
               )}
               {showPlaceRow && searchPlace && (
                 <div className="px-1 pt-1">
@@ -279,6 +279,7 @@ export function MapToolbar({
               )}
               {showStatePanel && searchOutcome && (
                 <BeachSearchStatePanel
+                  tone="paper"
                   outcome={searchOutcome}
                   query={searchQuery}
                   onRetry={() => onRetrySearch?.()}

@@ -185,7 +185,7 @@ function HomeBeachPickerContent() {
         {/* Search results */}
         {showResults && (
           <div className="mb-6">
-            <BeachSearchCorrectionLine outcome={searchOutcome} shownText={query} />
+            <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
             <h2 className="text-sm font-medium text-gray-500 mb-2">
               {place ? placePickerHeader(place) : 'Search Results'}
             </h2>
@@ -239,6 +239,7 @@ function HomeBeachPickerContent() {
 
         {/* Loading, error, Did you mean and no match: the shared states. */}
         <BeachSearchStatePanel
+          tone="stage"
           outcome={searchOutcome}
           query={debouncedQuery}
           onRetry={() => void retry()}
