@@ -23,6 +23,7 @@ interface Props {
   isLoading?: boolean;
   suggestion?: BeachSpellingSuggestion | null;
   lookUpCoverage?: boolean;
+  coverageDebounceMs?: number;
 }
 
 function renderOutcome(initial: Props) {
@@ -35,6 +36,7 @@ function renderOutcome(initial: Props) {
     suggestion: props.suggestion ?? null,
     setQuery: jest.fn(),
     lookUpCoverage: props.lookUpCoverage,
+    coverageDebounceMs: props.coverageDebounceMs,
   }), { initialProps: initial });
 }
 
@@ -182,5 +184,33 @@ describe("useBeachSearchOutcome after a pick (#889 web)", () => {
       result_count: 2,
       query_length: 7,
     });
+  });
+});
+
+describe("useBeachSearchOutcome coverage debounce (#889 map search)", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockTrack.mockReset();
+    mockSearchPlaces.mockReset();
+    (canSearchPlaces as jest.Mock).mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("asks the map once for three quick no-match key presses", () => {
+    mockSearchPlaces.mockReturnValue(new Promise(() => {}));
+    const { result, rerender } = renderOutcome({ query: "Tof", coverageDebounceMs: 300 });
+    act(() => { jest.advanceTimersByTime(100); });
+    rerender({ query: "Tofi", coverageDebounceMs: 300 });
+    act(() => { jest.advanceTimersByTime(100); });
+    rerender({ query: "Tofino", coverageDebounceMs: 300 });
+    expect(result.current.viewState).toBe("loading");
+    expect(mockSearchPlaces).not.toHaveBeenCalled();
+
+    act(() => { jest.advanceTimersByTime(300); });
+    expect(mockSearchPlaces).toHaveBeenCalledTimes(1);
+    expect(mockSearchPlaces.mock.calls[0][0]).toBe("Tofino");
   });
 });

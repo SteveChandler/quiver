@@ -718,6 +718,8 @@ export function MapView() {
     resultCount: searchPending || searchError ? 0 : filteredBeaches.length,
     suggestion: searchSuggestion ?? null,
     setQuery: handleSearchChange,
+    // The map filter settles on each key press; ask Mapbox once the typing stops.
+    coverageDebounceMs: 300,
   });
 
   const hasActiveFilters =

@@ -20,6 +20,8 @@ interface UseBeachSearchOutcomeInput {
   setQuery: (text: string) => void;
   /** Ask the map for the typed place when nothing matched, for the no-coverage line. */
   lookUpCoverage?: boolean;
+  /** Wait this long after the last change before asking the map (a host that settles per key). */
+  coverageDebounceMs?: number;
 }
 
 export interface BeachSearchOutcome {
@@ -62,6 +64,7 @@ export function useBeachSearchOutcome({
   suggestion,
   setQuery,
   lookUpCoverage = true,
+  coverageDebounceMs = 0,
 }: UseBeachSearchOutcomeInput): BeachSearchOutcome {
   const { track } = useTrackEvent();
   const trimmed = query.trim();
@@ -76,16 +79,26 @@ export function useBeachSearchOutcome({
   useEffect(() => {
     if (!wantsPlace) return;
     const controller = new AbortController();
-    searchPlaces(trimmed, controller.signal)
-      .then((places) => relevantPlaces(places, trimmed)[0]?.name ?? null)
-      // A geocoder fault reads as "no place": never the error state, never a hidden suggestion.
-      .catch((): null => null)
-      .then((name) => {
-        if (controller.signal.aborted) return;
-        setPlaceLookup({ query: trimmed, name });
-      });
-    return () => controller.abort();
-  }, [trimmed, wantsPlace]);
+    const lookUp = (): void => {
+      searchPlaces(trimmed, controller.signal)
+        .then((places) => relevantPlaces(places, trimmed)[0]?.name ?? null)
+        // A geocoder fault reads as "no place": never the error state, never a hidden suggestion.
+        .catch((): null => null)
+        .then((name) => {
+          if (controller.signal.aborted) return;
+          setPlaceLookup({ query: trimmed, name });
+        });
+    };
+    if (coverageDebounceMs <= 0) {
+      lookUp();
+      return () => controller.abort();
+    }
+    const timer = setTimeout(lookUp, coverageDebounceMs);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [coverageDebounceMs, trimmed, wantsPlace]);
 
   const placeSettled = placeLookup !== null && placeLookup.query === trimmed;
   const placePending = wantsPlace && !placeSettled;
