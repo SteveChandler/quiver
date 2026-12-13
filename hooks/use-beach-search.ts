@@ -485,9 +485,21 @@ export function useBeachSearch() {
     () => (searchSettled ? describeBeachSearchPlace(trimmedSearch, state.filteredBeaches) : null),
     [searchSettled, state.filteredBeaches, trimmedSearch],
   );
+  const filtersActive =
+    state.filters.beginnerFriendly || state.filters.breakTypes.size > 0 || state.activeRegion !== "ALL";
+  // The catalogue has the break, but a filter hides it: not a typo and not a missing place.
+  const searchHiddenByFilters = useMemo<boolean>(
+    () => searchSettled
+      && state.filteredBeaches.length === 0
+      && filtersActive
+      && matchWebBeaches(trimmedSearch, beaches).length > 0,
+    [beaches, filtersActive, searchSettled, state.filteredBeaches.length, trimmedSearch],
+  );
   const searchSuggestion = useMemo<BeachSpellingSuggestion | null>(
-    () => (searchSettled && state.filteredBeaches.length === 0 ? suggestBeachSpelling(trimmedSearch, beaches) : null),
-    [beaches, searchSettled, state.filteredBeaches.length, trimmedSearch],
+    () => (searchSettled && state.filteredBeaches.length === 0 && !searchHiddenByFilters
+      ? suggestBeachSpelling(trimmedSearch, beaches)
+      : null),
+    [beaches, searchHiddenByFilters, searchSettled, state.filteredBeaches.length, trimmedSearch],
   );
   const searchError = trimmedSearch.length > 0 && catalogFailed && !hasLoadedAllBeaches;
   const searchPending = trimmedSearch.length > 0 && !searchSettled && !searchError;
@@ -496,6 +508,7 @@ export function useBeachSearch() {
     ...state,
     searchPlace,
     searchSuggestion,
+    searchHiddenByFilters,
     searchPending,
     searchError,
     retrySearch: loadBeaches,

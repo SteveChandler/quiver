@@ -130,6 +130,8 @@ interface BeachSearchStatePanelProps {
   tone: BeachSearchTone;
   /** Links under the empty line, such as Browse by state. */
   emptyActions?: ReactNode;
+  /** The query matches a break that the host's filters hide: say so, with no suggestion. */
+  hiddenByFilters?: boolean;
   testIdPrefix: string;
 }
 
@@ -143,6 +145,7 @@ export function BeachSearchStatePanel({
   onRetry,
   tone,
   emptyActions,
+  hiddenByFilters = false,
   testIdPrefix,
 }: BeachSearchStatePanelProps): React.JSX.Element | null {
   const { viewState, suggestion, coveragePlaceName } = outcome;
@@ -174,6 +177,15 @@ export function BeachSearchStatePanel({
         >
           Try again
         </button>
+      </div>
+    );
+  }
+
+  if (hiddenByFilters) {
+    return (
+      <div className="flex flex-col items-center px-3 py-3 text-center" data-testid={`${testIdPrefix}-empty`} data-tone={tone}>
+        <p className={`py-2 text-sm ${classes.body}`}>{`No breaks match "${trimmed}" with these filters.`}</p>
+        {emptyActions}
       </div>
     );
   }

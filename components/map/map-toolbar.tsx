@@ -55,6 +55,8 @@ interface MapToolbarProps {
   searchPlace?: BeachSearchPlace | null;
   onPlaceSelect?: () => void;
   onRetrySearch?: () => void;
+  /** The catalogue has the break, but the active filters hide it. */
+  searchHiddenByFilters?: boolean;
 }
 
 const BREAK_TYPE_FILTERS = [
@@ -100,6 +102,7 @@ export function MapToolbar({
   searchPlace = null,
   onPlaceSelect,
   onRetrySearch,
+  searchHiddenByFilters = false,
 }: MapToolbarProps) {
   const suggestionsListId = useId();
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
@@ -283,6 +286,7 @@ export function MapToolbar({
                   outcome={searchOutcome}
                   query={searchQuery}
                   onRetry={() => onRetrySearch?.()}
+                  hiddenByFilters={searchHiddenByFilters}
                   testIdPrefix="map-search"
                 />
               )}

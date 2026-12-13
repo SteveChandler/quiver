@@ -24,6 +24,7 @@ interface HarnessProps {
   onSuggestionSelect?: (beach: Beach) => void;
   onPlaceSelect?: () => void;
   onRetrySearch?: () => void;
+  hiddenByFilters?: boolean;
 }
 
 function Harness({
@@ -37,6 +38,7 @@ function Harness({
   onSuggestionSelect = jest.fn(),
   onPlaceSelect = jest.fn(),
   onRetrySearch = jest.fn(),
+  hiddenByFilters = false,
 }: HarnessProps): React.JSX.Element {
   const [query, setQuery] = useState(initialQuery);
   const change = (next: string): void => {
@@ -71,6 +73,7 @@ function Harness({
       searchPlace={place}
       onPlaceSelect={onPlaceSelect}
       onRetrySearch={onRetrySearch}
+      searchHiddenByFilters={hiddenByFilters}
     />
   );
 }
@@ -159,5 +162,22 @@ describe("MapToolbar search states (#889)", () => {
     expect(trackMock).toHaveBeenCalledWith("beach_search", expect.objectContaining({
       metadata: expect.objectContaining({ source: "map_search", picked: true }),
     }));
+  });
+
+  it("says the filters hide the match, in place of no match and Did you mean", () => {
+    render(
+      <Harness
+        initialQuery="Blacks"
+        results={[]}
+        suggestion={{ text: "Blocks Beach", kind: "beach" }}
+        hiddenByFilters
+      />,
+    );
+    const panel = screen.getByTestId("map-search-empty");
+    expect(panel).toHaveAttribute("data-tone", "paper");
+    expect(screen.getByText('No breaks match "Blacks" with these filters.')).toHaveClass("text-ink");
+    expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("map-search-suggestion")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Check the spelling/)).not.toBeInTheDocument();
   });
 });

@@ -262,6 +262,7 @@ export function MapView() {
     clearAllFilters,
     searchPlace,
     searchSuggestion,
+    searchHiddenByFilters,
     searchPending,
     searchError,
     retrySearch,
@@ -718,6 +719,8 @@ export function MapView() {
     resultCount: searchPending || searchError ? 0 : filteredBeaches.length,
     suggestion: searchSuggestion ?? null,
     setQuery: handleSearchChange,
+    // A break that the filters hide is not a missing place.
+    lookUpCoverage: !searchHiddenByFilters,
     // The map filter settles on each key press; ask Mapbox once the typing stops.
     coverageDebounceMs: 300,
   });
@@ -772,6 +775,7 @@ export function MapView() {
         searchPlace={searchPlace ?? null}
         onPlaceSelect={handlePlaceSelect}
         onRetrySearch={() => void retrySearch?.()}
+        searchHiddenByFilters={Boolean(searchHiddenByFilters)}
       />
 
       {/* Content */}

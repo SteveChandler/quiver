@@ -88,4 +88,41 @@ describe("useBeachSearch search states (#889 map search)", () => {
     await waitFor(() => expect(result.current.searchPending).toBe(false));
     expect(result.current.searchError).toBe(false);
   });
+
+  describe("a search that only the filters hide", () => {
+    const filterCatalog = [
+      makeBeach({ id: "blacks", name: "Blacks Beach", city: "San Diego", state: "CA", skill_level: "advanced", break_type: "beach" }),
+      makeBeach({ id: "blocks", name: "Blocks Beach", city: "San Diego", state: "CA", skill_level: "beginner", break_type: "beach" }),
+    ];
+
+    it("says the filters hide the match, with no Did you mean", async () => {
+      mockGetBeaches.mockResolvedValue({ success: true, data: filterCatalog });
+      const { result } = renderHook(() => useBeachSearch());
+      act(() => result.current.toggleBeginnerFriendly());
+      act(() => result.current.setSearchQuery("Blacks Beach"));
+      await waitFor(() => expect(result.current.searchPending).toBe(false));
+      expect(result.current.filteredBeaches).toEqual([]);
+      expect(result.current.searchHiddenByFilters).toBe(true);
+      expect(result.current.searchSuggestion).toBeNull();
+    });
+
+    it("is false with no filter on", async () => {
+      mockGetBeaches.mockResolvedValue({ success: true, data: filterCatalog });
+      const { result } = renderHook(() => useBeachSearch());
+      act(() => result.current.setSearchQuery("Blacks Beach"));
+      await waitFor(() => expect(result.current.searchPending).toBe(false));
+      expect(result.current.filteredBeaches.map((beach) => beach.id)).toEqual(["blacks"]);
+      expect(result.current.searchHiddenByFilters).toBe(false);
+    });
+
+    it("is false when the catalogue has no match either", async () => {
+      mockGetBeaches.mockResolvedValue({ success: true, data: filterCatalog });
+      const { result } = renderHook(() => useBeachSearch());
+      act(() => result.current.toggleBreakType("reef"));
+      act(() => result.current.setSearchQuery("qzvx"));
+      await waitFor(() => expect(result.current.searchPending).toBe(false));
+      expect(result.current.filteredBeaches).toEqual([]);
+      expect(result.current.searchHiddenByFilters).toBe(false);
+    });
+  });
 });
