@@ -5,6 +5,7 @@ import {
   type BeachSearchViewState,
   type BeachSpellingSuggestion,
 } from "@/lib/beach-search/beach-search-match";
+import { canSearchPlaces, relevantPlaces, searchPlaces } from "@/lib/beach-search/place-search";
 
 interface UseBeachSearchOutcomeInput {
   /** Where the search runs, e.g. "landing_hero", "beach_selector", "condition_alerts". */
@@ -17,11 +18,14 @@ interface UseBeachSearchOutcomeInput {
   suggestion: BeachSpellingSuggestion | null;
   /** The raw search-text setter; applying a suggestion searches its text. */
   setQuery: (text: string) => void;
+  /** Ask the map for the typed place when nothing matched, for the no-coverage line. */
+  lookUpCoverage?: boolean;
 }
 
 export interface BeachSearchOutcome {
   viewState: BeachSearchViewState;
   suggestion: BeachSpellingSuggestion | null;
+  coveragePlaceName: string | null;
   /** The text typed before "Did you mean" was used; null when no suggestion is in use. */
   correctedFrom: string | null;
   applySuggestion: () => void;
@@ -30,6 +34,11 @@ export interface BeachSearchOutcome {
   clearCorrection: () => void;
   /** Call when the surfer picks a result, before the search text is cleared. */
   markPicked: () => void;
+}
+
+interface PlaceLookup {
+  query: string;
+  name: string | null;
 }
 
 interface SettledSearch {
@@ -41,7 +50,7 @@ interface SettledSearch {
 
 /**
  * The web twin of native `useBeachSearchOutcome`: which search state to show (loading,
- * error, Did you mean, no match) and one settled `beach_search` event per search.
+ * error, Did you mean, no coverage, no match) and one settled `beach_search` event per search.
  * No query text is sent.
  */
 export function useBeachSearchOutcome({
@@ -52,21 +61,46 @@ export function useBeachSearchOutcome({
   resultCount,
   suggestion,
   setQuery,
+  lookUpCoverage = true,
 }: UseBeachSearchOutcomeInput): BeachSearchOutcome {
   const { track } = useTrackEvent();
   const trimmed = query.trim();
   const [correctedFrom, setCorrectedFrom] = useState<string | null>(null);
-  const shownSuggestion = correctedFrom === null && resultCount === 0 ? suggestion : null;
+  const candidateSuggestion = correctedFrom === null && resultCount === 0 ? suggestion : null;
+
+  // Only a settled search of 3+ letters with no break asks the map, as on native.
+  const noResults = trimmed.length >= 2 && !isLoading && !isError && resultCount === 0;
+  const wantsPlace = lookUpCoverage && noResults && trimmed.length >= 3 && canSearchPlaces();
+  const [placeLookup, setPlaceLookup] = useState<PlaceLookup | null>(null);
+
+  useEffect(() => {
+    if (!wantsPlace) return;
+    const controller = new AbortController();
+    searchPlaces(trimmed, controller.signal)
+      .then((places) => relevantPlaces(places, trimmed)[0]?.name ?? null)
+      // A geocoder fault reads as "no place": never the error state, never a hidden suggestion.
+      .catch((): null => null)
+      .then((name) => {
+        if (controller.signal.aborted) return;
+        setPlaceLookup({ query: trimmed, name });
+      });
+    return () => controller.abort();
+  }, [trimmed, wantsPlace]);
+
+  const placeSettled = placeLookup !== null && placeLookup.query === trimmed;
+  const placePending = wantsPlace && !placeSettled;
+  const coveragePlaceName = wantsPlace && placeSettled ? placeLookup.name : null;
 
   const viewState = beachSearchViewState({
     query: trimmed,
-    isLoading,
+    isLoading: isLoading || placePending,
     isError,
     resultCount,
-    suggestion: shownSuggestion,
-    // Web has no place lookup yet, so a coverage gap reads as no match.
-    coveragePlaceName: null,
+    suggestion: candidateSuggestion,
+    coveragePlaceName,
   });
+  // A real place with no breaks wins over a spelling fix.
+  const shownSuggestion = viewState === "no_coverage" ? null : candidateSuggestion;
 
   const settledRef = useRef<SettledSearch | null>(null);
   const emitSettled = useCallback((picked: boolean): void => {
@@ -119,6 +153,7 @@ export function useBeachSearchOutcome({
   return {
     viewState,
     suggestion: shownSuggestion,
+    coveragePlaceName,
     correctedFrom,
     applySuggestion,
     restoreTyped,

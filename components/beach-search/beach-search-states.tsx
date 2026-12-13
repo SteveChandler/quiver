@@ -134,7 +134,7 @@ interface BeachSearchStatePanelProps {
 }
 
 /**
- * Loading, error, Did you mean and no match: one copy set for every web beach search,
+ * Loading, error, Did you mean, no coverage and no match: one copy set for every web beach search,
  * the same words as native. Renders nothing while idle or when there are results.
  */
 export function BeachSearchStatePanel({
@@ -145,7 +145,7 @@ export function BeachSearchStatePanel({
   emptyActions,
   testIdPrefix,
 }: BeachSearchStatePanelProps): React.JSX.Element | null {
-  const { viewState, suggestion } = outcome;
+  const { viewState, suggestion, coveragePlaceName } = outcome;
   const trimmed = query.trim();
   const classes = TONE_CLASSES[tone];
 
@@ -178,9 +178,11 @@ export function BeachSearchStatePanel({
     );
   }
 
-  const emptyLine = suggestion
-    ? `No breaks match "${trimmed}".`
-    : `No breaks or towns match "${trimmed}". Check the spelling or try a town.`;
+  const emptyLine = viewState === "no_coverage" && coveragePlaceName
+    ? `No Quiver breaks in ${coveragePlaceName} yet.`
+    : suggestion
+      ? `No breaks match "${trimmed}".`
+      : `No breaks or towns match "${trimmed}". Check the spelling or try a town.`;
 
   return (
     <div className="flex flex-col items-center px-3 py-3 text-center" data-testid={`${testIdPrefix}-empty`} data-tone={tone}>

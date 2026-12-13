@@ -32,6 +32,7 @@ describe("state colours follow the host surface (tone)", () => {
   const outcome = (overrides: Partial<BeachSearchOutcome>): BeachSearchOutcome => ({
     viewState: "no_match",
     suggestion: null,
+    coveragePlaceName: null,
     correctedFrom: null,
     applySuggestion: jest.fn(),
     restoreTyped: jest.fn(),
@@ -89,5 +90,25 @@ describe("state colours follow the host surface (tone)", () => {
     );
     expect(screen.getByTestId("beach-search-correction")).toHaveClass(quiet);
     expect(screen.getByRole("button", { name: "Search Stensin beach" })).toHaveClass(emphasis, "font-bold", "underline");
+  });
+
+  it.each([
+    ["paper", "text-ink"],
+    ["stage", "text-high"],
+  ] as const)("%s tone: the no-coverage line names the place, same words as native", (tone, body) => {
+    render(
+      <BeachSearchStatePanel
+        outcome={outcome({ viewState: "no_coverage", coveragePlaceName: "Anaheim" })}
+        query="Anaheim"
+        onRetry={jest.fn()}
+        tone={tone}
+        emptyActions={<button type="button">Browse by state</button>}
+        testIdPrefix="t"
+      />,
+    );
+    expect(screen.getByTestId("t-empty")).toHaveAttribute("data-tone", tone);
+    expect(screen.getByText("No Quiver breaks in Anaheim yet.")).toHaveClass(body);
+    expect(screen.queryByTestId("t-suggestion")).toBeNull();
+    expect(screen.getByRole("button", { name: "Browse by state" })).toBeInTheDocument();
   });
 });

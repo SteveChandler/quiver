@@ -272,6 +272,8 @@ export function AlertsManagementPage() {
     resultCount: beachResults.length,
     suggestion: spellingSuggestion,
     setQuery: setSearchQuery,
+    // Same as native Condition Alerts: no place lookup on this search.
+    lookUpCoverage: false,
   });
   const showBeachResults = searchOutcome.viewState === "results";
 
