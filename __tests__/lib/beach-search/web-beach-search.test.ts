@@ -1,5 +1,5 @@
 import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
-import { describeBeachSearchPlace, suggestBeachSpelling } from "@/lib/beach-search/beach-search-match";
+import { describeBeachSearchPlace, matchBeaches, suggestBeachSpelling } from "@/lib/beach-search/beach-search-match";
 import { beachesSearchFixture, makeBeach } from "../../fixtures/beach-search-fixtures";
 import type { Beach } from "@/types/database";
 
@@ -137,6 +137,44 @@ describe("matchWebBeaches", () => {
 
     it("pb gives only the Pacific Beach breaks, not a beach named Pacific", () => {
       expect(outcome("pb").names).toEqual(["Pacific Beach", "Pacific Beach Pier"]);
+    });
+  });
+
+  // origin/main matched every typed word in the name, town or state; keep those searches.
+  describe("a break name, or a nickname, followed by its own town or state", () => {
+    const catalog = [
+      makeBeach({ id: "blacks", name: "Blacks Beach", city: "San Diego", state: "CA" }),
+      makeBeach({ id: "mission-sd", name: "Mission Beach", city: "San Diego", state: "CA" }),
+      makeBeach({ id: "mission-sc", name: "Mission Beach", city: "Santa Cruz", state: "CA" }),
+      makeBeach({ id: "pb", name: "Pacific Beach", city: "San Diego", state: "CA" }),
+      makeBeach({ id: "swamis", name: "Swami's", city: "Encinitas", state: "CA" }),
+    ];
+    const ids = (query: string): string[] => matchWebBeaches(query, catalog).map((beach) => beach.id);
+
+    it("blacks san diego gives Blacks Beach", () => {
+      expect(ids("blacks san diego")).toEqual(["blacks"]);
+    });
+
+    it("mission san diego gives the San Diego Mission Beach only", () => {
+      expect(ids("mission san diego")).toEqual(["mission-sd"]);
+      expect(ids("Mission Santa Cruz, CA")).toEqual(["mission-sc"]);
+    });
+
+    it("swamis encinitas still gives Swami's", () => {
+      expect(ids("swamis encinitas")).toEqual(["swamis"]);
+    });
+
+    it("a nickname with its town reaches the break (pb san diego)", () => {
+      expect(ids("pb san diego")).toEqual(["pb"]);
+    });
+
+    it("finds nothing for an unknown name with a real town (qzvx san diego)", () => {
+      expect(ids("qzvx san diego")).toEqual([]);
+    });
+
+    it("leaves a query the shared matcher answers unchanged", () => {
+      expect(ids("San Diego")).toEqual(matchBeaches("San Diego", catalog).map((beach) => beach.id));
+      expect(ids("mission")).toEqual(matchBeaches("mission", catalog).map((beach) => beach.id));
     });
   });
 });
