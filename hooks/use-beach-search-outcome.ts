@@ -130,7 +130,8 @@ export function useBeachSearchOutcome({
         source,
         search_settled: true,
         picked,
-        zero_results: settled.result_count === 0,
+        // A failed search is not a search with no results. Same rule as native.
+        zero_results: settled.result_state !== "error" && settled.result_count === 0,
       },
     });
   }, [source, track]);

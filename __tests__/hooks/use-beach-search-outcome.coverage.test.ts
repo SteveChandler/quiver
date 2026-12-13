@@ -21,6 +21,7 @@ interface Props {
   query: string;
   resultCount?: number;
   isLoading?: boolean;
+  isError?: boolean;
   suggestion?: BeachSpellingSuggestion | null;
   lookUpCoverage?: boolean;
   coverageDebounceMs?: number;
@@ -31,7 +32,7 @@ function renderOutcome(initial: Props) {
     source: "test",
     query: props.query,
     isLoading: props.isLoading ?? false,
-    isError: false,
+    isError: props.isError ?? false,
     resultCount: props.resultCount ?? 0,
     suggestion: props.suggestion ?? null,
     setQuery: jest.fn(),
@@ -68,6 +69,15 @@ describe("useBeachSearchOutcome no-coverage lookup (#889 web)", () => {
     expect(event).toBe("beach_search");
     expect(options.metadata).toMatchObject({ result_state: "no_coverage", zero_results: true, result_count: 0 });
     expect(JSON.stringify(options)).not.toContain("Anaheim");
+  });
+
+  it("does not count a failed search as zero results, as on native", () => {
+    const { result, unmount } = renderOutcome({ query: "Anaheim", isError: true, lookUpCoverage: false });
+    expect(result.current.viewState).toBe("error");
+
+    unmount();
+    expect(mockTrack).toHaveBeenCalledTimes(1);
+    expect(mockTrack.mock.calls[0][1].metadata).toMatchObject({ result_state: "error", zero_results: false });
   });
 
   it("lets a real place win over a Did you mean suggestion", async () => {
