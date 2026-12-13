@@ -948,6 +948,40 @@ it("still rejects a watch recording shorter than 300 seconds as too_short", asyn
   expect(inserts("sessions")).toHaveLength(0);
 });
 
+it.each([
+  { elapsed: 300, tail: 0, gps: true },
+  { elapsed: 300, tail: 1, gps: true },
+  { elapsed: 300, tail: 1, gps: false },
+  { elapsed: 301, tail: 0, gps: true },
+])("imports the watch timer boundary with a first tick at +1s %j", async ({ elapsed, tail, gps }) => {
+  const original = boundaryTrack(elapsed);
+  const samples = original.samples.slice(1, elapsed + 1 - tail)
+    .map(point => gps ? point : { ...point, lat: null, lon: null, speedMps: null });
+  const track = setWatchImport({ ...original, samples });
+  rows.user_location_snapshots = [{ user_id: userId, lat: beach.lat, lon: beach.lon, captured_at: track.meta.startedAt }];
+  const summary = summarizeTrack(track);
+  expect(summary.inWaterStart).toBe(samples[0].t);
+  expect(summary.inWaterEnd).toBe(samples.at(-1)!.t);
+  expect(await processImport(deps, importId, userId)).toMatchObject({ status: "completed" });
+  expect(rows.sessions).toHaveLength(1);
+  expect(rows.sessions[0]).toMatchObject({ duration_minutes: 5, is_public: false });
+  if (elapsed === 300) expect(rows.sessions[0].arrival_time).toBe(track.meta.startedAt);
+});
+
+it.each([
+  { elapsed: 299, first: 1, last: 299, gap: false },
+  { elapsed: 300, first: 2, last: 300, gap: false },
+  { elapsed: 300, first: 1, last: 298, gap: false },
+  { elapsed: 300, first: 1, last: 300, gap: true },
+  { elapsed: 600, first: 1, last: 300, gap: false },
+])("rejects a short or incomplete watch track %j", async ({ elapsed, first, last, gap }) => {
+  const original = boundaryTrack(elapsed);
+  const samples = original.samples.slice(first, last + 1).filter((_, i) => !gap || i !== 90);
+  setWatchImport({ ...original, samples });
+  await expect(processImport(deps, importId, userId)).rejects.toMatchObject({ code: "too_short" });
+  expect(inserts("sessions")).toHaveLength(0);
+});
+
 it.each([300, 599, 600])("accepts a %s s in-water span and publishes only at 600 s with a counted wave", async seconds => {
   const track = setWatchImport(boundaryTrack(seconds), null);
   const summary = summarizeTrack(track);
