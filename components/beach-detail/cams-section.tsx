@@ -27,6 +27,7 @@ const HLSVideoPlayer = dynamic(() => import("./hls-video-player"), {
 });
 
 interface CamsSectionProps {
+  surface?: "home" | "beach_detail";
   sources?: BeachSources | null;
   variant?: "default" | "hero";
   /** Beach name used for accessible video labels, e.g. "Camera at Malibu Surfrider" */
@@ -34,6 +35,7 @@ interface CamsSectionProps {
 }
 
 export function CamsSection({
+  surface = "beach_detail",
   sources,
   variant = "default",
   beachName,
@@ -56,8 +58,9 @@ export function CamsSection({
   }, [cameraUrl]);
 
   const intent = cameraUrl ? buildCamEmbed(cameraUrl) : null;
-  // Direct video cams feed the cam install sheet's playback clock.
-  useCamPlaybackReport(directVideoRef, `${intent?.kind === "video" ? intent.src : ""}:${playerKey}`);
+  const beachId = sources?.beach_id;
+  const directKey = `${intent?.kind === "video" ? intent.src : ""}:${playerKey}`;
+  useCamPlaybackReport(directVideoRef, directKey, beachId, surface);
   const viewableUrl = useMemo(() => getViewableUrl(cameraUrl), [cameraUrl]);
   const youtubeThumbnailUrl = useMemo(() => getCamThumbnailUrl(cameraUrl), [cameraUrl]);
   const youtubeClickoutUrl = useMemo(() => {
@@ -200,7 +203,8 @@ export function CamsSection({
     visual = hlsError ? (
       storedStillVisual ?? dioramaVisual ?? streamUnavailableVisual
     ) : resolvedHlsUrl ? (
-      <HLSVideoPlayer key={playerKey} src={resolvedHlsUrl} title={camLabel} onError={() => setHlsError(true)} />
+      <HLSVideoPlayer key={playerKey} src={resolvedHlsUrl} title={camLabel}
+        beachId={beachId} surface={surface} onError={() => setHlsError(true)} />
     ) : (
       <div className="flex h-64 flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-100/70 via-white to-blue-50 text-muted-foreground">
         <Loader2 className="h-6 w-6 animate-spin text-ocean-blue" />
@@ -210,7 +214,8 @@ export function CamsSection({
   } else if (intent?.kind === "hls") {
     visual = hlsError
       ? (storedStillVisual ?? dioramaVisual ?? streamUnavailableVisual)
-      : <HLSVideoPlayer key={playerKey} src={intent.src} title={camLabel} onError={() => setHlsError(true)} />;
+      : <HLSVideoPlayer key={playerKey} src={intent.src} title={camLabel}
+          beachId={beachId} surface={surface} onError={() => setHlsError(true)} />;
   } else if (intent?.kind === "video") {
     visual = (
       <div key={playerKey} className="relative aspect-video w-full overflow-hidden bg-black">

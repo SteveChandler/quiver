@@ -882,6 +882,7 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'android_waitlist_cta_view',
   'cam_install_sheet_dismiss',
   'cam_install_sheet_view',
+  'cam_playback',
   'forecast_alerts_enabled',
   'forecast_link_expired',
   'install_bar_dismiss',

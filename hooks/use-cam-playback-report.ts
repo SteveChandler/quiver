@@ -1,49 +1,72 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
+import { createCamPlaybackTracker } from "@/lib/analytics/cam-playback";
+import { playbackDeltaSeconds, reportCamPlayback } from "@/lib/app-store/cam-install-sheet";
+import { captureClientPostHogEvent, isClientPostHogTrackingAllowed } from "@/lib/posthog-client";
 
-import {
-  playbackDeltaSeconds,
-  reportCamPlayback,
-} from "@/lib/app-store/cam-install-sheet";
-
-/**
- * Reports real playback of one cam `<video>` (not wall time): only stretches
- * where the element is playing and its clock moved forward a normal amount.
- * A cam that errors or never plays reports nothing.
- */
 export function useCamPlaybackReport(
   videoRef: RefObject<HTMLVideoElement | null>,
   key?: unknown,
+  beachId?: string,
+  surface: "home" | "beach_detail" = "beach_detail",
 ): void {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
+    const tracker = createCamPlaybackTracker(() => crypto.randomUUID(), (event) => {
+      if (isClientPostHogTrackingAllowed()) {
+        captureClientPostHogEvent("cam_playback", { ...event, beach_id: beachId, surface });
+      }
+    });
     let previousTime: number | null = null;
-    const isPlaying = (): boolean => !video.paused && !video.seeking && !video.ended;
-
-    const onTimeUpdate = (): void => {
-      const current = video.currentTime;
-      reportCamPlayback(playbackDeltaSeconds(previousTime, current, isPlaying()));
-      previousTime = isPlaying() ? current : null;
+    let inView = false;
+    let visibleTime: number | null = null;
+    const stop = (): void => {
+      visibleTime = null;
+      tracker.stop();
     };
     const onBreak = (): void => {
       previousTime = null;
+      stop();
+    };
+    const onTimeUpdate = (): void => {
+      const current = video.currentTime;
+      const playing = !video.paused && !video.seeking && !video.ended;
+      // Keep the install prompt's playback clock independent of analytics consent.
+      reportCamPlayback(playbackDeltaSeconds(previousTime, current, playing));
+      previousTime = playing ? current : null;
+
+      if (!playing || !beachId || !inView || document.hidden ||
+          !globalThis.crypto?.randomUUID || !isClientPostHogTrackingAllowed()) {
+        stop();
+        return;
+      }
+      if (visibleTime !== null) tracker.progress(current - visibleTime);
+      visibleTime = current;
     };
 
+    const observer = beachId && typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(([entry]) => {
+          inView = entry.isIntersecting && entry.intersectionRatio >= 0.01;
+          if (!inView) stop();
+        }, { threshold: 0.01 })
+      : null;
+    observer?.observe(video);
+    const breaks = ["pause", "seeking", "waiting", "ended", "error", "emptied"];
+    breaks.forEach((event) => video.addEventListener(event, onBreak));
     video.addEventListener("timeupdate", onTimeUpdate);
-    video.addEventListener("pause", onBreak);
-    video.addEventListener("seeking", onBreak);
-    video.addEventListener("waiting", onBreak);
-    video.addEventListener("error", onBreak);
+    document.addEventListener("visibilitychange", stop);
+    window.addEventListener("pagehide", stop);
 
     return () => {
+      observer?.disconnect();
+      breaks.forEach((event) => video.removeEventListener(event, onBreak));
       video.removeEventListener("timeupdate", onTimeUpdate);
-      video.removeEventListener("pause", onBreak);
-      video.removeEventListener("seeking", onBreak);
-      video.removeEventListener("waiting", onBreak);
-      video.removeEventListener("error", onBreak);
+      document.removeEventListener("visibilitychange", stop);
+      window.removeEventListener("pagehide", stop);
+      stop();
     };
-  }, [videoRef, key]);
+  }, [videoRef, key, beachId, surface]);
 }

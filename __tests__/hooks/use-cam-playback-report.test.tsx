@@ -3,10 +3,16 @@ import { useRef } from "react";
 
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
 import { subscribeCamPlayback } from "@/lib/app-store/cam-install-sheet";
+import { captureClientPostHogEvent, isClientPostHogTrackingAllowed } from "@/lib/posthog-client";
 
-function Player(): React.ReactElement {
+jest.mock("@/lib/posthog-client", () => ({
+  captureClientPostHogEvent: jest.fn(),
+  isClientPostHogTrackingAllowed: jest.fn(),
+}));
+
+function Player({ beachId }: { beachId?: string }): React.ReactElement {
   const ref = useRef<HTMLVideoElement>(null);
-  useCamPlaybackReport(ref);
+  useCamPlaybackReport(ref, "private-source?sig=secret", beachId, "home");
   return <video ref={ref} data-testid="cam" />;
 }
 
@@ -56,5 +62,83 @@ describe("useCamPlaybackReport", () => {
 
     unsubscribe();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("visible camera analytics", () => {
+  const capture = jest.mocked(captureClientPostHogEvent);
+  const consent = jest.mocked(isClientPostHogTrackingAllowed);
+  let visible: (value: boolean) => void;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    consent.mockReturnValue(true);
+    (IntersectionObserver as jest.Mock).mockImplementationOnce((callback) => {
+      visible = (value) => callback([{ isIntersecting: value, intersectionRatio: Number(value) }]);
+      return { observe: jest.fn(), disconnect: jest.fn() };
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("counts clock progress after consent and stops on pause, loss of visibility or unmount", () => {
+    const { getByTestId, unmount } = render(<Player beachId="beach-1" />);
+    const video = getByTestId("cam") as HTMLVideoElement;
+    tick(video, 1);
+    tick(video, 2);
+    visible(true);
+    consent.mockReturnValue(false);
+    tick(video, 3);
+    tick(video, 4);
+    consent.mockReturnValue(true);
+    tick(video, 5);
+    tick(video, 45);
+    expect(capture).not.toHaveBeenCalled();
+
+    tick(video, 46);
+    jest.advanceTimersByTime(15_001);
+    expect(capture).toHaveBeenCalledTimes(1);
+    tick(video, 47);
+    video.dispatchEvent(new Event("pause"));
+    video.dispatchEvent(new Event("ended"));
+    expect(capture).toHaveBeenCalledTimes(3);
+    const id = capture.mock.calls[0][1]?.playback_id;
+    const common = { beach_id: "beach-1", surface: "home", playback_id: id };
+    expect(id).toEqual(expect.any(String));
+    expect(capture.mock.calls).toEqual([
+      ["cam_playback", { ...common, phase: "start", sequence: 0, played_seconds: 1 }],
+      ["cam_playback", { ...common, phase: "heartbeat", sequence: 1, played_seconds: 2 }],
+      ["cam_playback", { ...common, phase: "stop", sequence: 2, played_seconds: 2 }],
+    ]);
+    tick(video, 48);
+    tick(video, 49);
+    visible(false);
+    tick(video, 50);
+    tick(video, 51);
+    expect(capture).toHaveBeenCalledTimes(5);
+    expect(capture.mock.calls[3][1]?.playback_id).not.toBe(id);
+    expect(capture.mock.calls[4][1]?.phase).toBe("stop");
+    visible(true);
+    tick(video, 52);
+    tick(video, 53);
+    unmount();
+    expect(capture.mock.calls[6][1]?.phase).toBe("stop");
+    expect(JSON.stringify(capture.mock.calls)).not.toContain("secret");
+  });
+
+  it("starts a new session after a gap and closes the right one on a beach change", () => {
+    const { getByTestId, rerender } = render(<Player beachId="first" />);
+    const video = getByTestId("cam") as HTMLVideoElement;
+    visible(true);
+    tick(video, 1);
+    tick(video, 2);
+    jest.advanceTimersByTime(45_001);
+    tick(video, 3);
+    rerender(<Player beachId="second" />);
+    expect(capture.mock.calls.map(([, event]) => event?.phase)).toEqual(["start", "stop", "start", "stop"]);
+    expect(capture.mock.calls[0][1]?.playback_id).not.toBe(capture.mock.calls[2][1]?.playback_id);
+    expect(capture.mock.calls[3][1]?.beach_id).toBe("first");
   });
 });

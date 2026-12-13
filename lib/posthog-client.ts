@@ -275,6 +275,10 @@ function queueClientPostHogEvent(
   return true;
 }
 
+export function isClientPostHogTrackingAllowed(): boolean {
+  return postHogTrackingState === "allowed" && isPostHogEnabled();
+}
+
 /**
  * Captures now when tracking is allowed, queues while consent is unresolved
  * (initial load and every foreground recheck), and drops when denied. The

@@ -7,6 +7,7 @@ import type { EnhancedForecastEntity } from "@/types/forecast";
 import { trackFallback } from "@/lib/monitoring/fallback-tracker";
 
 export interface BeachSources {
+  beach_id?: string;
   camera_url?: string | null;
   resolve_hls?: boolean;
   cam_unavailable?: boolean;

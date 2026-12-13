@@ -199,7 +199,7 @@ export function HomeHeroMedia({
       )}
       {active === "cam" && cameraUrl && (
         <div className="absolute inset-0 [&>div]:!aspect-auto [&>div]:h-full">
-          <CamsSection sources={sources} variant="hero" beachName={beachName} />
+          <CamsSection sources={sources} variant="hero" surface="home" beachName={beachName} />
         </div>
       )}
 

@@ -8,12 +8,18 @@ jest.mock("@/components/beach-detail/hls-video-player", () => ({
   default: function MockHLSVideoPlayer({
     src,
     title,
+    beachId,
+    surface,
   }: {
     src: string;
     title?: string;
+    beachId?: string;
+    surface?: string;
   }) {
     return React.createElement("video", {
       "data-testid": "hls-video-player",
+      "data-beach": beachId,
+      "data-surface": surface,
       src,
       title,
     });
@@ -151,11 +157,14 @@ describe("CamsSection", () => {
     const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
       ok: true, json: async () => ({ hlsUrl }),
     } as Response);
-    const { container } = render(<CamsSection sources={{
-      camera_url: camera, resolve_hls: true, embed_allowed: true,
+    const { container } = render(<CamsSection surface="home" sources={{
+      beach_id: "beach-1", camera_url: camera, resolve_hls: true, embed_allowed: true,
     }} />);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(await screen.findByTestId("hls-video-player")).toHaveAttribute("src", hlsUrl);
+    const player = await screen.findByTestId("hls-video-player");
+    expect(player).toHaveAttribute("src", hlsUrl);
+    expect(player).toHaveAttribute("data-beach", "beach-1");
+    expect(player).toHaveAttribute("data-surface", "home");
     expect(fetchSpy).toHaveBeenCalledWith(`/api/cam-resolve?url=${encodeURIComponent(camera)}`, { cache: "no-store" });
   });
 

@@ -5,20 +5,21 @@ import { CameraOff, Loader2 } from "lucide-react";
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
 
 interface HLSVideoPlayerProps {
+  beachId?: string;
+  surface?: "home" | "beach_detail";
   src: string;
   title?: string;
   onError?: () => void;
 }
 
-export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerProps) {
+export default function HLSVideoPlayer({ src, title, onError, beachId, surface }: HLSVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<{ destroy: () => void } | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const [error, setError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  // Feeds the cam install sheet's playback clock; stream setup is unchanged.
-  useCamPlaybackReport(videoRef, src);
+  useCamPlaybackReport(videoRef, src, beachId, surface);
 
   // Propagate error to parent (stable ref avoids re-render loops)
   useEffect(() => {
