@@ -21,6 +21,18 @@ describe("matchWebBeaches", () => {
       expect(names("Ward Ave.", catalog)).toEqual(["Ward Avenue Beach"]);
     });
 
+    it.each(["north jetty eureka", "North Jetty Samoa", "humboldt bay north jetty"])(
+      "%s reaches the catalogue name Samoa Dunes Surf Area, and that row only",
+      (query) => {
+        const current = [
+          makeBeach({ id: "dunes", name: "Samoa Dunes Surf Area", city: "Samoa", state: "CA" }),
+          makeBeach({ id: "park", name: "North Jetty Samoa Beach Park", city: "Samoa", state: "CA" }),
+          makeBeach({ id: "power", name: "Samoa Beach – Power Poles", city: "Samoa", state: "CA" }),
+        ];
+        expect(matchWebBeaches(query, current).map((beach) => beach.id)).toEqual(["dunes"]);
+      },
+    );
+
     it("names no place for Fort Bragg, Eureka or North Jetty from an alias", () => {
       const northCoast = [
         makeBeach({ id: "dunes", name: "Samoa Dunes Surf Area", city: "Samoa", state: "CA" }),

@@ -23,9 +23,13 @@ export function matchWebBeaches<T extends BeachSearchCandidate>(
 ): T[] {
   const aliasKey = normalizeAliasKey(searchText);
   const aliasTarget = Object.hasOwn(BEACH_ALIASES, aliasKey) ? BEACH_ALIASES[aliasKey] : null;
-  // As on origin/main: a North Coast alias names one break, matched by its exact name only.
+  // As on origin/main: a North Coast alias names one break, matched by its whole name.
+  // The catalogue may drop the "North Jetty (...)" prefix, so the name can also end the target.
   if (aliasTarget && Object.hasOwn(NORTH_COAST_ALIASES, aliasKey)) {
-    return catalog.filter((beach) => normalizeAliasKey(beach.name) === aliasTarget);
+    return catalog.filter((beach) => {
+      const name = normalizeAliasKey(beach.name);
+      return name === aliasTarget || (name !== "" && aliasTarget.endsWith(` ${name}`));
+    });
   }
   const aliasMatches = aliasTarget ? matchBeaches(aliasTarget, catalog) : [];
   const seen = new Set(aliasMatches.map((beach) => beach.id));
