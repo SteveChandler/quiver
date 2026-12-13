@@ -147,3 +147,40 @@ describe("useBeachSearchOutcome no-coverage lookup (#889 web)", () => {
     expect(result.current.coveragePlaceName).toBe("Fresno");
   });
 });
+
+describe("useBeachSearchOutcome after a pick (#889 web)", () => {
+  beforeEach(() => {
+    mockTrack.mockReset();
+    mockSearchPlaces.mockReset();
+    (canSearchPlaces as jest.Mock).mockReturnValue(true);
+  });
+
+  const searchEvents = (): unknown[][] => mockTrack.mock.calls.filter(([name]) => name === "beach_search");
+
+  it("does not record the filled-in beach name as a second search", () => {
+    const { result, rerender, unmount } = renderOutcome({ query: "Ocean", resultCount: 3 });
+    act(() => result.current.markPicked());
+    expect(searchEvents()).toHaveLength(1);
+    expect((searchEvents()[0][1] as { metadata: { picked: boolean } }).metadata.picked).toBe(true);
+
+    rerender({ query: "Ocean Beach Pier", resultCount: 3 });
+    unmount();
+    expect(searchEvents()).toHaveLength(1);
+  });
+
+  it("records the next search once the surfer edits the text again", () => {
+    const { result, rerender, unmount } = renderOutcome({ query: "Ocean", resultCount: 3 });
+    act(() => result.current.markPicked());
+    act(() => result.current.clearCorrection());
+
+    rerender({ query: "Crystal", resultCount: 2 });
+    unmount();
+    const events = searchEvents();
+    expect(events).toHaveLength(2);
+    expect((events[1][1] as { metadata: Record<string, unknown> }).metadata).toMatchObject({
+      picked: false,
+      result_count: 2,
+      query_length: 7,
+    });
+  });
+});

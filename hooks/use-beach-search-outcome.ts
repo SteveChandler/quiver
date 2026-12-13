@@ -103,6 +103,9 @@ export function useBeachSearchOutcome({
   const shownSuggestion = viewState === "no_coverage" ? null : candidateSuggestion;
 
   const settledRef = useRef<SettledSearch | null>(null);
+  // After a pick the host fills the input with the beach name: that is not a new search.
+  // Recording resumes when a real search starts (an edit, a suggestion, a restore, idle).
+  const pickedRef = useRef(false);
   const emitSettled = useCallback((picked: boolean): void => {
     const settled = settledRef.current;
     if (!settled) return;
@@ -122,9 +125,11 @@ export function useBeachSearchOutcome({
   useEffect(() => {
     if (viewState === "loading") return;
     if (viewState === "idle") {
+      pickedRef.current = false;
       emitSettled(false);
       return;
     }
+    if (pickedRef.current) return;
     settledRef.current = {
       result_state: viewState,
       result_count: resultCount,
@@ -137,18 +142,26 @@ export function useBeachSearchOutcome({
 
   const applySuggestion = useCallback((): void => {
     if (!shownSuggestion) return;
+    pickedRef.current = false;
     setCorrectedFrom(trimmed);
     setQuery(shownSuggestion.text);
   }, [setQuery, shownSuggestion, trimmed]);
 
   const restoreTyped = useCallback((): void => {
     if (correctedFrom === null) return;
+    pickedRef.current = false;
     setQuery(correctedFrom);
     setCorrectedFrom(null);
   }, [correctedFrom, setQuery]);
 
-  const clearCorrection = useCallback((): void => setCorrectedFrom(null), []);
-  const markPicked = useCallback((): void => emitSettled(true), [emitSettled]);
+  const clearCorrection = useCallback((): void => {
+    pickedRef.current = false;
+    setCorrectedFrom(null);
+  }, []);
+  const markPicked = useCallback((): void => {
+    emitSettled(true);
+    pickedRef.current = true;
+  }, [emitSettled]);
 
   return {
     viewState,
