@@ -58,6 +58,7 @@ import {
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 import {
   evaluateBeachPageIndexability,
@@ -562,14 +563,6 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       beach,
       () => getSpotSurfReportPublic(beach),
     );
-    const forecastContext = surfReportResult?.forecastContext ?? null;
-    const forecastData = forecastContext
-      ? {
-          wave_height:
-            forecastContext.waveHeightRangeLabel ?? forecastContext.waveHeight,
-          dayLabel: surfReportResult?.isTomorrow ? "tomorrow" as const : "today" as const,
-        }
-      : null;
 
     // Extract first sentence of beach description for meta tags
     const descriptionExcerpt = beach.description
@@ -591,7 +584,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         average_rating: beach.average_rating,
         review_count: beach.review_count,
       },
-      forecast: forecastData,
+      forecast: {
+        wave_height: selectPublicHeadlineWaveHeight(
+          surfReportResult?.forecastContext,
+          surfReportResult?.report,
+        ),
+        dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
+      },
     });
 
     const metadata = buildPageMetadata({
