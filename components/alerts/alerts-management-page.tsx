@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Check,
@@ -33,6 +33,13 @@ import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { useAuth } from "@/context/auth-context";
 import { ConditionBuilder } from "@/components/alerts/condition-builder";
 import type { AlertConditions, BeachAlertMeta } from "@/lib/alerts/types";
+import { useBeachAutocomplete } from "@/hooks/use-beach-autocomplete";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import {
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+  placePickerHeader,
+} from "@/components/beach-search/beach-search-states";
 
 interface AlertRule {
   id: string;
@@ -53,17 +60,6 @@ interface AlertRule {
     slug: string | null;
     timezone: string;
   } | null;
-}
-
-interface BeachSearchResult {
-  id: string;
-  name: string;
-  slug: string | null;
-  city: string | null;
-  state: string | null;
-  lat?: number | null;
-  lon?: number | null;
-  timezone?: string | null;
 }
 
 type EditorState =
@@ -253,12 +249,31 @@ export function AlertsManagementPage() {
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [rulesLoading, setRulesLoading] = useState(true);
   const [rulesError, setRulesError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [beachResults, setBeachResults] = useState<BeachSearchResult[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
-  const searchAbortRef = useRef<AbortController | null>(null);
+  // The shared web search (#889). Opening a beach keeps the text, so it sends no new search.
+  const {
+    query: searchQuery,
+    debouncedQuery,
+    suggestions: beachResults,
+    place: searchPlace,
+    spellingSuggestion,
+    loading: searchFetching,
+    error: searchError,
+    retry: retrySearch,
+    setQuery: setSearchQuery,
+  } = useBeachAutocomplete({ maxResults: 8 });
+  const searchLoading = searchFetching || debouncedQuery !== searchQuery;
+  const searchOutcome = useBeachSearchOutcome({
+    source: "condition_alerts",
+    query: debouncedQuery,
+    isLoading: searchLoading,
+    isError: Boolean(searchError),
+    resultCount: beachResults.length,
+    suggestion: spellingSuggestion,
+    setQuery: setSearchQuery,
+  });
+  const showBeachResults = searchOutcome.viewState === "results";
 
   const conditionRules = useMemo(
     () => rules.filter((rule) => rule.preset_type !== "similarity_match"),
@@ -295,44 +310,6 @@ export function AlertsManagementPage() {
   useEffect(() => {
     if (user) void loadRules();
   }, [loadRules, user]);
-
-  useEffect(() => {
-    const query = searchQuery.trim();
-    searchAbortRef.current?.abort();
-
-    if (query.length < 2) {
-      setBeachResults([]);
-      setSearchLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    searchAbortRef.current = controller;
-    const timer = window.setTimeout(async () => {
-      setSearchLoading(true);
-      try {
-        const response = await fetch(
-          `/api/beaches/search?query=${encodeURIComponent(query)}&limit=8`,
-          { signal: controller.signal },
-        );
-        const json = await readJson(response);
-        if (!response.ok) throw new Error("search failed");
-        setBeachResults((json.data as BeachSearchResult[]) ?? []);
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        setBeachResults([]);
-      } finally {
-        setSearchLoading(false);
-      }
-    }, 200);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchQuery]);
 
   const openCreateEditor = async (beachId: string) => {
     setEditorLoading(true);
@@ -545,33 +522,45 @@ export function AlertsManagementPage() {
               <input
                 id="alert-beach-search"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  searchOutcome.clearCorrection();
+                  setSearchQuery(event.target.value);
+                }}
                 placeholder="Search Bolsa, Huntington..."
                   className="zine-alert-input h-11 w-full rounded-sm border-2 border-ink bg-paper px-3 text-sm text-ink outline-none placeholder:text-[#5F5646] focus:border-q-orange focus:ring-2 focus:ring-q-orange/30"
               />
             </div>
 
             <div className="mt-3 space-y-2" data-testid="alert-beach-results">
-              {searchLoading || editorLoading ? (
+              {editorLoading ? (
                 <div className="flex items-center gap-2 rounded-sm border-2 border-ink/45 bg-paper px-3 py-3 text-sm text-[#403A2E]">
                   <Loader2 className="h-4 w-4 animate-spin text-q-orange" />
                   Loading beach metadata
                 </div>
               ) : null}
 
-              {!searchLoading &&
-              searchQuery.trim().length >= 2 &&
-              beachResults.length === 0 ? (
-                <div className="rounded-sm border-2 border-dashed border-ink/45 bg-paper px-3 py-3 text-sm text-[#403A2E]">
-                  No beaches found
-                </div>
+              <BeachSearchStatePanel
+                outcome={searchOutcome}
+                query={debouncedQuery}
+                onRetry={() => void retrySearch()}
+                testIdPrefix="alert-beach-search"
+              />
+
+              {showBeachResults ? (
+                <BeachSearchCorrectionLine outcome={searchOutcome} shownText={searchQuery} />
+              ) : null}
+              {showBeachResults && searchPlace ? (
+                <p className="text-xs font-bold text-[#403A2E]">{placePickerHeader(searchPlace)}</p>
               ) : null}
 
-              {beachResults.map((beach) => (
+              {showBeachResults && beachResults.map((beach) => (
                 <button
                   key={beach.id}
                   type="button"
-                  onClick={() => openCreateEditor(beach.id)}
+                  onClick={() => {
+                    searchOutcome.markPicked();
+                    void openCreateEditor(beach.id);
+                  }}
                   className="flex w-full items-center justify-between gap-3 rounded-sm border-2 border-ink bg-paper px-3 py-3 text-left text-ink shadow-[2px_2px_0_rgba(17,16,13,0.18)] transition hover:-translate-y-0.5 hover:bg-[#FFF9EA] hover:shadow-[3px_3px_0_rgba(17,16,13,0.24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-q-orange/70"
                 >
                   <span className="min-w-0">
