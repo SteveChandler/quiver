@@ -35,7 +35,7 @@ export function normalizeSearchText(text: string): string {
 const SAMOA_DUNES = "north jetty samoa dunes surf area";
 const POWER_POLES = "samoa beach – power poles";
 
-const NORTH_COAST_ALIASES: Record<string, string> = {
+export const NORTH_COAST_ALIASES: Record<string, string> = {
   "humboldt bay north jetty": SAMOA_DUNES,
   "north jetty eureka": SAMOA_DUNES,
   "north jetty samoa": SAMOA_DUNES,

@@ -8,7 +8,7 @@ import {
   type BeachSpellingSuggestion,
 } from "@/lib/beach-search/beach-search-match";
 
-export interface BeachCatalogSearch {
+interface BeachCatalogSearch {
   /** Every matching beach, best first (the shared matcher's order). */
   beaches: Beach[];
   /** The town, region or place the query names when no break name matches it. */
