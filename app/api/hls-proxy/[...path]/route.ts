@@ -130,13 +130,12 @@ async function hlsProxyHandler(
     });
   }
 
-  const { type, body } = resource;
-  let { status } = resource;
+  const { type, body, status, delivery } = resource;
   const isPlaylist = type === "application/vnd.apple.mpegurl";
   const elapsed = Date.now() - start;
   console.log("[hls-proxy]", {
     host: hostname, type: isPlaylist ? "manifest" : "media", status, cache,
-    bytes: body.length, ms: elapsed,
+    bytes: delivery?.size ?? body.length, ms: elapsed,
   });
   if (status >= 400) {
     return new NextResponse(body.toString(), { status, headers: { "Cache-Control": "no-store" } });
@@ -152,27 +151,24 @@ async function hlsProxyHandler(
     "X-HLS-Proxy-Cache": cache,
     "X-HLS-Proxy-Attempts": cache === "miss" || cache === "off" ? "1" : "0",
   });
-  let bytes = body;
   if (shared && !isPlaylist) {
+    if (!delivery) return new NextResponse(null, { status: 503, headers });
     headers.set("Accept-Ranges", "bytes");
-    if (range) {
-      const interval = byteRange(range, body.length);
-      if (!interval) {
-        headers.set("Content-Range", `bytes */${body.length}`);
-        return new NextResponse(null, { status: 416, headers });
-      }
-      const [first, last] = interval;
-      status = 206;
-      headers.set("Content-Range", `bytes ${first}-${last}/${body.length}`);
-      bytes = body.subarray(first, last + 1);
+    if (range && !byteRange(range, delivery.size)) {
+      headers.set("Content-Range", `bytes */${delivery.size}`);
+      return new NextResponse(null, { status: 416, headers });
     }
+    // Preserve the viewer's Range header. Storage serves the actual bytes.
+    headers.set("Location", delivery.url);
+    headers.set("Referrer-Policy", "no-referrer");
+    headers.set("X-HLS-Proxy-Bytes", String(delivery.size));
+    return new NextResponse(null, { status: 307, headers });
   }
-  headers.set("X-HLS-Proxy-Bytes", String(bytes.length));
-  headers.set("Content-Length", String(bytes.length));
-  // Each client gets a separate stream over the same immutable bytes.
+  headers.set("X-HLS-Proxy-Bytes", String(body.length));
+  headers.set("Content-Length", String(body.length));
   const stream = new ReadableStream({
     start(controller) {
-      controller.enqueue(bytes);
+      controller.enqueue(body);
       controller.close();
     },
   });
@@ -248,6 +244,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
       };
     }
 
+    if (shared && body.length > 256 * 1024) return failure(413, "Playlist too large");
     const text = body.toString("utf8");
     // HDRelay's low-latency playlist is rejected by AVPlayer.
     const compatible = hostname === "watch.hdrelay.io"

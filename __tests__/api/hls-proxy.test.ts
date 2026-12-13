@@ -81,9 +81,9 @@ function mockUpstreamResponse(
 // =============================================================================
 
 describe("HLS Proxy Route", () => {
-  it("does not fall back to independent upstream requests if sharing lacks Redis", async () => {
+  it("does not reach upstream when sharing lacks service credentials", async () => {
     const env = jest.replaceProperty(process, "env", {
-      ...process.env, CAM_RELAY_ENABLED: "true", CAM_RELAY_REDIS_URL: "",
+      ...process.env, CAM_RELAY_ENABLED: "true", SUPABASE_SERVICE_ROLE_KEY: "",
     });
     try {
       mockFetch.mockClear();
