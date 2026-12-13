@@ -9,6 +9,9 @@ import {
 } from "@/lib/middleware/api-wrappers";
 import { buildCamEmbed, getViewableUrl, isWebCamPlaybackUnverified, toProxiedHlsUrl } from "@/lib/media/cam-embed";
 import { toNativeCamEmbed } from "@/lib/media/native-cam-embed";
+import { hlsProxyPath } from "@/lib/media/hls-path";
+import { surflineEmbedIds } from "@/lib/media/cam-constants";
+import { sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { getCamPreflight, playbackFromPreflight } from "@/lib/media/cam-embed-preflight";
 
@@ -101,9 +104,17 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       cameraUrl = null;
     }
 
-    const proxiedCamera = cameraUrl ? toProxiedHlsUrl(cameraUrl) : null;
-    if (proxiedCamera?.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
-      cameraUrl = new URL(proxiedCamera, request.url).href;
+    const shared = sharedCameraEnabled();
+    const direct = shared && cameraUrl && buildCamEmbed(cameraUrl).kind !== "none"
+      ? new URL(cameraUrl) : null;
+    if (direct && /\.m3u8$/i.test(direct.pathname)) {
+      const proxy = hlsProxyPath(direct);
+      cameraUrl = proxy ? new URL(proxy, request.url).href : null;
+    } else if (cameraUrl) {
+      const proxy = toProxiedHlsUrl(cameraUrl);
+      if (proxy?.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
+        cameraUrl = new URL(proxy, request.url).href;
+      }
     }
 
     // Diorama: match to condition_key if provided, fallback chain: exact -> medium_day -> any
@@ -164,6 +175,8 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       cam_thumbnail_url: cameraThumbnailUrl,
       cam_kind: camIntent.kind,
       cam_embed: toNativeCamEmbed(camIntent),
+      ...(camIntent.kind === "iframe" && direct && surflineEmbedIds(direct)
+        ? { resolve_hls: true } : {}),
       ...(webCamUnavailable ? { web_cam_unavailable: true } : {}),
       ...(unavailable || preflight?.youtube === "offline" || (!cameraUrl && RETIRED_CAMERA_BEACH_IDS.has(beachId))
         ? { cam_unavailable: true } : {}),

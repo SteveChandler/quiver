@@ -77,6 +77,7 @@
     "scripts/regenerate-enhanced-forecasts.ts",
     "scripts/validate-cameras.ts",
     "scripts/verify-native-sentry-rls.mjs",
+    "scripts/verify-shared-cameras.ts",
     "scripts/weekly-signup-intel.ts",
     "scripts/cohort-evidence-freeze.ts",
     "scripts/climatology/build-surf-climatology.ts",

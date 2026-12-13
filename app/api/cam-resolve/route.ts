@@ -5,7 +5,9 @@ import {
   DEFAULT_SECURITY_HEADERS,
   withRateLimit,
 } from "@/lib/middleware/api-wrappers";
-import { HDRELAY_PLAYER_RE } from "@/lib/media/cam-constants";
+import { HDRELAY_PLAYER_RE, SURFLINE_EMBED_HOST, surflineEmbedIds } from "@/lib/media/cam-constants";
+import { hlsProxyPath } from "@/lib/media/hls-path";
+import { readSharedCamera, sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,6 @@ const REQUEST_TIMEOUT = 10_000;
 const MAX_HTML_SIZE = 512 * 1024;
 const MAX_JSON_SIZE = 64 * 1024;
 const HDRELAY_CONFIG_BASE = "https://manage.hdrelay.com/player";
-const SURFLINE_EMBED_HOST = "embed.cdn-surfline.com";
 const SURFLINE_HLS_HOST = "hls.cdn-surfline.com";
 
 /** Hostnames we're willing to scrape for stream URLs */
@@ -25,17 +26,6 @@ const ALLOWED_RESOLVE_HOSTS = [
   "portofbrookingsharbor.com",
   SURFLINE_EMBED_HOST,
 ];
-
-function parseSurflineEmbedPath(parsed: URL): {
-  camId: string;
-  configId: string | null;
-} | null {
-  const match = parsed.pathname.match(
-    /^\/cams\/([0-9a-f]{24})(?:\/([0-9a-f]{40}))?\/?$/i
-  );
-  if (!match) return null;
-  return { camId: match[1], configId: match[2] ?? null };
-}
 
 async function fetchSurflineJson(url: string): Promise<{
   data: any | null;
@@ -103,7 +93,7 @@ async function fetchSurflineJson(url: string): Promise<{
 }
 
 async function resolveSurflineEmbed(parsed: URL): Promise<NextResponse> {
-  const ids = parseSurflineEmbedPath(parsed);
+  const ids = surflineEmbedIds(parsed);
   if (!ids) {
     return NextResponse.json(
       { error: "Invalid Surfline embed URL" },
@@ -204,6 +194,39 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Host not allowed" }, { status: 403, headers: DEFAULT_SECURITY_HEADERS });
   }
 
+  if (!sharedCameraEnabled()) return resolvePage(parsed);
+
+  // Share discovery as well as playback. Store only a validated relative path,
+  // so one request's Host header cannot change another viewer's destination.
+  parsed.hash = "";
+  try {
+    const { resource } = await readSharedCamera("resolve:" + parsed.href, async () => {
+      const result = await resolvePage(parsed);
+      const stream = result.ok ? (await result.json()).hlsUrl : null;
+      const path = stream && URL.canParse(stream) ? hlsProxyPath(new URL(stream)) : null;
+      return {
+        status: path ? 200 : result.ok ? 502 : result.status,
+        type: "text/plain",
+        body: Buffer.from(path ?? ""),
+        ttlMs: 60_000,
+      };
+    });
+    if (resource.status !== 200) {
+      return NextResponse.json({ error: "Stream unavailable" }, {
+        status: resource.status, headers: DEFAULT_SECURITY_HEADERS,
+      });
+    }
+    return NextResponse.json({ hlsUrl: new URL(resource.body.toString(), request.url).href }, {
+      headers: { ...DEFAULT_SECURITY_HEADERS, "Cache-Control": "no-store" },
+    });
+  } catch {
+    return NextResponse.json({ error: "Camera cache unavailable" }, {
+      status: 503, headers: { ...DEFAULT_SECURITY_HEADERS, "Retry-After": "2" },
+    });
+  }
+}
+
+async function resolvePage(parsed: URL): Promise<NextResponse> {
   if (parsed.hostname === SURFLINE_EMBED_HOST) {
     return resolveSurflineEmbed(parsed);
   }
@@ -220,8 +243,6 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
       redirect: "manual",
     });
 
-    clearTimeout(timeoutId);
-
     if (res.status >= 300 && res.status < 400) {
       return NextResponse.json(
         { error: "Redirects not followed" },
@@ -231,7 +252,7 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
 
     if (!res.ok) {
       console.warn("[cam-resolve] Upstream error:", {
-        url: embedUrl,
+        host: parsed.hostname,
         status: res.status,
       });
       return NextResponse.json(
@@ -326,23 +347,23 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
     }
 
     // No strategy matched
-    console.warn("[cam-resolve] No HLS URL found in page:", embedUrl);
+    console.warn("[cam-resolve] No HLS URL found in page:", parsed.hostname);
     return NextResponse.json(
       { error: "No stream found" },
       { status: 404, headers: DEFAULT_SECURITY_HEADERS }
     );
   } catch (error) {
-    clearTimeout(timeoutId);
-
     if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
       return NextResponse.json({ error: "Timeout" }, { status: 504, headers: DEFAULT_SECURITY_HEADERS });
     }
 
     console.error("[cam-resolve] Error:", {
-      url: embedUrl,
-      error: error instanceof Error ? error.message : String(error),
+      host: parsed.hostname,
+      error: error instanceof Error ? error.name : "UnknownError",
     });
     return NextResponse.json({ error: "Resolve failed" }, { status: 502, headers: DEFAULT_SECURITY_HEADERS });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

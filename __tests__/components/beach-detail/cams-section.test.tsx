@@ -145,6 +145,20 @@ describe("CamsSection", () => {
     expect(screen.queryByText(/suggest a cam/i)).not.toBeInTheDocument();
   });
 
+  it("uses the same resolved HLS stream as native without loading the provider iframe", async () => {
+    const camera = "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584";
+    const hlsUrl = "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/cam.m3u8?sig=test";
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ hlsUrl }),
+    } as Response);
+    const { container } = render(<CamsSection sources={{
+      camera_url: camera, resolve_hls: true, embed_allowed: true,
+    }} />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(await screen.findByTestId("hls-video-player")).toHaveAttribute("src", hlsUrl);
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/cam-resolve?url=${encodeURIComponent(camera)}`, { cache: "no-store" });
+  });
+
   it("renders authorized OB Hotel cams as in-app HLS video", async () => {
     const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
       ok: true,

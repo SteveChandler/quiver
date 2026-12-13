@@ -81,6 +81,22 @@ function mockUpstreamResponse(
 // =============================================================================
 
 describe("HLS Proxy Route", () => {
+  it("does not fall back to independent upstream requests if sharing lacks Redis", async () => {
+    const env = jest.replaceProperty(process, "env", {
+      ...process.env, CAM_RELAY_ENABLED: "true", CAM_RELAY_REDIS_URL: "",
+    });
+    try {
+      mockFetch.mockClear();
+      const path = ["watch.hdrelay.io", "live", "a", "playlist.m3u8"];
+      const response = await GET(createRequest("/api/hls-proxy/" + path.join("/")), createContext(path));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      env.restore();
+    }
+  });
+
   beforeEach(() => {
     mockFetch.mockReset();
   });

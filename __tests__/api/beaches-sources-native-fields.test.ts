@@ -3,6 +3,14 @@ import { join } from "node:path";
 import { GET } from "@/app/api/beaches/[id]/sources/route";
 import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { CameraResource } from "@/lib/media/shared-camera-cache";
+
+jest.mock("@/lib/media/shared-camera-cache", () => ({
+  ...jest.requireActual("@/lib/media/shared-camera-cache"),
+  readSharedCamera: async (_id: string, load: () => Promise<CameraResource>) => ({
+    resource: await load(), cache: "miss",
+  }),
+}));
 
 // The camera preflight is cached per URL with unstable_cache, which needs a Next request context.
 jest.mock("next/cache", () => ({
@@ -131,6 +139,32 @@ describe("GET /api/beaches/[id]/sources", () => {
 
     expect(source).not.toMatch(/@\/lib\/api-utils/);
     expect(source).toMatch(/@\/lib\/middleware\/api-wrappers/);
+  });
+
+  it.each([
+    ["https://hls.cdn-surfline.com/live/a.m3u8?sig=a%2Bb", {
+      cam_kind: "hls",
+      camera_url: "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/a.m3u8?sig=a%2Bb",
+    }],
+    ["https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584", {
+      cam_kind: "iframe", resolve_hls: true,
+      camera_url: "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584",
+    }],
+    ["https://unsupported.invalid/camera.m3u8", { cam_kind: "none", camera_url: null }],
+  ] as const)("gives the app and website the same shared entry point for %s", async (camera, expected) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, status: 200, headers: new Headers(),
+    } as Response);
+    const source = makeChain({ data: { beach_id: VALID_BEACH_UUID, camera_url: camera }, error: null });
+    const other = makeChain({ data: null, error: null });
+    mockCreateSupabaseServerClient.mockResolvedValue({
+      from: (table: string) => table === "beach_sources" ? source : other,
+    });
+    const url = new URL(`https://www.quiversurf.app/api/beaches/${VALID_BEACH_UUID}/sources`);
+    const response = await GET({ url: url.href, nextUrl: url } as any, { params: Promise.resolve({ id: VALID_BEACH_UUID }) });
+    const { data: { sources } } = await response.json();
+    expect(sources).toMatchObject(expected);
   });
 
   it("preserves web fields and exposes native-friendly cam fields", async () => {

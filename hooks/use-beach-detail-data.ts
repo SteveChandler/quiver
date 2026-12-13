@@ -8,6 +8,7 @@ import { trackFallback } from "@/lib/monitoring/fallback-tracker";
 
 export interface BeachSources {
   camera_url?: string | null;
+  resolve_hls?: boolean;
   cam_unavailable?: boolean;
   web_cam_unavailable?: boolean;
   cam_thumbnail_url?: string | null;

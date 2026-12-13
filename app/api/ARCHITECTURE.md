@@ -312,62 +312,29 @@ store only GET (HEAD is answered from GET).
 
 ---
 
-### 📹 `/hls-proxy` - HLS Video Stream Proxy
+### Shared camera playback
 
-**Access Level**: Public (unauthenticated)
-**Authentication**: None (rate limited by IP)
+The app and web player use `GET /api/beaches/[id]/sources` and, for supported partner pages, `GET /api/cam-resolve`. In shared mode both receive absolute first-party HLS URLs. The web player uses `resolve_hls` for eligible Surfline embed pages. This keeps those pages on the same path as native playback. Existing clients must refresh cached sources. The relay also shares the hourly Surfline health check. Third-party players, external links and stills use separate paths.
 
-#### `/hls-proxy/[...path]/route.ts`
+`GET /api/hls-proxy/[...path]` accepts public media from the hosts and paths in `lib/media/hls-path.ts`. The route rejects retired feeds, untrusted paths, redirects and responses over 10 MiB. The upstream timeout is 15 seconds. Per-IP rate limits still apply. A missing or false `CAM_RELAY_ENABLED` retains the original playback path.
 
-- **Methods**: `GET`
-- **Function**: Server-side proxy for CORS-blocked HLS live cam streams
-- **Why it exists**: Surfline's HLS CDN (`hls.cdn-surfline.com`) blocks cross-origin requests. Chrome and Firefox use hls.js which makes XHR/fetch calls subject to CORS policy. Safari plays HLS natively without CORS issues, so the proxy is only needed for non-Safari browsers.
-- **Path Design**: URL encodes the upstream hostname and path: `/api/hls-proxy/<hostname>/<rest-of-path>`. This path-based design means relative segment URLs inside `.m3u8` manifests (e.g., `segment_001.ts`) resolve through the proxy automatically without rewriting manifest content.
+#### How sharing works
 
-**Security**:
+- The relay exposes a single video quality. It chooses the highest advertised bitrate up to 3 Mbps, or the lowest if all exceed that limit. A separate default audio track can require extra audio requests.
+- The relay rewrites segment addresses, playlists and init maps through the same proxy. It uses complete segments and serves single byte ranges from the full object. Encrypted playlists, unsupported destinations, private or no-store media and incomplete responses fail closed.
+- All workers use one Redis 7+ primary per environment. The key includes a SHA-256 digest of the complete upstream URL, including its query. Different signatures never share a key.
+- A worker claims the key for 30 seconds with `SET NX PX GET`. Other workers wait for the result. Only the owner can replace its lease with a payload. A worker also shares a pending request with concurrent viewers in the same process.
+- Redis stores discovery results for 60 seconds, master playlists for 30 seconds, live playlists for half a target duration bounded to 1–3 seconds, and complete segments for 120 seconds. A failed load suppresses further attempts for 2 seconds. Client responses use `no-store` in shared mode.
+- With one healthy primary and an intact key, each cold resource has one loader. Viewers can request different segments. Expiry, a new signed URL, key loss or a primary failover can require another load. Redis errors return 503. Clients should show the existing fallback if playback fails.
 
-- Strict hostname whitelist (`ALLOWED_HOSTS`) -- prevents use as an open proxy / SSRF vector. Currently allows only `hls.cdn-surfline.com`.
-- Path traversal validation (rejects `..` and `.` segments)
-- Request timeout: 15 seconds, including response body reads
-- Response size limit: 10 MB (typical HLS segments are 2-6 MB)
-- Rate limiting via `withRateLimit("hls-proxy")`: 120 req/min, 5000 req/hour, burst 60
+#### Verification and rollout
 
-**Upstream Request Headers**:
+Run `yarn test:camera-relay` with Docker. It uses a disposable loopback Redis, a counting HTTP fixture, two server processes and 100 simulated viewers. Add `--playback` with FFmpeg and Chrome installed to verify decoding with hls.js and FFmpeg. The fixture never contacts real cameras.
 
-- Per-host header injection (e.g., `Referer: https://www.surfline.com/` for Surfline)
-- Browser-like `User-Agent`
-- Forwards `Range` header for partial segment loads
-
-**Caching**:
-
-Camera media routes reject the retired provider by hostname and reject upstream redirects. The HLS proxy checks playlist URIs in media lines and attributes before returning a manifest. The HDRelay and Surfline allowlists continue to apply.
-
-| Resource Type | `Cache-Control` |
-|---------------|-----------------|
-| `.m3u8` manifests | `no-store` (live playlists can reference expired segments) |
-| `.ts` / `.aac` segments | `public, max-age=3600, immutable` (immutable once written) |
-| Other | `public, max-age=60` |
-
-**Monitoring**:
-
-- Structured `console.log("[hls-proxy]", { host, path, type, bytes, ms })` on every proxied request (visible in Vercel Logs)
-- `X-HLS-Proxy-Host`, `X-HLS-Proxy-Bytes`, `X-HLS-Proxy-Ms` response headers for debugging
-- Warnings logged for blocked hosts and upstream errors
-
-**Error Responses**:
-
-| Status | Condition |
-|--------|-----------|
-| 400 | Missing or invalid path, path traversal attempt |
-| 403 | Hostname not in whitelist |
-| 413 | Response exceeds 10 MB limit |
-| 429 | Rate limit exceeded |
-| 502 | Upstream fetch error |
-| 504 | Upstream request timed out (15s) |
-
-**Integration**: Called by `HLSVideoPlayer` component (`components/beach-detail/hls-video-player.tsx`). Proxy URL rewriting happens in `buildCamEmbed()` (`lib/media/cam-embed.ts`) which converts `https://hls.cdn-surfline.com/...` to `/api/hls-proxy/hls.cdn-surfline.com/...`.
-
-**Adding a new HLS host**: Add an entry to `ALLOWED_HOSTS` in the route file with any required upstream headers. No other changes needed -- the proxy is host-agnostic by design.
+1. Obtain approval before provisioning, setting secrets or releasing. Use a dedicated Redis 7+ primary near the app servers. Set `maxmemory-policy noeviction`, disable persistence for transient camera data and use TLS. At 3 Mbps, 120 seconds of video takes about 45 MB per active camera before overhead. Allow headroom for peak bitrate, simultaneous keys, Redis network traffic and client buffers.
+2. Point **all** preview API instances at the same `CAM_RELAY_REDIS_URL` using `rediss://`. Enable `CAM_RELAY_ENABLED=true` there. Never share a primary with production. Confirm the approved provider permits shared delivery and returns compatible cache headers, stable segment URLs and supported playlists before release.
+3. Verify one app and one web viewer against a controlled feed. Check the absolute URLs, advancing playback and upstream request count. Compare `[cam-relay] origin load` resource hashes with the provider's counts. The `X-HLS-Proxy-Cache` header reports `miss`, `joined`, `hit` or `off`. Alert on unexpected `off`, repeated loads of one segment inside its lifetime, HTTP 503, evictions or memory pressure.
+4. After approval, repeat the configuration for production. During rollback, setting the flag to false restores the previous path and can increase provider traffic. If the upstream budget is strict, keep sharing enabled and pause affected feeds during recovery.
 
 ---
 

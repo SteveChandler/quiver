@@ -67,14 +67,17 @@ export function CamsSection({
   const externalClickoutIntent = intent?.kind === "external" ? intent : null;
   const storedThumbnailUrl = blockedCamera || isBlockedCameraUrl(sources?.cam_thumbnail_url)
     ? null : sources?.cam_thumbnail_url ?? null;
+  const partnerCameraPageUrl = intent?.kind === "hdontap" ? intent.pageUrl
+    : sources?.resolve_hls && intent?.kind === "iframe" && sources.embed_allowed !== false
+      ? intent.src : null;
   const allowIframe =
+    !partnerCameraPageUrl &&
     intent &&
     intent.kind === "iframe" &&
     iframeBlocked === false &&
     sources?.embed_allowed !== false;
 
   // Resolve supported partner pages to HLS server-side
-  const partnerCameraPageUrl = intent?.kind === "hdontap" ? intent.pageUrl : null;
   const openCamUrl = intent?.kind === "hdontap" ? null : viewableUrl;
   useEffect(() => {
     if (!partnerCameraPageUrl) return;
@@ -193,7 +196,7 @@ export function CamsSection({
         />
       </div>
     );
-  } else if (intent?.kind === "hdontap") {
+  } else if (partnerCameraPageUrl) {
     visual = hlsError ? (
       storedStillVisual ?? dioramaVisual ?? streamUnavailableVisual
     ) : resolvedHlsUrl ? (
