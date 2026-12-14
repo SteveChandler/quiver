@@ -3,6 +3,9 @@ import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import { trackFallback } from "@/lib/monitoring/fallback-tracker";
 import type { Beach } from "@/types/database";
 import { debounce } from "@/lib/utils/debounce";
+import { fetchBeachSearch, type BeachSearchResponse } from "@/lib/beach-search/fetch-beach-search";
+
+const NO_SEARCH: BeachSearchResponse = { beaches: [], place: null, suggestion: null };
 
 interface UseBeachAutocompleteOptions {
   debounceMs?: number;
@@ -39,34 +42,24 @@ export function useBeachAutocomplete(options: UseBeachAutocompleteOptions = {}) 
   }, [query, debouncedSetQuery]);
 
   // Memoized fetch function for beach search
-  const fetchBeaches = useCallback(async () => {
-    if (debouncedQuery.length < minQueryLength) {
-      return [];
-    }
-
-    const response = await fetch(
-      `/api/beaches/search?query=${encodeURIComponent(debouncedQuery)}`
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to search beaches");
-    }
-
-    const result = await response.json();
-    const beaches: Beach[] = result.data || [];
-    return beaches.slice(0, maxResults);
+  const fetchBeaches = useCallback(async (): Promise<BeachSearchResponse> => {
+    if (debouncedQuery.length < minQueryLength) return NO_SEARCH;
+    const result = await fetchBeachSearch(debouncedQuery);
+    return { ...result, beaches: result.beaches.slice(0, maxResults) };
   }, [debouncedQuery, maxResults, minQueryLength]);
 
   const {
-    data: suggestions,
+    data: searchResult,
     loading,
     error,
-  } = useDataFetcher<Beach[]>(fetchBeaches, {
+    refetch,
+  } = useDataFetcher<BeachSearchResponse>(fetchBeaches, {
     immediate: false,
     // Picking a result fills the input and closes the menu. Only search typed text.
     skip: debouncedQuery.length >= minQueryLength && (!isOpen || query !== debouncedQuery),
-    initialData: [],
+    initialData: NO_SEARCH,
   });
+  const suggestions: Beach[] | undefined = searchResult?.beaches;
 
   // Track autocomplete errors that are silently swallowed
   useEffect(() => {
@@ -133,8 +126,13 @@ export function useBeachAutocomplete(options: UseBeachAutocompleteOptions = {}) 
     query,
     debouncedQuery,
     suggestions: suggestions || [],
+    /** The town or region the query names (full match count), for an area row or header. */
+    place: searchResult?.place ?? null,
+    /** "Did you mean" from the server, only when nothing matched. */
+    spellingSuggestion: searchResult?.suggestion ?? null,
     loading,
     error,
+    retry: refetch,
     isOpen,
     selectedIndex,
     setQuery: handleQueryChange,

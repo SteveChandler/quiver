@@ -78,3 +78,22 @@ test("selecting North Jetty uses the returned beach without another search", asy
   expect(global.fetch).toHaveBeenCalledWith("/api/beaches/search?query=North%20Jetty");
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });
+
+test("an alias area row opens the map with the typed query, not the area label", async () => {
+  const user = userEvent.setup();
+  const beacons = { ...oceanBeach, id: "beacons", name: "Beacons", slug: "beacons", city: "Encinitas" };
+  (global.fetch as jest.Mock).mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: [beacons],
+      place: { label: "Leucadia, Encinitas, CA", kind: "alias", count: 2 },
+      suggestion: null,
+    }),
+  });
+  render(<BeachSearchAutocomplete />);
+  await user.type(screen.getByPlaceholderText(/search surf spots/i), "Leucadia");
+  await user.click(await screen.findByTestId("beach-search-area-row"));
+  expect(pushMock).toHaveBeenCalledTimes(1);
+  expect(pushMock).toHaveBeenCalledWith("/map?search=Leucadia");
+});

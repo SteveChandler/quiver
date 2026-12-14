@@ -6,6 +6,8 @@ import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { X } from "lucide-react";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { useBeachSearch } from "@/hooks/use-beach-search";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import { beachSearchPlaceCenter } from "@/lib/beach-search/beach-search-match";
 import { MapToolbar } from "@/components/map/map-toolbar";
 import { useCustomSpots } from "@/hooks/use-custom-spots";
 import { MapContent } from "@/components/map/map-content";
@@ -258,6 +260,12 @@ export function MapView() {
     toggleBeginnerFriendly,
     toggleBreakType,
     clearAllFilters,
+    searchPlace,
+    searchSuggestion,
+    searchHiddenByFilters,
+    searchPending,
+    searchError,
+    retrySearch,
   } = useBeachSearch();
   // Read at gesture end without re-creating the interaction handler per list.
   const filteredBeachesRef = useRef(filteredBeaches);
@@ -568,6 +576,15 @@ export function MapView() {
     [issueCameraCommand, loadNearbyBeaches, setSelectedBeach],
   );
 
+  // A town or region opens its area on the map; it never selects a beach.
+  const handlePlaceSelect = useCallback((): void => {
+    if (!searchPlace) return;
+    setIsEditingSearch(false);
+    const center = beachSearchPlaceCenter(searchQuery, searchPlace, filteredBeaches);
+    if (!center) return;
+    issueCameraCommand({ source: "search", center }, "explicit-command");
+  }, [filteredBeaches, issueCameraCommand, searchPlace, searchQuery]);
+
   const handleSuggestionSelect = useCallback(
     (beach: Beach) => {
       handleBeachSelect(beach);
@@ -694,6 +711,20 @@ export function MapView() {
     setCameraOwner("user");
   }, [globeMode, loadNearbyBeaches, searchQuery]);
 
+  const searchOutcome = useBeachSearchOutcome({
+    source: "map_search",
+    query: searchQuery,
+    isLoading: Boolean(searchPending),
+    isError: Boolean(searchError),
+    resultCount: searchPending || searchError ? 0 : filteredBeaches.length,
+    suggestion: searchSuggestion ?? null,
+    setQuery: handleSearchChange,
+    // A break that the filters hide is not a missing place.
+    lookUpCoverage: !searchHiddenByFilters,
+    // The map filter settles on each key press; ask Mapbox once the typing stops.
+    coverageDebounceMs: 300,
+  });
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     filters.beginnerFriendly ||
@@ -739,6 +770,12 @@ export function MapView() {
         fieldGuideVisible={fieldGuideVisible}
         fieldGuideTriggerRef={fieldGuideTriggerRef}
         onOpenFieldGuide={handleOpenFieldGuide}
+        searchOutcome={searchOutcome}
+        showSearchStates={isEditingSearch || !selectedBeach}
+        searchPlace={searchPlace ?? null}
+        onPlaceSelect={handlePlaceSelect}
+        onRetrySearch={() => void retrySearch?.()}
+        searchHiddenByFilters={Boolean(searchHiddenByFilters)}
       />
 
       {/* Content */}
