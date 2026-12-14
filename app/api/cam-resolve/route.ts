@@ -1,4 +1,5 @@
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { CAM_MEDIA_HEADERS, CAM_PAGE_HEADERS } from "@/lib/media/cam-browser-identity";
 import { NextRequest, NextResponse } from "next/server";
 import {
   DEFAULT_SECURITY_HEADERS,
@@ -41,10 +42,7 @@ async function fetchSurflineJson(url: string): Promise<{
   response: NextResponse | null;
 }> {
   const res = await fetch(url, {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-    },
+    headers: CAM_MEDIA_HEADERS,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
     redirect: "manual",
   });
@@ -217,10 +215,7 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
 
   try {
     const res = await fetch(embedUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-      },
+      headers: CAM_PAGE_HEADERS,
       signal: controller.signal,
       redirect: "manual",
     });
@@ -263,7 +258,7 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
         const configRes = await fetch(
           `${HDRELAY_CONFIG_BASE}/${playerId}`,
           {
-            headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" },
+            headers: CAM_MEDIA_HEADERS,
             signal: AbortSignal.timeout(REQUEST_TIMEOUT),
             redirect: "manual",
           }
