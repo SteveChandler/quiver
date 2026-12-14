@@ -7,15 +7,11 @@ import {
   withRateLimit,
   type AuthenticatedContext,
 } from '@/lib/middleware/api-wrappers';
+import { privateNoStore } from '@/lib/middleware/api-wrappers/cache-wrappers';
 import { loadWeekendScoutSnapshot } from '@/lib/services/discovery/weekend-scout-snapshots';
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const dynamic = 'force-dynamic';
-
-function privateNoStore(response: NextResponse): NextResponse {
-  response.headers.set('Cache-Control', 'private, no-store');
-  return response;
-}
 
 async function snapshotHandler(
   _request: NextRequest,
