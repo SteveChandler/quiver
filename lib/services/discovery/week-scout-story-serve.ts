@@ -50,11 +50,6 @@ function regionalFallback(client: Client, region: string, editionDate: string, n
   return input;
 }
 
-function localDate(at: string, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" })
-    .format(new Date(at));
-}
-
 function completeQuietDay(date: string, live: Live): boolean {
   const day = live.days.find((item) => item.localDate === date);
   const coverage = live.coverage?.days.find((item) => item.localDate === date);
@@ -142,8 +137,8 @@ function memoCandidateHolds(regional: StoryRegion, live: Live, input: StoryInput
 function describesFirstSwell(gate: SwellGate, first: RegionalSwellEvent | null): boolean {
   if (!first) return false;
   return gate.regionalEventKey === storyEventKey(first)
-    && gate.arrivalLocalDate === localDate(first.arrivalAt, first.timezone)
-    && gate.peakLocalDate === localDate(first.peakAt, first.timezone)
+    && gate.arrivalLocalDate === localDate(new Date(first.arrivalAt), first.timezone)
+    && gate.peakLocalDate === localDate(new Date(first.peakAt), first.timezone)
     && (gate.directionIndex === undefined || gate.directionIndex === directionIndex(first.directionDeg));
 }
 
@@ -157,8 +152,8 @@ function firstEventHeadlines(first: RegionalSwellEvent, live: Live, context: Reg
   if (week.length === 0) return [];
   const key = storyEventKey(first);
   const index = directionIndex(first.directionDeg);
-  const arrivalDate = localDate(first.arrivalAt, first.timezone);
-  const peakDate = localDate(first.peakAt, first.timezone);
+  const arrivalDate = localDate(new Date(first.arrivalAt), first.timezone);
+  const peakDate = localDate(new Date(first.peakAt), first.timezone);
   const gate: StoryGate = {
     kind: "swell", regionalEventKey: key, directionSector: directionSector(first.directionDeg), directionIndex: index,
     periodBand: periodBand(first.periodS), periodClass: periodClass(first.periodS),
@@ -230,7 +225,7 @@ export function storyGateHolds(gate: StoryGate, live: Live): boolean {
       return gate.reason === "rising_tide" ? window.forecast.tidePhase?.toLowerCase() === "rising" : true;
     }
     case "quiet": return !(live.swells ?? []).some((swell) => gate.completeDates.includes(swell.peakLocalDate)
-      || gate.completeDates.includes(localDate(swell.arrivalAt, swell.timezone))) && gate.completeDates.length > 0
+      || gate.completeDates.includes(localDate(new Date(swell.arrivalAt), swell.timezone))) && gate.completeDates.length > 0
       && gate.completeDates.every((date) => completeQuietDay(date, live));
   }
 }
@@ -252,7 +247,7 @@ export function bindStory(args: {
   const regional = args.regional ?? CLOSED_REGION;
   const weekDates = new Set(live.days.slice(0, 7).map((day) => day.localDate));
   const swells = (live.swells ?? []).filter((swell) => weekDates.has(swell.peakLocalDate)
-    || weekDates.has(localDate(swell.arrivalAt, swell.timezone))).map((swell) => ({
+    || weekDates.has(localDate(new Date(swell.arrivalAt), swell.timezone))).map((swell) => ({
     eventKey: swell.eventKey, directionDeg: swell.directionDeg, directionLabel: swell.directionLabel,
     periodS: swell.periodS, arrivalAt: swell.arrivalAt, peakAt: swell.peakAt,
   }));
@@ -441,7 +436,7 @@ export async function prepareStory(args: StoryLoadArgs): Promise<StoryBinder> {
   const active = await activeStoryRegions(client);
   const activeRegion = active.find((entry) => entry.region === region);
   if (!activeRegion) return unbound(region, "outside_region");
-  const editionDate = localDate(now.toISOString(), activeRegion.timezone);
+  const editionDate = localDate(now, activeRegion.timezone);
   // Cached per region and day, so this costs no forecast read on a warm cache. Never rejects: without
   // the build, swell, exposure and beach claims fail closed and the story falls back.
   const regionRead: Promise<{ regional: StoryRegion; build: RegionBuild | null }> = loadRegionForecastEvents({

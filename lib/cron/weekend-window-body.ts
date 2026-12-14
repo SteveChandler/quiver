@@ -13,6 +13,7 @@ import {
 } from "@/lib/notifications/copy/daily-call-body";
 import { formatWindowLabel, notificationBeachName } from "@/lib/notifications/copy/daily-call-copy";
 import { pushTitle } from "@/lib/notifications/copy/push-title";
+import { localDate } from "@/lib/services/discovery/local-date";
 import { shortWindowTitle, TITLE_MAX_CHARS } from "@/lib/notifications/copy/select-title";
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
 import type { Beach } from "@/types/database";
@@ -51,12 +52,8 @@ const EVENING_MINUTES = 17 * 60;
 const SPELLED_COUNT = ["", "One", "Two"] as const;
 
 const dayFormatter = zonedFormatter("en-US", { weekday: "long" });
-const dateFormatter = zonedFormatter("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
-
 /** YYYY-MM-DD of the instant in the zone. */
-export function localDateOf(at: Date, timezone: string): string {
-  return dateFormatter(timezone).format(at);
-}
+export const localDateOf = localDate;
 
 /** "morning" ends by noon, "afternoon" starts at or after noon, "evening" at or after 5 PM; across noon is "midday". */
 export function windowPartOfDay(window: { start: string; end: string }, timezone: string): string {
