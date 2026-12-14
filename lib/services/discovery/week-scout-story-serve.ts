@@ -9,6 +9,7 @@ import { addSwellHeadlines, directionIndex, directionSector, periodBand, periodC
 import { faceRangeFt, sizeWordsForHeights, type CandidateFacts } from "./week-scout-story-facts";
 import { checkWrittenSentence } from "./week-scout-story-claims";
 import { glanceFromBuild } from "./week-scout-glance";
+import { localDate } from "./local-date";
 import { bindGlance, type GlanceWritten, type StoryGlance } from "./week-scout-glance-wording";
 import { loadRegionWaterNotice, waterSentence, withWaterSentence } from "./week-scout-glance-water";
 import { buildRegionGateContext, regionGateHolds, type RegionGateContext } from "./week-scout-story-region-gate";
