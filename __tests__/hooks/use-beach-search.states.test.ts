@@ -47,6 +47,29 @@ describe("useBeachSearch search states (#889 map search)", () => {
     expect(mockGetBeaches).toHaveBeenCalledTimes(1);
   });
 
+  it("never renders a settled search before the catalogue results are in state", async () => {
+    mockGetBeaches.mockResolvedValue({ success: true, data: catalog });
+    const settledRenders: Array<{ ids: string[]; suggestion: unknown }> = [];
+    const { result } = renderHook(() => {
+      const search = useBeachSearch();
+      if (search.searchQuery && !search.searchPending && !search.searchError) {
+        settledRenders.push({
+          ids: search.filteredBeaches.map((beach) => beach.id),
+          suggestion: search.searchSuggestion,
+        });
+      }
+      return search;
+    });
+
+    act(() => result.current.setSearchQuery("San Diego"));
+    await waitFor(() => expect(result.current.searchPending).toBe(false));
+
+    expect(settledRenders.length).toBeGreaterThan(0);
+    for (const render of settledRenders) {
+      expect(render).toEqual({ ids: ["crystal", "ob"], suggestion: null });
+    }
+  });
+
   it("offers Did you mean only when nothing matched", async () => {
     mockGetBeaches.mockResolvedValue({ success: true, data: catalog });
     const { result } = renderHook(() => useBeachSearch());

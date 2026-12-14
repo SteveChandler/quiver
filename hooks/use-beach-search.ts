@@ -15,6 +15,9 @@ const MAX_DISTANCE_MILES = 30;
 interface BeachSearchState {
   filteredBeaches: Beach[];
   resultsQuery: string;
+  // True when `filteredBeaches` came from the whole catalogue. A pass that ran before
+  // the catalogue loaded writes the same `resultsQuery` with no rows.
+  resultsFromCatalog: boolean;
   searchQuery: string;
   selectedBeach: Beach | null;
   activeRegion: string | "ALL";
@@ -28,6 +31,7 @@ export function useBeachSearch() {
   const [state, setState] = useState<BeachSearchState>({
     filteredBeaches: [],
     resultsQuery: "",
+    resultsFromCatalog: false,
     searchQuery: "",
     selectedBeach: null,
     activeRegion: "ALL",
@@ -67,10 +71,12 @@ export function useBeachSearch() {
   const nearbyPresentationSnapshotRef = useRef<{
     beaches: Beach[];
     resultsQuery: string;
+    resultsFromCatalog: boolean;
     generation: number;
   } | null>(null);
   const filteredBeachesRef = useRef<Beach[]>([]);
   const resultsQueryRef = useRef("");
+  const resultsFromCatalogRef = useRef(false);
   const presentationGenerationRef = useRef(0);
   const allBeachesLoadingRef = useRef(false);
 
@@ -104,7 +110,8 @@ export function useBeachSearch() {
   useEffect(() => {
     filteredBeachesRef.current = state.filteredBeaches;
     resultsQueryRef.current = state.resultsQuery;
-  }, [state.filteredBeaches, state.resultsQuery]);
+    resultsFromCatalogRef.current = state.resultsFromCatalog;
+  }, [state.filteredBeaches, state.resultsQuery, state.resultsFromCatalog]);
 
   // Compute distinct regions from loaded beaches
   const regions = useMemo(() => {
@@ -191,6 +198,8 @@ export function useBeachSearch() {
     filteredBeachesRef.current = filtered;
     const resultsQuery = state.searchQuery.trim();
     resultsQueryRef.current = resultsQuery;
+    const resultsFromCatalog = hasSearchQuery && hasLoadedAllBeaches;
+    resultsFromCatalogRef.current = resultsFromCatalog;
 
     setState((prev) => {
       const prevSelection = prev.selectedBeach;
@@ -212,6 +221,7 @@ export function useBeachSearch() {
         ...prev,
         filteredBeaches: filtered,
         resultsQuery,
+        resultsFromCatalog,
         selectedBeach: nextSelection,
       };
     });
@@ -286,6 +296,7 @@ export function useBeachSearch() {
         nearbyPresentationSnapshotRef.current = {
           beaches: filteredBeachesRef.current,
           resultsQuery: resultsQueryRef.current,
+          resultsFromCatalog: resultsFromCatalogRef.current,
           generation: presentationGenerationRef.current,
         };
       }
@@ -295,6 +306,7 @@ export function useBeachSearch() {
           ...prev,
           filteredBeaches: [],
           resultsQuery: "",
+          resultsFromCatalog: false,
         }));
       }
  
@@ -338,6 +350,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: sortedBeaches,
             resultsQuery: "",
+            resultsFromCatalog: false,
             selectedBeach: prev.selectedBeach,
           }));
           nearbyPresentationSnapshotRef.current = null;
@@ -356,6 +369,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: [],
             resultsQuery: "",
+            resultsFromCatalog: false,
             selectedBeach: null,
           }));
           nearbyPresentationSnapshotRef.current = null;
@@ -383,6 +397,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: previousPresentation.beaches,
             resultsQuery: previousPresentation.resultsQuery,
+            resultsFromCatalog: previousPresentation.resultsFromCatalog,
           }));
         }
       } finally {
@@ -480,7 +495,11 @@ export function useBeachSearch() {
   // The search states (#889): the place a query names, "Did you mean" when nothing
   // matched, and loading or error until the whole catalogue has answered.
   const trimmedSearch = state.searchQuery.trim();
-  const searchSettled = trimmedSearch.length > 0 && hasLoadedAllBeaches && state.resultsQuery === trimmedSearch;
+  const searchSettled =
+    trimmedSearch.length > 0
+    && hasLoadedAllBeaches
+    && state.resultsFromCatalog
+    && state.resultsQuery === trimmedSearch;
   const searchPlace = useMemo<BeachSearchPlace | null>(
     () => (searchSettled ? describeBeachSearchPlace(trimmedSearch, state.filteredBeaches) : null),
     [searchSettled, state.filteredBeaches, trimmedSearch],
