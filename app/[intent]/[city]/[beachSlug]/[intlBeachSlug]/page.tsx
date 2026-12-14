@@ -30,6 +30,7 @@ import {
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 
 // Forecast revisions and selected windows must reflect this request.
@@ -334,13 +335,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
           average_rating: beach.average_rating,
           review_count: beach.review_count,
         },
-        forecast: forecastContext
-          ? {
-              wave_height:
-                forecastContext.waveHeightRangeLabel ?? forecastContext.waveHeight,
-              dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
-            }
-          : null,
+        forecast: {
+          wave_height: selectPublicHeadlineWaveHeight(
+            forecastContext,
+            surfReportResult?.report,
+          ),
+          dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
+        },
       });
 
       const metadata = buildPageMetadata({
