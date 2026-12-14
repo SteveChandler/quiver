@@ -563,8 +563,9 @@ describe("GenericBeachDetailPage slug resolution", () => {
 
   it.each([
     ["no player", { kind: "none" }, false],
-    ["an inline player", { kind: "inline" }, true],
-    ["a provider link", { kind: "external", provider: "Surfline", pageUrl: "https://example.com/cam" }, true],
+    ["an unverified inline player", { kind: "inline" }, false],
+    ["a verified broadcast", { kind: "inline", verifiedLive: true }, true],
+    ["a provider link", { kind: "external", provider: "Surfline", pageUrl: "https://example.com/cam" }, false],
   ] as const)("emits the live-cam VideoObject only when the cam has %s", async (_label, playback, emitted) => {
     const cameraUrl = "https://cbccstaff.net/whats-new/webcam/";
     (getBeachesBySlug as jest.Mock).mockResolvedValue({ success: true, data: [makeBeach({})] });

@@ -598,6 +598,11 @@ const nextConfig = {
       // Camera thumbnails
       {
         protocol: "https",
+        hostname: "g1.ipcamlive.com",
+        pathname: "/player/snapshot.php",
+      },
+      {
+        protocol: "https",
         hostname: "img.youtube.com",
         pathname: "/vi/**",
       },

@@ -45,6 +45,7 @@ import { createPublicReadClient } from "@/lib/supabase/server";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { LiveCamSchema } from "@/components/seo/live-cam-schema";
 import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
+import { isVerifiedLivePlayback } from "@/lib/media/cam-directory";
 import {
   getCachedBeachAmenities,
   getCachedBeachCameraUrl,
@@ -204,7 +205,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     surfReportResult,
     amenitiesResult,
     waterQualityResult,
-    liveCameraUrl,
+    camera,
     beachPhoto,
   ] = await withBeachReadScope(beach, () => Promise.all([
     optionalSection("forecast", () => getSpotSurfReportPublic(beach)),
@@ -221,11 +222,12 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       // An unsampled beach can still carry a County or rainfall notice; the badge hides a bare unknown.
       return (await withRainfallNotice(await currentWaterQuality([data ?? unsampledWaterQualityRow(beach.id)]), [beach]))[0] as WaterQuality;
     }),
-    // Same rule as the cam directory and the sources API: no player, no VideoObject.
+    // A playable camera can show the install sheet even if its live status is unknown.
     optionalSection("camera", async () => {
       const url = await getCachedBeachCameraUrl(beach.id);
       if (!url) return null;
-      return (await resolveCamPlayback(url)).kind === "none" ? null : url;
+      const playback = await resolveCamPlayback(url);
+      return playback.kind === "none" ? null : { url, verifiedLive: isVerifiedLivePlayback(playback) };
     }),
     optionalSection("photo", () => getCachedBeachFeaturedPhoto(beach.id).then((photo) =>
       photo
@@ -323,10 +325,10 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       />
 
       {/* VideoObject + BroadcastEvent for live cam — earns LIVE badge in SERPs */}
-      {liveCameraUrl && (
+      {camera?.verifiedLive && (
         <LiveCamSchema
           beachName={beach.name}
-          cameraUrl={liveCameraUrl}
+          cameraUrl={camera.url}
           pageUrl={buildBeachUrl(beach)}
         />
       )}
@@ -441,7 +443,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
         }}
       />
 
-      {liveCameraUrl ? (
+      {camera ? (
         <CamInstallSheetMount
           spotName={beach.name}
           tomorrowHeight={askTomorrowHeight}

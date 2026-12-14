@@ -283,6 +283,7 @@ describe("Image Proxy Utils", () => {
 
     it.each([
       "https://img.youtube.com/vi/abc123/mqdefault.jpg",
+        "https://g1.ipcamlive.com/player/snapshot.php?alias=surf",
       "https://camstills.cdn-surfline.com/some-cam/latest_small.jpg",
     ])(
       "should not proxy cam-thumbnail hosts served by next/image remotePatterns (%s)",
