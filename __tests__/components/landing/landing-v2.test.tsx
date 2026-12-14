@@ -104,7 +104,8 @@ describe("LandingV2 sections", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Know where to paddle out." })).toBeInTheDocument();
     expect(screen.getByLabelText("search")).toHaveAttribute("placeholder", "Search a beach or city");
-    expect(screen.getByLabelText("search")).toHaveAttribute("data-empty", "No beach by that name. Try a city.");
+    // #889: the hero uses the shared no-match words, not its own.
+    expect(screen.getByLabelText("search")).not.toHaveAttribute("data-empty");
     for (const chip of ["Surf near me", "Swell map", "Tides"]) {
       expect(screen.getByRole("link", { name: chip })).toBeInTheDocument();
     }
