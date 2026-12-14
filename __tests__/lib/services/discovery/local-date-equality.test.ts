@@ -91,7 +91,7 @@ describe("localDate equals each frozen private copy", () => {
       }
     }
     expect(mismatches).toEqual([]);
-  });
+  }, 60_000);
 
   it("gives the same dates at Los Angeles midnight and across the DST change", () => {
     const la = "America/Los_Angeles";

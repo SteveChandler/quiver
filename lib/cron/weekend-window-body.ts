@@ -52,6 +52,7 @@ const EVENING_MINUTES = 17 * 60;
 const SPELLED_COUNT = ["", "One", "Two"] as const;
 
 const dayFormatter = zonedFormatter("en-US", { weekday: "long" });
+
 /** YYYY-MM-DD of the instant in the zone. */
 export const localDateOf = localDate;
 
