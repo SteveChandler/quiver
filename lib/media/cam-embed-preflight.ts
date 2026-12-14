@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import {
   buildCamEmbed,
   getCamPlaybackState,
@@ -17,8 +18,7 @@ const PREFLIGHT_TIMEOUT_MS = 1500;
 const PREFLIGHT_REVALIDATE_SECONDS = 3600;
 const SURFLINE_HLS_HOST = "hls.cdn-surfline.com";
 const SURFLINE_HEALTH_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+  ...CAM_MEDIA_HEADERS,
   Referer: "https://www.surfline.com/",
 };
 
@@ -86,6 +86,7 @@ async function preflightCamEmbed(
   try {
     const head = await globalThis.fetch(cameraUrl, {
       method: "HEAD",
+      headers: CAM_MEDIA_HEADERS,
       redirect: "manual",
       signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
     });

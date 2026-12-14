@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GET } from "@/app/api/beaches/[id]/sources/route";
+import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // The camera preflight is cached per URL with unstable_cache, which needs a Next request context.
@@ -322,7 +323,9 @@ describe("GET /api/beaches/[id]/sources", () => {
       "https://hls.cdn-surfline.com/ohio/pr-inches/playlist.m3u8",
       expect.objectContaining({
         method: "HEAD",
+        redirect: "error",
         headers: expect.objectContaining({
+          ...CAM_MEDIA_HEADERS,
           Referer: "https://www.surfline.com/",
         }),
       }),
@@ -510,7 +513,7 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
   });
 
   it("hides the player and the directory card for a camera page that refuses HEAD (Cannon Beach)", async () => {
-    jest.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 405, headers: new Headers() } as Response);
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 405, headers: new Headers() } as Response);
     const { resolveCamPlayback } = await import("@/lib/media/cam-embed-preflight");
     const cameraUrl = "https://cbccstaff.net/whats-new/webcam/";
 
@@ -523,6 +526,11 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
       cam_embed: null,
       embed_allowed: false,
     });
+    expect(fetchSpy).toHaveBeenCalledWith(cameraUrl, expect.objectContaining({
+      method: "HEAD",
+      headers: CAM_MEDIA_HEADERS,
+      redirect: "manual",
+    }));
     await expect(resolveCamPlayback(cameraUrl)).resolves.toEqual({ kind: "none" });
   });
 
