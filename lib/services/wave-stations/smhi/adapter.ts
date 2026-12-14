@@ -5,6 +5,7 @@
  */
 
 import { setTimeout as sleep } from "node:timers/promises";
+import { WaveStationHttpError } from "../http-error";
 import type { SourceObservation, SourceStation, WaveStationSourceAdapter } from "../types";
 import { mergeSmhiData, parseSmhiStations, SMHI_PARAMETERS, type SmhiParameter } from "./parsers";
 
@@ -25,12 +26,12 @@ async function fetchJson(url: string, retry?: { allowMissing: boolean }): Promis
 
   // Report a server error from the first attempt even when the retry returns 404.
   const status = firstStatus >= 500 ? firstStatus : res.status;
-  const message = `SMHI ${url.slice(BASE.length)} failed: HTTP ${status}`;
+  const error = new WaveStationHttpError(`SMHI ${url.slice(BASE.length)} failed`, status);
   if (retry?.allowMissing && status === 404) {
-    console.warn(`[WaveStations] ${message} after retry; skipping optional parameter`);
+    console.warn(`[WaveStations] ${error.message} after retry; skipping optional parameter`);
     return undefined;
   }
-  throw new Error(message);
+  throw error;
 }
 
 export function smhiLatestUrl(parameter: SmhiParameter): string {

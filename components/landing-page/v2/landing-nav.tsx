@@ -18,19 +18,21 @@ import { track } from "@/lib/analytics";
 import { trackSigninCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 
-const LANDING_NAV_LINKS = [
+/** The guest nav links; the signed-out app header uses the same four. */
+export const LANDING_NAV_LINKS = [
   { key: "forecasts", label: "Forecasts", href: "/forecast" },
   { key: "map", label: "Map", href: "/map" },
   { key: "tides", label: "Tides", href: "/tides" },
   { key: "cams", label: "Cams", href: "/cams" },
 ] as const;
 
-type NavLinkKey = (typeof LANDING_NAV_LINKS)[number]["key"];
+export type NavLinkKey = (typeof LANDING_NAV_LINKS)[number]["key"];
 type LoginSource = "landing-navbar" | "landing-navbar-mobile";
 
-function trackNavClick(link: NavLinkKey, device: FirstTouchPlatform): void {
+/** `nav` names a header other than the guest home page's own. */
+export function trackNavClick(link: NavLinkKey, device: FirstTouchPlatform, nav?: "app_header"): void {
   // PostHog only: listed in EXTERNAL_ANALYTICS_ONLY_EVENTS, never user_events.
-  track("landing_nav_click", { link, device });
+  track("landing_nav_click", nav ? { link, device, nav } : { link, device });
 }
 
 const PILL_CLASS =

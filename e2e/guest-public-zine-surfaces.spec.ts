@@ -129,7 +129,9 @@ test.describe("Public zine surfaces", () => {
         level: 1,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "All regions" })).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Surf cams" }),
+    ).toHaveAttribute("href", "/cams");
     await expect(page.locator('a[href^="/ca/"]').first()).toBeVisible();
   });
 });

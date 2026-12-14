@@ -418,6 +418,19 @@ describe("GenericBeachDetailPage slug resolution", () => {
   });
 
   it.each([
+    ["page", GenericBeachDetailPage],
+    ["metadata", generateMetadata],
+  ] as const)("rejects a failed slug lookup in %s", async (_name, render) => {
+    const message = "canceling statement due to statement timeout";
+    jest.mocked(getBeachesBySlug).mockResolvedValueOnce({ success: false, error: message });
+
+    await expect(render({
+      params: Promise.resolve({ intent: "ca", city: "dana-point", beachSlug: "lower-trestles" }),
+    })).rejects.toThrow(message);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["County closure", 32.8567, -117.2575, "Water Quality Alert"],
     ["rainfall", 33.48, -117.7, "Rain runoff advisory"],
   ] as const)("preserves the independent %s notice when the sample query errors", async (notice, lat, lon, label) => {
@@ -661,6 +674,9 @@ describe("GenericBeachDetailPage slug resolution", () => {
     ).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
 
     expect(notFound).toHaveBeenCalled();
+    await expect(generateMetadata({
+      params: Promise.resolve({ intent: "ca", city: "orange-county", beachSlug: "nope" }),
+    })).resolves.toMatchObject({ robots: { index: false, follow: false } });
   });
 
   it("chooses the candidate that matches URL state+city when duplicates exist", async () => {
@@ -1056,6 +1072,57 @@ describe("GenericBeachDetailPage slug resolution", () => {
     expect(redirect).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
     expect(getNearbyBeaches).not.toHaveBeenCalled();
+  });
+
+  // [name, slug, city, citySlug, context range label, context row height, report height, block height]
+  it.each([
+    ["Blackies", "blackies", "Newport Beach", "newport-beach", "3-4 ft", "3.6 ft", "4-5 ft", "3-4 ft"],
+    ["Huntington Beach Pier", "huntington-beach-pier", "Huntington Beach", "huntington-beach", "5-6 ft", "5.1 ft", "5.1 ft", "5-6 ft"],
+    ["Lower Trestles", "lower-trestles", "San Clemente", "san-clemente", null, "3.4 ft", "4-5 ft", "3.4 ft"],
+    ["Del Mar", "del-mar", "Del Mar", "del-mar", null, null, "2.2 ft", "2.2 ft"],
+    ["Swami's", "swamis", "Encinitas", "encinitas", "no-context", "no-context", "1.7 ft", "1.7 ft"],
+  ])("prints the Latest forecast Surf height in the title for %s", async (
+    name, slug, city, citySlug, range, rowHeight, reportHeight, expected,
+  ) => {
+    jest.mocked(getBeachesBySlug).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ id: slug, name, slug, city })],
+    });
+    const forecast = freshForecastResult();
+    const result = {
+      ...forecast,
+      forecastContext: range === "no-context" ? null : {
+        ...forecast.forecastContext,
+        waveHeightRangeLabel: range,
+        waveHeight: rowHeight,
+      },
+      report: { ...forecast.report, waveHeight: reportHeight },
+    } as Awaited<ReturnType<typeof getSpotSurfReportPublic>>;
+    jest.mocked(getSpotSurfReportPublic).mockResolvedValue(result);
+
+    const props = { params: Promise.resolve({ intent: "ca", city: citySlug, beachSlug: slug }) };
+    const metadata = await generateMetadata(props);
+    const html = renderToStaticMarkup(await GenericBeachDetailPage(props));
+    const height = html.match(/Latest forecast[\s\S]*?<dt[^>]*>Surf<\/dt><dd[^>]*>([^<]+)<\/dd>/)?.[1];
+
+    expect(height).toBe(expected);
+    expect(String(metadata.title)).toContain(`: ${height} Surf Report`);
+  });
+
+  it("keeps the title free of a height when the beach has no forecast", async () => {
+    jest.mocked(getBeachesBySlug).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ id: "blackies", name: "Blackies", slug: "blackies", city: "Newport Beach" })],
+    });
+    jest.mocked(getSpotSurfReportPublic).mockResolvedValue(null);
+
+    const props = { params: Promise.resolve({ intent: "ca", city: "newport-beach", beachSlug: "blackies" }) };
+    const metadata = await generateMetadata(props);
+    const html = renderToStaticMarkup(await GenericBeachDetailPage(props));
+
+    expect(html).not.toMatch(/<dt[^>]*>Surf<\/dt>/);
+    expect(String(metadata.title)).toMatch(/^Blackies/);
+    expect(String(metadata.title)).not.toMatch(/\d\s*ft|null|undefined|Unknown/);
   });
 
   it("noindexes a canonical beach URL until its local editorial evidence is approved", async () => {

@@ -11,6 +11,12 @@ interface CapturePostHogEventInput {
 
 let postHogServerClient: PostHog | null = null;
 
+function logCaptureFailure(error: unknown): void {
+  if (process.env.NODE_ENV === "development") {
+    console.warn("[PostHog] Server capture failed:", error);
+  }
+}
+
 function getPostHogServerClient(): PostHog | null {
   const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
   if (!token) return null;
@@ -18,10 +24,8 @@ function getPostHogServerClient(): PostHog | null {
   if (!postHogServerClient) {
     postHogServerClient = new PostHog(token, {
       host: process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com",
-      // Only the awaited flush() in capturePostHogEvent sends, so a failed send lands in its catch.
-      // flushAt: 1 also queued a background flush per capture, which console.errors every network blip.
-      flushInterval: 0,
     });
+    postHogServerClient.on("error", logCaptureFailure);
   }
 
   return postHogServerClient;
@@ -47,7 +51,8 @@ export async function capturePostHogEvent({
   if (!client) return;
 
   try {
-    client.capture({
+    // The SDK can finish flush() before capture() queues the event.
+    await client.captureImmediate({
       distinctId,
       event,
       properties: {
@@ -57,11 +62,8 @@ export async function capturePostHogEvent({
       ...(timestamp ? { timestamp } : {}),
       ...(uuid ? { uuid } : {}),
     });
-    await client.flush();
   } catch (error) {
-    if (process.env.NODE_ENV === "development") {
-      console.warn("[PostHog] Server capture failed:", error);
-    }
+    logCaptureFailure(error);
   }
 }
 

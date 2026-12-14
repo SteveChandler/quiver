@@ -22,6 +22,8 @@ export interface BeachPageHeadline {
   waveHeight: string;
   /** The page's best window, else the selected row time; "Tomorrow …" when the page shows tomorrow. Null when the page prints no time. */
   timeLabel: string | null;
+  /** The page's "Best window" range alone; null when the page prints no window. */
+  bestWindowLabel: string | null;
   /** The page's general call word; null when the page shows none. */
   callLabel: ScoreLabel | null;
   /** The general call's score, used only to order beaches with the same word. */
@@ -62,9 +64,10 @@ export function selectBeachPageHeadline(
   const timezone = beach.timezone ?? context?.timezone ?? "UTC";
   const window = selectPublicDecisionWindow(context, result.report);
   const selectedRowTime = context?.selectedRowTime ?? null;
+  const bestWindowLabel = formatTimeRangeInTimezone(window.start, window.end, timezone);
   // The page prints its best window, else the selected row's valid time.
   const time =
-    formatTimeRangeInTimezone(window.start, window.end, timezone) ??
+    bestWindowLabel ??
     (selectedRowTime ? formatBeachDateTime(selectedRowTime, timezone, "h:mm a") : null);
   const call = generalCall
     ? getSurfCallVerdictCall(
@@ -78,6 +81,7 @@ export function selectBeachPageHeadline(
   return {
     waveHeight,
     timeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
+    bestWindowLabel,
     callLabel: call?.label ?? null,
     pageScore: generalCall?.score ?? null,
     isTomorrow: result.isTomorrow,

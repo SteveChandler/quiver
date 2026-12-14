@@ -27,9 +27,15 @@ the Android destination with `isAndroidPlayHandoffEligible`
   that turns the public Play handoff off. Public copy says "iPhone and Android"
   with the flag on or off, so turn the flag off only for a Play outage.
 
+For the `android-play-handoff` factory signal (web PR #1609), count
+`android_install_cta_click` in PostHog with `pathname = "/app"` and
+`destination_type = "google_play_store_listing"`. The beta install button
+uses the same event on `/android-beta`. Include both `attributed_outbound` and
+`unattributed_outbound` clicks. This measures taps on the public Play button.
+
 To read demand by country, break down `android_install_cta_click`,
 `android_waitlist_cta_click` and `ios_app_cta_click` by `$geoip_country_code`
-in PostHog. No event property was added for this.
+in PostHog.
 
 The join key across web click, web redirect, and native open is `handoff_id`.
 

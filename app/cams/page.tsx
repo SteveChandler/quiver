@@ -12,7 +12,6 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { LiveCamSchema } from "@/components/seo/live-cam-schema";
 import { CamGrid } from "@/components/cams/cam-grid";
 import { CamsHeroContactSheet } from "@/components/cams/cams-hero-contact-sheet";
-import { CamsLandingNav } from "@/components/cams/cams-landing-nav";
 import { CamsShareButton } from "@/components/cams/cams-share-button";
 import { StickySignupBar } from "@/components/ui/sticky-signup-bar";
 import { InlineSignupCta } from "@/components/seo/inline-signup-cta";
@@ -101,7 +100,6 @@ export default async function CamsHubPage() {
         />
       ))}
 
-      <CamsLandingNav />
       <ZineSurface
         sectionLabel="Live cams"
         editionLabel={`${camCount} cams · ${stateCount} states`}

@@ -2,15 +2,15 @@
  * @jest-environment node
  */
 
-var mockCapture = jest.fn();
-var mockFlush = jest.fn(async () => undefined);
+import type { PostHogOptions } from "posthog-node";
+
+var mockCapture = jest.fn(async (_event: unknown) => undefined);
 var mockPostHogConstructor = jest.fn();
 
 function mockPostHogClass(...args: unknown[]) {
-  mockPostHogConstructor(...args);
-  return {
-    capture: mockCapture,
-    flush: mockFlush,
+  return mockPostHogConstructor(...args) ?? {
+    captureImmediate: mockCapture,
+    on: jest.fn(),
   };
 }
 
@@ -52,6 +52,31 @@ describe("posthog-server", () => {
     expect(mockCapture).not.toHaveBeenCalled();
   });
 
+  it("sends a single alert_created event before capture resolves", async () => {
+    const { PostHog } = jest.requireActual<typeof import("posthog-node")>("posthog-node");
+    const fetch = jest.fn<Promise<Response>, [string, { body?: unknown }]>(async () =>
+      new Response(null, { status: 200 }),
+    );
+    mockPostHogConstructor.mockImplementationOnce((token: string, options: PostHogOptions) =>
+      new PostHog(token, { ...options, fetch, disableCompression: true }),
+    );
+
+    await capturePostHogEvent({
+      distinctId: "user-123",
+      event: "alert_created",
+      uuid: "30000000-0000-4000-8000-000000000001",
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body)).batch).toEqual([
+      expect.objectContaining({
+        distinct_id: "user-123",
+        event: "alert_created",
+        uuid: "30000000-0000-4000-8000-000000000001",
+      }),
+    ]);
+  });
+
   it("uses a shared client and standard properties", async () => {
     await capturePostHogEvent({
       distinctId: "user-123",
@@ -66,7 +91,6 @@ describe("posthog-server", () => {
     expect(mockPostHogConstructor).toHaveBeenCalledTimes(1);
     expect(mockPostHogConstructor).toHaveBeenCalledWith("phc_test", {
       host: "https://us.i.posthog.com",
-      flushInterval: 0,
     });
     expect(mockCapture).toHaveBeenCalledWith({
       distinctId: "user-123",
@@ -78,7 +102,7 @@ describe("posthog-server", () => {
         source: "profile",
       },
     });
-    expect(mockFlush).toHaveBeenCalledTimes(2);
+    expect(mockCapture).toHaveBeenCalledTimes(2);
   });
 
   it("passes through an explicit timestamp and uuid for idempotent events", async () => {
@@ -108,9 +132,7 @@ describe("posthog-server", () => {
   });
 
   it("swallows capture failures", async () => {
-    mockCapture.mockImplementationOnce(() => {
-      throw new Error("posthog unavailable");
-    });
+    mockCapture.mockRejectedValueOnce(new Error("posthog unavailable"));
 
     await expect(
       capturePostHogEvent({
@@ -118,5 +140,31 @@ describe("posthog-server", () => {
         event: "notification_delivery_attempt",
       })
     ).resolves.toBeUndefined();
+  });
+
+  it("reports a failed send through the client error listener", async () => {
+    const { PostHog } = jest.requireActual<typeof import("posthog-node")>("posthog-node");
+    const fetch = jest.fn(async () => {
+      throw new Error("network down");
+    });
+    mockPostHogConstructor.mockImplementationOnce((token: string, options: PostHogOptions) =>
+      new PostHog(token, { ...options, fetch, fetchRetryCount: 0, disableCompression: true }),
+    );
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = "development";
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    try {
+      await expect(
+        capturePostHogEvent({ distinctId: "user-123", event: "alert_created" }),
+      ).resolves.toBeUndefined();
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("[PostHog] Server capture failed:", expect.anything());
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+      warn.mockRestore();
+    }
   });
 });

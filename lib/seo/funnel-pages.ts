@@ -40,6 +40,16 @@ export interface SeoInternalLink {
   kind?: "beach" | "cam" | "forecast" | "guide" | "map" | "tide" | "water-temp";
 }
 
+export const SEO_LINK_KIND_LABEL: Record<NonNullable<SeoInternalLink["kind"]>, string> = {
+  beach: "Beach",
+  cam: "Cam",
+  forecast: "Forecast",
+  guide: "Guide",
+  map: "Map",
+  tide: "Tide",
+  "water-temp": "Water temp",
+};
+
 export interface SeoSpotLink extends SeoInternalLink {
   beachSlug?: string;
   imageSrc?: string;
@@ -2656,6 +2666,27 @@ interface CamSeed {
   existingImages?: SeoImage[];
 }
 
+/** The cam region page's questions; every region page asks the same ones. */
+export function buildCamRegionFaqs(locationName: string): SeoFaqItem[] {
+  return [
+    {
+      question: `Are ${locationName} surf cams enough to choose a spot?`,
+      answer:
+        "A cam shows shape, crowd and texture at one angle. Tide, wind and swell direction tell you if it holds. Use both.",
+    },
+    {
+      question: `What should I look for on ${locationName} surf cams?`,
+      answer:
+        "Wave shape, closeouts, drift and how the crowd is spread. Watch a few sets. One good set is not enough.",
+    },
+    {
+      question: "How does Quiver combine cams and forecasts?",
+      answer:
+        "Each cam card shows the same surf height, label and best window as that beach's forecast page. Watch the cam to see if the water agrees.",
+    },
+  ];
+}
+
 function buildCamPage(seed: CamSeed): SeoPageConfig {
   const images =
     seed.existingImages ?? makePhotoImages("surf-cams", seed.slug, seed.images);
@@ -2673,28 +2704,7 @@ function buildCamPage(seed: CamSeed): SeoPageConfig {
     heroImage: images[0],
     images,
     sections: seed.sections,
-    faqs: [
-      {
-        question: `Are ${seed.locationName} surf cams enough to choose a spot?`,
-        answer:
-          "Cams are useful for seeing shape, crowd, and texture, but they do not replace tide, wind, swell direction, or forecast confidence. Use cams and Quiver together.",
-      },
-      {
-        question: `What should I look for on ${seed.locationName} surf cams?`,
-        answer:
-          "Watch wave shape, closeouts, drift, crowd spacing, and whether the best sets match the forecast. One good-looking set is not enough by itself.",
-      },
-      {
-        question: `How does Quiver combine cams and forecasts?`,
-        answer:
-          "Quiver links real camera coverage with live forecast context so you can compare what the ocean looks like with what the data says should happen next.",
-      },
-      {
-        question: `Why is there no Santa Cruz surf cam page here?`,
-        answer:
-          "This SEO cam system only indexes regions where Quiver has real cam coverage. Santa Cruz should stay out of the sitemap until real camera rows exist.",
-      },
-    ],
+    faqs: buildCamRegionFaqs(seed.locationName),
     internalLinks: seed.links,
     nearbySpots: withSpotImages(seed.spots),
     primaryCta: APP_CTA,

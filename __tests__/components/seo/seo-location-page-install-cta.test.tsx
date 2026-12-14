@@ -4,6 +4,8 @@ import type { ReactElement } from "react";
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import { IphoneAppBannerGate } from "@/components/app-store/iphone-app-banner-gate";
 import { SeoLocationPage } from "@/components/seo/funnel/SeoLocationPage";
+import SeoSurfCamsPage from "@/app/surf-cams/[region]/page";
+import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { trackAppHandoffView } from "@/lib/analytics/app-handoff-tracking";
 import { track as trackPostHog } from "@/lib/analytics";
 import { trackIosAppCtaClick } from "@/lib/analytics/ios-app-cta-tracking";
@@ -46,10 +48,13 @@ jest.mock("@/components/ui/sticky-signup-bar", () => ({
 jest.mock("@/components/app-store/iphone-app-banner", () => ({
   IphoneAppBanner: () => <div data-testid="iphone-app-banner" />,
 }));
-jest.mock("@/components/cams/cam-grid", () => ({
-  CamGrid: ({ beaches }: { beaches: unknown[] }) => (
-    <div data-testid="cam-grid" data-count={beaches.length} />
-  ),
+// /surf-cams renders CamRegionPage; its cams and their beach page surf come from these.
+jest.mock("@/actions/beach/cam-actions", () => ({ getBeachesWithCameras: jest.fn() }));
+jest.mock("@/lib/services/beach-page-headline-service", () => ({
+  readBeachPageHeadline: jest.fn(async () => null),
+}));
+jest.mock("@/components/cams/cam-region-card", () => ({
+  CamRegionCard: () => <div data-testid="cam-region-card" />,
 }));
 jest.mock("@/actions/beginner/beginner-actions", () => ({
   getBeginnerConditionsData: jest.fn(async () => null),
@@ -92,8 +97,8 @@ const HANDOFF = "content-page-app-handoff-cta-surf_cams";
 const originalIntersectionObserver = globalThis.IntersectionObserver;
 
 const CAMERAS = [
-  { id: "ob", name: "Ocean Beach", city: "San Diego", state: "CA", regionSlug: "southern-california" },
-  { id: "pb", name: "Pacific Beach", city: "San Diego", state: "CA", regionSlug: "southern-california" },
+  { id: "ob", name: "Ocean Beach", city: "San Diego", state: "CA", regionSlug: "southern-california", playback: { kind: "inline" } },
+  { id: "pb", name: "Pacific Beach", city: "San Diego", state: "CA", regionSlug: "southern-california", playback: { kind: "inline" } },
 ] as unknown as CamBeachWithRegion[];
 
 function setUserAgent(userAgent: string): void {
@@ -110,7 +115,11 @@ async function renderPage(
   type: SeoPageConfig["type"] = "surf-cams",
   slug = "san-diego",
 ): Promise<ReturnType<typeof render>> {
-  const ui = (await SeoLocationPage({ page: funnelPage(type, slug), cameras: CAMERAS })) as ReactElement;
+  const ui = (
+    type === "surf-cams"
+      ? await SeoSurfCamsPage({ params: Promise.resolve({ region: slug }) })
+      : await SeoLocationPage({ page: funnelPage(type, slug) })
+  ) as ReactElement;
   return render(
     <>
       <IphoneAppBannerGate />
@@ -138,6 +147,7 @@ function intersectImmediately(): void {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(getBeachesWithCameras).mockResolvedValue(CAMERAS);
   pathname = "/surf-cams/san-diego";
   window.localStorage.clear();
   Object.defineProperty(window, "scrollY", { value: 900, configurable: true, writable: true });
@@ -178,7 +188,7 @@ describe("SeoLocationPage install CTA on /surf-cams", () => {
     expect(cta).toHaveAttribute("data-surface", "surf_cams");
     expect(cta).toHaveAttribute("data-placement", "after_cam_grid");
     expect(
-      screen.getByTestId("cam-grid").compareDocumentPosition(cta) &
+      screen.getByTestId("cam-region-grid").compareDocumentPosition(cta) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 

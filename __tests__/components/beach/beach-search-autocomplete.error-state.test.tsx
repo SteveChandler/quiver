@@ -1,7 +1,7 @@
 /**
  * Trichotomy of autocomplete dropdown states:
  *  - error  → "Couldn't search right now." + browse-by-state link
- *  - empty  → "No beaches found matching '<query>'" + browse-by-state link
+ *  - empty  → the shared no-match words (#889) + browse-by-state link
  *  - results → list of beach suggestions
  *
  * Today, an API error renders the empty-state copy (misleading). We add a
@@ -33,7 +33,8 @@ test("renders an explicit error state when the search API errors", async () => {
   );
   await waitFor(() => screen.getByText(/couldn['']?t search right now/i));
   // NOT the empty-state copy
-  expect(screen.queryByText(/no beaches found matching/i)).toBeNull();
+  expect(screen.queryByText(/no breaks or towns match/i)).toBeNull();
+  expect(screen.getByRole("button", { name: /try the search again/i })).toBeInTheDocument();
   // Browse-by-state escape hatch present
   expect(
     screen.getByRole("link", { name: /browse all beaches by state/i })
@@ -48,24 +49,36 @@ test("renders the friendly empty state for a real zero-match query", async () =>
   const user = userEvent.setup();
   render(<BeachSearchAutocomplete />);
   await user.type(screen.getByPlaceholderText(/search surf spots/i), "zzqq99");
-  await waitFor(() => screen.getByText(/no beaches found matching/i));
+  await waitFor(() =>
+    screen.getByText('No breaks or towns match "zzqq99". Check the spelling or try a town.')
+  );
   expect(screen.queryByText(/couldn['']?t search right now/i)).toBeNull();
   expect(
-    screen.getByRole("link", { name: /browse all beaches by state/i })
+    screen.getByRole("link", { name: /browse by state/i })
   ).toHaveAttribute("href", "/beaches/usa");
 });
 
-test("uses the caller's empty text for a zero-match query when one is given", async () => {
-  global.fetch = jest.fn().mockResolvedValue({
+test("offers one Did you mean row for a likely typo and keeps the typed text", async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
-    json: async () => ({ success: true, data: [] }),
-  }) as unknown as typeof global.fetch;
+    json: async () => ({
+      success: true,
+      data: [],
+      place: null,
+      suggestion: { text: "Stinson Beach", kind: "beach" },
+    }),
+  });
+  global.fetch = fetchMock as unknown as typeof global.fetch;
   const user = userEvent.setup();
-  render(<BeachSearchAutocomplete emptyMessage="No beach by that name. Try a city." />);
-  await user.type(screen.getByPlaceholderText(/search surf spots/i), "zzqq99");
-  await waitFor(() => screen.getByText("No beach by that name. Try a city."));
-  expect(screen.queryByText(/no beaches found matching/i)).toBeNull();
-  expect(screen.queryByText(/couldn['']?t search right now/i)).toBeNull();
+  render(<BeachSearchAutocomplete />);
+  const input = screen.getByPlaceholderText(/search surf spots/i);
+  await user.type(input, "Stensin beach");
+  await waitFor(() => screen.getByText('No breaks match "Stensin beach".'));
+  // The dropdown is the navy stage (bg-background): white-on-dark text, not paper ink.
+  expect(screen.getByTestId("beach-autocomplete-empty")).toHaveAttribute("data-tone", "stage");
+  expect(screen.getByText('No breaks match "Stensin beach".')).toHaveClass("text-high");
+  expect(screen.getByRole("button", { name: /did you mean stinson beach/i })).toBeInTheDocument();
+  expect(input).toHaveValue("Stensin beach");
 });
 
 test("renders results normally when the API returns matches", async () => {
@@ -92,5 +105,5 @@ test("renders results normally when the API returns matches", async () => {
   await user.type(screen.getByPlaceholderText(/search surf spots/i), "ocean");
   await waitFor(() => screen.getByText("Ocean Beach"));
   expect(screen.queryByText(/couldn['']?t search right now/i)).toBeNull();
-  expect(screen.queryByText(/no beaches found matching/i)).toBeNull();
+  expect(screen.queryByText(/no breaks or towns match/i)).toBeNull();
 });

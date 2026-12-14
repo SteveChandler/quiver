@@ -101,11 +101,11 @@ describe("AuthProviders", () => {
   });
 
   describe("Passive consent text in signup mode", () => {
-    it('displays passive consent text: "By signing up, you agree to our"', () => {
+    it('displays passive consent text: "By signing up, you agree to the"', () => {
       render(<AuthProviders {...defaultProps} />);
 
       expect(
-        screen.getByText(/By signing up, you agree to our/i)
+        screen.getByText(/By signing up, you agree to the/i)
       ).toBeInTheDocument();
     });
 
@@ -143,7 +143,7 @@ describe("AuthProviders", () => {
       render(<AuthProviders {...defaultProps} mode="login" />);
 
       expect(
-        screen.queryByText(/By signing up, you agree to our/i)
+        screen.queryByText(/By signing up, you agree to the/i)
       ).not.toBeInTheDocument();
     });
   });
@@ -165,6 +165,36 @@ describe("AuthProviders", () => {
         name: /Continue with Email/i,
       });
       expect(emailButton).toBeDisabled();
+    });
+  });
+
+  describe("Paper look", () => {
+    it("orders Google, Apple, then email, with no 'or' divider", () => {
+      render(<AuthProviders {...defaultProps} onAppleClick={jest.fn()} />);
+
+      const names = screen.getAllByRole("button").map((b) => b.textContent);
+      expect(names).toEqual([
+        "Continue with Google",
+        "Continue with Apple",
+        "Continue with email",
+      ]);
+      expect(screen.queryByText(/^or$/i)).not.toBeInTheDocument();
+    });
+
+    it("shows Opening Apple on the Apple button while Apple opens", () => {
+      render(
+        <AuthProviders
+          {...defaultProps}
+          loading={true}
+          pendingProvider="apple"
+          onAppleClick={jest.fn()}
+        />
+      );
+
+      const opening = screen.getByRole("button", { name: "Opening Apple…" });
+      expect(opening).toBeDisabled();
+      expect(opening).toHaveClass("border-dashed");
+      expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveClass("bg-q-orange");
     });
   });
 

@@ -26,12 +26,7 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
 import { useCachedProfile } from "@/hooks/use-cached-profile";
-import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
-import {
-  trackSignupCtaClick,
-  trackSigninCtaClick,
-} from "@/lib/analytics/signup-conversion-tracking";
-import { isValidStateSlug } from "@/lib/utils/beach-url-utils";
+import { SignedOutHeader } from "@/components/signed-out-header";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,20 +42,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-
-/**
- * Detect whether the current pathname is a beach-context page (a covered
- * US state slug, Puerto Rico, or a Mexico beach route). Source of truth
- * for both the header CTA label and the signup source attribution so
- * the two can't drift apart.
- *
- * Previously this was a hardcoded regex `/^\/(ca|hi|or|wa|pr|mx)\//`
- * which missed every east-coast state and used a wrong `/mx/` prefix.
- */
-function isBeachContextPath(pathname: string): boolean {
-  const firstSegment = pathname.split("/")[1] ?? "";
-  return firstSegment === "mexico" || isValidStateSlug(firstSegment);
-}
 
 export function AppHeader() {
   const { user, isLoading: authLoading, signOut } = useAuth();
@@ -79,10 +60,6 @@ export function AppHeader() {
 
   // Mobile menu state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Auth modal state for unauthenticated users
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
 
   // Prevent hydration mismatch: auth state resolves before children hydrate,
   // causing server HTML (spinner) to differ from client DOM (login buttons).
@@ -108,66 +85,36 @@ export function AppHeader() {
     router.push("/map");
   }, [router]);
 
-  // Don't render the app header on landing-style pages for unauthenticated users.
-  // These pages render the landing Navbar instead.
-  // IMPORTANT: This conditional return MUST come AFTER all hooks are called
+  // Don't render the app header on the guest home page; it renders its own nav.
+  // IMPORTANT: These conditional returns MUST come AFTER all hooks are called
   // Use hasMounted guard to prevent hydration mismatch: server always returns null
   // on "/", client matches on first render, then shows header after mount if logged in
-  const usesLandingNav =
-    pathname === "/" || pathname === "/cams" || pathname.startsWith("/cams/");
-  const isRedeemPage = pathname === "/redeem";
-
-  if (usesLandingNav && (!hasMounted || !user)) {
+  if (pathname === "/" && (!hasMounted || !user)) {
     return null;
   }
 
-  const getSignupCta = (path: string) => {
-    if (isBeachContextPath(path)) return "See Your Forecast";
-    if (path.startsWith("/forecast")) return "Full Forecast";
-    if (path.match(/^\/(beginner|longboard|dawn-patrol|tide|water-temp)\//))
-      return "Find Your Spot";
-    return "Get Started";
-  };
-
-  const getSignupContext = (
-    path: string,
-  ): { title: string; description: string } => {
-    if (isBeachContextPath(path))
-      return {
-        title: "See Your Forecast",
-        description: "Conditions explained clearly in 30 seconds",
-      };
-    if (path.startsWith("/forecast"))
-      return {
-        title: "See the Full Forecast",
-        description: "Get the complete 12-day outlook",
-      };
-    return {
-      title: "Get Started",
-      description: "Conditions explained clearly in 30 seconds",
-    };
-  };
+  // The server and the first client render have no user, so both draw the
+  // signed-out header with its actions held until auth resolves.
+  if (!user) {
+    return (
+      <SignedOutHeader
+        pathname={pathname}
+        authPending={!hasMounted || authLoading}
+        hideAppCta={pathname === "/redeem"}
+      />
+    );
+  }
 
   // Check if user is admin (client-side check for UI only - server-side check in middleware)
   const isUserAdmin = profile?.is_admin === true;
 
-  // Navigation items - different for authenticated vs unauthenticated users
-  const navItems: { name: string; href: string }[] = user
-    ? [
-        { name: "Discover", href: "/map" },
-        { name: "Alerts", href: "/alerts" },
-        { name: "Sessions", href: "/profile?tab=sessions" },
-        { name: "Community", href: "/discover" },
-        ...(isUserAdmin ? [{ name: "Admin", href: "/admin" }] : []),
-      ]
-    : [
-        { name: "Features", href: "/features" },
-        { name: "Live Cams", href: "/cams" },
-        { name: "Tools", href: "/tools" },
-        { name: "Roadmap", href: "/roadmap" },
-        { name: "What's New", href: "/whats-new" },
-        { name: "About", href: "/about" },
-      ];
+  const navItems: { name: string; href: string }[] = [
+    { name: "Discover", href: "/map" },
+    { name: "Alerts", href: "/alerts" },
+    { name: "Sessions", href: "/profile?tab=sessions" },
+    { name: "Community", href: "/discover" },
+    ...(isUserAdmin ? [{ name: "Admin", href: "/admin" }] : []),
+  ];
 
   // Mobile navigation items for hamburger menu
   const mobileNavItems = [
@@ -219,12 +166,8 @@ export function AppHeader() {
       >
         {/* Left side with logo - uses container padding */}
         <div className="flex items-center pl-2 md:pl-4 shrink-0">
-          {/* Signed-out header links render on every public page, so default
-              prefetching fires one proxy invocation per link per page view
-              (mostly crawlers). Signed-in users keep prefetch for app routes. */}
           <Link
             href={getPreservedHref("/")}
-            prefetch={user ? undefined : false}
             className="flex items-center space-x-2 group focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded"
           >
             <Image
@@ -248,7 +191,6 @@ export function AppHeader() {
                 <Link
                   key={item.name}
                   href={getPreservedHref(item.href)}
-                  prefetch={user ? undefined : false}
                   className={cn(
                     "text-sm font-medium transition-colors duration-200 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded px-1",
                     isActiveRoute(item.href)
@@ -321,170 +263,76 @@ export function AppHeader() {
               side="right"
               className="w-[320px] sm:w-[320px] flex flex-col"
             >
-              {user ? (
-                // Authenticated user menu
-                <>
-                  <SheetHeader className="pb-0">
-                    <SheetTitle>Navigation</SheetTitle>
-                  </SheetHeader>
+              <>
+                <SheetHeader className="pb-0">
+                  <SheetTitle>Navigation</SheetTitle>
+                </SheetHeader>
 
-                  {/* User Info */}
-                  <div className="py-6 border-b border-border bg-muted/30 -mx-6 px-6">
-                    <div className="flex items-center gap-3">
-                      <UserAvatar
-                        src={profile?.avatar_url}
-                        name={profile?.full_name}
-                        email={user?.email}
-                        size="lg"
-                      />
-                      <div className="flex flex-col gap-1">
-                        <p className="text-base font-semibold">
-                          {profile?.full_name || "Surfer"}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {user?.email}
-                        </p>
-                      </div>
+                {/* User Info */}
+                <div className="py-6 border-b border-border bg-muted/30 -mx-6 px-6">
+                  <div className="flex items-center gap-3">
+                    <UserAvatar
+                      src={profile?.avatar_url}
+                      name={profile?.full_name}
+                      email={user?.email}
+                      size="lg"
+                    />
+                    <div className="flex flex-col gap-1">
+                      <p className="text-base font-semibold">
+                        {profile?.full_name || "Surfer"}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {user?.email}
+                      </p>
                     </div>
                   </div>
+                </div>
 
-                  {/* Primary Navigation */}
-                  <nav className="flex-1 py-4 flex flex-col gap-1">
-                    {mobileNavItems.map((item) => (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={cn(
-                          "flex items-center gap-3 h-12 px-4 rounded-md text-base font-medium transition-colors duration-200",
-                          isActiveRoute(item.href)
-                            ? "bg-primary/10 text-primary font-semibold border-l-4 border-primary"
-                            : "text-foreground/80 hover:bg-muted hover:text-foreground",
-                        )}
-                        onClick={() => setMobileMenuOpen(false)}
-                        data-testid={`mobile-nav-${item.name.toLowerCase()}`}
-                      >
-                        <item.icon className="h-5 w-5" />
-                        <span>{item.name}</span>
-                      </Link>
-                    ))}
-                  </nav>
-
-                  {/* Log Out */}
-                  <div className="border-t border-border" />
-                  <div className="py-4">
-                    <button
-                      onClick={async () => {
-                        setMobileMenuOpen(false);
-                        await signOut();
-                        router.push("/");
-                      }}
-                      className="flex items-center gap-3 w-full h-12 px-4 rounded-md text-base font-medium text-destructive hover:bg-destructive/10 transition-colors focus-ring"
-                      data-testid="mobile-nav-logout"
-                    >
-                      <LogOut className="h-5 w-5" />
-                      <span>Log out</span>
-                    </button>
-                  </div>
-                </>
-              ) : (
-                // Guest user menu
-                <>
-                  <SheetHeader className="pb-0">
-                    <SheetTitle>Menu</SheetTitle>
-                  </SheetHeader>
-
-                  {/* Guest Navigation */}
-                  <nav className="flex-1 py-4 flex flex-col gap-1">
+                {/* Primary Navigation */}
+                <nav className="flex-1 py-4 flex flex-col gap-1">
+                  {mobileNavItems.map((item) => (
                     <Link
-                      href="/"
+                      key={item.href}
+                      href={item.href}
                       className={cn(
                         "flex items-center gap-3 h-12 px-4 rounded-md text-base font-medium transition-colors duration-200",
-                        pathname === "/"
+                        isActiveRoute(item.href)
                           ? "bg-primary/10 text-primary font-semibold border-l-4 border-primary"
                           : "text-foreground/80 hover:bg-muted hover:text-foreground",
                       )}
                       onClick={() => setMobileMenuOpen(false)}
-                      data-testid="mobile-nav-home"
+                      data-testid={`mobile-nav-${item.name.toLowerCase()}`}
                     >
-                      <Home className="h-5 w-5" />
-                      <span>Home</span>
+                      <item.icon className="h-5 w-5" />
+                      <span>{item.name}</span>
                     </Link>
-                    <Link
-                      href="/map"
-                      className={cn(
-                        "flex items-center gap-3 h-12 px-4 rounded-md text-base font-medium transition-colors duration-200",
-                        pathname.startsWith("/map")
-                          ? "bg-primary/10 text-primary font-semibold border-l-4 border-primary"
-                          : "text-foreground/80 hover:bg-muted hover:text-foreground",
-                      )}
-                      onClick={() => setMobileMenuOpen(false)}
-                      data-testid="mobile-nav-map"
-                    >
-                      <Map className="h-5 w-5" />
-                      <span>Map</span>
-                    </Link>
-                    <Link
-                      href="/discover"
-                      className={cn(
-                        "flex items-center gap-3 h-12 px-4 rounded-md text-base font-medium transition-colors duration-200",
-                        pathname.startsWith("/discover")
-                          ? "bg-primary/10 text-primary font-semibold border-l-4 border-primary"
-                          : "text-foreground/80 hover:bg-muted hover:text-foreground",
-                      )}
-                      onClick={() => setMobileMenuOpen(false)}
-                      data-testid="mobile-nav-discover"
-                    >
-                      <Users className="h-5 w-5" />
-                      <span>Discover</span>
-                    </Link>
-                  </nav>
+                  ))}
+                </nav>
 
-                  {/* Auth Buttons */}
-                  <div className="border-t border-border" />
-                  <div className="py-4 flex flex-col gap-3">
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      className="w-full justify-start h-12 px-4 text-base font-medium"
-                      onClick={() => {
-                        trackSigninCtaClick({
-                          source: "app-header-mobile",
-                        });
-                        setMobileMenuOpen(false);
-                        setAuthMode("login");
-                        setAuthModalOpen(true);
-                      }}
-                      data-testid="mobile-nav-login"
-                    >
-                      Log in
-                    </Button>
-                    {!isRedeemPage && (
-                      <Button
-                        size="lg"
-                        className="w-full h-12 text-base font-semibold"
-                        onClick={() => {
-                          trackSignupCtaClick({
-                            source: "app-header-mobile",
-                          });
-                          setMobileMenuOpen(false);
-                          setAuthMode("signup");
-                          setAuthModalOpen(true);
-                        }}
-                        data-testid="mobile-nav-signup"
-                      >
-                        {getSignupCta(pathname)}
-                      </Button>
-                    )}
-                  </div>
-                </>
-              )}
+                {/* Log Out */}
+                <div className="border-t border-border" />
+                <div className="py-4">
+                  <button
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await signOut();
+                      router.push("/");
+                    }}
+                    className="flex items-center gap-3 w-full h-12 px-4 rounded-md text-base font-medium text-destructive hover:bg-destructive/10 transition-colors focus-ring"
+                    data-testid="mobile-nav-logout"
+                  >
+                    <LogOut className="h-5 w-5" />
+                    <span>Log out</span>
+                  </button>
+                </div>
+              </>
             </SheetContent>
           </Sheet>
 
           {/* Auth Section - Far Right */}
           {!hasMounted || authLoading ? (
             <Loader2 className="h-5 w-5 animate-spin" />
-          ) : user ? (
+          ) : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -549,55 +397,6 @@ export function AppHeader() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : (
-            <>
-              <div className="flex items-center space-x-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="hidden lg:inline-flex focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                  onClick={() => {
-                    trackSigninCtaClick({
-                      source: "app-header",
-                    });
-                    setAuthMode("login");
-                    setAuthModalOpen(true);
-                  }}
-                >
-                  Log in
-                </Button>
-                {!isRedeemPage && (
-                  <Button
-                    size="sm"
-                    className="rounded-full bg-[#F78E42] px-3 text-[#11100D] shadow-sm transition-[background-color,box-shadow,transform] duration-200 hover:bg-[#FFAA63] hover:shadow-md active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[#F78E42] focus-visible:ring-offset-2 lg:px-5 h-10 font-semibold"
-                    onClick={() => {
-                      const headerSource = `app-header-${isBeachContextPath(pathname) ? "beach" : pathname.startsWith("/forecast") ? "forecast" : "general"}`;
-                      trackSignupCtaClick({
-                        source: headerSource,
-                      });
-                      setAuthMode("signup");
-                      setAuthModalOpen(true);
-                    }}
-                  >
-                    <span className="lg:hidden">Sign Up</span>
-                    <span className="hidden lg:inline">
-                      {getSignupCta(pathname)}
-                    </span>
-                  </Button>
-                )}
-              </div>
-
-              <UnifiedAuthModal
-                isOpen={authModalOpen}
-                onClose={() => setAuthModalOpen(false)}
-                mode={authMode}
-                source="app-header"
-                returnTo={pathname}
-                contextMessage={
-                  authMode === "signup" ? getSignupContext(pathname) : undefined
-                }
-              />
-            </>
           )}
         </div>
       </div>

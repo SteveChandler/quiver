@@ -65,19 +65,24 @@ describe("sentry-config", () => {
       ).toBe("preview");
     });
 
-    it("uses the Vercel production Sentry environment for the Vercel production runtime", () => {
-      expect(
-        getSentryRuntimeEnvironment({
-          NODE_ENV: "production",
-          VERCEL_ENV: "production",
-        })
-      ).toBe("vercel-production");
-      expect(
-        isSentryRuntimeEnabled({
-          NODE_ENV: "production",
-          VERCEL_ENV: "production",
-        })
-      ).toBe(true);
+    it("enables Sentry and keeps server events without a URL on Vercel production", () => {
+      const env = { NODE_ENV: "production", VERCEL_ENV: "production" } as const;
+      const environment = detectSentryEnvironmentFromUrl(undefined, env);
+
+      expect(isSentryRuntimeEnabled(env)).toBe(true);
+      expect(environment).toBe("vercel-production");
+      expect(shouldDropSentryEnvironment(environment)).toBe(false);
+    });
+
+    it("disables Sentry and drops server events without a URL off Vercel", () => {
+      const env = { NODE_ENV: "production" } as const;
+      const environment = detectSentryEnvironmentFromUrl(undefined, env);
+
+      expect(isSentryRuntimeEnabled(env)).toBe(false);
+      expect(shouldDropSentryEnvironment(environment)).toBe(true);
+    });
+
+    it("disables Sentry on Vercel preview", () => {
       expect(
         isSentryRuntimeEnabled({
           NODE_ENV: "production",
@@ -105,13 +110,13 @@ describe("sentry-config", () => {
       );
     });
 
-    it("reads NEXT_PUBLIC_VERCEL_ENV for client runtime classification", () => {
+    it("does not use a public build-time environment to enable server Sentry", () => {
       expect(
-        getSentryRuntimeEnvironment({
+        isSentryRuntimeEnabled({
           NODE_ENV: "production",
-          NEXT_PUBLIC_VERCEL_ENV: "preview",
+          NEXT_PUBLIC_VERCEL_ENV: "production",
         })
-      ).toBe("preview");
+      ).toBe(false);
     });
 
     it("treats Vercel development as development even with NODE_ENV production", () => {

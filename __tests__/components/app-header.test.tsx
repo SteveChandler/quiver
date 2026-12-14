@@ -10,6 +10,7 @@ import {
   trackSigninCtaClick,
   trackSignupCtaClick,
 } from "@/lib/analytics/signup-conversion-tracking";
+import { track } from "@/lib/analytics";
 
 // Mock Next.js navigation hooks
 jest.mock("next/navigation", () => ({
@@ -64,6 +65,24 @@ jest.mock("@/components/auth/unified-auth-modal", () => ({
       />
     ) : null,
 }));
+
+// The home v2 "Get the app" control; its routing has its own tests.
+jest.mock("@/components/landing-page/navbar", () => ({
+  NavbarNativeCta: ({ source, surface, placement, className }: any) => (
+    <a
+      href="#get-the-app"
+      data-testid="header-app-cta"
+      data-source={source}
+      data-surface={surface}
+      data-placement={placement}
+      className={className}
+    >
+      Get the app
+    </a>
+  ),
+}));
+
+jest.mock("@/lib/analytics", () => ({ track: jest.fn() }));
 
 // Mock UI components
 jest.mock("@/components/ui/button", () => ({
@@ -893,15 +912,18 @@ describe("AppHeader", () => {
       render(<AppHeader />);
     };
 
-    it("desktop Sign Up on /map keeps header source and omits surface", () => {
+    // Intended change (#1762): one "Sign up" replaces the page-specific sign-up labels, beside the home v2 "Get the app".
+    it("desktop header has Sign up, no old sign-up label; Get the app uses the home v2 control under header attribution", () => {
       renderGuestHeader("/map");
 
-      fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-
-      expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
-      const payload = (trackSignupCtaClick as jest.Mock).mock.calls[0][0];
-      expect(payload).toEqual({ source: "app-header-general" });
-      expect(payload).not.toHaveProperty("surface");
+      expect(screen.getByRole("button", { name: /^sign up$/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /get started/i })).not.toBeInTheDocument();
+      const appCta = screen.getByTestId("header-app-cta");
+      expect(appCta).toHaveTextContent("Get the app");
+      expect(appCta).toHaveAttribute("data-source", "app-header");
+      expect(appCta).toHaveAttribute("data-surface", "app-header");
+      expect(appCta).toHaveAttribute("data-placement", "navbar_primary");
+      expect(trackSignupCtaClick).not.toHaveBeenCalled();
     });
 
     it("desktop Log in on /map keeps header source and omits surface", () => {
@@ -915,7 +937,17 @@ describe("AppHeader", () => {
       expect(payload).not.toHaveProperty("surface");
     });
 
-    it("mobile Sign Up on /features keeps mobile header source and omits surface", async () => {
+    it("desktop Sign up on /map tracks the header source", () => {
+      renderGuestHeader("/map");
+
+      fireEvent.click(screen.getByRole("button", { name: /^sign up$/i }));
+
+      expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
+      expect((trackSignupCtaClick as jest.Mock).mock.calls[0][0]).toEqual({ source: "app-header" });
+      expect(trackSigninCtaClick).not.toHaveBeenCalled();
+    });
+
+    it("mobile Sign up on /features tracks the mobile header source", async () => {
       const user = userEvent.setup();
       renderGuestHeader("/features");
 
@@ -923,9 +955,27 @@ describe("AppHeader", () => {
       await user.click(await screen.findByTestId("mobile-nav-signup"));
 
       expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
-      const payload = (trackSignupCtaClick as jest.Mock).mock.calls[0][0];
-      expect(payload).toEqual({ source: "app-header-mobile" });
-      expect(payload).not.toHaveProperty("surface");
+      expect((trackSignupCtaClick as jest.Mock).mock.calls[0][0]).toEqual({ source: "app-header-mobile" });
+    });
+
+    // Intended change (#1762): the mobile menu lists the four home v2 links, Log in and Sign up.
+    it("mobile menu on /features lists Forecasts, Map, Tides and Cams with Log in and Sign up", async () => {
+      const user = userEvent.setup();
+      renderGuestHeader("/features");
+
+      await user.click(screen.getByTestId("mobile-menu-button"));
+      const menu = await screen.findByTestId("sheet-content");
+
+      expect(
+        Array.from(menu.querySelectorAll("a")).map((link) => [link.textContent, link.getAttribute("href")]),
+      ).toEqual([
+        ["Forecasts", "/forecast"],
+        ["Map", "/map"],
+        ["Tides", "/tides"],
+        ["Cams", "/cams"],
+      ]);
+      expect(screen.getByTestId("mobile-nav-login")).toBeInTheDocument();
+      expect(screen.getByTestId("mobile-nav-signup")).toHaveTextContent("Sign up");
     });
 
     it("mobile Log in on /features keeps mobile header source and omits surface", async () => {
@@ -941,17 +991,43 @@ describe("AppHeader", () => {
       expect(payload).not.toHaveProperty("surface");
     });
 
-    it("beach-detail Sign Up keeps beach header source and omits surface", () => {
+    // Intended change (#1762): beach pages get the same header as every other page.
+    it("beach-detail header shows Get the app, not a page-specific sign-up label", () => {
       renderGuestHeader("/ca/oceanside/the-rock");
 
-      fireEvent.click(
-        screen.getByRole("button", { name: /see your forecast/i })
-      );
+      expect(screen.queryByRole("button", { name: /see your forecast/i })).not.toBeInTheDocument();
+      expect(screen.getByTestId("header-app-cta")).toHaveAttribute("data-source", "app-header");
+    });
 
-      expect(trackSignupCtaClick).toHaveBeenCalledTimes(1);
-      const payload = (trackSignupCtaClick as jest.Mock).mock.calls[0][0];
-      expect(payload).toEqual({ source: "app-header-beach" });
-      expect(payload).not.toHaveProperty("surface");
+    it("tracks a nav link tap under the home v2 event, marked as the app header", () => {
+      renderGuestHeader("/map");
+
+      fireEvent.click(screen.getByRole("link", { name: "Tides" }));
+
+      expect(track).toHaveBeenCalledWith("landing_nav_click", {
+        link: "tides",
+        device: expect.any(String),
+        nav: "app_header",
+      });
+    });
+
+    it("holds Log in and Get the app while auth resolves", () => {
+      (useAuth as jest.Mock).mockReturnValue({ user: null, isLoading: true, signOut: jest.fn() });
+      (usePathname as jest.Mock).mockReturnValue("/map");
+
+      render(<AppHeader />);
+
+      expect(screen.getByTestId("loader-icon")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^log in$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^sign up$/i })).not.toBeInTheDocument();
+      expect(screen.queryByTestId("header-app-cta")).not.toBeInTheDocument();
+    });
+
+    it("hides Get the app on /redeem and keeps Log in", () => {
+      renderGuestHeader("/redeem");
+
+      expect(screen.queryByTestId("header-app-cta")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^log in$/i })).toBeInTheDocument();
     });
   });
 
@@ -1075,14 +1151,19 @@ describe("AppHeader", () => {
         (usePathname as jest.Mock).mockReturnValue("/map");
       });
 
-      it("renders Features and About links", () => {
+      // Intended change (#1762): the home v2 links replace Features ... About.
+      it("renders Forecasts, Map, Tides and Cams with the home v2 hrefs", () => {
         render(<AppHeader />);
 
-        const featuresLink = screen.getByRole("link", { name: /features/i });
-        const aboutLink = screen.getByRole("link", { name: /about/i });
-
-        expect(featuresLink).toBeInTheDocument();
-        expect(aboutLink).toBeInTheDocument();
+        const nav = screen.getByRole("navigation", { name: "Main" });
+        expect(
+          Array.from(nav.querySelectorAll("a")).map((link) => [link.textContent, link.getAttribute("href")]),
+        ).toEqual([
+          ["Forecasts", "/forecast"],
+          ["Map", "/map"],
+          ["Tides", "/tides"],
+          ["Cams", "/cams"],
+        ]);
       });
 
       it("does not render Discover, Sessions, or Community links", () => {
@@ -1101,32 +1182,57 @@ describe("AppHeader", () => {
         expect(communityLink).not.toBeInTheDocument();
       });
 
-      it("Features link points to /features route", () => {
+      it("drops the Features, Live Cams, Tools, Roadmap, What's New and About links", () => {
         render(<AppHeader />);
 
-        const featuresLink = screen.getByRole("link", { name: /features/i });
-        expect(featuresLink).toHaveAttribute("href", "/features");
+        for (const name of [/features/i, /live cams/i, /tools/i, /roadmap/i, /what's new/i, /about/i]) {
+          expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+        }
       });
 
-      it("About link points to /about route", () => {
+      it.each([
+        ["/map", "Map"],
+        ["/forecast/orange-county", "Forecasts"],
+        ["/tides/us/ca", "Tides"],
+        ["/cams", "Cams"],
+        ["/surf-cams/orange-county", "Cams"],
+      ])("on %s highlights %s alone in Charming Orange", (pathname, active) => {
+        (usePathname as jest.Mock).mockReturnValue(pathname);
         render(<AppHeader />);
 
-        const aboutLink = screen.getByRole("link", { name: /about/i });
-        expect(aboutLink).toHaveAttribute("href", "/about");
+        const nav = screen.getByRole("navigation", { name: "Main" });
+        for (const link of Array.from(nav.querySelectorAll("a"))) {
+          const isActive = link.textContent === active;
+          expect(link.className.split(/\s+/).includes("text-[#F78E42]")).toBe(isActive);
+          expect(link.getAttribute("aria-current")).toBe(isActive ? "page" : null);
+        }
+      });
+
+      it("does not highlight Forecasts on /forecast-accuracy", () => {
+        (usePathname as jest.Mock).mockReturnValue("/forecast-accuracy");
+        render(<AppHeader />);
+
+        expect(screen.getByRole("link", { name: "Forecasts" })).not.toHaveAttribute("aria-current");
+      });
+
+      it("draws the deepest twilight chrome with the app icon and the Quiver wordmark", () => {
+        const { container } = render(<AppHeader />);
+
+        const header = screen.getByTestId("signed-out-header");
+        expect(header.className).toContain("bg-[#0D1020]");
+        expect(header.className).toContain("border-[#404C92]");
+        expect(container.querySelector('img[src*="quiver-app-icon-128.png"]')).not.toBeNull();
+        const wordmark = screen.getByText("Quiver");
+        expect(wordmark.className).toContain("font-heading");
+        expect(wordmark.className).toContain("font-bold");
+        expect(wordmark.className).not.toContain("uppercase");
+        expect(wordmark.closest("a")?.className).toContain("text-[#F5EEDC]");
       });
 
       it("does not prefetch the logo or desktop nav links", () => {
         render(<AppHeader />);
 
-        for (const name of [
-          /^quiver$/i,
-          /features/i,
-          /live cams/i,
-          /tools/i,
-          /roadmap/i,
-          /what's new/i,
-          /about/i,
-        ]) {
+        for (const name of [/^quiver$/i, /^forecasts$/i, /^map$/i, /^tides$/i, /^cams$/i]) {
           expect(screen.getByRole("link", { name })).toHaveAttribute(
             "data-prefetch",
             "false",
@@ -1306,7 +1412,8 @@ describe("AppHeader", () => {
 
 
   describe("Phase 4: Enhanced Styling & Polish", () => {
-    describe("Sign Up Button Styling", () => {
+    // Intended change (#1762): the sign-up button became the home v2 "Get the app" pill.
+    describe("Get the app Pill Styling", () => {
       beforeEach(() => {
         (useAuth as jest.Mock).mockReturnValue({
           user: null,
@@ -1319,50 +1426,31 @@ describe("AppHeader", () => {
       it("has rounded-full pill shape class", () => {
         render(<AppHeader />);
 
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
-
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain("rounded-full");
+        expect(screen.getByTestId("header-app-cta").className).toContain("rounded-full");
       });
 
-      it("has shadow-sm class", () => {
+      it("is a Charming Orange pill with ink text", () => {
         render(<AppHeader />);
 
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
-
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain("shadow-sm");
+        const pill = screen.getByTestId("header-app-cta");
+        expect(pill.className).toContain("bg-[#F78E42]");
+        expect(pill.className).toContain("text-[#11100D]");
       });
 
-      it("has active:scale-98 press state class", () => {
+      it("has font-bold Space Grotesk type", () => {
         render(<AppHeader />);
 
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
-
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain("active:scale-[0.98]");
+        const pill = screen.getByTestId("header-app-cta");
+        expect(pill.className).toContain("font-heading");
+        expect(pill.className).toContain("font-bold");
       });
 
-      it("has font-semibold class", () => {
+      it("has a colour-only transition", () => {
         render(<AppHeader />);
 
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
-
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain("font-semibold");
-      });
-
-      it("has the narrowed color, shadow, and transform transition", () => {
-        render(<AppHeader />);
-
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
-
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain(
-          "transition-[background-color,box-shadow,transform]"
-        );
-        expect(signUpButton?.className).not.toContain("transition-all");
-        expect(signUpButton?.className).toContain("duration-200");
+        const pill = screen.getByTestId("header-app-cta");
+        expect(pill.className).toContain("transition-colors");
+        expect(pill.className).not.toContain("transition-all");
       });
     });
 
@@ -1498,13 +1586,14 @@ describe("AppHeader", () => {
 
         expect(signInButton).toBeInTheDocument();
         expect(signInButton?.className).toContain("focus-visible:ring-2");
-        expect(signInButton?.className).toContain("focus-visible:ring-primary");
+        // Intended change (#1762): orange focus ring on the twilight chrome.
+        expect(signInButton?.className).toContain("focus-visible:ring-[#F78E42]");
         expect(signInButton?.className).toContain(
           "focus-visible:ring-offset-2"
         );
       });
 
-      it("sign up button has focus-visible ring classes", () => {
+      it("Get the app pill has focus-visible ring classes", () => {
         (useAuth as jest.Mock).mockReturnValue({
           user: null,
           isLoading: false,
@@ -1514,16 +1603,12 @@ describe("AppHeader", () => {
 
         render(<AppHeader />);
 
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
+        // Intended change (#1762): the pill is orange, so its ring is cream.
+        const appPill = screen.getByTestId("header-app-cta");
 
-        expect(signUpButton).toBeInTheDocument();
-        expect(signUpButton?.className).toContain("focus-visible:ring-2");
-        expect(signUpButton?.className).toContain(
-          "focus-visible:ring-[#F78E42]"
-        );
-        expect(signUpButton?.className).toContain(
-          "focus-visible:ring-offset-2"
-        );
+        expect(appPill.className).toContain("focus-visible:ring-2");
+        expect(appPill.className).toContain("focus-visible:ring-[#F5EEDC]");
+        expect(appPill.className).toContain("focus-visible:ring-offset-2");
       });
     });
 
@@ -1599,12 +1684,11 @@ describe("AppHeader", () => {
         });
         (usePathname as jest.Mock).mockReturnValue("/features");
         const guestRender = render(<AppHeader />);
-        const signUpButton = screen.getByRole("button", { name: /get started/i });
+        // Intended change (#1762): the guest pill animates colour only.
+        const appPill = screen.getByTestId("header-app-cta");
 
-        expect(signUpButton.className).toContain(
-          "transition-[background-color,box-shadow,transform]"
-        );
-        expect(signUpButton.className).not.toContain("transition-all");
+        expect(appPill.className).toContain("transition-colors");
+        expect(appPill.className).not.toContain("transition-all");
 
         guestRender.unmount();
         (useAuth as jest.Mock).mockReturnValue(defaultMocks.auth);

@@ -93,6 +93,8 @@ function applyRecommendationEligibilityGate(
   };
   // The label follows the forced verdict, so no field reads GOOD beside a NO.
   const conditionLabel = conditionLabelForVerdict('no', 0);
+  // The eligibility reason replaces any size reason, so the size mark goes too.
+  const { waveHeightExceedsSkill: _sizeMark, ...report } = result.report;
 
   return {
     ...result,
@@ -102,7 +104,7 @@ function applyRecommendationEligibilityGate(
     forecastContext: null,
     ...(result.nowRecommendation !== undefined ? { nowRecommendation: null } : {}),
     report: {
-      ...result.report,
+      ...report,
       verdict: 'NO',
       bestWindowStart: null,
       bestWindowEnd: null,
@@ -353,6 +355,10 @@ function buildCanonicalSurfCall(
     userTier: profileExperience,
     skillSource: profileExperience ? 'profile' as const : null,
     ...(skillDefaultApplied ? { skillDefaultApplied: true as const } : {}),
+    // Same condition that makes safetyReason write the size sentence.
+    ...(decision.decisionBasis === 'safety_override' && decision.reasonCode === 'wave_height_exceeds_skill'
+      ? { waveHeightExceedsSkill: true as const }
+      : {}),
     recommendationAvailability,
   };
 

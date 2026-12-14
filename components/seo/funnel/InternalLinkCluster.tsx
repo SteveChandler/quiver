@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
 import { getMapLinkRel } from "@/lib/seo/map-link-rel";
-import type { SeoInternalLink } from "@/lib/seo/funnel-pages";
+import { SEO_LINK_KIND_LABEL, type SeoInternalLink } from "@/lib/seo/funnel-pages";
 
 interface InternalLinkClusterProps {
   title: string;
@@ -10,19 +10,6 @@ interface InternalLinkClusterProps {
 }
 
 const MAX_INTERNAL_LINKS = 6;
-
-const KIND_LABEL_BY_LINK_KIND: Record<
-  NonNullable<SeoInternalLink["kind"]>,
-  string
-> = {
-  beach: "Beach",
-  cam: "Cam",
-  forecast: "Forecast",
-  guide: "Guide",
-  map: "Map",
-  tide: "Tide",
-  "water-temp": "Water temp",
-};
 
 export function InternalLinkCluster({
   title,
@@ -50,7 +37,7 @@ export function InternalLinkCluster({
           >
             {link.kind ? (
               <span className="mb-2 block font-mono text-[11px] font-semibold uppercase tracking-wide text-ocean-blue">
-                {KIND_LABEL_BY_LINK_KIND[link.kind]}
+                {SEO_LINK_KIND_LABEL[link.kind]}
               </span>
             ) : null}
             <span className="flex items-center justify-between gap-3 font-heading text-base font-bold text-gray-900 group-hover:text-ocean-blue">

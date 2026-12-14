@@ -7,7 +7,7 @@ import {
   createPaginationMeta,
   withBotBlockingAndRateLimit,
 } from "@/lib/middleware/api-wrappers";
-import { searchBeachesMultiple } from "@/lib/utils/beach-search-utils";
+import { searchBeachCatalog } from "@/lib/utils/beach-search-utils";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const dynamic = 'force-dynamic';
@@ -30,8 +30,8 @@ async function beachSearchHandler(request: NextRequest) {
       );
     }
 
-    // Get all matching results
-    const allResults = await searchBeachesMultiple(query);
+    // Get all matching results. A catalog failure throws and returns a 500, never [].
+    const { beaches: allResults, place, suggestion } = await searchBeachCatalog(query);
 
     // Calculate pagination
     const total = allResults.length;
@@ -42,11 +42,12 @@ async function beachSearchHandler(request: NextRequest) {
     // Create pagination metadata
     const meta = createPaginationMeta(page, limit, total);
 
-    // Return paginated results with 5min cache + SWR
+    // Return paginated results with 5min cache + SWR. `place` and `suggestion` are additive.
     return await createPaginatedResponse(
       paginatedResults,
       meta,
-      CacheDuration.MEDIUM
+      CacheDuration.MEDIUM,
+      { place, suggestion }
     );
   } catch (error) {
     console.error("Error searching beaches:", error);

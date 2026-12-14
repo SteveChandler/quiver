@@ -9,8 +9,14 @@ interface ZineMainGridProps {
 }
 
 export function ZineMainGrid({ beach, beachPhoto }: ZineMainGridProps) {
+  // An empty third track would leave a gap where HazardsPanel renders nothing.
+  const hasHazards = (beach.hazards ?? []).filter(Boolean).length > 0;
+  const gridClass = hasHazards
+    ? "grid gap-5 mt-7 items-start md:grid-cols-[1fr_1.05fr_0.85fr]"
+    : "grid gap-5 mt-7 items-start md:grid-cols-[1fr_1.05fr]";
+
   return (
-    <section className="grid gap-5 md:grid-cols-[1fr_1.05fr_0.85fr] mt-7 items-start">
+    <section className={gridClass}>
       <AboutSpotArticle beach={beach} beachPhoto={beachPhoto} />
       <LocalKnowledgeNotebook beach={beach} />
       <HazardsPanel beach={beach} />
@@ -88,22 +94,6 @@ function AboutSpotArticle({ beach, beachPhoto }: { beach: Beach; beachPhoto?: Zi
           <span className="tape tl" aria-hidden />
           <span className="tape br" aria-hidden />
           <HalftonePhoto src={beachPhoto.image_url} alt={`${beach.name} photo`} height={140} />
-        </div>
-      )}
-
-      {beach.wave_tips && (
-        <div className="mt-4">
-          <span
-            style={{
-              fontFamily: "var(--font-sans), sans-serif",
-              fontSize: 15,
-              color: "#11100D",
-              fontWeight: 600,
-              lineHeight: 1.45,
-            }}
-          >
-            {truncate(beach.wave_tips, 110)}
-          </span>
         </div>
       )}
     </article>
@@ -236,11 +226,4 @@ function HazardsPanel({ beach }: { beach: Beach }) {
       </div>
     </article>
   );
-}
-
-function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, max);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 }

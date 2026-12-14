@@ -9,14 +9,14 @@ import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { resolveConfirmNext } from "@/lib/auth/confirm-utils";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   initiateOAuthFlow,
   sendMagicLink,
@@ -57,6 +57,40 @@ import {
   VerifyEmailMessage,
   SuccessMessage,
 } from "./auth-modal";
+import type { OAuthProvider } from "./auth-modal/AuthProviders";
+import { paperLink } from "./auth-modal/paper-styles";
+
+/**
+ * An error shown in the card. `lead` is the bold first sentence, when there is one.
+ */
+interface AuthError {
+  lead?: string;
+  message: string;
+}
+
+const PROVIDER_LABEL: Record<OAuthProvider, string> = {
+  google: "Google",
+  apple: "Apple",
+};
+
+/** The provider did not hand back a session: say so and offer email. */
+function providerError(provider: OAuthProvider): AuthError {
+  return {
+    lead: `${PROVIDER_LABEL[provider]} sign-in did not finish.`,
+    message: "Try again, or use email.",
+  };
+}
+
+// Deep Twilight stage with its soft top glow (app/styles/zine.css .zine-stage),
+// so the paper card sits on the same stage as every zine page.
+const STAGE_OVERLAY =
+  "bg-q-twilight/90 bg-[radial-gradient(ellipse_at_top,rgba(60,70,160,0.35),transparent_60%)]";
+
+// Paper card: cream paper, ink type, square corners, paper shadow.
+// `[&>button]:hidden` hides the stock 16px close icon; the card draws its own
+// 44px close target instead.
+const PAPER_CARD =
+  "zine-tab max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] gap-0 overflow-y-auto rounded-none border-0 bg-paper px-5 pb-7 pt-9 text-ink shadow-[0_30px_80px_rgba(0,0,0,0.55),0_6px_20px_rgba(0,0,0,0.35),inset_0_0_80px_rgba(180,140,80,0.12)] sm:rounded-none sm:px-9 sm:pb-8 [&>button]:hidden";
 
 /**
  * Convert a raw pathname into a user-friendly label for the auth dialog.
@@ -150,7 +184,8 @@ export function UnifiedAuthModal({
 
   // UI state
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<AuthError | null>(null);
+  const [pendingProvider, setPendingProvider] = useState<OAuthProvider | null>(null);
 
   // Refs
   const emailInputRef = useRef<HTMLInputElement | null>(null);
@@ -266,6 +301,7 @@ export function UnifiedAuthModal({
       setEmailSuggestion(null);
       setError(null);
       setLoading(false);
+      setPendingProvider(null);
     }
   }, [isOpen, initialMode]);
 
@@ -275,6 +311,7 @@ export function UnifiedAuthModal({
   const handleAppleSignIn = async () => {
     const start = Date.now();
     setLoading(true);
+    setPendingProvider("apple");
     setError(null);
 
     authActionTakenRef.current = true;
@@ -298,7 +335,7 @@ export function UnifiedAuthModal({
       : await signInWithApple(getReturnPath());
 
     if (result.error) {
-      setError(result.error);
+      setError(providerError("apple"));
       if (activeMode === "signup") {
         trackSignupFailed({
           method: "apple",
@@ -311,6 +348,7 @@ export function UnifiedAuthModal({
         trackLoginFailed({ method: "apple", error_type: "oauth_failed", source });
       }
       setLoading(false);
+      setPendingProvider(null);
       return;
     }
 
@@ -321,6 +359,7 @@ export function UnifiedAuthModal({
       trackLoginSuccess({ method: "apple", duration_ms: duration, source });
     }
     setLoading(false);
+    setPendingProvider(null);
     onClose();
   };
 
@@ -330,6 +369,7 @@ export function UnifiedAuthModal({
   const handleGoogleOAuth = async () => {
     const start = Date.now();
     setLoading(true);
+    setPendingProvider("google");
     setError(null);
 
     authActionTakenRef.current = true;
@@ -353,7 +393,7 @@ export function UnifiedAuthModal({
     const result = await initiateOAuthFlow("google", getReturnPath(), metadata);
 
     if (result.error) {
-      setError(result.error);
+      setError(providerError("google"));
       if (activeMode === "signup") {
         trackSignupFailed({
           method: "google",
@@ -366,6 +406,7 @@ export function UnifiedAuthModal({
         trackLoginFailed({ method: "google", error_type: "oauth_failed", source });
       }
       setLoading(false);
+      setPendingProvider(null);
       return;
     }
 
@@ -376,6 +417,7 @@ export function UnifiedAuthModal({
       trackLoginSuccess({ method: "google", duration_ms: duration, source });
     }
     setLoading(false);
+    setPendingProvider(null);
     onClose();
   };
 
@@ -384,7 +426,7 @@ export function UnifiedAuthModal({
    */
   const handleMagicLink = async () => {
     if (!validateEmail(email)) {
-      setError("Please enter a valid email address");
+      setError({ message: "Please enter a valid email address" });
       return;
     }
 
@@ -398,7 +440,7 @@ export function UnifiedAuthModal({
     const result = await sendMagicLink(email, getReturnPath());
 
     if (result.error) {
-      setError(result.error);
+      setError({ message: result.error });
       trackLoginFailed({ method: "magic_link", error_type: "send_failed", source });
       setLoading(false);
     } else {
@@ -416,19 +458,19 @@ export function UnifiedAuthModal({
 
     // Validate inputs
     if (!validateEmail(email)) {
-      setError("Please enter a valid email address");
+      setError({ message: "Please enter a valid email address" });
       return;
     }
 
     const passwordValidation = validatePassword(password);
     if (!passwordValidation.valid) {
-      setError(passwordValidation.error || "Invalid password");
+      setError({ message: passwordValidation.error || "Invalid password" });
       return;
     }
 
     // For signup mode, require display name
     if (activeMode === "signup" && !displayName.trim()) {
-      setError("Please enter your name");
+      setError({ message: "Please enter your name" });
       return;
     }
 
@@ -523,7 +565,7 @@ export function UnifiedAuthModal({
         trackLoginFailed({ method: "password", error_type: errorType, source });
       }
 
-      setError(errorMessage);
+      setError({ message: errorMessage });
       setLoading(false);
     }
   };
@@ -577,6 +619,7 @@ export function UnifiedAuthModal({
             enablePassword={true}
             enableMagicLink={true}
             loading={loading}
+            pendingProvider={pendingProvider}
             onAppleClick={(process.env.NEXT_PUBLIC_APPLE_CLIENT_ID ?? APPLE_SIGN_IN_WEB_CLIENT_ID) ? handleAppleSignIn : undefined}
             onGoogleClick={handleGoogleOAuth}
             onEmailPasswordClick={() => setView("email-password")}
@@ -634,64 +677,95 @@ export function UnifiedAuthModal({
     }
   };
 
+  const isContextTitle = Boolean(contextMessage?.title);
+
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent
-        className="sm:max-w-md"
-      >
-        <DialogHeader>
-          <DialogTitle>
+      <DialogContent overlayClassName={STAGE_OVERLAY} className={PAPER_CARD}>
+        <div className="absolute right-2.5 top-2.5 z-10">
+          <DialogClose
+            aria-label="Close"
+            className="flex h-11 w-11 items-center justify-center text-ink transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              fill="none"
+            >
+              <path d="M2 2l14 14M16 2L2 16" />
+            </svg>
+          </DialogClose>
+        </div>
+
+        <DialogHeader className="space-y-0 pr-8 text-left sm:text-left">
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-kicker-ink">
+            Quiver · Free account
+          </p>
+          <DialogTitle
+            className={cn(
+              "zine-display mt-2 break-words font-bold uppercase leading-none tracking-normal text-ink",
+              isContextTitle ? "text-[28px] sm:text-[32px]" : "text-[44px]",
+            )}
+          >
             {contextMessage?.title
               ? contextMessage.title
               : activeMode === "login"
-                ? "Log in to Quiver"
-                : "Sign Up"}
+                ? "Log in"
+                : "Sign up"}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="pb-5 pt-2.5 text-base text-ink">
             {contextMessage?.description
               ? contextMessage.description
               : activeMode === "login"
-                ? "Access your sessions, forecasts, and community."
-                : "Join Quiver to log sessions and connect with surfers."}
+                ? "Good to see you back."
+                : "Save your home break. Get its surf each morning."}
           </DialogDescription>
         </DialogHeader>
 
         {returnTo && returnTo !== "/" && (
-          <p className="text-xs text-muted-foreground">
-            Return to <span className="font-medium">{friendlyPathName(returnTo)}</span> after you
+          <p className="-mt-2 mb-4 text-xs text-ink/70">
+            Return to <span className="font-bold text-ink">{friendlyPathName(returnTo)}</span> after you
             sign in.
           </p>
         )}
 
         {error && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+          <div
+            role="alert"
+            className="mb-4 border-2 border-stamp-red bg-q-cream px-3 py-2.5 text-sm text-ink"
+          >
+            {error.lead && <strong>{error.lead}</strong>}
+            {error.lead && " "}
+            {error.message}
+          </div>
         )}
 
         {renderContent()}
 
         {view === "providers" && mode !== "auto" && (
-          <DialogFooter className="sm:justify-center">
+          <DialogFooter className="mt-5 border-t-2 border-ink pt-3.5 sm:justify-center">
             {activeMode === "login" ? (
-              <p className="text-sm text-muted-foreground">
-                Don&apos;t have an account?{" "}
+              <p className="text-center text-[15px] text-ink">
+                New here?{" "}
                 <button
                   type="button"
                   onClick={switchToSignup}
-                  className="text-primary hover:underline focus-ring"
+                  className={paperLink}
                 >
                   Sign up
                 </button>
               </p>
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-center text-[15px] text-ink">
                 Already have an account?{" "}
                 <button
                   type="button"
                   onClick={switchToLogin}
-                  className="text-primary hover:underline focus-ring"
+                  className={paperLink}
                 >
                   Log in
                 </button>

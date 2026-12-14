@@ -2,13 +2,22 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { getBeaches, getMapRegionSetBeaches, getNearbyBeaches } from "@/lib/map-beach-client";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import type { Beach } from "@/types/database";
-import { normalizeSearchText, expandSearchWithAliases } from "@/lib/utils/text-normalization";
+import { matchWebBeaches } from "@/lib/beach-search/web-beach-search";
+import {
+  describeBeachSearchPlace,
+  suggestBeachSpelling,
+  type BeachSearchPlace,
+  type BeachSpellingSuggestion,
+} from "@/lib/beach-search/beach-search-match";
 
 const MAX_DISTANCE_MILES = 30;
 
 interface BeachSearchState {
   filteredBeaches: Beach[];
   resultsQuery: string;
+  // True when `filteredBeaches` came from the whole catalogue. A pass that ran before
+  // the catalogue loaded writes the same `resultsQuery` with no rows.
+  resultsFromCatalog: boolean;
   searchQuery: string;
   selectedBeach: Beach | null;
   activeRegion: string | "ALL";
@@ -22,6 +31,7 @@ export function useBeachSearch() {
   const [state, setState] = useState<BeachSearchState>({
     filteredBeaches: [],
     resultsQuery: "",
+    resultsFromCatalog: false,
     searchQuery: "",
     selectedBeach: null,
     activeRegion: "ALL",
@@ -42,6 +52,8 @@ export function useBeachSearch() {
     error: null,
   });
   const [hasLoadedAllBeaches, setHasLoadedAllBeaches] = useState(false);
+  // Only a failed catalogue load is a search error; a failed nearby load is not.
+  const [catalogFailed, setCatalogFailed] = useState(false);
   // The last nearby result, kept apart from the catalogue a search loads into `beaches`.
   // An empty query browses this set, so no path back from a search (backspace, Clear all,
   // a late catalogue response) renders hundreds of markers and their forecast batches.
@@ -59,10 +71,12 @@ export function useBeachSearch() {
   const nearbyPresentationSnapshotRef = useRef<{
     beaches: Beach[];
     resultsQuery: string;
+    resultsFromCatalog: boolean;
     generation: number;
   } | null>(null);
   const filteredBeachesRef = useRef<Beach[]>([]);
   const resultsQueryRef = useRef("");
+  const resultsFromCatalogRef = useRef(false);
   const presentationGenerationRef = useRef(0);
   const allBeachesLoadingRef = useRef(false);
 
@@ -96,7 +110,8 @@ export function useBeachSearch() {
   useEffect(() => {
     filteredBeachesRef.current = state.filteredBeaches;
     resultsQueryRef.current = state.resultsQuery;
-  }, [state.filteredBeaches, state.resultsQuery]);
+    resultsFromCatalogRef.current = state.resultsFromCatalog;
+  }, [state.filteredBeaches, state.resultsQuery, state.resultsFromCatalog]);
 
   // Compute distinct regions from loaded beaches
   const regions = useMemo(() => {
@@ -150,50 +165,9 @@ export function useBeachSearch() {
         });
       }
 
-      // Fuzzy search with punctuation-insensitive normalization and alias support
-      const searchVariants = expandSearchWithAliases(query);
-
-      // If no normalized query, return all filtered beaches
-      if (searchVariants.length === 0 || !searchVariants[0]) {
-        return working;
-      }
-
-      // Score and filter beaches by relevance
-      const scored: { beach: Beach; score: number }[] = [];
-
-      for (const beach of working) {
-        const normalizedName = normalizeSearchText(beach.name);
-        const normalizedLocation = normalizeSearchText(
-          [beach.city, beach.state].filter(Boolean).join(" ")
-        );
-        const hay = `${normalizedName} ${normalizedLocation}`;
-
-        let bestScore = 0;
-        for (const variant of searchVariants) {
-          const tokens = variant.split(/\s+/g).filter(Boolean);
-          if (!tokens.every((t) => hay.includes(t))) continue;
-
-          // All tokens match somewhere — now score by WHERE they match
-          let score = 1;
-          const allInName = tokens.every((t) => normalizedName.includes(t));
-          if (allInName) {
-            score = normalizedName === variant ? 1000 // exact name match
-              : normalizedName.startsWith(variant) ? 800 // name starts with query
-              : normalizedName.includes(variant) ? 600 // name contains full query as substring
-              : 400; // all tokens in name but not contiguous
-          }
-          // tokens split across name and location get score = 1
-
-          bestScore = Math.max(bestScore, score);
-        }
-
-        if (bestScore > 0) {
-          scored.push({ beach, score: bestScore });
-        }
-      }
-
-      scored.sort((a, b) => b.score - a.score);
-      return scored.map((s) => s.beach);
+      if (!query.trim()) return working;
+      // The shared matcher (same rows and order as native and the search API).
+      return matchWebBeaches(query, working);
     },
     []
   );
@@ -224,6 +198,8 @@ export function useBeachSearch() {
     filteredBeachesRef.current = filtered;
     const resultsQuery = state.searchQuery.trim();
     resultsQueryRef.current = resultsQuery;
+    const resultsFromCatalog = hasSearchQuery && hasLoadedAllBeaches;
+    resultsFromCatalogRef.current = resultsFromCatalog;
 
     setState((prev) => {
       const prevSelection = prev.selectedBeach;
@@ -245,6 +221,7 @@ export function useBeachSearch() {
         ...prev,
         filteredBeaches: filtered,
         resultsQuery,
+        resultsFromCatalog,
         selectedBeach: nextSelection,
       };
     });
@@ -257,6 +234,7 @@ export function useBeachSearch() {
     }
 
     allBeachesLoadingRef.current = true;
+    setCatalogFailed(false);
     setBeachesState((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const result = await fetchBeaches();
@@ -268,6 +246,7 @@ export function useBeachSearch() {
       setHasLoadedAllBeaches(true);
     } catch (err) {
       console.error("Error loading beaches:", err);
+      setCatalogFailed(true);
       setBeachesState((prev) => ({
         ...prev,
         loading: false,
@@ -317,6 +296,7 @@ export function useBeachSearch() {
         nearbyPresentationSnapshotRef.current = {
           beaches: filteredBeachesRef.current,
           resultsQuery: resultsQueryRef.current,
+          resultsFromCatalog: resultsFromCatalogRef.current,
           generation: presentationGenerationRef.current,
         };
       }
@@ -326,6 +306,7 @@ export function useBeachSearch() {
           ...prev,
           filteredBeaches: [],
           resultsQuery: "",
+          resultsFromCatalog: false,
         }));
       }
  
@@ -369,6 +350,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: sortedBeaches,
             resultsQuery: "",
+            resultsFromCatalog: false,
             selectedBeach: prev.selectedBeach,
           }));
           nearbyPresentationSnapshotRef.current = null;
@@ -387,6 +369,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: [],
             resultsQuery: "",
+            resultsFromCatalog: false,
             selectedBeach: null,
           }));
           nearbyPresentationSnapshotRef.current = null;
@@ -414,6 +397,7 @@ export function useBeachSearch() {
             ...prev,
             filteredBeaches: previousPresentation.beaches,
             resultsQuery: previousPresentation.resultsQuery,
+            resultsFromCatalog: previousPresentation.resultsFromCatalog,
           }));
         }
       } finally {
@@ -508,8 +492,45 @@ export function useBeachSearch() {
     return state.filteredBeaches.slice(0, 5);
   }, [state.filteredBeaches, state.selectedBeach, selectedBeachNearby]);
 
+  // The search states (#889): the place a query names, "Did you mean" when nothing
+  // matched, and loading or error until the whole catalogue has answered.
+  const trimmedSearch = state.searchQuery.trim();
+  const searchSettled =
+    trimmedSearch.length > 0
+    && hasLoadedAllBeaches
+    && state.resultsFromCatalog
+    && state.resultsQuery === trimmedSearch;
+  const searchPlace = useMemo<BeachSearchPlace | null>(
+    () => (searchSettled ? describeBeachSearchPlace(trimmedSearch, state.filteredBeaches) : null),
+    [searchSettled, state.filteredBeaches, trimmedSearch],
+  );
+  const filtersActive =
+    state.filters.beginnerFriendly || state.filters.breakTypes.size > 0 || state.activeRegion !== "ALL";
+  // The catalogue has the break, but a filter hides it: not a typo and not a missing place.
+  const searchHiddenByFilters = useMemo<boolean>(
+    () => searchSettled
+      && state.filteredBeaches.length === 0
+      && filtersActive
+      && matchWebBeaches(trimmedSearch, beaches).length > 0,
+    [beaches, filtersActive, searchSettled, state.filteredBeaches.length, trimmedSearch],
+  );
+  const searchSuggestion = useMemo<BeachSpellingSuggestion | null>(
+    () => (searchSettled && state.filteredBeaches.length === 0 && !searchHiddenByFilters
+      ? suggestBeachSpelling(trimmedSearch, beaches)
+      : null),
+    [beaches, searchHiddenByFilters, searchSettled, state.filteredBeaches.length, trimmedSearch],
+  );
+  const searchError = trimmedSearch.length > 0 && catalogFailed && !hasLoadedAllBeaches;
+  const searchPending = trimmedSearch.length > 0 && !searchSettled && !searchError;
+
   return {
     ...state,
+    searchPlace,
+    searchSuggestion,
+    searchHiddenByFilters,
+    searchPending,
+    searchError,
+    retrySearch: loadBeaches,
     beaches,
     loading,
     error,

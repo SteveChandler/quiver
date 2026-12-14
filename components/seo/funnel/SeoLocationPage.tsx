@@ -1,19 +1,15 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
-import { CamGrid } from "@/components/cams/cam-grid";
 import { BeginnerSessionDecision } from "@/components/beginner/beginner-session-decision";
 import { getBeginnerConditionsData } from "@/actions/beginner/beginner-actions";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
-import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import {
   getSeoFunnelInternalLinks,
   type SeoPageConfig,
 } from "@/lib/seo/funnel-pages";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
-import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
 import { IntentAppHandoffCta } from "@/components/intent/intent-app-handoff-cta";
-import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { BoardRecommendationCard } from "./BoardRecommendationCard";
 import { InternalLinkCluster } from "./InternalLinkCluster";
@@ -26,10 +22,7 @@ import { SurfDecisionCard } from "./SurfDecisionCard";
 
 interface SeoLocationPageProps {
   page: SeoPageConfig;
-  cameras?: CamBeachWithRegion[];
 }
-
-const CAM_PREVIEW_LIMIT = 6;
 
 const MAP_LINK = { label: "Explore nearby spots", href: "/map" };
 
@@ -38,60 +31,6 @@ interface BeginnerDecisionLink {
   guideSummary: string;
   referenceSpotName: string;
   stateSlug: string;
-}
-
-const FEATURED_CAMERA_TERMS_BY_SLUG: Record<string, string[]> = {
-  "san-diego": [
-    "ocean beach",
-    "tourmaline",
-    "pacific beach",
-    "crystal pier",
-    "blacks",
-    "scripps",
-  ],
-  "orange-county": [
-    "doheny",
-    "san onofre",
-    "san clemente",
-    "salt creek",
-    "huntington",
-    "newport",
-  ],
-  hawaii: [
-    "waikiki",
-    "honolulu",
-    "pipeline",
-    "waimea",
-    "north shore",
-    "hanalei",
-  ],
-  florida: ["cocoa", "new smyrna", "ponce", "satellite", "jacksonville"],
-};
-
-function getCameraPriority(
-  page: SeoPageConfig,
-  camera: CamBeachWithRegion,
-): number {
-  const terms = FEATURED_CAMERA_TERMS_BY_SLUG[page.slug] ?? [];
-  const haystack = `${camera.name} ${camera.city}`.toLowerCase();
-  const matchIndex = terms.findIndex((term) => haystack.includes(term));
-
-  return matchIndex === -1 ? Number.MAX_SAFE_INTEGER : matchIndex;
-}
-
-function getFeaturedCameras(
-  page: SeoPageConfig,
-  cameras: CamBeachWithRegion[],
-): CamBeachWithRegion[] {
-  return cameras
-    .map((camera, index) => ({ camera, index }))
-    .sort((a, b) => {
-      const priorityDelta =
-        getCameraPriority(page, a.camera) - getCameraPriority(page, b.camera);
-      return priorityDelta === 0 ? a.index - b.index : priorityDelta;
-    })
-    .slice(0, CAM_PREVIEW_LIMIT)
-    .map(({ camera }) => camera);
 }
 
 function extractLeadSentence(text: string): string {
@@ -127,20 +66,12 @@ function getBeginnerDecisionLink(page: SeoPageConfig): BeginnerDecisionLink | nu
   };
 }
 
-export async function SeoLocationPage({
-  page,
-  cameras = [],
-}: SeoLocationPageProps) {
+/** Funnel pages other than /surf-cams, which renders CamRegionPage. */
+export async function SeoLocationPage({ page }: SeoLocationPageProps) {
   const baseUrl = (
     process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app"
   ).replace(/\/$/, "");
   const pageUrl = `${baseUrl}${page.path}`;
-  const featuredCameras =
-    page.type === "surf-cams" ? getFeaturedCameras(page, cameras) : cameras;
-  const hiddenCameraCount = Math.max(
-    cameras.length - featuredCameras.length,
-    0,
-  );
   const internalLinks = getSeoFunnelInternalLinks(page);
   const boardSectionBody = page.sections[2]?.body ?? page.intro;
   const conditionsSectionBody = page.sections[1]?.body ?? "";
@@ -231,53 +162,6 @@ export async function SeoLocationPage({
               citySlug={page.slug}
             />
           </div>
-        ) : null}
-
-        {page.type === "surf-cams" ? (
-          <section aria-labelledby="cam-grid-heading" className="py-5">
-            <div className="mb-5">
-              <h2
-                id="cam-grid-heading"
-                className="font-heading text-2xl font-bold text-gray-900"
-              >
-                Live cameras in {page.locationName}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-gray-600">
-                Start with the highest-signal checks, then use the forecast
-                context before changing spots.
-              </p>
-            </div>
-            {featuredCameras.length > 0 ? (
-              <>
-                <CamGrid beaches={featuredCameras} />
-                {hiddenCameraCount > 0 ? (
-                  <p className="mt-4 text-sm leading-6 text-gray-600">
-                    {hiddenCameraCount} more regional cameras stay available in
-                    Quiver and on the map once you know which zone is worth a
-                    closer look.
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-800">
-                Live camera coverage is temporarily unavailable for this region.
-                Check Quiver for the freshest forecast read.
-              </div>
-            )}
-            <HideWhenInstallBarOwns>
-              <ContentPageAppHandoffCta
-                source={`content-surf-cams-${page.slug}`}
-                surface="surf_cams"
-                placement="after_cam_grid"
-                target={`surf-cams:${page.slug}`}
-                eyebrow={`${page.locationName} cams · next check`}
-                title="Cams checked. Is the next tide better?"
-                description={`The cams show right now. The app adds the ${page.locationName} forecast, tide, wind, and alerts, so you know when to check again.`}
-                ctaLabel="Check the forecast in the app"
-                className="mt-6"
-              />
-            </HideWhenInstallBarOwns>
-          </section>
         ) : null}
 
         <div className="grid gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">

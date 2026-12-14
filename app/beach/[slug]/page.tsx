@@ -41,10 +41,8 @@ export default async function BeachDetailBySlugPage(
 ) {
   const params = await props.params;
   const searchParams = props.searchParams ? await props.searchParams : {};
-  // Fetch beach data server-side using cached function
+  const beach = await getBeachBySlugOrId(params.slug);
   try {
-    const beach = await getBeachBySlugOrId(params.slug);
-
     if (!beach) {
       notFound();
     }
@@ -198,15 +196,7 @@ export async function generateMetadata(
   }
 ): Promise<Metadata> {
   const params = await props.params;
-  // Keep metadata generation side-effect free; don't depend on auth/session
-  // Uses cached function - deduped with page component in same render pass
-  let beach: Awaited<ReturnType<typeof getBeachBySlugOrId>>;
-  try {
-    beach = await getBeachBySlugOrId(params.slug);
-  } catch (error) {
-    console.error("Error generating beach metadata:", error);
-    return buildNoindexBeachMetadata(params.slug);
-  }
+  const beach = await getBeachBySlugOrId(params.slug);
 
   if (beach) {
     // Compute canonical path: prefer hierarchical URL, fallback to UUID path

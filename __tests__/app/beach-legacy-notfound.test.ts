@@ -16,7 +16,6 @@ import AppSpotHandoffPage from "@/app/app/spot/[slug]/page";
 import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import BeachDetailBySlugPage, { generateMetadata } from "@/app/beach/[slug]/page";
 import { notFound, permanentRedirect } from "next/navigation";
-import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 import { canShareLatestCountyRun } from "@/lib/recommendations/major-event-hold/read-scope";
 import { createPublicReadClient, createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
@@ -158,19 +157,6 @@ describe("legacy /beach/[slug] route", () => {
     expect(notFound).toHaveBeenCalled();
   });
 
-  it("returns a true 404 (NEXT_NOT_FOUND) when beach lookup errors", async () => {
-    (getBeachesBySlugFromDb as jest.Mock).mockRejectedValue(
-      new Error("lookup failed"),
-    );
-
-    await expect(
-      BeachDetailBySlugPage({ params: Promise.resolve({ slug: "lookup-error" }) })
-    ).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
-
-    expectConsoleErrors([/Error fetching beach:/]);
-    expect(notFound).toHaveBeenCalled();
-  });
-
   it("generateMetadata noindexes unknown legacy beach URLs", async () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: "does-not-exist" }),
@@ -184,19 +170,17 @@ describe("legacy /beach/[slug] route", () => {
     expect((metadata.robots as any)?.googleBot?.follow).toBe(false);
   });
 
-  it("generateMetadata noindexes lookup-error legacy beach URLs", async () => {
-    (getBeachesBySlugFromDb as jest.Mock).mockRejectedValue(
-      new Error("lookup failed"),
-    );
+  it.each([
+    ["page", BeachDetailBySlugPage],
+    ["metadata", generateMetadata],
+  ] as const)("propagates a failed slug lookup in the legacy %s", async (_name, render) => {
+    const message = "canceling statement due to statement timeout";
+    jest.mocked(getBeachesBySlugFromDb).mockResolvedValueOnce({ success: false, error: message });
 
-    const metadata = await generateMetadata({
+    await expect(render({
       params: Promise.resolve({ slug: "lookup-error" }),
-    });
-
-    expectConsoleErrors([/Error generating beach metadata:/]);
-    expect(metadata.title).toBe("Beach Not Found");
-    expect((metadata.robots as any)?.index).toBe(false);
-    expect((metadata.robots as any)?.follow).toBe(false);
+    })).rejects.toThrow(message);
+    expect(notFound).not.toHaveBeenCalled();
   });
 
   it("generateMetadata skips forecast-preview and noindexes redirecting legacy URLs", async () => {

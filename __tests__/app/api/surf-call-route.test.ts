@@ -1344,6 +1344,62 @@ describe("GET /api/surf/call", () => {
     expect(body.data.report.whySentence).not.toContain('your beginner');
   });
 
+  describe('waveHeightExceedsSkill', () => {
+    const beachId = '11111111-1111-4111-8111-111111111111';
+    const sizeVeto = {
+      verdict: 'no', decisionBasis: 'safety_override', reasonCode: 'wave_height_exceeds_skill',
+      candidateRejection: { gate: 'skill_gate', observed: { waveHeightFt: 5 }, allowed: { skill: 'beginner', minimumWaveHeightFt: 1, maximumWaveHeightFt: 4 } },
+      selection: null,
+    };
+
+    it('marks the report when the size limit made the skip, from the decision that writes the reason', async () => {
+      canonicalContext.decision = { ...canonicalContext.decision, ...sizeVeto };
+      mockBeachQuery({ id: beachId, name: 'Huntington Beach Pier', slug: 'huntington-beach-pier', lat: 33.655, lon: -118.005, timezone: 'America/Los_Angeles', deleted_at: null });
+
+      const response = await GET(new NextRequest(`http://localhost:3000/api/surf/call?beachId=${beachId}`));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.data.report.verdict).toBe('NO');
+      expect(body.data.report.whySentence).toBe('Forecast 5 ft exceeds the beginner safety range of 1-4 ft.');
+      expect(body.data.report.waveHeightExceedsSkill).toBe(true);
+    });
+
+    it('leaves the mark off a skip for another safety reason', async () => {
+      canonicalContext.decision = {
+        ...canonicalContext.decision,
+        verdict: 'no', decisionBasis: 'safety_override', reasonCode: 'beach_skill_exceeds_user',
+        candidateRejection: { gate: 'skill_gate', observed: { skill: 'advanced' }, allowed: { skill: 'beginner' } },
+        selection: null,
+      };
+      mockBeachQuery({ id: beachId, name: 'Huntington Beach Pier', slug: 'huntington-beach-pier', lat: 33.655, lon: -118.005, timezone: 'America/Los_Angeles', deleted_at: null });
+
+      const response = await GET(new NextRequest(`http://localhost:3000/api/surf/call?beachId=${beachId}`));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.data.report.verdict).toBe('NO');
+      expect(body.data.report).not.toHaveProperty('waveHeightExceedsSkill');
+    });
+
+    it('drops the mark when the beach is not eligible, because the reason no longer names the size', async () => {
+      canonicalContext.decision = { ...canonicalContext.decision, ...sizeVeto };
+      mockBeachQuery({
+        id: beachId, name: 'College Cove', slug: 'college-cove-ca', lat: 41.067, lon: -124.1517, timezone: 'America/Los_Angeles',
+        recommendation_eligible: false,
+        preference_model: { eligibility_reason: 'Trail closed.' },
+        deleted_at: null,
+      });
+
+      const response = await GET(new NextRequest(`http://localhost:3000/api/surf/call?beachId=${beachId}`));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.data.report.whySentence).toBe('Trail closed.');
+      expect(body.data.report).not.toHaveProperty('waveHeightExceedsSkill');
+    });
+  });
+
   it("uses a valid boardClass as exact-window explanation context", async () => {
     const beachId = "11111111-1111-4111-8111-111111111111";
     mockBeachQuery({
