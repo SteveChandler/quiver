@@ -54,7 +54,7 @@ export function BeachSearchAreaRow({ place, onSelect }: BeachSearchAreaRowProps)
  * - `stage`: the twilight stage and its navy cards (`bg-background`, and `bg-white` /
  *   `bg-gray-50`, which `.theme-retro-dark` paints navy) with the white-on-dark tiers.
  */
-export type BeachSearchTone = "paper" | "stage";
+type BeachSearchTone = "paper" | "stage";
 
 interface ToneClasses {
   /** Body text: the empty line, "Did you mean". */
