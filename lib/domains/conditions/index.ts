@@ -45,4 +45,5 @@ export type {
 
 
 } from './dominant-swell';
-export { pickDominantSwell, rowSwellPartitions } from './dominant-swell';
+export { pickDominantSwell, rowSwellPartitions, SWELL_PARTITION_COLUMNS } from './dominant-swell';
+export type { RowSwellPartitionFields } from './dominant-swell';

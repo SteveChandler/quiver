@@ -9,7 +9,7 @@ import {
 } from "@/lib/media/cam-thumbnail";
 import { getProxiedImageUrl } from "@/lib/utils/image-utils";
 
-interface CamPreviewImage {
+export interface CamPreviewImage {
   /** The preview to show now, or null when every candidate failed or none exists. */
   url: string | null;
   alt: string;
