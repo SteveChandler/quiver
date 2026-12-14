@@ -45,23 +45,6 @@ export async function saveHomeBeach(
   return { success: true };
 }
 
-export async function searchBeaches(query: string, limit: number = 10): Promise<BeachBasicInfo[]> {
-  const supabase = await createSupabaseServerClient();
-
-  const { data, error } = await supabase
-    .from('beaches')
-    .select('id, name, city, state, country')
-    .ilike('name', `%${query}%`)
-    .limit(limit);
-
-  if (error) {
-    console.error('Beach search error:', error);
-    return [];
-  }
-
-  return data || [];
-}
-
 export async function getNearbyBeaches(lat: number, lon: number, limit: number = 5): Promise<BeachBasicInfo[]> {
   const supabase = await createSupabaseServerClient();
 

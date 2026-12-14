@@ -35,8 +35,15 @@ interface BeachSearchResponse {
 // Mock the search utility function
 const mockSearchBeachesMultiple = jest.fn();
 
+const mockSearchExtras = jest.fn();
+
 jest.mock("@/lib/utils/beach-search-utils", () => ({
-  searchBeachesMultiple: (...args: unknown[]) => mockSearchBeachesMultiple(...args),
+  searchBeachCatalog: async (...args: unknown[]) => ({
+    beaches: await mockSearchBeachesMultiple(...args),
+    place: null,
+    suggestion: null,
+    ...mockSearchExtras(),
+  }),
 }));
 
 // Mock the middleware wrapper to pass through
@@ -66,6 +73,7 @@ describe("GET /api/beaches/search", () => {
 
     // Reset mock implementation
     mockSearchBeachesMultiple.mockReset();
+    mockSearchExtras.mockReset();
 
     // Import fresh route handler
     const route = await import("@/app/api/beaches/search/route");
@@ -544,6 +552,45 @@ describe("GET /api/beaches/search", () => {
         expect.any(Error)
       );
       expect(consoleErrorSpy).toHaveBeenCalledWith("API Error:", "Search failed");
+    });
+  });
+
+  describe("Place and spelling fields (#889)", () => {
+    it("adds place and suggestion beside data without changing data or meta", async () => {
+      mockSearchBeachesMultiple.mockResolvedValue([]);
+      mockSearchExtras.mockReturnValue({
+        suggestion: { text: "Stinson Beach", kind: "beach" },
+      });
+
+      const response = await GET(
+        createMockRequest("GET", "http://localhost:3000/api/beaches/search", {
+          searchParams: { query: "Stensin beach" },
+        })
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.data).toEqual([]);
+      expect(body.meta.total).toBe(0);
+      expect(body.place).toBeNull();
+      expect(body.suggestion).toEqual({ text: "Stinson Beach", kind: "beach" });
+    });
+
+    it("returns a place with the full match count", async () => {
+      mockSearchBeachesMultiple.mockResolvedValue([createMockBeach({ name: "Crystal Pier" })]);
+      mockSearchExtras.mockReturnValue({
+        place: { label: "San Diego, CA", kind: "town", count: 22 },
+      });
+
+      const response = await GET(
+        createMockRequest("GET", "http://localhost:3000/api/beaches/search", {
+          searchParams: { query: "San Diego" },
+        })
+      );
+      const body = await response.json();
+
+      expect(body.place).toEqual({ label: "San Diego, CA", kind: "town", count: 22 });
+      expect(body.suggestion).toBeNull();
     });
   });
 
