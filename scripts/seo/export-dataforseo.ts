@@ -35,6 +35,7 @@ import type {
 } from "../../lib/seo/agent-workflow/dataforseo-export";
 import { loadSeoEnv } from "./load-env";
 import { fetchWithRetry } from "./resilient-fetch";
+import { chunk as chunkArray } from "../../lib/utils/chunk";
 import { isRecord } from "../../lib/utils/guards";
 
 loadSeoEnv();
@@ -747,14 +748,6 @@ function normalizeWatchlistMode(value: string | undefined | null): DataForSeoWat
 function numberFromEnv(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function chunkArray<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
 }
 
 async function requestDataForSeo(

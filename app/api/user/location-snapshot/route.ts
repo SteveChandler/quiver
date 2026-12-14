@@ -7,6 +7,7 @@ import {
   withAuth,
   type AuthenticatedContext,
 } from "@/lib/middleware/api-wrappers";
+import { privateNoStore } from "@/lib/middleware/api-wrappers/cache-wrappers";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { findTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
 
@@ -24,11 +25,6 @@ const LocationSnapshotSchema = z.object({
 
 function roundCoordinate(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function privateNoStore(response: NextResponse): NextResponse {
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
 }
 
 async function postLocationSnapshot(

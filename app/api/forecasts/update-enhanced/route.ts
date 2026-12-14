@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import {
   createErrorResponse,
   createSuccessResponse,
+  NO_STORE_CACHE_CONTROL,
   withAuth,
   withAdminAuth,
   type OptionalAuthContext,
@@ -16,10 +17,8 @@ import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-d
 import { applyTrustedForecastServing } from "@/lib/services/forecast/trusted-forecast-serving";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
-const PRIVATE_NO_STORE = "private, no-store, no-cache, must-revalidate";
-
 function privateNoStore<T extends Response>(response: T): T {
-  response.headers.set("Cache-Control", PRIVATE_NO_STORE);
+  response.headers.set("Cache-Control", NO_STORE_CACHE_CONTROL);
   return response;
 }
 
