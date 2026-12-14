@@ -22,6 +22,13 @@ import {
   X,
 } from "lucide-react";
 import type { Beach } from "@/types/database";
+import type { BeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import type { BeachSearchPlace } from "@/lib/beach-search/beach-search-match";
+import {
+  BeachSearchAreaRow,
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+} from "@/components/beach-search/beach-search-states";
 
 interface MapToolbarProps {
   searchQuery: string;
@@ -41,6 +48,15 @@ interface MapToolbarProps {
   fieldGuideVisible?: boolean;
   fieldGuideTriggerRef?: RefObject<HTMLButtonElement | null>;
   onOpenFieldGuide?: () => void;
+  /** The shared search states (#889); without it the toolbar lists results only. */
+  searchOutcome?: BeachSearchOutcome;
+  /** False while a picked beach owns the map, so the states stay closed as the list does. */
+  showSearchStates?: boolean;
+  searchPlace?: BeachSearchPlace | null;
+  onPlaceSelect?: () => void;
+  onRetrySearch?: () => void;
+  /** The catalogue has the break, but the active filters hide it. */
+  searchHiddenByFilters?: boolean;
 }
 
 const BREAK_TYPE_FILTERS = [
@@ -81,6 +97,12 @@ export function MapToolbar({
   fieldGuideVisible = false,
   fieldGuideTriggerRef,
   onOpenFieldGuide,
+  searchOutcome,
+  showSearchStates = true,
+  searchPlace = null,
+  onPlaceSelect,
+  onRetrySearch,
+  searchHiddenByFilters = false,
 }: MapToolbarProps) {
   const suggestionsListId = useId();
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
@@ -89,6 +111,15 @@ export function MapToolbar({
     !suggestionsDismissed &&
     searchQuery.trim().length > 0 &&
     suggestions.length > 0;
+  const searchViewState = searchOutcome?.viewState ?? "idle";
+  const showStatePanel =
+    !suggestionsDismissed &&
+    showSearchStates &&
+    searchViewState !== "idle" &&
+    searchViewState !== "results";
+  const showPlaceRow = showSuggestions && searchPlace !== null && onPlaceSelect !== undefined;
+  const showCorrection = showSuggestions && (searchOutcome?.correctedFrom ?? null) !== null;
+  const showDropdown = showSuggestions || showStatePanel;
   const activeSuggestion =
     activeSuggestionIndex >= 0 ? suggestions[activeSuggestionIndex] : undefined;
 
@@ -106,7 +137,16 @@ export function MapToolbar({
 
     setSuggestionsDismissed(true);
     setActiveSuggestionIndex(-1);
+    searchOutcome?.markPicked();
     onSuggestionSelect(suggestion);
+  };
+
+  const selectPlace = (): void => {
+    if (!onPlaceSelect) return;
+    setSuggestionsDismissed(true);
+    setActiveSuggestionIndex(-1);
+    searchOutcome?.markPicked();
+    onPlaceSelect();
   };
 
   return (
@@ -141,7 +181,10 @@ export function MapToolbar({
                   : undefined
               }
               value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
+              onChange={(event) => {
+                searchOutcome?.clearCorrection();
+                onSearchChange(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown" && showSuggestions) {
                   event.preventDefault();
@@ -190,12 +233,26 @@ export function MapToolbar({
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
-            {showSuggestions && (
+            {showDropdown && (
+              <div
+                data-testid="map-search-dropdown"
+                className="absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-[9px_4px_10px_5px] border-2 border-[#11100D] bg-[#F5EEDC] text-[#11100D] shadow-[3px_4px_0_rgba(17,16,13,0.28)]"
+              >
+              {showCorrection && searchOutcome && (
+                <BeachSearchCorrectionLine tone="paper" outcome={searchOutcome} shownText={searchQuery} />
+              )}
+              {showPlaceRow && searchPlace && (
+                <div className="px-1 pt-1">
+                  <p className="px-2 pb-1 pt-1 text-xs font-bold text-[#4A463C]">Places</p>
+                  <BeachSearchAreaRow place={searchPlace} onSelect={selectPlace} />
+                  <p className="px-2 pb-1 pt-2 text-xs font-bold text-[#4A463C]">Surf Spots</p>
+                </div>
+              )}
+              {showSuggestions && (
               <div
                 id={suggestionsListId}
                 role="listbox"
                 data-testid="map-search-suggestions"
-                className="absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-[9px_4px_10px_5px] border-2 border-[#11100D] bg-[#F5EEDC] text-[#11100D] shadow-[3px_4px_0_rgba(17,16,13,0.28)]"
               >
                 {suggestions.map((beach, index) => {
                   const location = [beach.city, beach.state]
@@ -221,6 +278,18 @@ export function MapToolbar({
                     </button>
                   );
                 })}
+              </div>
+              )}
+              {showStatePanel && searchOutcome && (
+                <BeachSearchStatePanel
+                  tone="paper"
+                  outcome={searchOutcome}
+                  query={searchQuery}
+                  onRetry={() => onRetrySearch?.()}
+                  hiddenByFilters={searchHiddenByFilters}
+                  testIdPrefix="map-search"
+                />
+              )}
               </div>
             )}
           </div>

@@ -63,27 +63,3 @@ export const BEACH_ALIASES: Record<string, string> = {
   'jacks': '38th avenue santa cruz',
   'jacks santa cruz': '38th avenue santa cruz',
 };
-
-/**
- * Expand search query with common aliases
- * 
- * Examples:
- *   "blacks" → ["blacks", "blacks beach"]
- *   "pb" → ["pb", "pacific beach"]
- *   "ocean beach" → ["ocean beach"]
- * 
- * @param query - Search query to expand
- * @returns Array of search variants (original + alias if exists)
- */
-export function expandSearchWithAliases(query: string): string[] {
-  const normalized = normalizeSearchText(query);
-  // A search area can include breaks in neighboring towns. Keep their real cities.
-  const area = normalized.replace(/(?:,\s*|\s+)ca$/, "");
-  if (area === "fort bragg") {
-    return [normalized, "virgin creek beach", "pudding creek beach", "caspar beach", "ward avenue beach"];
-  }
-  if (area === "eureka") return [normalized, POWER_POLES, "mad river beach", SAMOA_DUNES];
-  if (area === "north jetty") return [normalized, SAMOA_DUNES];
-  const expansion = Object.hasOwn(BEACH_ALIASES, normalized) ? BEACH_ALIASES[normalized] : null;
-  return expansion ? [normalized, expansion] : [normalized];
-}
