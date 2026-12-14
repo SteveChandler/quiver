@@ -14,6 +14,7 @@ import {
 } from "@/lib/notifications/copy/daily-call-body";
 import { formatClock12, LIGHT_WIND_MPH } from "@/lib/notifications/copy/daily-call-copy";
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
+import { parseFiniteNumberOrNull as numberOf } from "@/lib/utils/number-parsing";
 
 /**
  * The fair-day Daily Call body (DAILY_CALL_FAIR_DAY_ENABLED): decent, not great. It reuses the v2
@@ -133,11 +134,6 @@ const PART_CONFLICTS: Readonly<Record<string, string>> = {
   "v-good-enough": "c-good-enough",
   "v-get-a-few": "c-get-a-few",
 };
-
-function numberOf(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 function driver(window: DailyCallBodyInput["window"], edge: "start" | "end"): WindowDriver | undefined {
   return window.drivers.find((value) => value.edge === edge);
