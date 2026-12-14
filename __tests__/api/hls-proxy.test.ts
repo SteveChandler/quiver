@@ -17,6 +17,7 @@
  */
 
 import { NextRequest } from "next/server";
+import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 
 // =============================================================================
 // MOCK SETUP
@@ -152,7 +153,7 @@ describe("HLS Proxy Route", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it("should forward Referer header for surfline CDN", async () => {
+    it("keeps the Surfline Referer alongside shared segment headers", async () => {
       mockUpstreamResponse("segment-data");
 
       const request = createRequest(
@@ -166,7 +167,10 @@ describe("HLS Proxy Route", () => {
       await GET(request, context);
 
       const fetchCall = mockFetch.mock.calls[0];
-      expect(fetchCall[1].headers.Referer).toBe("https://www.surfline.com/");
+      expect(fetchCall[1].headers).toEqual({
+        ...CAM_MEDIA_HEADERS,
+        Referer: "https://www.surfline.com/",
+      });
     });
   });
 
@@ -844,7 +848,12 @@ describe("HLS Proxy Route", () => {
       expect(upstreamUrl.origin + upstreamUrl.pathname).toBe("https://hls.cdn-surfline.com/hls/hosb1/stream.stream/playlist.m3u8");
       expect(upstreamUrl.searchParams.get("t")).toBe("abc123");
       expect(upstreamUrl.searchParams.get("e")).toBe("9999999999");
-      expect(upstreamUrl.searchParams.get("_quiver_live")).toBeNull();
+      expect(upstreamUrl.search).toBe("?t=abc123&e=9999999999");
+      expect(fetchCall[1]).toMatchObject({
+        headers: { ...CAM_MEDIA_HEADERS, "Cache-Control": "no-cache" },
+        cache: "no-store",
+        redirect: "error",
+      });
     });
 
     it("should not append query string when none is present (Surfline regression)", async () => {
