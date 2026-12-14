@@ -11,6 +11,7 @@ import {
   type DuplicateCandidate,
   type ExistingStation,
 } from "./catalogue";
+import { chunk } from "@/lib/utils/chunk";
 import { hasWaveValue } from "./ndbc/parsers";
 import { selectAllPages } from "./paging";
 import type {
@@ -38,12 +39,6 @@ const MIN_LIST_RATIO_FOR_DEACTIVATION = 0.8;
 /** Up to this many stations may go even when the list shrank below the ratio (small sources). */
 const MAX_UNGUARDED_DEACTIVATIONS = 2;
 const HISTORY_QUEUE_FETCH_LIMIT = 1000;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
 
 function isFuture(obs: SourceObservation, nowMs: number): boolean {
   return Date.parse(obs.observedAt) > nowMs + MAX_FUTURE_MS;

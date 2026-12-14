@@ -10,6 +10,7 @@ import {
   type CustomSpotAnchorAuditCustomSpot,
   type CustomSpotAnchorAuditForecast,
 } from "../lib/services/forecast/custom-spot-anchor-audit";
+import { chunk } from "../lib/utils/chunk";
 
 loadEnv({ path: path.resolve(process.cwd(), ".env") });
 loadEnv({ path: path.resolve(process.cwd(), ".env.local"), override: true });
@@ -255,14 +256,6 @@ async function fetchForecasts(
     rows.push(...page);
     if (page.length < PAGE_SIZE) return rows;
   }
-}
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
 }
 
 async function fetchProfiles(

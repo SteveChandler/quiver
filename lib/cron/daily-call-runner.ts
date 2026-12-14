@@ -98,6 +98,7 @@ import {
   swellPhrase,
   windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
+import { parseFiniteNumberOrNull as numberValue } from "@/lib/utils/number-parsing";
 
 const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -398,11 +399,6 @@ export function buildComparisonLine(
     { forecast: winnerForecast, minutes: winner.window.minutes },
     { forecast: homeForecast, minutes: home.window.minutes, name: notificationBeachName(home.pool.beach) },
   );
-}
-
-function numberValue(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /** A missing wind is unknown, never "0mph". */

@@ -5,15 +5,11 @@ import {
   withRateLimit,
   type AuthenticatedContext,
 } from '@/lib/middleware/api-wrappers';
+import { privateNoStore } from '@/lib/middleware/api-wrappers/cache-wrappers';
 import { buildWeekendScoutRanking } from '@/lib/services/discovery/weekend-scout';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
-
-function privateNoStore(response: NextResponse): NextResponse {
-  response.headers.set('Cache-Control', 'private, no-store');
-  return response;
-}
 
 async function weekendScoutHandler(
   _request: NextRequest,
