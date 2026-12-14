@@ -30,7 +30,7 @@ class UncacheableCityEditorial extends Error {
   }
 }
 
-export interface CityEditorialRead {
+interface CityEditorialRead {
   editorial: CityEditorialContent | null;
   /** The lookup failed, so a missing row is unknown rather than absent. */
   readFailed: boolean;

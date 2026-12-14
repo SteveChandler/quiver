@@ -1,11 +1,10 @@
 /**
  * One beach search matcher for every search surface. Pure and dependency-free.
  *
- * Mirror of quiver-native `src/lib/beach-search-match.ts`: keep the two files identical
- * below this comment, and keep the fixtures identical too (web
- * `__tests__/lib/beach-search/fixtures/beach-search-cases.json`, native
- * `src/lib/__tests__/fixtures/beach-search-cases.json`), so both apps give the same
- * breaks in the same order, the same place and the same suggestion.
+ * Keep the matching logic identical to quiver-native `src/lib/beach-search-match.ts`.
+ * Both apps use identical fixtures to check break order, place and suggestion.
+ * Web uses `__tests__/lib/beach-search/fixtures/beach-search-cases.json`.
+ * Native uses `src/lib/__tests__/fixtures/beach-search-cases.json`.
  *
  * Rules, in rank order: exact name, name prefix, word prefix, name contains, a place
  * alias that lists the beach (Leucadia), town ("San Diego", "San Diego, CA"), region
@@ -22,12 +21,12 @@ export interface BeachSearchCandidate {
   lon?: number | null;
 }
 
-export interface BeachSearchPoint {
+interface BeachSearchPoint {
   lat: number;
   lon: number;
 }
 
-export interface BeachPlaceAlias {
+interface BeachPlaceAlias {
   /** Shown above the breaks: "Leucadia, Encinitas, CA". */
   label: string;
   /** Two-letter state; "Leucadia, CA" reaches the alias, "Leucadia, TX" does not. */
@@ -40,7 +39,7 @@ export interface BeachPlaceAlias {
  * Neighbourhoods and towns the catalogue does not carry as a city. Each lists every break
  * in the place, so a picker offers all of them and the surfer picks one.
  */
-export const BEACH_PLACE_ALIASES: Readonly<Record<string, BeachPlaceAlias>> = {
+const BEACH_PLACE_ALIASES: Readonly<Record<string, BeachPlaceAlias>> = {
   leucadia: {
     label: 'Leucadia, Encinitas, CA',
     state: 'CA',
@@ -65,7 +64,7 @@ function findBeachNameExpansion(query: string): readonly string[] | null {
 }
 
 /** The extra break names a query stands for: a place's breaks, or an older name lookup. */
-export function beachSearchExtraNames(query: string): readonly string[] {
+function beachSearchExtraNames(query: string): readonly string[] {
   return findBeachPlaceAlias(query)?.beachNames ?? findBeachNameExpansion(query) ?? [];
 }
 
@@ -364,7 +363,7 @@ export type BeachSearchViewState =
   | 'no_coverage'
   | 'no_match';
 
-export interface BeachSearchViewInput {
+interface BeachSearchViewInput {
   query: string;
   isLoading: boolean;
   isError: boolean;

@@ -1,4 +1,5 @@
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { NextRequest, NextResponse } from "next/server";
 import { withRateLimit } from "@/lib/middleware/api-wrappers";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -120,8 +121,7 @@ async function hlsProxyHandler(
   try {
     const upstream = await fetch(targetUrl, {
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        ...CAM_MEDIA_HEADERS,
         ...hostConfig,
         ...(isManifest ? { "Cache-Control": "no-cache" } : {}),
         // Forward range requests for partial segment loads
