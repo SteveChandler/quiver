@@ -3,21 +3,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
+import { getCameraViewLabel, isVerifiedLivePlayback } from "@/lib/media/cam-directory";
 import {
   CAM_CARD_FALLBACK_IMAGE_URL,
   getDisplayCamThumbnailUrls,
+  LONG_BEACH_NY_PHOTO,
 } from "@/lib/media/cam-thumbnail";
 import { getProxiedImageUrl } from "@/lib/utils/image-utils";
 
-export interface CamPreviewImage {
+interface CamPreviewImage {
   /** The preview to show now, or null when every candidate failed or none exists. */
   url: string | null;
   alt: string;
+  credit: string | null;
+  viewLabel?: string;
+  label: "Beach photo" | "Camera still" | "Live" | "Surf cam";
   imageRef: RefObject<HTMLImageElement | null>;
   onError: () => void;
 }
 
-type CamPreviewBeach = Pick<CamBeachWithRegion, "name" | "camera_url" | "thumbnail_url" | "photo_url">;
+type CamPreviewBeach = Pick<CamBeachWithRegion, "name" | "camera_url" | "thumbnail_url" | "photo_url" | "playback">;
 
 /** The cam card preview chain: cam thumbnails, then the beach photo, then nothing. */
 export function useCamPreviewImage(beach: CamPreviewBeach): CamPreviewImage {
@@ -31,22 +36,14 @@ export function useCamPreviewImage(beach: CamPreviewBeach): CamPreviewImage {
       }).filter((url) => url !== CAM_CARD_FALLBACK_IMAGE_URL),
     [beach.camera_url, beach.thumbnail_url, fallbackImageUrl],
   );
-  const [thumbnailIndex, setThumbnailIndex] = useState(0);
-  const [imgError, setImgError] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
   const imageRef = useRef<HTMLImageElement | null>(null);
-  const thumbnailUrl = thumbnailUrls[thumbnailIndex] ?? null;
   const photoUrl = fallbackImageUrl ? getProxiedImageUrl(fallbackImageUrl) : null;
-  const url = thumbnailUrl && !imgError ? thumbnailUrl : null;
+  const url = thumbnailUrls.find((candidate) => !failed.includes(candidate)) ?? null;
 
   const onError = useCallback((): void => {
-    const nextIndex = thumbnailIndex + 1;
-    if (nextIndex < thumbnailUrls.length) {
-      setThumbnailIndex(nextIndex);
-      return;
-    }
-
-    setImgError(true);
-  }, [thumbnailIndex, thumbnailUrls.length]);
+    if (url) setFailed((urls) => urls.includes(url) ? urls : [...urls, url]);
+  }, [url]);
 
   // An image that failed before hydration never fires onError.
   useEffect(() => {
@@ -58,9 +55,16 @@ export function useCamPreviewImage(beach: CamPreviewBeach): CamPreviewImage {
     onError();
   }, [onError, url]);
 
+  const label = url && url === photoUrl ? "Beach photo"
+    : url?.includes("/storage/v1/object/public/cam-thumbnails/") ? "Camera still"
+    : isVerifiedLivePlayback(beach.playback) ? "Live"
+    : "Surf cam";
   return {
     url,
-    alt: url === photoUrl ? `${beach.name} beach photo` : `${beach.name} live camera`,
+    label,
+    viewLabel: getCameraViewLabel(beach.camera_url),
+    credit: url === LONG_BEACH_NY_PHOTO ? "Howard N2GOT · CC BY 2.0" : null,
+    alt: label === "Beach photo" ? `${beach.name} beach photo` : `${beach.name} camera preview`,
     imageRef,
     onError,
   };

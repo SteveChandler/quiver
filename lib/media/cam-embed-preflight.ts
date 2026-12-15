@@ -1,6 +1,8 @@
 import { unstable_cache } from "next/cache";
 
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { getYouTubeVideoId } from "@/lib/media/cam-thumbnail";
+import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import {
   buildCamEmbed,
   getCamPlaybackState,
@@ -17,8 +19,7 @@ const PREFLIGHT_TIMEOUT_MS = 1500;
 const PREFLIGHT_REVALIDATE_SECONDS = 3600;
 const SURFLINE_HLS_HOST = "hls.cdn-surfline.com";
 const SURFLINE_HEALTH_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+  ...CAM_MEDIA_HEADERS,
   Referer: "https://www.surfline.com/",
 };
 
@@ -86,6 +87,7 @@ async function preflightCamEmbed(
   try {
     const head = await globalThis.fetch(cameraUrl, {
       method: "HEAD",
+      headers: CAM_MEDIA_HEADERS,
       redirect: "manual",
       signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
     });
@@ -106,22 +108,56 @@ async function preflightCamEmbed(
   }
 }
 
+type BroadcastStatus = "live" | "offline" | "unknown";
+
+// A YouTube poster and an oEmbed response can outlive the stream by months.
+// Only a successful videos.list response can establish that a broadcast ended.
+async function checkYouTubeBroadcast(videoId: string): Promise<BroadcastStatus> {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key || !/^[\w-]{11}$/.test(videoId)) return "unknown";
+  try {
+    const params = new URLSearchParams({
+      id: videoId,
+      part: "liveStreamingDetails",
+      fields: "items(id,liveStreamingDetails(actualStartTime,actualEndTime))",
+    });
+    const response = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`, {
+      headers: { "X-Goog-Api-Key": key },
+      redirect: "error",
+      signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
+    });
+    if (!response.ok) return "unknown";
+    const { items } = await response.json();
+    if (!Array.isArray(items)) return "unknown";
+    if (!items.length) return "offline";
+    if (items[0]?.id !== videoId) return "unknown";
+    const broadcast = items[0].liveStreamingDetails;
+    return broadcast?.actualStartTime && !broadcast.actualEndTime ? "live" : "offline";
+  } catch {
+    // A temporary API failure is not evidence that the camera is offline.
+    return "unknown";
+  }
+}
+
 interface CamPreflightResult extends CamEmbedPreflight {
+  youtube: BroadcastStatus | null;
   /** null when the camera is not a Surfline HLS stream. */
   surflineHls: SurflineHlsHealth | null;
 }
 
 async function runCamPreflight(cameraUrl: string): Promise<CamPreflightResult> {
+  const videoId = getYouTubeVideoId(cameraUrl);
+  const youtube = videoId ? await checkYouTubeBroadcast(videoId) : null;
   const surflineHls = isSurflineHlsUrl(cameraUrl) ? await checkSurflineHls(cameraUrl) : null;
   const preflight = await preflightCamEmbed(cameraUrl, buildCamEmbed(cameraUrl));
-  return { surflineHls, ...preflight };
+  return { surflineHls, youtube, ...preflight };
 }
 
 /**
  * One stored answer per camera URL, read by GET /api/beaches/[id]/sources and
  * by the cam directory, so a card and the page it opens always agree.
  */
-export const getCamPreflight = unstable_cache(runCamPreflight, ["cam-embed-preflight-v1"], {
+export const getCamPreflight = unstable_cache(runCamPreflight, ["cam-embed-preflight-v2"], {
   revalidate: PREFLIGHT_REVALIDATE_SECONDS,
 });
 
@@ -129,10 +165,13 @@ export function playbackFromPreflight(
   cameraUrl: string,
   preflight: CamPreflightResult,
 ): CamPlaybackState {
-  if (preflight.surflineHls === "down" || preflight.redirectsToBlockedProvider) {
+  if (preflight.surflineHls === "down" || preflight.redirectsToBlockedProvider || preflight.youtube === "offline") {
     return { kind: "none" };
   }
-  return getCamPlaybackState(buildCamEmbed(cameraUrl), preflight.embedAllowed);
+  const state = getCamPlaybackState(buildCamEmbed(cameraUrl), preflight.embedAllowed);
+  return state.kind === "inline" && preflight.youtube === "live"
+    ? { kind: "inline", verifiedLive: true }
+    : state;
 }
 
 /** The playback the web beach page will give for this camera. */

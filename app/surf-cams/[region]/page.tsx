@@ -57,7 +57,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
           : `${camRegion.name} Surf Cams`,
       description:
         camCount > 0
-          ? `Watch ${camCount} live surf cams in ${camRegion.name}. ${camRegion.description}`
+          ? `Browse ${camCount} surf cams in ${camRegion.name}. ${camRegion.description}`
           : `${camRegion.name} surf cams and beach forecasts. ${camRegion.description}`,
       path: `/surf-cams/${region}`,
       image: `/api/og/cams?region=${encodeURIComponent(region)}&name=${encodeURIComponent(camRegion.name)}`,

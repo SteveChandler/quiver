@@ -21,6 +21,12 @@ export function withNoStore(handler: RouteHandler): RouteHandler {
   };
 }
 
+/** Sets exactly `Cache-Control: private, no-store` on a response. */
+export function privateNoStore<T extends Response>(response: T): T {
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 /**
  * Bare `no-store`, kept for the Apple recovery and recommendation-hold routes
  * whose wire contract predates NO_STORE_CACHE_CONTROL. Do not swap them onto

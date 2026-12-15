@@ -16,6 +16,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
+import { chunk } from "../lib/utils/chunk";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -240,12 +241,6 @@ function isGateFailure(gate: FrictionGate, event: EventRow): boolean {
 function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return value as Record<string, unknown>;
-}
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
 }
 
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;

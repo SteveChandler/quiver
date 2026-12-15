@@ -4,6 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useBeachAutocomplete } from "@/hooks/use-beach-autocomplete";
 import type { ClientBeach } from "@/lib/data/client";
 import type { Beach } from "@/types/database";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import {
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+  placePickerHeader,
+} from "@/components/beach-search/beach-search-states";
 
 export function BeachSelector({
   onBeachSelected,
@@ -18,10 +24,22 @@ export function BeachSelector({
   const previousInitialValue = useRef(initialValue);
   const [selectedName, setSelectedName] = useState(initialValue ?? "");
   const {
-    query, debouncedQuery, suggestions, loading, error, isOpen, setIsOpen,
-    setQuery, clearSearch,
+    query, debouncedQuery, suggestions, place, spellingSuggestion, loading, error, retry,
+    isOpen, setIsOpen, setQuery, clearSearch,
   } = useBeachAutocomplete({ minQueryLength: 1, maxResults: 20 });
   const pending = loading || debouncedQuery !== query;
+  const hasResults = !pending && !error && suggestions.length > 0;
+  // The shared states start at 2 letters: below that, only results open the dropdown.
+  const showDropdown = isOpen && Boolean(query) && (query.trim().length >= 2 || hasResults);
+  const searchOutcome = useBeachSearchOutcome({
+    source: "beach_selector",
+    query: debouncedQuery,
+    isLoading: pending,
+    isError: Boolean(error),
+    resultCount: suggestions.length,
+    suggestion: spellingSuggestion,
+    setQuery,
+  });
 
   useEffect(() => {
     if (previousInitialValue.current === initialValue) return;
@@ -33,6 +51,7 @@ export function BeachSelector({
 
   const selectBeach = (beach: Beach): void => {
     // A committed label must not trigger a second search.
+    searchOutcome.markPicked();
     clearSearch();
     setSelectedName(beach.name);
     onBeachSelected({
@@ -44,6 +63,7 @@ export function BeachSelector({
   };
 
   const typeName = (value: string): void => {
+    searchOutcome.clearCorrection();
     if (value) setQuery(value);
     else clearSearch();
     setSelectedName("");
@@ -83,32 +103,40 @@ export function BeachSelector({
           <span aria-hidden="true">×</span>
         </button>
       )}
-      {isOpen && query && (
-        <ul className="absolute top-full left-0 right-0 z-50 mt-1 border rounded bg-white shadow-lg max-h-60 overflow-auto">
-          {pending ? (
-            <li className="p-2 text-sm text-gray-500">Searching...</li>
-          ) : error ? (
-            <li role="alert" className="p-2 text-sm text-gray-500">Beach search failed. Try again.</li>
-          ) : suggestions.length ? (
-            suggestions.map((beach) => (
-              <li key={beach.id}>
-                <button
-                  type="button"
-                  className="w-full p-2 text-left hover:bg-gray-100 focus-ring"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => selectBeach(beach)}
-                >
-                  {beach.name}
-                  <span className="block text-sm text-gray-600">
-                    {[beach.city, beach.state].filter(Boolean).join(", ")}
-                  </span>
-                </button>
-              </li>
-            ))
+      {showDropdown && (
+        <div className="absolute top-full left-0 right-0 z-50 mt-1 border rounded bg-white shadow-lg max-h-60 overflow-auto">
+          <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
+          {hasResults ? (
+            <ul aria-label={place ? placePickerHeader(place) : "Beaches"}>
+              {place ? (
+                <li className="px-2 pt-2 text-xs font-bold text-gray-600">{placePickerHeader(place)}</li>
+              ) : null}
+              {suggestions.map((beach) => (
+                <li key={beach.id}>
+                  <button
+                    type="button"
+                    className="w-full p-2 text-left hover:bg-gray-100 focus-ring"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => selectBeach(beach)}
+                  >
+                    {beach.name}
+                    <span className="block text-sm text-gray-600">
+                      {[beach.city, beach.state].filter(Boolean).join(", ")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <li className="p-2 text-sm text-gray-500">No beaches found</li>
+            <BeachSearchStatePanel
+              tone="stage"
+              outcome={searchOutcome}
+              query={debouncedQuery}
+              onRetry={() => void retry()}
+              testIdPrefix="beach-selector"
+            />
           )}
-        </ul>
+        </div>
       )}
     </div>
   );

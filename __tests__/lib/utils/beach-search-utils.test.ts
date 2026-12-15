@@ -1,6 +1,7 @@
-import {
-  searchBeachesMultiple,
-} from "@/lib/utils/beach-search-utils";
+import { searchBeachCatalog } from "@/lib/utils/beach-search-utils";
+import type { Beach } from "@/types/database";
+// Identical to quiver-native src/lib/__tests__/fixtures/beach-search-cases.json.
+import sharedCases from "../beach-search/fixtures/beach-search-cases.json";
 import { normalizeSearchText } from "@/lib/utils/text-normalization";
 import { beachesSearchFixture, makeBeach } from "../../fixtures/beach-search-fixtures";
 
@@ -11,6 +12,10 @@ jest.mock("@/lib/services/beach-query-service", () => ({
 import { getBeachesFromDb } from "@/lib/services/beach-query-service";
 
 const getBeachesMock = getBeachesFromDb as unknown as jest.Mock;
+
+async function searchBeachesMultiple(query: string): Promise<Beach[]> {
+  return (await searchBeachCatalog(query)).beaches;
+}
 
 describe("beach-search-utils", () => {
   const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -55,19 +60,20 @@ describe("beach-search-utils", () => {
   });
 
   describe("searchBeachesMultiple", () => {
-    it("returns empty array when getBeachesFromDb fails", async () => {
+    it("throws when getBeachesFromDb fails, so a failure never reads as no match", async () => {
       getBeachesMock.mockResolvedValue({
         success: false,
         data: null,
         error: "boom",
       });
 
-      await expect(searchBeachesMultiple("blacks")).resolves.toEqual([]);
+      await expect(searchBeachesMultiple("blacks")).rejects.toThrow("boom");
     });
 
-    it("returns empty array when getBeachesFromDb throws", async () => {
-      getBeachesMock.mockRejectedValue(new Error("boom"));
-      await expect(searchBeachesMultiple("blacks")).resolves.toEqual([]);
+    it("passes a thrown catalog error through unchanged", async () => {
+      const failure = new TypeError("socket hang up");
+      getBeachesMock.mockRejectedValue(failure);
+      await expect(searchBeachesMultiple("blacks")).rejects.toBe(failure);
     });
 
     it("orders matches by strategy priority + scorer tie-breaks (exact beats substring/word)", async () => {
@@ -149,4 +155,20 @@ describe("beach-search-utils", () => {
     });
   });
 
+  describe("shared cases with quiver-native (#889)", () => {
+    const catalog = sharedCases.catalog.map((row) =>
+      makeBeach({ ...row, slug: row.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") }),
+    );
+
+    it.each(sharedCases.cases.map((c) => [c.query, c] as const))(
+      "gives native's breaks, place and suggestion for %j",
+      async (_query, c) => {
+        getBeachesMock.mockResolvedValue({ success: true, data: catalog, error: null });
+        const result = await searchBeachCatalog(c.query);
+        expect(result.beaches.map((beach) => beach.name)).toEqual(c.names);
+        expect(result.place).toEqual(c.place);
+        expect(result.suggestion).toEqual(c.suggestion);
+      },
+    );
+  });
 });

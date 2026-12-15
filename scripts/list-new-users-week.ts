@@ -12,6 +12,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
+import { chunk } from "../lib/utils/chunk";
 import path from "node:path";
 
 config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -143,12 +144,6 @@ function toGreeting(displayName: string | null): string | null {
   if (first === first.toUpperCase() && first.length <= 3) return null;
 
   return first.charAt(0).toUpperCase() + first.slice(1);
-}
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
