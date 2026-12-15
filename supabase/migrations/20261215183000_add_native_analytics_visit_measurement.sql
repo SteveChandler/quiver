@@ -1,5 +1,6 @@
 -- First-party native visit telemetry, disabled until the owner activates it.
 -- No changes to user_events, campaign attribution, entitlement, or senders.
+-- The only change to an existing object is one AFTER UPDATE trigger on profiles.deleted_at.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.native_analytics_visit_control (
@@ -83,6 +84,12 @@ BEGIN
       OR p_foreground_ms IS NOT NULL OR p_sequence IS NOT NULL OR p_action IS NOT NULL THEN
       RETURN 'invalid';
     END IF;
+    -- A phone opens a few visits a day. The cap stops one account from filling the table.
+    IF NOT EXISTS (SELECT 1 FROM public.native_analytics_visits WHERE user_id = caller AND visit_id = p_visit_id)
+      AND (SELECT count(*) FROM public.native_analytics_visits
+        WHERE user_id = caller AND opened_at >= now_at - interval '24 hours') >= 500 THEN
+      RETURN 'rate_limited';
+    END IF;
     INSERT INTO public.native_analytics_visits (user_id, visit_id, platform, opened_at)
     VALUES (caller, p_visit_id, p_platform, p_occurred_at)
     ON CONFLICT (user_id, visit_id) DO NOTHING;
@@ -139,6 +146,28 @@ REVOKE ALL ON FUNCTION public.record_native_analytics_visit_event_v1(uuid, uuid,
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.record_native_analytics_visit_event_v1(uuid, uuid, text, timestamptz, text, integer, integer, text)
   TO authenticated;
+
+-- delete_user_account soft-deletes the profile and keeps the auth.users row, so the
+-- FK cascade does not run. Remove the account's visits when the profile is deleted.
+CREATE OR REPLACE FUNCTION public.purge_native_analytics_visits_on_profile_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  DELETE FROM public.native_analytics_visits WHERE user_id = NEW.id;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.purge_native_analytics_visits_on_profile_delete()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE TRIGGER purge_native_analytics_visits_on_profile_delete
+  AFTER UPDATE OF deleted_at ON public.profiles
+  FOR EACH ROW
+  WHEN (NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL)
+  EXECUTE FUNCTION public.purge_native_analytics_visits_on_profile_delete();
 
 -- Internal owner report only. Ongoing and killed visits both have no verified
 -- finish and expose NULL elapsed; do not include them in duration averages.

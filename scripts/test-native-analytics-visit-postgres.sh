@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Create a disposable, socket-only PostgreSQL 15 cluster. No saved credentials.
 set -euo pipefail
+# The macOS postmaster stops at startup without a valid locale.
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="${NATIVE_VISIT_TEST_PG_BIN:-/opt/homebrew/opt/postgresql@15/bin}"
 tmp="$(mktemp -d /tmp/quiver-native-visit-test.XXXXXX)"

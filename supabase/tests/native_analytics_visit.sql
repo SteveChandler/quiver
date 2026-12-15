@@ -67,6 +67,12 @@ BEGIN
   PERFORM public.fixture_assert(
     public.record_native_analytics_visit_event_v1(owner_a, recorded_id, 'action', acted, NULL, NULL, 1, 'beach_view') = 'missing_visit', 'no orphan actions');
   PERFORM public.fixture_assert(
+    public.record_native_analytics_visit_event_v1(owner_a, recorded_id, 'open', now() - interval '25 hours', 'ios', NULL, NULL, NULL) = 'invalid', 'older than 24 hours rejected');
+  PERFORM public.fixture_assert(
+    public.record_native_analytics_visit_event_v1(owner_a, recorded_id, 'open', clock_timestamp() + interval '10 minutes', 'ios', NULL, NULL, NULL) = 'invalid', 'more than 5 minutes ahead rejected');
+  PERFORM public.fixture_assert(
+    public.record_native_analytics_visit_event_v1(owner_a, recorded_id, NULL, started, NULL, NULL, NULL, NULL) = 'invalid', 'missing kind rejected');
+  PERFORM public.fixture_assert(
     public.record_native_analytics_visit_event_v1(owner_a, recorded_id, 'open', started, 'ios', NULL, NULL, NULL) = 'recorded', 'first owner visit accepted');
   PERFORM public.fixture_assert(
     public.record_native_analytics_visit_event_v1(owner_a, recorded_id, 'open', started, 'ios', NULL, NULL, NULL) = 'duplicate', 'duplicate open idempotent');
@@ -133,3 +139,33 @@ SELECT public.fixture_assert(
   NOT EXISTS (SELECT FROM public.native_analytics_visit_action_report_v1),
   'private views remove opt-out rows immediately');
 RESET ROLE;
+
+
+-- Cap: account b has 1 visit. Fill to 500 in the last 24 hours, then a new open is refused.
+INSERT INTO public.native_analytics_visits (user_id, visit_id, platform, opened_at)
+SELECT 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb', gen_random_uuid(), 'android', now() - interval '1 hour'
+FROM generate_series(1, 499);
+SET ROLE authenticated;
+SET request.jwt.claim.sub = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+SELECT public.fixture_assert(
+  public.record_native_analytics_visit_event_v1(auth.uid(), '33333333-3333-4333-8333-333333333333', 'open', now(), 'android', NULL, NULL, NULL) = 'rate_limited',
+  'visit 501 in 24 hours is refused');
+SELECT public.fixture_assert(
+  public.record_native_analytics_visit_event_v1(auth.uid(), '11111111-1111-4111-8111-111111111111', 'action', now(), NULL, NULL, 1, 'beach_view') = 'recorded',
+  'an open visit under the cap still accepts actions');
+RESET ROLE;
+SELECT public.fixture_assert(
+  (SELECT count(*) FROM public.native_analytics_visits WHERE user_id = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb') = 500,
+  'refused open stores nothing');
+
+-- Account deletion soft-deletes the profile. The trigger removes that account's rows only.
+UPDATE public.profiles SET deleted_at = now() WHERE id = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+SELECT public.fixture_assert(
+  NOT EXISTS (SELECT FROM public.native_analytics_visits WHERE user_id = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb')
+  AND NOT EXISTS (SELECT FROM public.native_analytics_visit_actions WHERE user_id = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb')
+  AND (SELECT count(*) FROM public.native_analytics_visits WHERE user_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa') = 2,
+  'profile deletion purges that account and no other');
+UPDATE public.profiles SET allow_implicit_tracking = true WHERE id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+SELECT public.fixture_assert(
+  (SELECT count(*) FROM public.native_analytics_visits WHERE user_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa') = 2,
+  'an unrelated profile update purges nothing');

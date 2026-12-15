@@ -85,8 +85,14 @@ or production test, deployment, build, or backfill was performed here.
 ## Turn on, turn off, roll back
 
 - Migration: `supabase/migrations/20261215183000_add_native_analytics_visit_measurement.sql`.
-  It adds tables, one RPC and two views. It changes no existing object.
+  It adds tables, one RPC and two views. The only change to an existing object is one
+  trigger on `profiles.deleted_at`, which removes an account's visits when the account is deleted.
+- Limits: one account can open 500 visits in 24 hours; more return `rate_limited`. An event
+  with a timestamp more than 5 minutes ahead of the server or more than 24 hours old returns
+  `invalid`, so a phone with a wrong clock is absent from the report.
 - Turn on (owner SQL, after the checks above): `UPDATE public.native_analytics_visit_control SET enabled = true WHERE singleton;`
   and a native build with `EXPO_PUBLIC_CHAI_CART_NATIVE_VISITS_V1=true`.
 - Turn off: set `enabled = false`. The RPC then returns `disabled` and writes nothing.
-- Roll back: drop the two views, the RPC, then the three `native_analytics_visit*` tables.
+- Roll back, in this order: drop the trigger `purge_native_analytics_visits_on_profile_delete`
+  on `profiles` and its function, then the two views, the RPC and the three
+  `native_analytics_visit*` tables. If the tables go first, account deletion fails.
