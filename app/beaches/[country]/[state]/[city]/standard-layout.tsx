@@ -25,6 +25,7 @@ import type { IntentKey } from "@/lib/constants/intent-definitions";
 import { FAQSection } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { SanDiegoStaysLink } from "@/components/affiliates/stay22-lodging";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
 import { RichContentRenderer } from "@/lib/seo/rich-content";
@@ -227,6 +228,7 @@ export function StandardLayout({
           ]}
           className="mb-8"
         />
+        <SanDiegoStaysLink params={params} />
 
         {/* Surf Report Today — live conditions hero */}
         {surfReport && surfReport.beaches.length > 0 && (
