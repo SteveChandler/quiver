@@ -30,14 +30,26 @@ const baseBeach: CamBeachWithRegion = {
   thumbnail_url: "https://img.youtube.com/vi/abc123/hqdefault.jpg",
   photo_url: "https://photos.example/test-beach.jpg",
   regionSlug: "southern-california",
-  playback: { kind: "inline" },
+  playback: { kind: "inline", verifiedLive: true },
 };
 
 describe("CamCard", () => {
+  it("credits the Long Beach, NY fallback without presenting it as a stream", () => {
+    render(<CamCard beach={{
+      ...baseBeach,
+      camera_url: "https://example.com/cam",
+      thumbnail_url: null,
+      photo_url: "/images/seo-dioramas/beginner/long-island/long-beach-long-beach-ny-photo.webp",
+    }} />);
+    expect(screen.getByText("Howard N2GOT · CC BY 2.0")).toBeInTheDocument();
+    expect(screen.getByText("Beach photo")).toBeInTheDocument();
+    expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+  });
+
   it("falls back from a cached thumbnail to a provider thumbnail when the image fails", () => {
     render(<CamCard beach={baseBeach} />);
 
-    const image = screen.getByAltText("Test Beach live camera");
+    const image = screen.getByAltText("Test Beach camera preview");
     expect(image).toHaveAttribute(
       "src",
       "https://img.youtube.com/vi/abc123/hqdefault.jpg",
@@ -45,12 +57,12 @@ describe("CamCard", () => {
 
     fireEvent.error(image);
 
-    expect(screen.getByAltText("Test Beach live camera")).toHaveAttribute(
+    expect(screen.getByAltText("Test Beach camera preview")).toHaveAttribute(
       "src",
       "https://img.youtube.com/vi/abc123/mqdefault.jpg",
     );
 
-    fireEvent.error(screen.getByAltText("Test Beach live camera"));
+    fireEvent.error(screen.getByAltText("Test Beach camera preview"));
     expect(screen.getByAltText("Test Beach beach photo")).toHaveAttribute(
       "src",
       "/api/image-proxy?url=https%3A%2F%2Fphotos.example%2Ftest-beach.jpg",
@@ -90,9 +102,26 @@ describe("CamCard", () => {
       />,
     );
 
-    expect(screen.queryByAltText("Test Beach live camera")).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Test Beach camera preview")).not.toBeInTheDocument();
     expect(screen.getByText("Preview unavailable")).toBeInTheDocument();
     expect(screen.getByText("LIVE")).toBeInTheDocument();
+  });
+
+  it("labels an unverified source without promising live playback", () => {
+    render(<CamCard beach={{ ...baseBeach, playback: { kind: "inline" } }} />);
+    expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+    expect(screen.getByText("Surf cam")).toBeInTheDocument();
+    expect(screen.getByText("View camera →")).toBeInTheDocument();
+  });
+
+  it("labels a stored still independently of the stream status", () => {
+    render(<CamCard beach={{
+      ...baseBeach,
+      camera_url: "https://example.com/test.m3u8",
+      thumbnail_url: "https://test.supabase.co/storage/v1/object/public/cam-thumbnails/beach.jpg",
+    }} />);
+    expect(screen.getByText("Camera still")).toBeInTheDocument();
+    expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
   });
 
   it("keeps a space before the arrow in the hover label", () => {
@@ -162,7 +191,7 @@ describe("CamCard", () => {
     );
 
     expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
-    expect(screen.getByText("Live on Muir Beach Webcam ↗")).toBeInTheDocument();
+    expect(screen.getByText("Beach photo")).toBeInTheDocument();
     expect(screen.getByText("Watch on Muir Beach Webcam ↗")).toBeInTheDocument();
     expect(screen.getByText("Plays on sigward.com")).toBeInTheDocument();
     const link = screen.getByRole("link");
@@ -174,7 +203,7 @@ describe("CamCard", () => {
 
  it("routes untrusted hero photos through the proxy and shows no stock fallback when rejected", () => {
    render(<CamsHeroContactSheet beaches={[{ ...baseBeach, camera_url: "https://example.com/cam", thumbnail_url: null, photo_url: "https://untrusted.example/photo.jpg" }]} label="Featured cameras" />);
-   const image = screen.getByAltText("Test Beach surf cam preview");
+   const image = screen.getByAltText("Test Beach beach photo");
    expect(image).toHaveAttribute("src", "/api/image-proxy?url=https%3A%2F%2Funtrusted.example%2Fphoto.jpg");
    fireEvent.error(image);
    expect(image).not.toBeInTheDocument();
@@ -190,11 +219,11 @@ describe("CamCard", () => {
 
 it("walks the hero image chain to the beach photo before showing no preview", () => {
   render(<CamsHeroContactSheet beaches={[{ ...baseBeach, thumbnail_url: null }]} label="Featured cameras" />);
-  fireEvent.error(screen.getByAltText("Test Beach surf cam preview"));
-  expect(screen.getByAltText("Test Beach surf cam preview")).toHaveAttribute(
+  fireEvent.error(screen.getByAltText("Test Beach camera preview"));
+  expect(screen.getByAltText("Test Beach beach photo")).toHaveAttribute(
     "src",
     "/api/image-proxy?url=https%3A%2F%2Fphotos.example%2Ftest-beach.jpg",
   );
-  fireEvent.error(screen.getByAltText("Test Beach surf cam preview"));
+  fireEvent.error(screen.getByAltText("Test Beach beach photo"));
   expect(screen.getByText("Preview unavailable")).toBeInTheDocument();
 });
