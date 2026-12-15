@@ -3,6 +3,7 @@ import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
 import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
@@ -214,6 +215,7 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
           {/* Each card reads its linked page's report; stream it so a cold read never holds the page. */}
+          <BeachStay22Link beach={beach} />
           <Suspense fallback={null}>
             <DeferredNearbyBeaches beach={beach} nearbyBeachesRaw={nearbyBeachesRaw} />
           </Suspense>
