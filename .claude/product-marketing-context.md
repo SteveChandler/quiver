@@ -8,13 +8,15 @@
 
 **Quiver** is a free surf forecast and beach discovery platform that helps surfers find the best waves, track conditions, and plan sessions. Unlike paid services, Quiver provides ML-powered forecasts and community features at no cost.
 
+**Android availability (verified 2026-12-08):** The U.S. Play listing shows **Install**. Mexico was configured for pre-registration in Play Console at the last check; the **Pre-register** button still needs verification on an eligible Mexico Play account/device ([native #849](https://github.com/SteveChandler/quiver-native/issues/849)). Rechecked 2026-12-15: the public U.S. web listing was live with the **10+ downloads** bucket, and the Mexico web listing (`gl=MX`, opened from a U.S. session) showed an install button and no pre-register button; that view does not replace the check on an eligible Mexico account, and #849 is still open. Closed testing is a separate tester journey. Do not describe the U.S. Android release as invite-only or imply a Mexico production launch.
+
 ### Value Proposition
 
 | Feature | Description |
 |---------|-------------|
 | **ML-Powered Forecasts** | Real-time wave predictions using machine learning trained on local conditions |
 | **5,000+ Beach Pages** | Comprehensive coverage of US coastal surf spots with detailed conditions |
-| **Cross-Platform** | Web app (PWA) and native iOS app are live; Android is in closed testing on Google Play (alpha track, invite-only testers) |
+| **Cross-Platform** | Web (PWA) and native iOS are live; [Android is live on Google Play in the U.S.](https://play.google.com/store/apps/details?id=app.quiversurf.surf&hl=en_US&gl=US) |
 | **Community Intelligence** | Crowd reports and session logs from local surfers |
 | **Free Forever** | Core features remain free; no premium paywall for forecasts |
 
@@ -155,7 +157,7 @@
 | **Coverage** | Global, premium spots | US-focused, comprehensive |
 | **Forecasts** | Human forecasters + ML | ML-powered, local training |
 | **Community** | Limited | Session logs, crowd reports |
-| **Mobile** | Native app | PWA + native iOS app; Android is in closed testing on Google Play (alpha track, invite-only testers) |
+| **Mobile** | Native app | PWA, native iOS, and Android (U.S. Google Play production). Mexico is not confirmed as production (native #849). |
 
 ### Messaging Angles
 
