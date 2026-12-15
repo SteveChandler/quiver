@@ -52,10 +52,20 @@ describe("beach detail static reads", () => {
 
     await expect(getCachedBeachCameraUrl("beach-1")).resolves.toBe("https://cam.example/1");
     expect(cacheCalls[0]).toEqual({
-      keyParts: [BEACH_DETAIL_STATIC_TAG, "camera-url-v2"],
+      keyParts: [BEACH_DETAIL_STATIC_TAG, "camera-url-v3"],
       options: { revalidate: 3600, tags: [BEACH_DETAIL_STATIC_TAG, `${BEACH_DETAIL_STATIC_TAG}:beach-1`] },
     });
     expect(queryChain.from).toHaveBeenCalledWith("beach_sources");
+  });
+
+  it("resolves Pipeline and Waimea Bay separately when both rows reference the reef video", async () => {
+    const pipeline = "6a0674ac-3e6d-49f3-9fd4-a4f1857c408a";
+    const waimea = "12431285-b73c-48e4-99b3-731594f6f98c";
+    const reef = { data: { camera_url: "https://www.youtube.com/watch?v=1zcIUk66HX4" }, error: null };
+    maybeSingle.mockResolvedValueOnce(reef).mockResolvedValueOnce(reef);
+
+    await expect(getCachedBeachCameraUrl(pipeline)).resolves.toBe("https://www.youtube.com/watch?v=Fp7l8XASb9Y");
+    await expect(getCachedBeachCameraUrl(waimea)).resolves.toBeNull();
   });
 
   it("throws on a query error so the failure is not cached", async () => {

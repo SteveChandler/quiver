@@ -329,7 +329,9 @@ function shouldProxyUrl(url: string | null | undefined): boolean {
   // Don't proxy cam-thumbnail hosts: next/image remotePatterns serves them
   // directly, and the proxy's photo-source allowlist rejects them with 403.
   try {
-    if (DIRECT_REMOTE_IMAGE_HOSTS.has(new URL(url).hostname)) {
+    const parsed = new URL(url);
+    if (DIRECT_REMOTE_IMAGE_HOSTS.has(parsed.hostname) ||
+        (parsed.origin === "https://g1.ipcamlive.com" && parsed.pathname === "/player/snapshot.php")) {
       return false;
     }
   } catch {

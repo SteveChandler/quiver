@@ -457,7 +457,7 @@ export default async function VsSurflineFreePage() {
               {[
                 { n: "2.5M+", l: "forecasts crunched" }, // marketing constant — bump periodically
                 { n: PUBLIC_BREAK_COUNT_LABEL, l: "breaks dialed in" },
-                { n: `${camCount}`, l: "live cams" }, // live: derived from getBeachesWithCameras()
+                { n: `${camCount}`, l: "surf cams" },
               ].map((s, i) => (
                 <div
                   key={s.l}
@@ -626,7 +626,7 @@ export default async function VsSurflineFreePage() {
                 Watch any break · free
               </h2>
               <span className="font-mono text-[10px] text-[#6b6557]">
-                {camCount} live cams
+                {camCount} surf cams
               </span>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
