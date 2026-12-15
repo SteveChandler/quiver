@@ -4,6 +4,7 @@ import { runWithPublicBeachRowCache } from "@/lib/data/server/public-beach-row-c
 import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-event-hold/read-scope";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
@@ -407,6 +408,11 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                       }
                     : undefined
                 }
+              />
+              <BeachStay22Link
+                path={returnTo}
+                isPrivate={beach.is_private}
+                deletedAt={beach.deleted_at}
               />
               <Suspense fallback={null}>
                 <DeferredZineNearbySpots
