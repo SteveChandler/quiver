@@ -4,6 +4,7 @@ import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachFAQSchema } from "@/components/seo/faq-schema";
 import { BeachDetailClient } from "./beach-detail-client";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
@@ -129,6 +130,7 @@ export default async function BeachDetailBySlugPage(
 
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
+          <BeachStay22Link beach={beach} />
           <Suspense fallback={null}>
             <DeferredNearbyBeaches beach={beach} />
           </Suspense>

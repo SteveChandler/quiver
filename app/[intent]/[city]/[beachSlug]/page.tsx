@@ -409,11 +409,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                     : undefined
                 }
               />
-              <BeachStay22Link
-                path={returnTo}
-                isPrivate={beach.is_private}
-                deletedAt={beach.deleted_at}
-              />
+              <BeachStay22Link beach={beach} />
               <Suspense fallback={null}>
                 <DeferredZineNearbySpots
                   beach={beach}
