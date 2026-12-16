@@ -108,7 +108,7 @@ import {
   processForecastHandoffBlendSlot,
   type ForecastHandoffBlendState,
 } from "@/lib/utils/forecast-handoff-blend";
-import { pickDominantSwell } from "@/lib/domains/conditions";
+import { pickDominantSwell, type SwellPartitions } from "@/lib/domains/conditions";
 import {
   resolveSouthOcSanoShadowGuardrail,
   type SouthOcSanoGuardrailResult,
@@ -1976,8 +1976,10 @@ export class ForecastBuilder {
    *
    * Only parts whose period `formatPeriodSeconds` accepts (4-25 s) compete.
    * The stored part periods pass the same filter, so the scorer and the apps,
-   * which pick from the stored parts, name the same part. A sub-4 s wind sea
-   * no longer wins and leaves its direction with an empty period.
+   * which pick from the stored parts, see the same candidates. (They rank the
+   * stored, rounded heights, so at the 80% tiebreak edge they can still pick
+   * another part.) A sub-4 s wind sea no longer wins and leaves its direction
+   * with an empty period.
    */
   private getDominantSwellComponent(
     wavePoint: WaveWatchData
@@ -1997,7 +1999,7 @@ export class ForecastBuilder {
     return pickDominantSwell(this.swellComponents(wavePoint)) != null;
   }
 
-  private swellComponents(wavePoint: WaveWatchData) {
+  private swellComponents(wavePoint: WaveWatchData): SwellPartitions {
     return {
       swell_1: { height: wavePoint.swell_1_height, period: wavePoint.swell_1_period, direction: wavePoint.swell_1_direction },
       swell_2: wavePoint.swell_2_height != null &&
