@@ -6,6 +6,7 @@ import {
   buildBestTimeCityHubHref,
   buildBestTimeLiveHandoffSteps,
   buildBestTimeMetadataCopy,
+  buildBestTimeTodayAnswerCopy,
   generateMetadata,
 } from "@/app/best-time-to-surf/[city]/page";
 import { findCityBySlug } from "@/actions/city/city-metadata-actions";
@@ -75,6 +76,58 @@ describe("best-time city SEO page", () => {
     expect(metadata.description).toContain("tide");
     expect(metadata.description).toContain("wind");
     expect(metadata.description).toContain("live conditions");
+  });
+
+  it("uses Pismo Beach's report title and keeps its description and H1", async () => {
+    const cityName = "Pismo Beach";
+    const citySlug = "pismo-beach";
+    const state = "CA";
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName, state, stateName: "California" },
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ city: citySlug }),
+    });
+    const copy = buildBestTimeMetadataCopy(cityName, citySlug, state);
+    const defaults = buildBestTimeMetadataCopy(cityName, undefined, state);
+
+    expect(metadata.title).toBe(
+      "Pismo Beach Surf Report Today: Best Window & Tide",
+    );
+    expect(`${metadata.title} | Quiver`.length).toBeLessThanOrEqual(60);
+    expect(metadata.description).toBe(defaults.description);
+    expect(copy.h1).toBe(defaults.h1);
+  });
+
+  it("keeps the default body copy and handoff for Pismo Beach", () => {
+    const cityName = "Pismo Beach";
+    const citySlug = "pismo-beach";
+    const answerArgs = {
+      cityName,
+      currentMonthName: "December",
+      currentMonthScore: 70,
+      currentBestMonthCount: 1,
+      totalBeaches: 3,
+      peakMonthName: "November",
+    };
+
+    expect(buildBestTimeTodayAnswerCopy({ ...answerArgs, citySlug })).toEqual(
+      buildBestTimeTodayAnswerCopy(answerArgs),
+    );
+    const steps = buildBestTimeLiveHandoffSteps({
+      cityName,
+      citySlug,
+      path: `/best-time-to-surf/${citySlug}`,
+      stateSlug: "ca",
+      topBeaches: [],
+    });
+    expect(steps.map((step) => step.label)).toEqual([
+      "Check today's Pismo Beach surf report",
+      "Find the best current Pismo Beach window",
+      "Compare nearby Pismo Beach spots",
+    ]);
   });
 
   it.each(["CA", "NY"])("qualifies Long Beach, %s in best-time metadata without changing H1", async (state) => {
