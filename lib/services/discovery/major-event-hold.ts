@@ -52,9 +52,10 @@ export async function sanitizeSurfDiscoveryForSerializationMajorEventHold(
   const recommendations = [...response.recommendations, ...(response.includedRecommendations ?? [])];
   const candidates = recommendations.map(candidateForRecommendation);
   const decisions = await evaluateCandidates({
-    candidates: candidates.map((candidate, index) => withDisplayHoldCoverage(
-      candidate, serializedInstant(recommendations[index].window?.displayWindowEnd),
-    )),
+    candidates: candidates.map((candidate, index) => withDisplayHoldCoverage(candidate, {
+      start: serializedInstant(recommendations[index].window?.displayWindowStart),
+      end: serializedInstant(recommendations[index].window?.displayWindowEnd),
+    })),
     profileExperience,
   });
   return sanitizeSurfDiscoveryForMajorEventHold(

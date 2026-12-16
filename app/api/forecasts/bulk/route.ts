@@ -215,7 +215,11 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
   const decisions = await evaluateMajorEventHoldCandidates({
     candidates: candidates.map((candidate) => {
       const headline = response.todayHeadlines?.[candidate.beachId];
-      return withDisplayHoldCoverage(candidate, headline?.displayWindowEnd, headline?.windowEnd);
+      return withDisplayHoldCoverage(
+        candidate,
+        { start: headline?.displayWindowStart, end: headline?.displayWindowEnd },
+        { start: headline?.windowStart, end: headline?.windowEnd },
+      );
     }),
     profileExperience,
     ...(context ? { applyWaterQualityHolds: true } : {}),
@@ -229,7 +233,10 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
   if (!response.todayHeadlines) return sanitized;
   const todayHeadlines = { ...response.todayHeadlines };
   for (const [beachId, headline] of Object.entries(todayHeadlines)) {
-    if (!headline || Date.parse(headline.displayWindowEnd) <= Date.parse(headline.windowEnd)) continue;
+    if (!headline) continue;
+    const widened = Date.parse(headline.displayWindowEnd) > Date.parse(headline.windowEnd) ||
+      Date.parse(headline.displayWindowStart) < Date.parse(headline.windowStart);
+    if (!widened) continue;
     if (sanitized.recommendationHolds[beachId] || sanitized.recommendationAvailability.state === "none") {
       delete todayHeadlines[beachId];
     }

@@ -204,6 +204,34 @@ describe("Surf Discovery major-event hold serialization boundary", () => {
       expect(result.recommendationAvailability).toMatchObject(availability);
     });
 
+  it("checks the display portion before the raw start when dusk moves the display back to now", async () => {
+    const instant = (time: string) => `2026-07-19T${time}:00.000Z`;
+    const current = recommendation(0);
+    current.window.displayWindowStart = new Date(instant("17:40"));
+    current.window.displayWindowEnd = new Date(instant("17:55"));
+    const read = jest.fn(async () => ({
+      state: "resolved" as const,
+      holds: [{
+        recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        version: 1, status: "active" as const, scopeBeachIds: [BEACH_IDS[0]],
+        validFrom: instant("17:30"), validUntil: instant("17:58"),
+        affectedCohorts: ["intermediate" as const], action: "suppress_positive" as const,
+        expiresAt: instant("17:58"),
+      }],
+    }));
+    const result = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
+      response([current]), "intermediate",
+      (input) => evaluateMajorEventHoldCandidates({ ...input, mode: "enforce" }, { resolveHolds: read, audit: jest.fn() }),
+    );
+    expect(read.mock.calls.map((call) => (call as unknown[])[0])).toEqual([[{
+      candidateId: current.recommendationId, beachId: BEACH_IDS[0],
+      startsAt: instant("17:40"), endsAt: instant("20:00"),
+    }]]);
+    expect(result.recommendations).toEqual([]);
+    expect(result.recommendationAvailability).toMatchObject({ state: "none", reasonCode: "major_event_hold" });
+  });
+
   it("re-evaluates and sanitizes the post-calibration response on every serialization boundary", async () => {
     const serializedResponse = response([recommendation(0)]);
     const evaluate = jest

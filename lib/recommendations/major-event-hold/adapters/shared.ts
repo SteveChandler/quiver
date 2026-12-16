@@ -15,22 +15,38 @@ export interface MajorEventHoldBoundaryDecision {
   blockedCandidateIds: ReadonlySet<string>;
 }
 
+export interface HoldCoverageInterval {
+  start?: string | null;
+  end?: string | null;
+}
+
 /**
- * Only the hold lookup and overlap check use the extended interval. The
+ * Only the hold lookup and overlap check use the widened interval. The
  * serializer still binds the decision to the original candidate and times.
- * A score slot or a narrowed surf call may have its own, shorter raw end.
+ * A score slot or a narrowed surf call may have its own, shorter raw interval.
+ * The display can end after the raw end, and at dusk it can start before the raw start.
  */
 export function withDisplayHoldCoverage(
   candidate: MajorEventHoldCandidate,
-  displayEnd: string | null | undefined,
-  selectionEnd: string | null = candidate.endsAt,
+  display: HoldCoverageInterval,
+  selection: HoldCoverageInterval = {},
 ): MajorEventHoldCandidate {
-  if (!displayEnd || !selectionEnd) return candidate;
-  const end = parseAbsoluteInstant(displayEnd);
-  const raw = parseAbsoluteInstant(selectionEnd);
-  const bound = parseAbsoluteInstant(candidate.endsAt);
-  if (end === null || raw === null || bound === null || end <= Math.max(raw, bound)) return candidate;
-  return { ...candidate, endsAt: displayEnd };
+  const displayStart = parseAbsoluteInstant(display.start);
+  const rawStart = parseAbsoluteInstant(selection.start ?? candidate.startsAt);
+  const boundStart = parseAbsoluteInstant(candidate.startsAt);
+  const displayEnd = parseAbsoluteInstant(display.end);
+  const rawEnd = parseAbsoluteInstant(selection.end ?? candidate.endsAt);
+  const boundEnd = parseAbsoluteInstant(candidate.endsAt);
+  const startsEarlier = displayStart !== null && rawStart !== null && boundStart !== null &&
+    displayStart < Math.min(rawStart, boundStart);
+  const endsLater = displayEnd !== null && rawEnd !== null && boundEnd !== null &&
+    displayEnd > Math.max(rawEnd, boundEnd);
+  if (!startsEarlier && !endsLater) return candidate;
+  return {
+    ...candidate,
+    ...(startsEarlier ? { startsAt: display.start as string } : {}),
+    ...(endsLater ? { endsAt: display.end as string } : {}),
+  };
 }
 
 interface ParsedDecision {

@@ -82,7 +82,8 @@ export async function resolveCanonicalSessionDecisionContext(
   // Surf Call consumes discovery directly, before the discover route's hold
   // boundary. Check only its ranked scope, after the water-quality filter.
   if (discovery.recommendationAvailability?.state !== "none" &&
-      eligible.some(({ window }) => window?.displayWindowEnd && window.displayWindowEnd > window.end)) {
+      eligible.some(({ window }) => (window?.displayWindowEnd && window.displayWindowEnd > window.end) ||
+        (window?.displayWindowStart && window.displayWindowStart < window.start))) {
     const checked = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
       { ...discovery, recommendations: eligible, includedRecommendations: undefined, recommendationsV2: undefined },
       input.profileExperience,

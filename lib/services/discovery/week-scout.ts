@@ -1283,7 +1283,10 @@ async function finalizeWeekScoutDays(
       candidates,
       await evaluateMajorEventHoldCandidates({
         candidates: candidates.map((candidate, index) =>
-          withDisplayHoldCoverage(candidate, windows[index].displayWindowEnd)),
+          withDisplayHoldCoverage(candidate, {
+            start: windows[index].displayWindowStart,
+            end: windows[index].displayWindowEnd,
+          })),
         profileExperience: ratingSkillLevel,
         applyWaterQualityHolds: true,
       }, waterQualityResolution ? {

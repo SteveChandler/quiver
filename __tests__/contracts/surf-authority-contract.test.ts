@@ -646,6 +646,44 @@ describe("surf authority producer contract", () => {
     });
   });
 
+  describe("dusk display before the raw start", () => {
+    // 19:02 PDT, before the 19:05 sunset; the 20:00 PDT row is nearest the 19:00 hour.
+    const dusk = new Date("2026-09-11T02:02:00.000Z");
+    const rowAt = "2026-09-11T03:00:00.000Z";
+    beforeEach(() => { jest.setSystemTime(dusk); });
+    afterEach(() => { mockHolds = []; jest.setSystemTime(NOW); });
+
+    it("withholds the scoped current surf call when a hold covers only its display before the row", async () => {
+      const read = () => resolveCanonicalSessionDecisionContext({
+        userId: "contract-user", profileExperience: "intermediate", anchorTime: dusk.toISOString(),
+        candidateBeachIds: [BEACH_ID],
+        scope: {
+          kind: "plan_next_session", windowStart: dusk.toISOString(),
+          windowEnd: "2026-09-12T02:02:00.000Z", timezone: beach.timezone!,
+        },
+        discoveryOptions: { userLocation: beach, includeBeachIds: [BEACH_ID], forecastAt: rowAt, throwOnFailure: true },
+      });
+      const allowed = await read();
+      const window = allowed.discovery.recommendations[0].window;
+      expect(window.start.toISOString()).toBe(rowAt);
+      expect(window.displayWindowStart!.getTime()).toBeLessThanOrEqual(dusk.getTime());
+      expect(window.displayWindowEnd!.getTime()).toBeLessThan(window.end.getTime());
+      expect(allowed.decision.selection).not.toBeNull();
+      mockHolds = [{
+        recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        version: 1, status: "active", scopeBeachIds: [BEACH_ID], affectedCohorts: ["intermediate", "unknown"],
+        validFrom: "2026-09-11T02:05:00.000Z", validUntil: "2026-09-11T02:20:00.000Z",
+        expiresAt: "2026-09-11T02:20:00.000Z", action: "suppress_positive",
+      }];
+      const held = await read();
+      expect(held.decision).toMatchObject({ selection: null, verdict: "no", reasonCode: "major_event_hold" });
+      expect(held.discovery.recommendationAvailability).toMatchObject({
+        state: "none", reasonCode: "major_event_hold", expiresAt: "2026-09-11T02:20:00.000Z",
+      });
+    });
+  });
+
   describe("best window", () => {
     it("shares display bounds across discovery, surf call, authority, and Week Scout", () => {
       const discoveryStart = result.bestRecommendation.window.displayWindowStart!.toISOString();
