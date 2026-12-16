@@ -1,6 +1,7 @@
 import {
   DISPLAY_WINDOW_MINUTES,
   WINDOW_AUTHORITY_MAX_WINDOWS,
+  createRankedWindowDisplay,
   deriveDisplayWindow,
   selectBeachDayWindows,
   withDisplayWindow,
@@ -415,5 +416,44 @@ describe('withImmediateDisplayWindow (quiver#728)', () => {
 
     expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
     expect(result.end).toBe(now.end);
+  });
+});
+
+describe('createRankedWindowDisplay current conditions end', () => {
+  // Sep 30 in San Diego (PDT, UTC-7): last light is 18:58 PDT (01:58Z).
+  const sunTimes = {
+    sunrises: [new Date('2026-09-30T13:36:00.000Z')],
+    sunsets: [new Date('2026-10-01T01:38:00.000Z')],
+  };
+  const sunTimesCache = new Map([[beach.id, sunTimes]]);
+  const localAt = (hour: number): string => new Date(Date.UTC(2026, 8, 30, hour + 7)).toISOString();
+
+  // The daypart fixture's recipe: real condition scores without tides.
+  function scoredRow(hour: number, score: number, forecastAt = localAt(hour)): EnhancedForecastEntity {
+    return {
+      id: `row-${hour}`, beach_id: beach.id, forecast_at: forecastAt,
+      wave_height: String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
+      wave_period: score >= 52 ? '13s' : '0s',
+      wind_speed: score >= 52 ? '0' : '14', wind_direction: 'E',
+      confidence_score: 82, data_source: 'NOAA_NWS',
+    } as EnhancedForecastEntity;
+  }
+
+  it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {
+    // The selector times these rows from forecast_date and forecast_time: one hour after forecast_at.
+    const forecasts = Array.from({ length: 14 }, (_, i) => ({
+      ...scoredRow(i + 5, 75),
+      forecast_date: '2026-09-30',
+      forecast_time: `${String(i + 6).padStart(2, '0')}:00:00`,
+    } as EnhancedForecastEntity));
+    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT; the current row reads 10:00
+    const slot = window(localAt(10), localAt(12), localAt(10));
+    const options = { forecasts, beach, now, sunTimesCache };
+
+    const sameGrid = createRankedWindowDisplay(options)(slot);
+    const storedGrid = createRankedWindowDisplay({ ...options, storedForecasts: [...forecasts] })(slot);
+
+    expect(storedGrid.displayWindowStart).toEqual(sameGrid.displayWindowStart);
+    expect(storedGrid.displayWindowEnd).toEqual(sameGrid.displayWindowEnd);
   });
 });

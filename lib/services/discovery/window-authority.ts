@@ -1,5 +1,5 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
-import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
+import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
@@ -233,7 +233,7 @@ function currentDisplayRun(
   // must not make an independent future slot current on the hourly grid.
   const currentRow = storedForecasts === forecasts ? null : currentHourForecastRow(forecasts, now);
   return {
-    start: currentRow ? new Date(currentRow.forecast_at) : run.start,
+    start: currentRow ? resolveForecastTime(currentRow, timezone) : run.start,
     end: currentConditionsEnd(run, now, storedForecasts, timezone),
   };
 }
