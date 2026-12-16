@@ -25,10 +25,16 @@ export interface CameraResource {
   delivery?: { url: string; size: number; signedUntilMs?: number };
   /** A valid provider answer that is private or too stale to share. Serve it only to its own viewer. */
   unshareable?: true;
+  /** Provider range headers of a direct 206. Only whole 200 objects enter Storage, so these are never stored. */
+  contentRange?: string;
+  acceptRanges?: string;
 }
 
 // Older workers read the bypass marker as an ordinary stored 503.
-type Stored = Omit<CameraResource, "body" | "unshareable"> & { body: string; bypass?: true };
+type Stored = Omit<CameraResource, "body" | "unshareable" | "contentRange" | "acceptRanges"> & {
+  body: string;
+  bypass?: true;
+};
 type Claim = { state: "claimed" | "busy" | "expired" } | { state: "ready"; resource: Stored };
 type Loader = () => Promise<CameraResource>;
 /** On bypass, only the viewer whose load produced the response receives it. Others load directly. */

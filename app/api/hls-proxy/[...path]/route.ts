@@ -204,6 +204,19 @@ async function hlsProxyHandler(
     headers.set("X-HLS-Proxy-Bytes", String(delivery.size));
     return new NextResponse(null, { status: 307, headers });
   }
+  let served = status;
+  if (status === 206) {
+    if (resource.contentRange) {
+      headers.set("Content-Range", resource.contentRange);
+      if (resource.acceptRanges) headers.set("Accept-Ranges", resource.acceptRanges);
+    } else if (!range || /^bytes=0-$/i.test(range.trim())) {
+      // The provider sent every byte from the first one. That is the full resource.
+      served = 200;
+    } else {
+      // A part with no position cannot be placed by the player.
+      return new NextResponse("Invalid partial response", { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+  }
   headers.set("X-HLS-Proxy-Bytes", String(body.length));
   headers.set("Content-Length", String(body.length));
   const stream = new ReadableStream({
@@ -212,7 +225,7 @@ async function hlsProxyHandler(
       controller.close();
     },
   });
-  return new NextResponse(stream, { status, headers });
+  return new NextResponse(stream, { status: served, headers });
 }
 
 function failure(status: number, message = "Media unavailable"): CameraResource {
@@ -278,9 +291,13 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
     if (!isPlaylist) {
       if (shared && (!body.length || /^(?:text\/|application\/(?:json|xml))/i.test(contentType) ||
           /\.(?:key|html?)$/i.test(pathname))) return failure(502);
+      const contentRange = upstream.status === 206 ? upstream.headers.get("content-range") : null;
+      const acceptRanges = upstream.headers.get("accept-ranges");
       return {
         status: upstream.status, body, ttlMs, expiresAtMs, ...unshareable,
         type: /\.(?:ts|aac)$/i.test(pathname) ? "video/mp2t" : contentType || "application/octet-stream",
+        ...(contentRange && /^bytes \d+-\d+\/(?:\d+|\*)$/.test(contentRange) ? { contentRange } : {}),
+        ...(contentRange && acceptRanges ? { acceptRanges } : {}),
       };
     }
 

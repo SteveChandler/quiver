@@ -661,6 +661,39 @@ describe("HLS Proxy Route", () => {
       expect(fetchCall[1].headers.Range).toBe("bytes=0-1023");
     });
 
+    function rangeRequest(range: string) {
+      const path = ["hls.cdn-surfline.com", "segment.ts"];
+      return GET(createRequest("http://localhost/api/hls-proxy/" + path.join("/"), { Range: range }), createContext(path));
+    }
+
+    it("passes the provider Content-Range and Accept-Ranges on a 206", async () => {
+      mockUpstreamResponse(new ArrayBuffer(100), {
+        status: 206,
+        headers: { "content-range": "bytes 100-199/4096", "accept-ranges": "bytes" },
+      });
+      const response = await rangeRequest("bytes=100-199");
+      expect(response.status).toBe(206);
+      expect(response.headers.get("Content-Range")).toBe("bytes 100-199/4096");
+      expect(response.headers.get("Accept-Ranges")).toBe("bytes");
+      expect((await response.arrayBuffer()).byteLength).toBe(100);
+    });
+
+    it("refuses a 206 without Content-Range for a part of the resource", async () => {
+      mockUpstreamResponse(new ArrayBuffer(100), { status: 206 });
+      const response = await rangeRequest("bytes=100-199");
+      expect(response.status).toBe(502);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.has("Content-Range")).toBe(false);
+    });
+
+    it("serves a 206 without Content-Range as 200 when it holds the full resource", async () => {
+      mockUpstreamResponse(new ArrayBuffer(4096), { status: 206 });
+      const response = await rangeRequest("bytes=0-");
+      expect(response.status).toBe(200);
+      expect(response.headers.has("Content-Range")).toBe(false);
+      expect((await response.arrayBuffer()).byteLength).toBe(4096);
+    });
+
     it("should not send Range header if not present in request", async () => {
       mockUpstreamResponse(new ArrayBuffer(1024));
 
