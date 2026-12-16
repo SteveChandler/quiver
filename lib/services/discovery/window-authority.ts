@@ -208,7 +208,10 @@ function cappedConditionsEnd(
   now: Date,
   sunTimes?: BeachSunTimes,
 ): Date | null {
-  const lastLight = lastLightWhileLit(now, displayed.timezone, sunTimes);
+  // Unlike the band clamp, use the fallback light too: it is the light that
+  // gates a ranked window and the lastLight bulk reports for the same beach.
+  const light = usableLightIntervalForDate(getLocalDateStr(now, displayed.timezone), displayed.timezone, sunTimes);
+  const lastLight = containsTime(light.start, light.end, now) ? light.end : null;
   const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
   return end > now ? end : null;
 }

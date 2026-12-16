@@ -507,6 +507,25 @@ describe('createRankedWindowDisplay current conditions end', () => {
     expect(result.displayWindowEnd).toEqual(withDisplayWindow(slot, sunTimes).displayWindowEnd);
   });
 
+  it('caps the current conditions end at the fallback last light when no sun times are known', () => {
+    // Without sun times usable light is 06:00-18:00 local, the lastLight bulk reports.
+    const forecasts = Array.from({ length: 19 }, (_, i) => scoredRow(i + 5, 55));
+    const now = new Date('2026-09-30T23:10:00.000Z'); // 16:10 PDT
+    const slot = { ...window(localAt(15), localAt(18), localAt(16)), sourceForecast: forecasts[11] };
+
+    const ranked = createRankedWindowDisplay({ forecasts, beach, now })(slot);
+    const immediate = withImmediateDisplayWindow(
+      { ...window(localAt(16), localAt(23), localAt(16)), peakTime: now },
+      undefined,
+      window(localAt(16), localAt(23), localAt(16)),
+      { forecasts, beach, now },
+    );
+
+    expect(ranked.currentConditionsEnd?.toISOString()).toBe(localAt(18));
+    expect(immediate.displayWindowEnd.toISOString()).toBe(localAt(18));
+    expect(immediate.currentConditionsEnd?.toISOString()).toBe(localAt(18));
+  });
+
   it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {
     // The selector times these rows from forecast_date and forecast_time: one hour after forecast_at.
     const forecasts = Array.from({ length: 14 }, (_, i) => ({
