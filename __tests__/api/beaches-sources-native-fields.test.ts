@@ -611,23 +611,30 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
   it.each([
     "https://hls.cdn-surfline.com/live/index.m3u8",
     "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584",
-  ])("returns a retryable error for a failed health lease and recovers for %s", async (url) => {
+  ])("keeps the reviewed camera with unknown health when the health lease fails, then recovers, for %s", async (url) => {
     jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
     const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
     fetch.mockClear();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const read = jest.mocked(readSharedCamera);
-    read.mockRejectedValueOnce(new Error("lease unavailable"));
-    const response = await requestSources(url);
-    expect(response.status).toBe(503);
-    expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(await response.json()).toMatchObject({ success: false });
-    read.mockRejectedValueOnce(new Error("lease unavailable"));
-    expect(await resolveCamPlayback(url)).toEqual({ kind: "none", temporary: true });
-    expect(fetch).not.toHaveBeenCalled();
     const expectedUrl = url.replace(
       "https://hls.cdn-surfline.com/", "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/",
     );
+    read.mockRejectedValueOnce(new Error("lease unavailable"));
+    const response = await requestSources(url);
+    // Installed apps do not retry, so a degraded answer is a normal body that no cache keeps.
+    expect(response.status).toBe(200);
+    expect(response.headers.set).toHaveBeenCalledWith("Cache-Control", "no-store");
+    const degraded = (await response.json()).data.sources;
+    expect(degraded).toMatchObject({ camera_url: expectedUrl, embed_allowed: null });
+    expect(degraded.cam_kind).not.toBe("none");
+    expect(degraded).not.toHaveProperty("cam_unavailable");
+    expect(warn).toHaveBeenCalledWith("[cam-relay] preflight coordination unavailable", {
+      beachId: VALID_BEACH_UUID, host: new URL(url).hostname,
+    });
+    read.mockRejectedValueOnce(new Error("lease unavailable"));
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "none", temporary: true });
+    expect(fetch).not.toHaveBeenCalled();
     expect((await getSources(url)).camera_url).toBe(expectedUrl);
     expect(fetch).toHaveBeenCalledTimes(1);
   });

@@ -99,11 +99,11 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
     const unavailable = Boolean(data?.camera_url && !cameraUrl);
 
     // Cached per camera URL and shared with the cam directory, so both read one answer.
-    const preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
-    if (preflight?.coordinationUnavailable) {
-      const response = createBeachSourcesErrorResponse("Camera temporarily unavailable", 503);
-      response.headers.set("Retry-After", "2");
-      return response;
+    let preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
+    if (cameraUrl && preflight?.coordinationUnavailable) {
+      // Installed apps do not retry. Keep the reviewed camera and treat its health as unknown.
+      console.warn("[cam-relay] preflight coordination unavailable", { beachId, host: new URL(cameraUrl).hostname });
+      preflight = null;
     }
     if (preflight?.surflineHls === "down") {
       cameraUrl = null;
