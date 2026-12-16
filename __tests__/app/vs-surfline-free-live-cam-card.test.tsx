@@ -37,7 +37,7 @@ describe("LiveCamCard", () => {
     render(<LiveCamCard beach={baseBeach} />);
 
     const image = screen.getByRole("img", {
-      name: "Test Beach live surf cam preview",
+      name: "Test Beach camera preview",
     });
 
     expect(image).toHaveAttribute(
@@ -52,7 +52,7 @@ describe("LiveCamCard", () => {
     expect(screen.getByText("San Diego, CA")).toBeInTheDocument();
     expect(
       screen.getByRole("link", {
-        name: "Watch the Test Beach live cam in San Diego, CA",
+        name: "View the Test Beach camera in San Diego, CA",
       }),
     ).toHaveAttribute("href", "/ca/san-diego/test-beach");
   });
@@ -71,7 +71,7 @@ describe("LiveCamCard", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByTestId("live-cam-image-fallback")).toBeInTheDocument();
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getByText("Surf cam")).toBeInTheDocument();
   });
 
   it("replaces failed imagery with the intentional fallback", () => {
@@ -86,7 +86,7 @@ describe("LiveCamCard", () => {
 
     fireEvent.error(
       screen.getByRole("img", {
-        name: "Test Beach live surf cam preview",
+        name: "Test Beach camera preview",
       }),
     );
 

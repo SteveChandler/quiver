@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Mail } from "lucide-react";
 
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
-import { isLiveCamBeach } from "@/lib/media/cam-directory";
+import { isLiveCamBeach, isVerifiedLivePlayback } from "@/lib/media/cam-directory";
 import { CAM_REGIONS } from "@/lib/data/cam-regions";
 import { getIndexableSurfCamPages } from "@/lib/seo/funnel-pages";
 import { buildPageMetadata } from "@/lib/seo/meta";
@@ -39,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return buildPageMetadata({
     title: `Live Surf Cams — ${camCount}+ Cameras Across ${stateCount} States`,
-    description: `Watch ${camCount}+ live surf cams across ${stateCount} states. California, Hawaii, Florida, Oregon, and more.`,
+    description: `Browse ${camCount} surf cameras across ${stateCount} states and territories, including California, Hawaii, Florida, and Oregon.`,
     path: "/cams",
     image: "/api/og/cams",
     keywords: [
@@ -86,12 +86,13 @@ export default async function CamsHubPage() {
         name={`Live Surf Cams — ${camCount}+ Cameras Across ${stateCount} States`}
         url={`${baseUrl}/cams`}
       />
-      {/* VideoObject schema for a representative sample of cams (capped at 20) */}
-      {beaches.slice(0, 20).map((beach) => (
+      {/* BroadcastEvent is a live claim, including when it appears only in search results. */}
+      {beaches.filter(({ playback }) => isVerifiedLivePlayback(playback)).slice(0, 20).map((beach) => (
         <LiveCamSchema
           key={beach.slug}
           beachName={beach.name}
           cameraUrl={beach.camera_url}
+          thumbnailUrl={beach.thumbnail_url ?? undefined}
           pageUrl={buildBeachUrl({
             slug: beach.slug,
             city: beach.city,
@@ -128,7 +129,7 @@ export default async function CamsHubPage() {
           <header className="grid gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(320px,0.8fr)] lg:items-start">
             <div>
               <p className="typewriter mb-4">
-                {camCount} live cameras · {stateCount} states
+                {camCount} cameras · {stateCount} states and territories
               </p>
               <h1 className="zine-h1 max-w-4xl font-black uppercase leading-[0.88] tracking-normal text-[#11100D]">
                 Live Surf Cams
@@ -149,7 +150,7 @@ export default async function CamsHubPage() {
             </div>
             <CamsHeroContactSheet
               beaches={beaches}
-              label="Featured live cam previews"
+              label="Featured surf cam previews"
             />
           </header>
 

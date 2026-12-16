@@ -56,7 +56,6 @@ export function LandingHero({ platform }: { platform: FirstTouchPlatform }): Rea
           <BeachSearchAutocomplete
             placeholder="Search a beach or city"
             source="landing_hero_search"
-            emptyMessage="No beach by that name. Try a city."
             className="text-[#11100D]"
             // body.theme-retro-dark forces every input navy with !important;
             // the attribute selector outranks it for this one white pill.

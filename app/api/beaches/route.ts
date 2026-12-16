@@ -30,7 +30,7 @@ async function beachesHandler(request: NextRequest) {
     // Some environments still use legacy columns (location/region) and may not have slug/city/state.
     // Also, `updated_at` is not guaranteed on `public.beaches` (we do not select it here).
     const preferredSelect =
-      "id, name, slug, city, lat, lon, timezone, state, country, created_at, break_type, skill_level, average_rating, review_count, description, crowd_tips, wave_tips, best_conditions_prose, seo_indexable, editorial_reviewed_at, editorial_sources";
+      "id, name, slug, city, region, lat, lon, timezone, state, country, created_at, break_type, skill_level, average_rating, review_count, description, crowd_tips, wave_tips, best_conditions_prose, seo_indexable, editorial_reviewed_at, editorial_sources";
     const legacySelect =
       "id, name, location, region, lat, lon, country, created_at";
 

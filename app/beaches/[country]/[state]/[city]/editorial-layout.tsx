@@ -19,6 +19,7 @@ import { PlanningChecklist } from "@/components/city/planning-checklist";
 import { FAQSection } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { SanDiegoStaysLink } from "@/components/affiliates/stay22-lodging";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { SiblingCitiesSection } from "@/components/shared/sibling-cities-section";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
@@ -238,6 +239,7 @@ export function EditorialLayout({
           ]}
           className="mb-8"
         />
+        <SanDiegoStaysLink params={params} />
 
         {/* Full-width Interactive Map with Beach List */}
         <CityMapView

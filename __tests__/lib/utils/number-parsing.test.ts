@@ -1,5 +1,5 @@
 // __tests__/lib/utils/number-parsing.test.ts
-import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod } from '@/lib/utils/number-parsing';
+import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod, parseFiniteNumberOrNull } from '@/lib/utils/number-parsing';
 
 describe('number-parsing', () => {
   describe('parseFloatSafe', () => {
@@ -81,5 +81,23 @@ describe('number-parsing', () => {
       expect(parseWavePeriod('', 5)).toBe(5);
       expect(parseWavePeriod(null, 8)).toBe(8);
     });
+  });
+});
+
+describe('parseFiniteNumberOrNull', () => {
+  // Frozen copy of the five private `numberOf` / `numberValue` helpers that it replaced.
+  function frozenNumberOf(value: unknown): number | null {
+    const parsed = Number.parseFloat(String(value ?? ""));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  const inputs: unknown[] = [
+    null, undefined, '', ' ', 0, -0, 3.2, '3.2', '4.5 ft', ' 12 ', '1e3', '0x10', '.5', '-1.25',
+    'abc', 'NaN', 'Infinity', '-Infinity', NaN, Infinity, -Infinity, true, false, {}, [], [7], [1, 2],
+    { valueOf: () => 9 }, Number.MAX_VALUE, Number.MIN_VALUE, '9007199254740993',
+  ];
+
+  it.each(inputs.map((value) => [String(value), value]))('equals the frozen copy for %s', (_label, value) => {
+    expect(Object.is(parseFiniteNumberOrNull(value), frozenNumberOf(value))).toBe(true);
   });
 });

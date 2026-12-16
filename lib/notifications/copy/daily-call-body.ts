@@ -17,6 +17,7 @@ import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-dete
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { interpolateTideHeight } from "@/lib/utils/tide-interpolation";
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
+import { parseFiniteNumberOrNull as numberOf } from "@/lib/utils/number-parsing";
 
 /**
  * The v2 Daily Call body (DAILY_CALL_BODY_V2_ENABLED): plain sentences with a height word. Every
@@ -87,11 +88,6 @@ type ClauseKind = "comparison" | "conditions" | "limit" | "tide" | "board" | "ha
 
 /** Dropped first to last until the body fits; the conditions sentence never drops. */
 const DROP_ORDER: readonly ClauseKind[] = ["board", "comparison", "limit", "tide", "hazard"];
-
-function numberOf(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 /** The swell period the app shows for this row at this beach (not the raw wave_period column). */
 export function shownPeriodSeconds(row: DailyCallBodyRow, beach: DailyCallBodyBeach): number | null {

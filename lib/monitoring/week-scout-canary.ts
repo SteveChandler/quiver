@@ -1,4 +1,4 @@
-import { getLocalDateFormatter } from "@/lib/services/discovery/window-selector/time-slot-utils";
+import { localDate } from "@/lib/services/discovery/local-date";
 import { generateWeekScoutForecastForDays } from "@/lib/services/discovery/week-scout";
 
 /**
@@ -31,10 +31,6 @@ type WeekScoutCanaryResult =
 interface WeekScoutCanaryDependencies {
   generate: typeof generateWeekScoutForecastForDays;
   now: () => Date;
-}
-
-function localDate(now: Date, timeZone: string): string {
-  return getLocalDateFormatter(timeZone).format(now);
 }
 
 export async function runWeekScoutCanary(

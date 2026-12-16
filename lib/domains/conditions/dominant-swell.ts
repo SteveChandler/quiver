@@ -63,17 +63,11 @@ export function pickDominantSwell(parts: SwellPartitions): DominantSwell | null 
   return sorted[0];
 }
 
-/** The stored partition columns `rowSwellPartitions` reads. A select that feeds it needs all nine. */
-export const SWELL_PARTITION_COLUMNS = [
-  'swell_1_height', 'swell_1_period', 'swell_1_direction',
-  'swell_2_height', 'swell_2_period', 'swell_2_direction',
-  'wind_wave_height', 'wind_wave_period', 'wind_wave_direction',
-] as const;
-
 type PartitionValue = string | number | null | undefined;
 
-export type RowSwellPartitionFields = Partial<
-  Record<(typeof SWELL_PARTITION_COLUMNS)[number], PartitionValue>
+/** Each stored source has height, period and direction columns. */
+type RowSwellPartitionFields = Partial<
+  Record<`${DominantSource}_${keyof SwellPartition}`, PartitionValue>
 >;
 
 /**

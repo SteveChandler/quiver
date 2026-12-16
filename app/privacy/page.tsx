@@ -122,6 +122,9 @@ export default function PrivacyPage() {
               <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
                 {importantInfo.thirdPartyLinks}
               </p>
+              <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
+                If you choose a Stay22 lodging link, the link sends Stay22 a public destination: the city, and on a beach page the map coordinates and name of that public beach. It does not send your location, your Quiver account or your private surf spots. Stay22 and the booking provider handle your visit under their own policies. Quiver may earn a commission if you book through the link.
+              </p>
             </div>
           </div>
         </section>

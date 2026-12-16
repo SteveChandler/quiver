@@ -3,6 +3,7 @@ import { cache } from "react";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
@@ -30,6 +31,7 @@ import {
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 
 // Forecast revisions and selected windows must reflect this request.
@@ -270,6 +272,10 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
             }
           />
         </AuthenticatedForecastDecisionProvider>
+        {/* No vertical padding: the wrapper has no height when the card is off. */}
+        <div className="container mx-auto px-4">
+          <BeachStay22Link beach={beach} />
+        </div>
       </>
     );
   } catch (error) {
@@ -334,13 +340,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
           average_rating: beach.average_rating,
           review_count: beach.review_count,
         },
-        forecast: forecastContext
-          ? {
-              wave_height:
-                forecastContext.waveHeightRangeLabel ?? forecastContext.waveHeight,
-              dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
-            }
-          : null,
+        forecast: {
+          wave_height: selectPublicHeadlineWaveHeight(
+            forecastContext,
+            surfReportResult?.report,
+          ),
+          dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
+        },
       });
 
       const metadata = buildPageMetadata({

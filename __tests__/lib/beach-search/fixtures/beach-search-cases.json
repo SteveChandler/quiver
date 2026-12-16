@@ -1,0 +1,438 @@
+{
+  "source": "public.beaches local copy, 2026-12-13 (id, name, city, state, region, lat, lon)",
+  "catalog": [
+    {
+      "id": "22536002-c7d2-48ab-a676-9b489fd79874",
+      "name": "Beacons",
+      "city": "Encinitas",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 33.077,
+      "lon": -117.31
+    },
+    {
+      "id": "5c0969f9-8496-4291-830e-8caea021d7cc",
+      "name": "Bolinas",
+      "city": "Bolinas",
+      "state": "CA",
+      "region": "North Coast",
+      "lat": 37.911,
+      "lon": -122.689
+    },
+    {
+      "id": "cc7c0837-257c-42c3-9d98-634911e73a6a",
+      "name": "Crystal Pier",
+      "city": "San Diego",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.795,
+      "lon": -117.257
+    },
+    {
+      "id": "5e72b79d-a12d-4cd3-8da4-b7b92069efbf",
+      "name": "Del Mar",
+      "city": "Del Mar",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.959,
+      "lon": -117.268
+    },
+    {
+      "id": "f29ddb0a-6d46-4589-a4a4-da406ddd3d5c",
+      "name": "Grandview Beach",
+      "city": "Encinitas",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 33.081,
+      "lon": -117.312
+    },
+    {
+      "id": "e6cec9c8-ab43-4ff8-9d79-cb297422b529",
+      "name": "Ho'okipa",
+      "city": "Paia",
+      "state": "HI",
+      "region": "Maui",
+      "lat": 20.935,
+      "lon": -156.356
+    },
+    {
+      "id": "4dd216b1-edc3-46b6-aabb-66beb467bcaf",
+      "name": "Honolua Bay",
+      "city": "Kapalua",
+      "state": "HI",
+      "region": "Maui",
+      "lat": 21.015,
+      "lon": -156.64
+    },
+    {
+      "id": "071db1df-b5ee-4af6-a022-ea8a09667cbe",
+      "name": "Huntington Beach Pier",
+      "city": "Huntington Beach",
+      "state": "CA",
+      "region": "Orange County",
+      "lat": 33.655,
+      "lon": -118.004
+    },
+    {
+      "id": "502bd50f-21c8-4cdc-ae96-1d53fcbc34de",
+      "name": "Huntington State Beach",
+      "city": "Huntington Beach",
+      "state": "CA",
+      "region": "Orange County",
+      "lat": 33.638,
+      "lon": -117.973
+    },
+    {
+      "id": "ac6d886e-7326-5710-91e7-0bc3c7f21e70",
+      "name": "Kihei Cove",
+      "city": "Kihei",
+      "state": "HI",
+      "region": "Maui",
+      "lat": 20.728,
+      "lon": -156.45
+    },
+    {
+      "id": "d291411d-d331-4bf1-ad1a-302da3c69de0",
+      "name": "La Jolla Shores",
+      "city": "La Jolla",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.857,
+      "lon": -117.258
+    },
+    {
+      "id": "deea2ae1-849d-47a1-9c27-b7bd505dbc07",
+      "name": "Moonlight State Beach",
+      "city": "Encinitas",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 33.047,
+      "lon": -117.298
+    },
+    {
+      "id": "65d177de-e75a-4ad8-aa0d-48a67c0851b0",
+      "name": "Ocean Beach Pier",
+      "city": "San Diego",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.747,
+      "lon": -117.254
+    },
+    {
+      "id": "65809772-20bc-4009-b9b2-89c8ef3c4127",
+      "name": "Pacific Beach",
+      "city": "San Diego",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.797,
+      "lon": -117.258
+    },
+    {
+      "id": "8a47b323-0874-45d9-aa17-ced468f70f2d",
+      "name": "San Onofre State Beach",
+      "city": "San Clemente",
+      "state": "CA",
+      "region": "Orange County",
+      "lat": 33.373,
+      "lon": -117.566
+    },
+    {
+      "id": "5a5dc7b8-4d30-44af-9715-3dbb4dbc9859",
+      "name": "Stinson Beach",
+      "city": "Stinson Beach",
+      "state": "CA",
+      "region": "North Coast",
+      "lat": 37.897,
+      "lon": -122.643
+    },
+    {
+      "id": "b24c6fa9-9f82-4a1e-afcd-0d1fb0ce69d0",
+      "name": "Swami's",
+      "city": "Encinitas",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 33.035,
+      "lon": -117.292
+    },
+    {
+      "id": "17628f35-9ed1-4257-aad6-070c4bd73bb8",
+      "name": "Tourmaline Beach",
+      "city": "San Diego",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.805,
+      "lon": -117.262
+    },
+    {
+      "id": "6f42d47d-215b-47cb-ac14-b83bf8c2a797",
+      "name": "Windansea",
+      "city": "La Jolla",
+      "state": "CA",
+      "region": "San Diego",
+      "lat": 32.83,
+      "lon": -117.282
+    }
+  ],
+  "cases": [
+    {
+      "query": "San Diego",
+      "names": [
+        "Crystal Pier",
+        "Pacific Beach",
+        "Ocean Beach Pier",
+        "Tourmaline Beach",
+        "Beacons",
+        "Del Mar",
+        "Swami's",
+        "Windansea",
+        "Grandview Beach",
+        "La Jolla Shores",
+        "Moonlight State Beach"
+      ],
+      "place": {
+        "label": "San Diego, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "  san   DIEGO  ",
+      "names": [
+        "Crystal Pier",
+        "Pacific Beach",
+        "Ocean Beach Pier",
+        "Tourmaline Beach",
+        "Beacons",
+        "Del Mar",
+        "Swami's",
+        "Windansea",
+        "Grandview Beach",
+        "La Jolla Shores",
+        "Moonlight State Beach"
+      ],
+      "place": {
+        "label": "San Diego, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "San Diego, CA",
+      "names": [
+        "Crystal Pier",
+        "Pacific Beach",
+        "Ocean Beach Pier",
+        "Tourmaline Beach"
+      ],
+      "place": {
+        "label": "San Diego, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Leucadia",
+      "names": [
+        "Beacons",
+        "Grandview Beach"
+      ],
+      "place": {
+        "label": "Leucadia, Encinitas, CA",
+        "kind": "alias",
+        "count": 2
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Encinitas",
+      "names": [
+        "Beacons",
+        "Swami's",
+        "Grandview Beach",
+        "Moonlight State Beach"
+      ],
+      "place": {
+        "label": "Encinitas, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Maui",
+      "names": [
+        "Ho'okipa",
+        "Kihei Cove",
+        "Honolua Bay"
+      ],
+      "place": {
+        "label": "Maui",
+        "kind": "region",
+        "count": 3
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Stensin beach",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Stinson Beach",
+        "kind": "beach"
+      }
+    },
+    {
+      "query": "Encinitis",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Encinitas",
+        "kind": "town"
+      }
+    },
+    {
+      "query": "Swamis",
+      "names": [
+        "Swami's"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Swami's",
+      "names": [
+        "Swami's"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Swami’s",
+      "names": [
+        "Swami's"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Swámi's",
+      "names": [
+        "Swami's"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Hó'okipa",
+      "names": [
+        "Ho'okipa"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Del Mar",
+      "names": [
+        "Del Mar"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Stinson Beach",
+      "names": [
+        "Stinson Beach"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Tofino",
+      "names": [],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "qzvx",
+      "names": [],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "San Diego CA",
+      "names": [
+        "Crystal Pier",
+        "Pacific Beach",
+        "Ocean Beach Pier",
+        "Tourmaline Beach"
+      ],
+      "place": {
+        "label": "San Diego, CA",
+        "kind": "town",
+        "count": 4
+      },
+      "suggestion": null
+    },
+    {
+      "query": "Hoʻokipa",
+      "names": [
+        "Ho'okipa"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Hoʼokipa",
+      "names": [
+        "Ho'okipa"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal  Pier",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal-Pier",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Crystal Pier.",
+      "names": [
+        "Crystal Pier"
+      ],
+      "place": null,
+      "suggestion": null
+    },
+    {
+      "query": "Stensin",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Stinson",
+        "kind": "beach"
+      }
+    },
+    {
+      "query": "Huntingtn",
+      "names": [],
+      "place": null,
+      "suggestion": {
+        "text": "Huntington",
+        "kind": "beach"
+      }
+    }
+  ]
+}

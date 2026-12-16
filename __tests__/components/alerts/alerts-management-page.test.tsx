@@ -5,6 +5,10 @@ import { AlertsManagementPage } from "@/components/alerts/alerts-management-page
 import { useAuth } from "@/context/auth-context";
 
 jest.mock("@/context/auth-context");
+const mockTrack = jest.fn();
+jest.mock("@/hooks/use-track-event", () => ({
+  useTrackEvent: () => ({ track: mockTrack }),
+}));
 jest.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children, ...props }: any) => (
@@ -353,6 +357,47 @@ describe("AlertsManagementPage", () => {
         "/api/alerts/rules/rule-1",
         expect.objectContaining({ method: "DELETE" }),
       );
+    });
+  });
+
+  describe("beach search states (#889)", () => {
+    const searchCalls = (fetchMock: jest.Mock): unknown[][] =>
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/beaches/search"));
+
+    it("shows a failed search as an error, never as No beaches found", async () => {
+      const fetchMock = mockFetchWithRules([]);
+      const rulesFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).startsWith("/api/beaches/search")) return jsonResponse({ message: "down" }, 500);
+        return rulesFetch(input, init);
+      });
+
+      render(<AlertsManagementPage />);
+      fireEvent.change(screen.getByPlaceholderText("Search Bolsa, Huntington..."), {
+        target: { value: "Bolsa" },
+      });
+
+      expect(await screen.findByTestId("alert-beach-search-error")).toHaveTextContent(
+        "Couldn't search right now.",
+      );
+      expect(screen.queryByText("No beaches found")).not.toBeInTheDocument();
+      expect(screen.queryByText(/No breaks/)).not.toBeInTheDocument();
+    });
+
+    it("opens a picked beach without a second search and records one picked search", async () => {
+      const fetchMock = mockFetchWithRules([]);
+      render(<AlertsManagementPage />);
+      fireEvent.change(screen.getByPlaceholderText("Search Bolsa, Huntington..."), {
+        target: { value: "Bolsa" },
+      });
+
+      fireEvent.click(await screen.findByRole("button", { name: /bolsa chica/i }));
+      expect(await screen.findByTestId("alert-editor-dialog")).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(searchCalls(fetchMock)).toHaveLength(1);
+      expect(mockTrack).toHaveBeenCalledWith("beach_search", expect.objectContaining({
+        metadata: expect.objectContaining({ source: "condition_alerts", picked: true, result_state: "results" }),
+      }));
     });
   });
 });

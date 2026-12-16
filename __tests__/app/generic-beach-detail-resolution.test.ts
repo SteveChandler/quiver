@@ -563,8 +563,9 @@ describe("GenericBeachDetailPage slug resolution", () => {
 
   it.each([
     ["no player", { kind: "none" }, false],
-    ["an inline player", { kind: "inline" }, true],
-    ["a provider link", { kind: "external", provider: "Surfline", pageUrl: "https://example.com/cam" }, true],
+    ["an unverified inline player", { kind: "inline" }, false],
+    ["a verified broadcast", { kind: "inline", verifiedLive: true }, true],
+    ["a provider link", { kind: "external", provider: "Surfline", pageUrl: "https://example.com/cam" }, false],
   ] as const)("emits the live-cam VideoObject only when the cam has %s", async (_label, playback, emitted) => {
     const cameraUrl = "https://cbccstaff.net/whats-new/webcam/";
     (getBeachesBySlug as jest.Mock).mockResolvedValue({ success: true, data: [makeBeach({})] });
@@ -1072,6 +1073,57 @@ describe("GenericBeachDetailPage slug resolution", () => {
     expect(redirect).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
     expect(getNearbyBeaches).not.toHaveBeenCalled();
+  });
+
+  // [name, slug, city, citySlug, context range label, context row height, report height, block height]
+  it.each([
+    ["Blackies", "blackies", "Newport Beach", "newport-beach", "3-4 ft", "3.6 ft", "4-5 ft", "3-4 ft"],
+    ["Huntington Beach Pier", "huntington-beach-pier", "Huntington Beach", "huntington-beach", "5-6 ft", "5.1 ft", "5.1 ft", "5-6 ft"],
+    ["Lower Trestles", "lower-trestles", "San Clemente", "san-clemente", null, "3.4 ft", "4-5 ft", "3.4 ft"],
+    ["Del Mar", "del-mar", "Del Mar", "del-mar", null, null, "2.2 ft", "2.2 ft"],
+    ["Swami's", "swamis", "Encinitas", "encinitas", "no-context", "no-context", "1.7 ft", "1.7 ft"],
+  ])("prints the Latest forecast Surf height in the title for %s", async (
+    name, slug, city, citySlug, range, rowHeight, reportHeight, expected,
+  ) => {
+    jest.mocked(getBeachesBySlug).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ id: slug, name, slug, city })],
+    });
+    const forecast = freshForecastResult();
+    const result = {
+      ...forecast,
+      forecastContext: range === "no-context" ? null : {
+        ...forecast.forecastContext,
+        waveHeightRangeLabel: range,
+        waveHeight: rowHeight,
+      },
+      report: { ...forecast.report, waveHeight: reportHeight },
+    } as Awaited<ReturnType<typeof getSpotSurfReportPublic>>;
+    jest.mocked(getSpotSurfReportPublic).mockResolvedValue(result);
+
+    const props = { params: Promise.resolve({ intent: "ca", city: citySlug, beachSlug: slug }) };
+    const metadata = await generateMetadata(props);
+    const html = renderToStaticMarkup(await GenericBeachDetailPage(props));
+    const height = html.match(/Latest forecast[\s\S]*?<dt[^>]*>Surf<\/dt><dd[^>]*>([^<]+)<\/dd>/)?.[1];
+
+    expect(height).toBe(expected);
+    expect(String(metadata.title)).toContain(`: ${height} Surf Report`);
+  });
+
+  it("keeps the title free of a height when the beach has no forecast", async () => {
+    jest.mocked(getBeachesBySlug).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ id: "blackies", name: "Blackies", slug: "blackies", city: "Newport Beach" })],
+    });
+    jest.mocked(getSpotSurfReportPublic).mockResolvedValue(null);
+
+    const props = { params: Promise.resolve({ intent: "ca", city: "newport-beach", beachSlug: "blackies" }) };
+    const metadata = await generateMetadata(props);
+    const html = renderToStaticMarkup(await GenericBeachDetailPage(props));
+
+    expect(html).not.toMatch(/<dt[^>]*>Surf<\/dt>/);
+    expect(String(metadata.title)).toMatch(/^Blackies/);
+    expect(String(metadata.title)).not.toMatch(/\d\s*ft|null|undefined|Unknown/);
   });
 
   it("noindexes a canonical beach URL until its local editorial evidence is approved", async () => {

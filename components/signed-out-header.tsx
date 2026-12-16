@@ -29,7 +29,7 @@ const NAV_LINK_PREFIXES: Record<NavLinkKey, string[]> = {
   cams: ["/cams", "/surf-cams"],
 };
 
-export function isSignedOutNavLinkActive(key: NavLinkKey, pathname: string): boolean {
+function isSignedOutNavLinkActive(key: NavLinkKey, pathname: string): boolean {
   return NAV_LINK_PREFIXES[key].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 

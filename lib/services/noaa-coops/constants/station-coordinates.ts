@@ -65,6 +65,8 @@ export const COOPS_STATION_DETAILS: Record<string, Coordinates & { name?: string
   "9413450": { lat: 36.6089, lon: -121.8914, name: "MONTEREY, MONTEREY BAY, CA" },
   "9414290": { lat: 37.8063, lon: -122.4659, name: "SAN FRANCISCO (Golden Gate), CA" },
   "9415020": { lat: 37.9942, lon: -122.9736, name: "Point Reyes, CA" },
+  "9417426": { lat: 39.42578, lon: -123.80511, name: "Noyo Harbor, CA" },
+  "9418817": { lat: 40.8267, lon: -124.18, name: "Samoa, CA" },
   "9418767": { lat: 40.7669, lon: -124.2173, name: "HUMBOLDT BAY (North Spit), CA" },
   "9419059": { lat: 41.0567, lon: -124.147, name: "Trinidad Harbor, CA" },
   "9430104": { lat: 42.0433, lon: -124.285, name: "Brookings, Chetco Cove, OR" },
