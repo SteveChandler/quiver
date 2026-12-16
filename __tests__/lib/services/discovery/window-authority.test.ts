@@ -8,6 +8,7 @@ import {
   withImmediateDisplayWindow,
 } from '@/lib/services/discovery/window-authority';
 import { selectBestWindows } from '@/lib/services/discovery/window-selector';
+import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
@@ -438,6 +439,38 @@ describe('createRankedWindowDisplay current conditions end', () => {
       confidence_score: 82, data_source: 'NOAA_NWS',
     } as EnhancedForecastEntity;
   }
+
+  it('starts the display at now when the current run ends before the peak', () => {
+    // 07:00 and 08:00 are good, 09:00 drops a tier, the peak is at 10:00.
+    const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 40, 10: 90, 11: 75 };
+    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
+    const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
+    const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
+    expect(run?.end.toISOString()).toBe(localAt(9));
+    const slot = window(localAt(6), localAt(12), localAt(10));
+    // The peak-centred band opens at 08:45; the run ends at 09:00, before the peak.
+    expect(withDisplayWindow(slot, sunTimes).displayWindowStart.toISOString()).toBe('2026-09-30T15:45:00.000Z');
+
+    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
+
+    expect(result.displayWindowStart).toEqual(now);
+    expect(result.displayWindowEnd.toISOString()).toBe(localAt(9));
+    expect(result.displayWindowStart < result.displayWindowEnd).toBe(true);
+    expect(result).toMatchObject({ start: slot.start, end: slot.end, peakTime: slot.peakTime });
+  });
+
+  it('keeps the band start of a current window whose run lasts past the peak', () => {
+    const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 75, 10: 75, 11: 75 };
+    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
+    const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
+    const slot = window(localAt(6), localAt(12), localAt(10));
+    const band = withDisplayWindow(slot, sunTimes);
+
+    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
+
+    expect(result.displayWindowStart).toEqual(band.displayWindowStart);
+    expect(result.displayWindowEnd.toISOString()).toBe(localAt(12));
+  });
 
   it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {
     // The selector times these rows from forecast_date and forecast_time: one hour after forecast_at.

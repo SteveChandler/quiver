@@ -318,7 +318,13 @@ export function createRankedWindowDisplay(
     // A later slot is independent even when the current run lasts into it.
     // On a sparse grid the current hour can itself map to a later row.
     if (window.start.getTime() >= hourEnd && window.start.getTime() !== current.start.getTime()) return displayed;
-    return withConditionsEnd(displayed, current.end, now, sunTimes);
+    const ended = withConditionsEnd(displayed, current.end, now, sunTimes);
+    // A run that ends before the peak leaves a band start placed around that
+    // peak. The end comes from the current state, so the start does too.
+    if (ended === displayed || ended.displayWindowEnd >= displayed.peakTime || ended.displayWindowStart <= now) {
+      return ended;
+    }
+    return { ...ended, displayWindowStart: now };
   };
 }
 
