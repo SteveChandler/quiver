@@ -20,7 +20,8 @@ jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({
 
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
-import SeoSurfCamsPage, { generateMetadata } from "@/app/surf-cams/[region]/page";
+import SeoSurfCamsPage, { generateMetadata, generateStaticParams } from "@/app/surf-cams/[region]/page";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { readBeachPageHeadline } from "@/lib/services/beach-page-headline-service";
 import { CAM_REGIONS } from "@/lib/data/cam-regions";
 import { getIndexableSurfCamPages } from "@/lib/seo/funnel-pages";
@@ -272,5 +273,56 @@ describe("/surf-cams/[region] paper page", () => {
 
     expect(others.length).toBeGreaterThan(6);
     expect(screen.getAllByRole("link", { name: /surf cams →$/ })).toHaveLength(others.length);
+  });
+
+  it("renders every cam region page at build time", () => {
+    const params = generateStaticParams().map(({ region }) => region);
+    const expected = new Set([
+      ...CAM_REGIONS.map((region) => region.slug),
+      ...getIndexableSurfCamPages().map((page) => page.slug),
+    ]);
+    expect(params).toHaveLength(10);
+    expect(new Set(params)).toEqual(expected);
+    expect(new Set(params).size).toBe(params.length);
+  });
+
+  describe("a failed or partial camera read", () => {
+    const phase = process.env.NEXT_PHASE;
+    afterEach(() => {
+      if (phase === undefined) delete process.env.NEXT_PHASE;
+      else process.env.NEXT_PHASE = phase;
+    });
+
+    const pipe = cam("pipe", "Pipeline", "Haleiwa", "hawaii", "HI");
+    const pending: CamBeachWithRegion = {
+      ...cam("sunset", "Sunset", "Haleiwa", "hawaii", "HI"), playback: { kind: "none", temporary: true },
+    };
+
+    it.each([
+      ["a failed source read", () => jest.mocked(getBeachesWithCameras).mockRejectedValue(new Error("Camera directory temporarily unavailable")), []],
+      ["a partial directory", () => jest.mocked(getBeachesWithCameras).mockResolvedValue([pipe, pending]), ["Pipeline"]],
+    ] as const)("renders what it has for %s during a build", async (_label, arrange, names) => {
+      process.env.NEXT_PHASE = PHASE_PRODUCTION_BUILD;
+      arrange();
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const props = { params: Promise.resolve({ region: "hawaii" }) };
+      await expect(generateMetadata(props)).resolves.toBeTruthy();
+      await renderRegion("hawaii");
+      expect(screen.queryAllByTestId("cam-region-card").map((card) =>
+        within(card).getByRole("heading", { level: 3 }).textContent)).toEqual(names);
+      expect(warn).toHaveBeenCalledWith("[surf-cams] camera directory incomplete during build", { region: "hawaii" });
+      warn.mockRestore();
+    });
+
+    it.each([
+      ["a failed source read", () => jest.mocked(getBeachesWithCameras).mockRejectedValue(new Error("Camera directory temporarily unavailable"))],
+      ["a partial directory", () => jest.mocked(getBeachesWithCameras).mockResolvedValue([pipe, pending])],
+    ] as const)("fails regeneration at runtime for %s to keep the last complete page", async (_label, arrange) => {
+      delete process.env.NEXT_PHASE;
+      arrange();
+      const props = { params: Promise.resolve({ region: "hawaii" }) };
+      await expect(generateMetadata(props)).rejects.toThrow("Camera directory temporarily unavailable");
+      await expect(SeoSurfCamsPage(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    });
   });
 });

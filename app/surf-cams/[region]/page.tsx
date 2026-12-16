@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { notFound } from "next/navigation";
 
 import { getBeachesWithCameras, type CamBeachWithRegion } from "@/actions/beach/cam-actions";
-import { CAM_REGIONS, getCamRegionBySlug, getCamRegionPath } from "@/lib/data/cam-regions";
+import { CAM_REGIONS, getAllCamRegionSlugs, getCamRegionBySlug, getCamRegionPath } from "@/lib/data/cam-regions";
 import { isLiveCamBeach, isTemporaryCamBeach, linkedCamRegions } from "@/lib/media/cam-directory";
 import { CamRegionPage } from "@/components/seo/funnel/CamRegionPage";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
@@ -14,6 +15,7 @@ import { loadCamRegionCams } from "@/lib/services/cam-region-headlines";
 import {
   buildCamRegionFaqs,
   filterSeoCamBeaches,
+  getIndexableSurfCamPages,
   getSeoFunnelInternalLinks,
   getSeoFunnelPageByTypeAndSlug,
   type SeoInternalLink,
@@ -32,14 +34,32 @@ interface PageProps {
 
 const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app").replace(/\/$/, "");
 
+// Render every region page at build, so a failed read at runtime always has a complete page to keep.
+export function generateStaticParams(): { region: string }[] {
+  const slugs = new Set([...getAllCamRegionSlugs(), ...getIndexableSurfCamPages().map((page) => page.slug)]);
+  return [...slugs].map((region) => ({ region }));
+}
+
 async function getRegionalDirectory(region: string, page: SeoPageConfig | null): Promise<CamBeachWithRegion[]> {
-  const cameras = await getBeachesWithCameras({ requireSourceRead: true });
+  // A build has no earlier page to keep. It renders what it has and regenerates on schedule.
+  const building = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+  let cameras: CamBeachWithRegion[];
+  try {
+    // getBeachesWithCameras logs a failed source query before it throws.
+    cameras = await getBeachesWithCameras({ requireSourceRead: true });
+  } catch (error) {
+    if (!building) throw error;
+    console.warn("[surf-cams] camera directory incomplete during build", { region });
+    return [];
+  }
   const pending = cameras.filter(isTemporaryCamBeach);
   const incomplete = page
     ? filterSeoCamBeaches(page, pending).length > 0
     : pending.some((cam) => cam.regionSlug === region);
+  if (!incomplete) return cameras;
   // force-static ignores noStore. Fail regeneration to keep the last complete page.
-  if (incomplete) throw new Error("Camera directory temporarily unavailable");
+  if (!building) throw new Error("Camera directory temporarily unavailable");
+  console.warn("[surf-cams] camera directory incomplete during build", { region });
   return cameras;
 }
 
