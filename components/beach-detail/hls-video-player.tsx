@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { CameraOff, Loader2 } from "lucide-react";
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
 
+const HDRELAY_PROXY_PREFIX = "/api/hls-proxy/watch.hdrelay.io/live/";
+
 interface HLSVideoPlayerProps {
   src: string;
   title?: string;
@@ -64,7 +66,12 @@ export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerPr
           }
         });
 
-        hls.loadSource(src);
+        // HDRelay supports CORS and serves the original playlist to hls.js.
+        // Native HLS uses the proxy's AVPlayer-compatible playlist below.
+        const hlsSource = src.startsWith(HDRELAY_PROXY_PREFIX)
+          ? `https://watch.hdrelay.io/live/${src.slice(HDRELAY_PROXY_PREFIX.length)}`
+          : src;
+        hls.loadSource(hlsSource);
         hls.attachMedia(video);
         hlsRef.current = hls;
 
