@@ -1,6 +1,5 @@
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
-import { forecastWaveHeightRangeLabel } from "@/lib/formatters/forecast-wave-height-range";
 
 const REPORT_FACT_KEYS = [
   "waveHeight",
@@ -83,11 +82,7 @@ export function selectPublicHeadlineWaveHeight(
   context: Pick<ForecastRecommendationContext, "waveHeightRangeLabel" | "waveHeight"> | null | undefined,
   report: Pick<SurfCallResult, "waveHeight"> | null | undefined,
 ): string | null {
-  if (context?.waveHeightRangeLabel) return context.waveHeightRangeLabel;
-  // A skip can arrive with no context; bracket the raw height the same way,
-  // so the page never prints "5.1 ft" where its title says "5-6 ft".
-  const raw = context?.waveHeight ?? report?.waveHeight ?? null;
-  return forecastWaveHeightRangeLabel(raw) ?? raw;
+  return context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight ?? null;
 }
 
 /**
