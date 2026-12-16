@@ -445,8 +445,9 @@ describe('createRankedWindowDisplay current conditions end', () => {
   }
 
   it('keeps the band and names the earlier current conditions end separately', () => {
-    // 07:00 and 08:00 are good, 09:00 drops a tier, the peak is at 10:00.
-    const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 40, 10: 90, 11: 75 };
+    // 07:00 and 08:00 rate GOOD, 09:00 drops below RIDEABLE, the GOOD peak is at 10:00.
+    // (This recipe rates 55 and 90 GOOD, 52 FAIR, 60 and 75 EPIC, 40 below RIDEABLE.)
+    const scores: Record<number, number> = { 6: 60, 7: 55, 8: 55, 9: 40, 10: 90, 11: 75 };
     const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
     const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
     const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
@@ -477,6 +478,33 @@ describe('createRankedWindowDisplay current conditions end', () => {
     expect(result.displayWindowStart).toEqual(band.displayWindowStart);
     expect(result.displayWindowEnd).toEqual(band.displayWindowEnd);
     expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(12));
+  });
+
+  it('leaves out the current conditions end when the current run is a lower tier than the window it rates', () => {
+    // The morning slot peaked GOOD at 07:00; from 09:00 the current rows are FAIR until 14:00.
+    const scores: Record<number, number> = { 6: 52, 7: 55, 8: 55, 9: 52, 10: 52, 11: 52, 12: 52, 13: 52 };
+    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
+    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
+    const slot = { ...window(localAt(6), localAt(10), localAt(7)), sourceForecast: forecasts[2] };
+    const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
+    expect(run?.end.toISOString()).toBe(localAt(14));
+
+    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
+
+    expect(result).not.toHaveProperty('currentConditionsEnd');
+    expect(result).toEqual(withDisplayWindow(slot, sunTimes));
+  });
+
+  it('keeps the current conditions end when the current run is the tier of the window it rates', () => {
+    const scores: Record<number, number> = { 6: 52, 7: 55, 8: 55, 9: 55, 10: 55, 11: 55, 12: 55, 13: 55 };
+    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
+    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
+    const slot = { ...window(localAt(6), localAt(10), localAt(7)), sourceForecast: forecasts[2] };
+
+    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
+
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(14));
+    expect(result.displayWindowEnd).toEqual(withDisplayWindow(slot, sunTimes).displayWindowEnd);
   });
 
   it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {

@@ -3,7 +3,12 @@ import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-ti
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
-import { currentConditionsEnd, resolveImmediateForecast } from './immediate-forecast';
+import {
+  conditionScoreTier,
+  currentConditionsEnd,
+  immediateConditionScorer,
+  resolveImmediateForecast,
+} from './immediate-forecast';
 
 import { selectBestWindows } from './window-selector';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
@@ -233,11 +238,12 @@ function currentDisplayRun(
   timezone: string,
   now: Date,
   selected?: PersonalizedForecastWindow,
-): { start: Date; end: Date } | null {
+): { start: Date; end: Date; tier: number | null } | null {
   const { forecasts, storedForecasts = forecasts } = options;
-  const run = selected && storedForecasts === forecasts
-    ? selected
+  const resolved = selected && storedForecasts === forecasts
+    ? null
     : resolveImmediateForecast({ ...options, forecasts: storedForecasts }, timezone, now, 'current-hour');
+  const run = resolved ?? (selected && storedForecasts === forecasts ? selected : null);
   if (!run) return null;
   // Test overlap on the grid that selected the window. A later stored row
   // must not make an independent future slot current on the hourly grid.
@@ -245,6 +251,7 @@ function currentDisplayRun(
   return {
     start: currentRow ? resolveForecastTime(currentRow, timezone) : run.start,
     end: currentConditionsEnd(run, now, storedForecasts, timezone),
+    tier: resolved ? conditionScoreTier(resolved.score) : null,
   };
 }
 
@@ -311,7 +318,8 @@ export function createRankedWindowDisplay(
   const { now = new Date() } = options;
   const sunTimes = options.sunTimesCache?.get(options.beach.id);
   const hourEnd = (Math.floor(now.getTime() / 3_600_000) + 1) * 3_600_000;
-  let current: { start: Date; end: Date } | null | undefined;
+  let current: { start: Date; end: Date; tier: number | null } | null | undefined;
+  const scoreRow = immediateConditionScorer(options);
   return (window) => {
     const displayed = options.rowLiveness === 'until-next-row'
       ? withLiveDisplayWindow(window, now, sunTimes)
@@ -328,6 +336,10 @@ export function createRankedWindowDisplay(
     // A later slot is independent even when the current run lasts into it.
     // On a sparse grid the current hour can itself map to a later row.
     if (window.start.getTime() >= hourEnd && window.start.getTime() !== current.start.getTime()) return displayed;
+    // The run lasts while its own tier holds. It counts as this window's
+    // session only when the row the window is rated on has that tier too.
+    const labelRow = window.sourceForecast ?? currentHourForecastRow(options.forecasts, window.peakTime ?? window.start);
+    if (!labelRow || current.tier === null || conditionScoreTier(scoreRow(labelRow)) !== current.tier) return displayed;
     // Installed apps read the display pair of a ranked window as its band.
     // The current conditions end goes in its own additive field.
     const end = cappedConditionsEnd(displayed, current.end, now, sunTimes);

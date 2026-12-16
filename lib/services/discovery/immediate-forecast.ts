@@ -36,6 +36,30 @@ export function currentConditionsEnd(
   return end;
 }
 
+/** Raw score band of a reading; 0 below RIDEABLE. */
+export function conditionScoreTier(score: number): number {
+  // Raw score bands, not the display label: turning EPIC off must not stretch a window.
+  return [
+    SCORE_THRESHOLDS.EPIC,
+    SCORE_THRESHOLDS.GOOD,
+    SCORE_THRESHOLDS.FAIR,
+    SCORE_THRESHOLDS.RIDEABLE,
+  ].find((floor) => score >= floor) ?? 0;
+}
+
+/** The scorer the immediate run reads, so a caller can rate another row on the same scale. */
+export function immediateConditionScorer(
+  { beach, userSkillLevel, boardClasses = [] }: Pick<WindowSelectorOptions, 'beach' | 'userSkillLevel' | 'boardClasses'>,
+): (forecast: EnhancedForecastEntity) => number {
+  return (forecast) => scoreWindowConditionScore(
+    forecast,
+    beach,
+    boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
+    null,
+    boardClasses,
+  );
+}
+
 function findImmediateForecastBucket(
   forecasts: EnhancedForecastEntity[],
   beachTz: string,
@@ -87,13 +111,7 @@ function findImmediateForecastBucket(
   if (!hasConditions(activeBucket.forecast)) return activeBucket;
   const currentScore = scoreForecast(activeBucket.forecast);
   if (!Number.isFinite(currentScore)) return activeBucket;
-  // Raw score bands, not the display label: turning EPIC off must not stretch a window.
-  const threshold = [
-    SCORE_THRESHOLDS.EPIC,
-    SCORE_THRESHOLDS.GOOD,
-    SCORE_THRESHOLDS.FAIR,
-    SCORE_THRESHOLDS.RIDEABLE,
-  ].find((floor) => currentScore >= floor) ?? 0;
+  const threshold = conditionScoreTier(currentScore);
   if (threshold === 0) return activeBucket;
 
   // The next timestamp bounds a data bucket, not necessarily the surf window.
@@ -136,14 +154,7 @@ export function resolveImmediateForecast(
   const forecasts = allForecasts.filter((forecast) => !isFallbackForecastRow(forecast));
   if (forecasts.length === 0) return null;
 
-  const scoreForecast = (forecast: EnhancedForecastEntity): number =>
-    scoreWindowConditionScore(
-      forecast,
-      beach,
-      boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
-      null,
-      boardClasses,
-    );
+  const scoreForecast = immediateConditionScorer({ beach, userSkillLevel, boardClasses });
   const bucketAt = currentHourRow ? resolveForecastTime(currentHourRow, beachTz) : now;
   const bucket = findImmediateForecastBucket(forecasts, beachTz, bucketAt, scoreForecast);
   return bucket ? { ...bucket, score: scoreForecast(bucket.forecast) } : null;
