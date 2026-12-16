@@ -3,7 +3,7 @@
  */
 
 import React from "react";
-import { render, screen, type RenderResult } from "@testing-library/react";
+import { render, screen, within, type RenderResult } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
@@ -378,5 +378,81 @@ describe("TodaySurfCall call row", () => {
     const speed = screen.getByText("12–18 mph");
     expect(speed).toHaveClass("lg:whitespace-nowrap");
     expect(speed.parentElement).toHaveTextContent("WNW 12–18 mph");
+  });
+});
+
+describe("TodaySurfCall surf reading", () => {
+  const surfReport = (waveHeight: string | null): SurfCallResult => ({
+    verdict: "YES",
+    bestWindowStart: null,
+    bestWindowEnd: null,
+    waveHeight,
+    windCompass: "W",
+    windSpeed: "6 mph",
+    windType: "offshore",
+    tidePhase: "rising",
+    tideHeight: "3.1 ft",
+    whySentence: "Clean and playful.",
+    updatedAt: "2026-04-30T12:30:00.000Z",
+  }) as unknown as SurfCallResult;
+
+  function surfCell(): HTMLElement {
+    const strip = screen.getByRole("group", { name: "Current conditions" });
+    return within(strip).getByText("SURF").closest("div")!.parentElement as HTMLElement;
+  }
+
+  it("labels the height at the beach SURF, never SWELL", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("3.7 ft")} />);
+
+    const strip = screen.getByRole("group", { name: "Current conditions" });
+    expect(within(strip).getByText("SURF")).toBeInTheDocument();
+    expect(within(strip).queryByText("SWELL")).not.toBeInTheDocument();
+  });
+
+  it("prints the deck's height when the deck shows this same call", () => {
+    const report = surfReport("3.7 ft");
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      isAuthenticated: true,
+      report,
+      context: { waveHeightRangeLabel: "4-5 ft", waveHeight: "4.2 ft" },
+    };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={report} />);
+
+    expect(surfCell()).toHaveTextContent("4-5 ft");
+  });
+
+  it("prints the deck's raw height when the deck has no context for this same call", () => {
+    const report = surfReport("3.7 ft");
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, isAuthenticated: true, report, context: null };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={report} />);
+
+    expect(surfCell()).toHaveTextContent("3.7 ft");
+  });
+
+  it("keeps its own height when the deck holds another call", () => {
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      isAuthenticated: true,
+      report: surfReport("6.1 ft"),
+      context: { waveHeightRangeLabel: "6-7 ft", waveHeight: "6.1 ft" },
+    };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("3.7 ft")} />);
+
+    expect(surfCell()).toHaveTextContent("3.7 ft");
+    expect(surfCell()).not.toHaveTextContent("6-7 ft");
+  });
+
+  it("keeps a height word it cannot bracket and dashes an unknown height", () => {
+    const { unmount } = render(
+      <TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("Flat")} />,
+    );
+    expect(surfCell()).toHaveTextContent("Flat");
+    unmount();
+
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("Unknown")} />);
+    expect(surfCell()).toHaveTextContent("—");
   });
 });
