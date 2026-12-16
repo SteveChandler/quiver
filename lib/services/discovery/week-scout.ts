@@ -27,6 +27,7 @@ import {
   type WindowConditionScoreDetails,
 } from '@/lib/services/discovery/window-selector';
 import {
+  DISPLAY_WINDOW_MINUTES,
   daypartForTime,
   selectBeachDayWindows,
   type AuthoritativeWindow,
@@ -57,6 +58,7 @@ import {
   type MajorEventHoldWeekScoutResponse,
 } from '@/lib/recommendations/major-event-hold/adapters/week-scout';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
+import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import { rankBeaches } from '@/lib/recommendations/selection';
 import type { WaterQualityHoldResolution } from '@/lib/recommendations/major-event-hold/water-quality';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
@@ -1265,14 +1267,13 @@ async function finalizeWeekScoutDays(
   if (safeWindowIds.size === 0 && unfilteredResponse.days.some((day) => day.windows.length > 0)) {
     response = unfilteredResponse;
   }
-  const candidates: MajorEventHoldCandidate[] = response.days.flatMap((day) =>
-    day.windows.map((window) => ({
-      candidateId: window.id,
-      beachId: window.beachId,
-      startsAt: window.start,
-      endsAt: window.end,
-    })),
-  );
+  const windows = response.days.flatMap((day) => day.windows);
+  const candidates: MajorEventHoldCandidate[] = windows.map((window) => ({
+    candidateId: window.id,
+    beachId: window.beachId,
+    startsAt: window.start,
+    endsAt: window.end,
+  }));
   // The hold boundary fails closed on an empty list, which read as "can't
   // confirm beach safety" for a surfer with no beach in range.
   let heldResponse: MajorEventHoldWeekScoutResponse = noBeachesInScope
@@ -1281,7 +1282,8 @@ async function finalizeWeekScoutDays(
       response,
       candidates,
       await evaluateMajorEventHoldCandidates({
-        candidates,
+        candidates: candidates.map((candidate, index) =>
+          withDisplayHoldCoverage(candidate, windows[index].displayWindowEnd)),
         profileExperience: ratingSkillLevel,
         applyWaterQualityHolds: true,
       }, waterQualityResolution ? {
@@ -1465,6 +1467,7 @@ async function generateWeekScoutForecastScoped(
       candidate.id,
       selectBeachDayWindows({
         forecasts: forecastsByBeach.get(candidate.id) ?? [],
+        storedForecasts: bridgeHourly ? fetchedForecastsByBeach.get(candidate.id) : undefined,
         beach: candidate,
         userPrefs,
         sunTimesCache: sunTimes,
@@ -1629,9 +1632,8 @@ function validateDayCount(dayCount: number): void {
 }
 
 /**
- * Window ids of each beach's highest-ranked window per day whose displayed
- * window overlaps the preferred hours. Raw windows can span most of a day, so
- * the check uses the range people actually see.
+ * Match the preferred hours against the selected session. A raw window can
+ * span most of a day, and the current conditions may outlast the session.
  */
 function preferredSessionWindowIds(
   response: MajorEventHoldWeekScoutResponse,
@@ -1645,7 +1647,13 @@ function preferredSessionWindowIds(
     for (const window of day.windows) {
       const timezone = timezoneByBeach.get(window.beachId);
       if (!timezone || window.rankingScore === null || window.verdict === null) continue;
-      if (!overlapsSessionTime(new Date(window.displayWindowStart), new Date(window.displayWindowEnd), timezone, sessionTime)) continue;
+      const start = new Date(window.displayWindowStart);
+      const end = new Date(Math.min(
+        Date.parse(window.displayWindowEnd),
+        Date.parse(window.end),
+        start.getTime() + DISPLAY_WINDOW_MINUTES * 60_000,
+      ));
+      if (!overlapsSessionTime(start, end, timezone, sessionTime)) continue;
       const key = `${day.localDate}:${window.beachId}`;
       const current = best.get(key);
       if (!current || window.rankingScore > current.score) best.set(key, { id: window.id, score: window.rankingScore });

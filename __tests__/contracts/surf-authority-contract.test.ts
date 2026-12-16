@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { WeekScoutServiceDependencies } from "@/lib/services/discovery/week-scout";
+import type { ResolvedMajorEventHold } from "@/lib/recommendations/major-event-hold/types";
 
 const BEACH_ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-09-10T20:40:00.000Z");
@@ -78,9 +79,10 @@ function forecast(localHour: number, day = 10): EnhancedForecastEntity {
   } as EnhancedForecastEntity;
 }
 
-const rows = [5, 8, 11, 14, 17, 20, 23]
+const fullDay = [5, 8, 11, 14, 17, 20, 23]
   .map((hour) => forecast(hour))
   .concat([forecast(5, 11), forecast(8, 11)]);
+let rows = fullDay;
 const currentRow = rows.find((row) => row.forecast_at === CURRENT_AT)!;
 const sunTimes = new Map([[BEACH_ID, {
   sunrises: [new Date("2026-09-10T13:30:00.000Z")],
@@ -155,13 +157,26 @@ const mockBatchFetchForecasts = jest.fn(async () => ({
   failed: [],
   staleCount: 0,
 }));
-const mockEvaluateHolds = jest.fn(async ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
-  candidates.map(({ candidateId }) => ({
-    candidateId,
-    evaluation: { outcome: "allow", holdIds: [], holdEpoch: "contract-test" },
-    recommendationAvailability: { state: "available", holdEpoch: "contract-test" },
-  })),
-);
+let mockHolds: ResolvedMajorEventHold[] = [];
+const mockEvaluateHolds = jest.fn(async ({ candidates, profileExperience }: {
+  candidates: readonly unknown[]; profileExperience: unknown;
+}) => {
+  const { evaluateMajorEventHoldCandidates } = jest.requireActual<
+    typeof import("@/lib/recommendations/major-event-hold/service")
+  >("@/lib/recommendations/major-event-hold/service");
+  return evaluateMajorEventHoldCandidates(
+    { candidates, profileExperience, mode: "enforce", asOf: NOW },
+    { resolveHolds: async () => ({ state: "resolved", holds: mockHolds }), audit: jest.fn() },
+  );
+});
+
+jest.mock("@/lib/flags/tide-swing", () => ({
+  ...jest.requireActual("@/lib/flags/tide-swing"),
+  isHourlyBridgeEnabledFor: jest.fn(() => false),
+}));
+jest.mock("@/lib/services/tide-series-loader", () => ({
+  loadTideSeriesByBeach: jest.fn(async () => new Map()),
+}));
 
 jest.mock("@/lib/middleware/api-wrappers", () => {
   const actual = jest.requireActual("@/lib/api-utils");
@@ -252,6 +267,8 @@ jest.mock("@/lib/logger", () => ({
 }));
 
 import { GET as getCurrentForecast } from "@/app/api/forecasts/current/route";
+import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
+import { resolveCanonicalSessionDecisionContext } from "@/lib/recommendations/canonical-decision/service";
 import { bulkForecastHandler } from "@/app/api/forecasts/bulk/route";
 import { buildForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import { resolveDisplaySwell } from "@/lib/domains/conditions/display-swell";
@@ -324,6 +341,7 @@ async function runProducers(now: Date) {
     bulk: bulkBody.data,
     nowRecommendation: nowDiscovery.recommendations[0],
     bestRecommendation,
+    bestDiscovery,
     nowContext: buildForecastRecommendationContext({
       beach, forecasts: [nowDiscovery.recommendations[0].forecast],
       window: nowDiscovery.recommendations[0].window, now,
@@ -369,6 +387,12 @@ describe("surf authority producer contract", () => {
     shifted = await runCurrentProducers(SHIFTED_NOW);
   });
 
+  beforeEach(() => jest.setSystemTime(NOW));
+  afterEach(() => {
+    rows = fullDay;
+    mockHolds = [];
+    jest.mocked(isHourlyBridgeEnabledFor).mockReturnValue(false);
+  });
   afterAll(() => jest.useRealTimers());
 
   describe("current row", () => {
@@ -472,28 +496,151 @@ describe("surf authority producer contract", () => {
       expect(window.end.getTime()).toBeGreaterThan(NOW.getTime());
     });
 
-    it("anchors the display band on the scoped call's row, so its end holds as the clock runs", async () => {
-      const scopedDiscovery = (at: string) => discoverSurfSpots("contract-user", {
-        forecastAt: at, includeBeachIds: [BEACH_ID], userLocation: beach, throwOnFailure: true,
+    async function currentEnds(read: ProducerResults, scopedAt = CURRENT_AT) {
+      const scoped = await discoverSurfSpots("contract-user", {
+        forecastAt: scopedAt, includeBeachIds: [BEACH_ID], userLocation: beach, throwOnFailure: true,
       });
-      const scoped = (await scopedDiscovery(CURRENT_AT)).recommendations[0].window;
-      const ends = [result.nowRecommendation.window.displayWindowEnd!.toISOString()];
-      try {
-        // 13:52 PDT still maps to the 14:00 row; the peak moves, the band does not.
-        jest.setSystemTime(new Date(NOW.getTime() + 12 * 60 * 1000));
-        const later = await discoverSurfSpots("contract-user", {
-          discoveryMode: "now", includeBeachIds: [BEACH_ID], userLocation: beach, throwOnFailure: true,
-        });
-        ends.push(later.recommendations[0].window.displayWindowEnd!.toISOString());
-        expect(later.recommendations[0].window.peakTime!.getTime()).toBe(NOW.getTime() + 12 * 60 * 1000);
-      } finally {
-        jest.setSystemTime(NOW);
-      }
+      return {
+        scoped: scoped.recommendations[0].window.displayWindowEnd?.toISOString(),
+        now: read.nowRecommendation.window.displayWindowEnd?.toISOString(),
+        nowContext: read.nowContext.displayWindowEnd,
+        best: read.bestRecommendation.window.displayWindowEnd?.toISOString(),
+        bestContext: read.bestWindowContext.displayWindowEnd,
+        day: read.authority.bestDayWindow?.displayWindowEnd.toISOString(),
+        scout: read.weekScout.bestDayWindow?.displayWindowEnd,
+        bulk: read.bulk.todayHeadlines[BEACH_ID].displayWindowEnd,
+      };
+    }
 
-      expect(ends).toEqual([scoped.displayWindowEnd!.toISOString(), scoped.displayWindowEnd!.toISOString()]);
-      expect(result.nowRecommendation.window.displayWindowStart!.toISOString()).toBe(CURRENT_AT);
-      // The 14:00 row starts 150 minutes before 16:30 PDT; both are before last light.
-      expect(ends[0]).toBe("2026-09-10T23:30:00.000Z");
+    it("keeps one end for the current row across NOW, scoped, ranked, bulk and Week Scout", async () => {
+      const lastLight = "2026-09-11T02:25:00.000Z";
+      const ends = await currentEnds(result);
+      expect(ends).toEqual({
+        scoped: lastLight, now: lastLight, nowContext: lastLight, best: lastLight, bestContext: lastLight,
+        day: lastLight, scout: lastLight, bulk: lastLight,
+      });
+      expect(result.nowRecommendation.window.displayWindowStart?.toISOString()).toBe(CURRENT_AT);
+      expect(result.bestRecommendation.window.end.getTime()).toBeLessThan(Date.parse(lastLight));
+      expect(result.bestWindowContext.selectedWindowEnd).toBe(result.bestRecommendation.window.end.toISOString());
+      // 13:52 PDT still maps to 14:00. The request peak moves while the end holds.
+      const laterAt = new Date(NOW.getTime() + 12 * 60 * 1000);
+      const later = await runProducers(laterAt);
+      expect(await currentEnds(later)).toEqual(ends);
+      expect(later.nowRecommendation.window.peakTime).toEqual(laterAt);
+      expect(later.weekScout.bestDayWindow?.id).toBe(result.weekScout.bestDayWindow?.id);
+    });
+
+    it.each(["gap", "missing wind", "flat surf"])("ends at 17:00 PDT before last light with %s", async (reason) => {
+      rows = reason === "gap"
+        ? fullDay.filter((row) => row.forecast_time !== "20:00:00")
+        : fullDay.map((row) => row.forecast_at === NEXT_AT
+          ? { ...row, ...(reason === "missing wind" ? { wind_speed: null } : { wave_height: "0.2 ft" }) }
+          : row);
+      const read = await runProducers(NOW);
+      expect(read.bestRecommendation.window.start).toEqual(new Date(CURRENT_AT));
+      // The selector still puts its peak at 17:00 for the missing-wind case.
+      expect(read.bestRecommendation.window.peakTime).toEqual(new Date(reason === "missing wind" ? NEXT_AT : CURRENT_AT));
+      expect(await currentEnds(read)).toEqual({
+        scoped: NEXT_AT, now: NEXT_AT, nowContext: NEXT_AT, best: NEXT_AT, bestContext: NEXT_AT,
+        day: NEXT_AT, scout: NEXT_AT, bulk: NEXT_AT,
+      });
+      expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
+    });
+
+    it("stops the display at a model gap inside the selected run without resampling it", async () => {
+      const unavailable = { ...forecast(15), data_source: "FALLBACK" as const, wave_height: null };
+      rows = [...fullDay, unavailable].sort((a, b) => a.forecast_at.localeCompare(b.forecast_at));
+      const read = await runProducers(NOW);
+      const end = unavailable.forecast_at;
+      expect(await currentEnds(read)).toEqual({
+        scoped: end, now: end, nowContext: end, best: end, bestContext: end,
+        day: end, scout: end, bulk: end,
+      });
+      expect(read.nowRecommendation.window.end).toEqual(result.nowRecommendation.window.end);
+      expect(read.bestRecommendation.window.end).toEqual(result.bestRecommendation.window.end);
+      expect(read.bestRecommendation.score).toBe(result.bestRecommendation.score);
+      expect(read.weekScout.bestWindowId).toBe(result.weekScout.bestWindowId);
+    });
+
+    it.each(["discover", "week-scout", "both"])("shares the stored conditions end with hourly bridging on %s", async (surface) => {
+      const now = new Date("2026-09-10T18:20:00.000Z"); // 11:20 PDT, scoped interpolation stops before 14:00.
+      rows = fullDay.map((row) => row.forecast_at === NEXT_AT ? { ...row, wind_speed: "40 mph" } : row);
+      jest.mocked(isHourlyBridgeEnabledFor).mockImplementation((name) => surface === "both" || name === surface);
+      const read = await runProducers(now);
+      const ends = await currentEnds(read, PAST_AT);
+      expect(read.nowRecommendation.forecast.forecast_at).toBe(PAST_AT);
+      expect(read.bestRecommendation.window.start).toEqual(new Date(PAST_AT));
+      expect(read.weekScout.bestDayWindow?.start).toBe(PAST_AT);
+      expect(ends).toEqual({
+        scoped: NEXT_AT, now: NEXT_AT, nowContext: NEXT_AT, best: NEXT_AT, bestContext: NEXT_AT,
+        day: NEXT_AT, scout: NEXT_AT, bulk: NEXT_AT,
+      });
+    });
+
+    it("keeps the synthetic current row when the stored grid maps the hour to 14:00", async () => {
+      jest.mocked(isHourlyBridgeEnabledFor).mockReturnValue(true);
+      rows = fullDay.map((row) => row.forecast_time === "20:00:00" ? { ...row, wind_speed: "40 mph" } : row);
+      const read = await runProducers(NOW);
+      const bridgedAt = "2026-09-10T20:00:00.000Z";
+      expect(read.nowRecommendation.forecast.forecast_at).toBe(bridgedAt);
+      expect(read.nowRecommendation.forecast.raw_forecast?.hourly_bridge).toBeDefined();
+      expect(read.bulk.displayForecasts[BEACH_ID].forecastAt).toBe(CURRENT_AT);
+      const lastLight = "2026-09-11T02:25:00.000Z";
+      expect(await currentEnds(read, bridgedAt)).toEqual({
+        scoped: lastLight, now: lastLight, nowContext: lastLight, best: lastLight, bestContext: lastLight,
+        day: lastLight, scout: lastLight, bulk: lastLight,
+      });
+    });
+
+    function holdInExtension(): ResolvedMajorEventHold {
+      const validFrom = "2026-09-11T02:10:00.000Z";
+      return {
+        recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        version: 1, status: "active", scopeBeachIds: [BEACH_ID], affectedCohorts: ["intermediate", "unknown"],
+        validFrom, validUntil: "2026-09-11T02:20:00.000Z", expiresAt: "2026-09-11T02:20:00.000Z",
+        action: "suppress_positive",
+      };
+    }
+
+    it("applies a major-event hold inside only the extended portion of the ranked window", async () => {
+      const original = result.weekScout.bestDayWindow!;
+      mockHolds = [holdInExtension()];
+      expect(Date.parse(original.end)).toBeLessThan(Date.parse(mockHolds[0].validFrom));
+      expect(Date.parse(original.displayWindowEnd)).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
+      const held = await runProducers(NOW);
+      expect(held.weekScout.bestWindowId).toBeNull();
+      expect(held.weekScout.windows.find((window) => window.id === original.id)).toMatchObject({
+        start: original.start, end: original.end, displayWindowEnd: original.displayWindowEnd,
+        conditionScore: null, rankingScore: null, verdict: null, rankedSpots: [],
+      });
+      expect(held.bulk.recommendationHolds[BEACH_ID]).toBe("major_event_hold");
+      expect(held.bulk.conditionScores[BEACH_ID]).toBeUndefined();
+      expect(held.bulk.todayHeadlines[BEACH_ID]).toBeUndefined();
+      expect(held.bulk.displayForecasts[BEACH_ID]).toEqual(result.bulk.displayForecasts[BEACH_ID]);
+    });
+
+    it("withholds the canonical surf call when only its extension intersects a hold", async () => {
+      const read = () => resolveCanonicalSessionDecisionContext({
+        userId: "contract-user", profileExperience: "intermediate", anchorTime: NOW.toISOString(),
+        candidateBeachIds: [BEACH_ID],
+        scope: {
+          kind: "plan_next_session", windowStart: NOW.toISOString(),
+          windowEnd: "2026-09-11T20:40:00.000Z", timezone: beach.timezone!,
+        },
+        discoveryOptions: { userLocation: beach, includeBeachIds: [BEACH_ID] },
+      }, { discoverSurfSpots: async () => result.bestDiscovery });
+      const allowed = await read();
+      expect(allowed.decision.selection?.candidateId).toBe(result.bestRecommendation.recommendationId);
+      mockHolds = [holdInExtension()];
+      const { window } = result.bestRecommendation;
+      expect(window.end.getTime()).toBeLessThan(Date.parse(mockHolds[0].validFrom));
+      expect(window.displayWindowEnd!.getTime()).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
+      const held = await read();
+      expect(held.decision).toMatchObject({ selection: null, verdict: "no", reasonCode: "major_event_hold" });
+      expect(held.discovery.recommendationAvailability).toMatchObject({
+        state: "none", reasonCode: "major_event_hold", expiresAt: mockHolds[0].expiresAt,
+      });
     });
   });
 

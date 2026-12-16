@@ -4,6 +4,7 @@ import {
   deriveDisplayWindow,
   selectBeachDayWindows,
   withDisplayWindow,
+  withImmediateDisplayWindow,
 } from '@/lib/services/discovery/window-authority';
 import { selectBestWindows } from '@/lib/services/discovery/window-selector';
 import type { Beach } from '@/types/database';
@@ -356,5 +357,63 @@ describe('selectBeachDayWindows', () => {
     rows.push(forecast('d9-added', '2026-09-10T03:00:00Z'));
     expect(rowsFor('2026-09-09')).toEqual(['d9-early', 'd9-late', 'd9-added']);
     expect(rowsFor('2026-09-10')).toEqual(['d10']);
+  });
+});
+
+describe('withImmediateDisplayWindow (quiver#728)', () => {
+  // Sep 30 in San Diego: last light is 18:58 PDT (01:58Z).
+  const sunTimes = {
+    sunrises: [new Date('2026-09-30T13:36:00.000Z')],
+    sunsets: [new Date('2026-10-01T01:38:00.000Z')],
+  };
+  const LAST_LIGHT = '2026-10-01T01:58:00.000Z';
+  const nowAt = '2026-09-30T18:40:00.000Z'; // 11:40 PDT
+
+  it('ends where the same-band rows end, not at the 150-minute band', () => {
+    // The 11:00 anchor row's run holds through the 14:00 row and turns at 17:00.
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = { ...anchor, peakTime: new Date(nowAt) };
+
+    const banded = withDisplayWindow(now, sunTimes, anchor);
+    const result = withImmediateDisplayWindow(now, sunTimes, anchor);
+
+    expect(banded.displayWindowEnd.toISOString()).toBe('2026-09-30T20:30:00.000Z');
+    expect(result.displayWindowStart).toEqual(banded.displayWindowStart);
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    expect(result.start).toBe(now.start);
+    expect(result.end).toBe(now.end);
+  });
+
+  it('never runs past last light while the window is lit', () => {
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T06:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = { ...anchor, peakTime: new Date(nowAt) };
+
+    expect(withImmediateDisplayWindow(now, sunTimes, anchor).displayWindowEnd.toISOString()).toBe(LAST_LIGHT);
+  });
+
+  it('keeps the band when the run is no longer than the band', () => {
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-09-30T20:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = { ...anchor, peakTime: new Date(nowAt) };
+
+    expect(withImmediateDisplayWindow(now, sunTimes, anchor)).toEqual(withDisplayWindow(now, sunTimes, anchor));
+  });
+
+  it('reads the anchor row run, so NOW and the scoped call name one end', () => {
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = window('2026-09-30T15:00:00.000Z', '2026-10-01T00:00:00.000Z', nowAt);
+
+    expect(withImmediateDisplayWindow(now, sunTimes, anchor).displayWindowEnd)
+      .toEqual(withImmediateDisplayWindow(anchor, sunTimes).displayWindowEnd);
+  });
+
+  it("ends at the anchor row run end even when the NOW window's own run ends later", () => {
+    // The NOW run started on a fair row and holds to 23:00; the better anchor run turns at 17:00.
+    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
+    const now = window('2026-09-30T15:00:00.000Z', '2026-10-01T06:00:00.000Z', nowAt);
+
+    const result = withImmediateDisplayWindow(now, sunTimes, anchor);
+
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    expect(result.end).toBe(now.end);
   });
 });

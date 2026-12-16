@@ -34,7 +34,6 @@ import {
 } from "@/lib/services/forecast/today-headline";
 import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
-import { withDisplayWindow } from "@/lib/services/discovery/window-authority";
 import {
   resolveDisplaySwell,
   type DisplaySwell,
@@ -62,7 +61,7 @@ import {
   type SwellPartition,
 } from "@/lib/domains/conditions/map-forecast";
 
-import { resolveMajorEventHoldBoundary } from "@/lib/recommendations/major-event-hold/adapters/shared";
+import { resolveMajorEventHoldBoundary, withDisplayHoldCoverage } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import { getClientIdentifier } from "@/lib/middleware/api-wrappers/rate-limit-wrapper";
 import { withBulkForecastSlot, bulkForecastShedResponse, FORECAST_BULK_DEADLINE_MS } from "@/lib/api/bulk-forecast-guard";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -214,16 +213,28 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
   const bindings = buildBulkCandidateBindings(response, selectedForecastAtByBeach);
   const candidates = bindings.map(({ candidate }) => candidate);
   const decisions = await evaluateMajorEventHoldCandidates({
-    candidates,
+    candidates: candidates.map((candidate) => {
+      const headline = response.todayHeadlines?.[candidate.beachId];
+      return withDisplayHoldCoverage(candidate, headline?.displayWindowEnd, headline?.windowEnd);
+    }),
     profileExperience,
     ...(context ? { applyWaterQualityHolds: true } : {}),
   }, context ? { resolveWaterQualityHolds: (rows) => resolveWaterQualityHolds(rows, { client: context.waterQuality }) } : undefined);
-  return sanitizeBulkForecastForMajorEventHold(
+  const sanitized = sanitizeBulkForecastForMajorEventHold(
     response,
     bindings,
     candidates,
     decisions
   );
+  if (!response.todayHeadlines) return sanitized;
+  const todayHeadlines = { ...response.todayHeadlines };
+  for (const [beachId, headline] of Object.entries(todayHeadlines)) {
+    if (!headline || Date.parse(headline.displayWindowEnd) <= Date.parse(headline.windowEnd)) continue;
+    if (sanitized.recommendationHolds[beachId] || sanitized.recommendationAvailability.state === "none") {
+      delete todayHeadlines[beachId];
+    }
+  }
+  return { ...sanitized, todayHeadlines };
 }
 
 
@@ -985,6 +996,7 @@ export async function bulkForecastHandler(
         const headline = resolveTodayHeadline({
           forecasts: todayForecasts,
           beach,
+          now,
           userPrefs: null,
           horizonHours: 24,
           sunTimesCache,
@@ -992,10 +1004,7 @@ export async function bulkForecastHandler(
           ...(decisionContext?.skillAware ? { boardClasses } : {}),
         });
         if (headline) {
-          const window = withDisplayWindow(
-            headline.window,
-            sunTimesCache?.get(beach.id),
-          );
+          const { window } = headline;
           todayHeadlineMap[beach.id] = {
             label: headline.display.label,
             minFt: headline.display.minFt,

@@ -2,6 +2,8 @@ import "server-only";
 
 import { CANDIDATE_POOL_LIMIT } from "@/lib/services/discovery/candidate-pool-builder";
 import { discoverSurfSpots } from "@/lib/services/surf-discovery-service";
+import { sanitizeSurfDiscoveryForSerializationMajorEventHold } from "@/lib/services/discovery/major-event-hold";
+import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type {
   SurfDiscoveryOptions,
   SurfDiscoveryResponse,
@@ -42,7 +44,7 @@ export async function resolveCanonicalSessionDecisionContext(
   dependencies: CanonicalSessionDecisionServiceDependencies = {},
 ): Promise<CanonicalSessionDecisionContext> {
   const discover = dependencies.discoverSurfSpots ?? discoverSurfSpots;
-  const discovery = await discover(input.userId, {
+  let discovery = await discover(input.userId, {
     ...input.discoveryOptions,
     maxResults: CANDIDATE_POOL_LIMIT,
   });
@@ -76,6 +78,22 @@ export async function resolveCanonicalSessionDecisionContext(
     },
   );
 
+  let eligible = rankedDecisionRecommendations.map(({ recommendation }) => recommendation);
+  // Surf Call consumes discovery directly, before the discover route's hold
+  // boundary. Check only its ranked scope, after the water-quality filter.
+  if (discovery.recommendationAvailability?.state !== "none" &&
+      eligible.some(({ window }) => window?.displayWindowEnd && window.displayWindowEnd > window.end)) {
+    const checked = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
+      { ...discovery, recommendations: eligible, includedRecommendations: undefined, recommendationsV2: undefined },
+      input.profileExperience,
+      evaluateMajorEventHoldCandidates,
+    );
+    if (checked.recommendations.length < eligible.length) {
+      discovery = checked;
+      eligible = checked.recommendations;
+    }
+  }
+
   const decision = buildCanonicalDecisionFromSurfDiscovery({
     anchorTime: input.anchorTime,
     scope: input.scope,
@@ -87,9 +105,7 @@ export async function resolveCanonicalSessionDecisionContext(
       state: "available",
       holdEpoch: "no-hold",
     },
-    recommendations: rankedDecisionRecommendations.map(
-      ({ recommendation }) => recommendation,
-    ),
+    recommendations: eligible,
     candidateRejection: input.candidateBeachIds?.length === 1
       ? rankedDecisionRecommendations.length === 0 && decisionRecommendations.length > 0
         ? waterQualityCandidateRejection(waterQualityResolution, input.candidateBeachIds[0])

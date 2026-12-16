@@ -1,7 +1,9 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
+import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
+import { currentConditionsEnd, resolveImmediateForecast } from './immediate-forecast';
 
 import { selectBestWindows } from './window-selector';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
@@ -195,6 +197,59 @@ export function withDisplayWindow(
   };
 }
 
+function withConditionsEnd(
+  displayed: AuthoritativeWindow,
+  conditionsEnd: Date,
+  now: Date,
+  sunTimes?: BeachSunTimes,
+): AuthoritativeWindow {
+  const lastLight = lastLightWhileLit(now, displayed.timezone, sunTimes);
+  const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
+  if (end <= now) return displayed;
+  // At dusk the nearest row may start after last light. Only the display
+  // moves back to the request instant, never the selected row or its peak.
+  const start = displayed.displayWindowStart < end ? displayed.displayWindowStart : now;
+  return { ...displayed, displayWindowStart: start, displayWindowEnd: end };
+}
+
+type ForecastRows = WindowSelectorOptions['forecasts'];
+type CurrentDisplayOptions = Pick<WindowSelectorOptions,
+  'forecasts' | 'beach' | 'userSkillLevel' | 'boardClasses'
+> & { storedForecasts?: ForecastRows };
+
+/** Interpolation varies by surface. Only the stored rows are common to every countdown. */
+function currentDisplayRun(
+  options: CurrentDisplayOptions,
+  timezone: string,
+  now: Date,
+  selected?: PersonalizedForecastWindow,
+): { start: Date; end: Date } | null {
+  const { forecasts, storedForecasts = forecasts } = options;
+  const run = selected && storedForecasts === forecasts
+    ? selected
+    : resolveImmediateForecast({ ...options, forecasts: storedForecasts }, timezone, now, 'current-hour');
+  if (!run) return null;
+  // Test overlap on the grid that selected the window. A later stored row
+  // must not make an independent future slot current on the hourly grid.
+  const currentRow = storedForecasts === forecasts ? null : currentHourForecastRow(forecasts, now);
+  return {
+    start: currentRow ? new Date(currentRow.forecast_at) : run.start,
+    end: currentConditionsEnd(run, now, storedForecasts, timezone),
+  };
+}
+
+export function withImmediateDisplayWindow(
+  window: PersonalizedForecastWindow,
+  sunTimes?: BeachSunTimes,
+  displaySource: PersonalizedForecastWindow = window,
+  context?: CurrentDisplayOptions & { now: Date },
+): AuthoritativeWindow {
+  const displayed = withDisplayWindow(window, sunTimes, displaySource);
+  const now = context?.now ?? windowPeak(window);
+  const run = context ? currentDisplayRun(context, displayed.timezone, now, displaySource) : displaySource;
+  return run ? withConditionsEnd(displayed, run.end, now, sunTimes) : displayed;
+}
+
 function daypartForLocalHour(hour: number): WindowDaypart {
   if (hour < 10) return 'morning';
   if (hour < 14) return 'midday';
@@ -233,7 +288,36 @@ function withLiveDisplayWindow(
   return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd ? anchored : displayed;
 }
 
-type ForecastRows = WindowSelectorOptions['forecasts'];
+type RankedDisplayOptions = CurrentDisplayOptions & Pick<WindowSelectorOptions, 'now' | 'sunTimesCache' | 'rowLiveness'>;
+
+/** Resolve the current run at most once per beach, before Week Scout checks which slots are open. */
+export function createRankedWindowDisplay(
+  options: RankedDisplayOptions,
+  timezone: string = resolveBeachTimezone(options.beach.timezone),
+): (window: PersonalizedForecastWindow) => AuthoritativeWindow {
+  const { now = new Date() } = options;
+  const sunTimes = options.sunTimesCache?.get(options.beach.id);
+  const hourEnd = (Math.floor(now.getTime() / 3_600_000) + 1) * 3_600_000;
+  let current: { start: Date; end: Date } | null | undefined;
+  return (window) => {
+    const displayed = options.rowLiveness === 'until-next-row'
+      ? withLiveDisplayWindow(window, now, sunTimes)
+      : withDisplayWindow(window, sunTimes);
+    if (window.end <= now) return displayed;
+    const date = getLocalDateStr(window.start, timezone);
+    if (date !== getLocalDateStr(now, timezone)) return displayed;
+    const light = usableLightIntervalForDate(date, timezone, sunTimes);
+    if (now < light.start || now >= light.end) return displayed;
+    if (current === undefined) current = currentDisplayRun(options, timezone, now);
+    if (!current || current.start >= window.end || current.end <= now || displayed.displayWindowStart >= current.end) {
+      return displayed;
+    }
+    // A later slot is independent even when the current run lasts into it.
+    // On a sparse grid the current hour can itself map to a later row.
+    if (window.start.getTime() >= hourEnd && window.start.getTime() !== current.start.getTime()) return displayed;
+    return withConditionsEnd(displayed, current.end, now, sunTimes);
+  };
+}
 
 /**
  * Rows by local date, built once per forecast list and zone: Week Scout asks for
@@ -267,11 +351,13 @@ function forecastsForLocalDate(forecasts: ForecastRows, timezone: string, localD
 export function selectBeachDayWindows(
   options: Omit<WindowSelectorOptions, 'maxWindows'> & {
     localDate: string;
+    storedForecasts?: ForecastRows;
     selectWindows?: typeof selectBestWindows;
   },
 ): BeachDayWindowAuthority {
   const {
     localDate,
+    storedForecasts,
     selectWindows = selectBestWindows,
     ...selectorOptions
   } = options;
@@ -290,18 +376,16 @@ export function selectBeachDayWindows(
     };
   }
 
-  const daySelectorOptions: WindowSelectorOptions = { ...selectorOptions, forecasts: dayRows };
-  const sunTimes = options.sunTimesCache?.get(options.beach.id);
-  const liveNow = options.rowLiveness === 'until-next-row' ? (daySelectorOptions.now ??= new Date()) : null;
-  const display = (window: PersonalizedForecastWindow): AuthoritativeWindow => (
-    liveNow ? withLiveDisplayWindow(window, liveNow, sunTimes) : withDisplayWindow(window, sunTimes)
-  );
+  const now = options.now ?? new Date();
+  const daySelectorOptions: WindowSelectorOptions = { ...selectorOptions, forecasts: dayRows, now };
+  const liveNow = options.rowLiveness === 'until-next-row' ? now : null;
+  const display = createRankedWindowDisplay({ ...daySelectorOptions, storedForecasts }, timezone);
   // The app closes a slot at its display end; never send one it reads as passed.
   const isOpen = (window: AuthoritativeWindow): boolean => !liveNow || window.displayWindowEnd > liveNow;
   if (options.rowLiveness === 'until-next-row') {
     daySelectorOptions.forecastPreparationCache = new Map();
-    // A window is bucketed by its start, so its peak, conditions and display
-    // band stay in that daypart: a Morning slot never names midday hours.
+    // Keep the peak and sample in the starting daypart. The current
+    // conditions can last into the next daypart without moving that peak.
     daySelectorOptions.peakSearchEnd = (start) => daypartEnd(start, timezone);
     const ranks = new Map<PersonalizedForecastWindow, WindowSelectionRank>();
     const windows: PersonalizedForecastWindow[] = [];

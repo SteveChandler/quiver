@@ -49,6 +49,7 @@ export interface BulkForecastCandidateBinding {
 }
 
 export interface BulkForecastResponseLike {
+  todayHeadlines?: Readonly<Record<string, { windowEnd: string; displayWindowEnd: string } | undefined>>;
   verdicts?: Readonly<Record<string, "go" | "maybe" | "no" | null>>;
   conditionLabels?: Readonly<Record<string, string | null>>;
   personalAdjustmentReasons?: Readonly<Record<string, string | null>>;

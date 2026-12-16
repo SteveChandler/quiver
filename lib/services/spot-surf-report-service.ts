@@ -25,6 +25,7 @@ import {
   type MajorEventHoldSurfCallResult,
 } from '@/lib/recommendations/major-event-hold/adapters/surf-call';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
+import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
 import { aggregateDayForecasts, formatWaveRange } from '@/lib/utils/horizon-strip-utils';
 import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-height';
@@ -164,7 +165,9 @@ async function applySurfCallMajorEventHold(
 
   const candidates = [candidate];
   const decisions = await evaluateMajorEventHoldCandidates({
-    candidates,
+    candidates: [withDisplayHoldCoverage(
+      candidate, result.forecastContext?.displayWindowEnd, result.forecastContext?.selectedWindowEnd,
+    )],
     profileExperience,
   });
   const report = sanitizeSurfCallForMajorEventHold(

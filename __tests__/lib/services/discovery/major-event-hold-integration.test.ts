@@ -8,6 +8,7 @@ import {
   sanitizeSurfDiscoveryForSerializationMajorEventHold,
   type EvaluateDiscoveryHoldCandidates,
 } from "@/lib/services/discovery/major-event-hold";
+import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type {
   MajorEventHoldCandidate,
   MajorEventHoldCandidateDecision,
@@ -159,6 +160,57 @@ function response(
 }
 
 describe("Surf Discovery major-event hold serialization boundary", () => {
+  it.each([
+    { mode: "enforce", displayEnd: "21:30", holdStart: "20:15", block: true },
+    { mode: "shadow", displayEnd: "21:30", holdStart: "20:15", block: false },
+    { mode: "off", displayEnd: "21:30", holdStart: "20:15", block: false },
+    { mode: "enforce", displayEnd: "21:30", holdStart: "21:30", block: false },
+    { mode: "enforce", displayEnd: "19:00", holdStart: "19:15", block: true },
+  ] as const)("checks raw and display coverage in $mode with a hold at $holdStart and display end $displayEnd",
+    async ({ mode, displayEnd, holdStart, block }) => {
+      const instant = (time: string) => `2026-07-19T${time}:00.000Z`;
+      const current = recommendation(0);
+      current.window.displayWindowStart = current.window.start;
+      current.window.displayWindowEnd = new Date(instant(displayEnd));
+      const source = response([current]);
+      const audit = jest.fn();
+      const read = jest.fn(async () => ({
+        state: "resolved" as const,
+        holds: [{
+          recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          version: 1, status: "active" as const, scopeBeachIds: [BEACH_IDS[0]],
+          validFrom: instant(holdStart), validUntil: instant("22:00"),
+          affectedCohorts: ["intermediate" as const], action: "suppress_positive" as const,
+          expiresAt: instant("22:00"),
+        }],
+      }));
+      const result = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
+        source, "intermediate",
+        (input) => evaluateMajorEventHoldCandidates({ ...input, mode }, { resolveHolds: read, audit }),
+      );
+      expect(current.window.end.toISOString()).toBe(instant("20:00"));
+      expect(current.window.displayWindowEnd.toISOString()).toBe(instant(displayEnd));
+      if (mode === "off") {
+        expect(read).not.toHaveBeenCalled();
+      } else {
+        expect(read).toHaveBeenCalledWith([{
+          candidateId: current.recommendationId, beachId: BEACH_IDS[0],
+          startsAt: STARTS[0], endsAt: instant(displayEnd === "19:00" ? "20:00" : "21:30"),
+        }], expect.anything());
+      }
+      if (mode === "shadow") expect(audit).toHaveBeenCalledWith(expect.objectContaining({ event: "would_block" }));
+      if (block) {
+        expect(result.recommendations).toEqual([]);
+        expect(result.recommendationAvailability).toMatchObject({
+          state: "none", reasonCode: "major_event_hold", expiresAt: instant("22:00"),
+        });
+      } else {
+        expect(result.recommendations).toEqual([current]);
+        expect(result.recommendationAvailability.state).toBe("available");
+      }
+    });
+
   it("re-evaluates and sanitizes the post-calibration response on every serialization boundary", async () => {
     const serializedResponse = response([recommendation(0)]);
     const evaluate = jest

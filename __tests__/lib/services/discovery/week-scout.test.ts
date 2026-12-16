@@ -423,7 +423,8 @@ describe('generateWeekScoutForecast', () => {
       expect(morning[0]).toMatchObject({
         start: time('08:00').toISOString(), end: time('12:00').toISOString(),
         peakTime: time('09:16').toISOString(), rankingScore: 82,
-        displayWindowStart: time('08:00').toISOString(), displayWindowEnd: time('10:30').toISOString(),
+        displayWindowStart: time('08:00').toISOString(),
+        displayWindowEnd: time(scores[1] === 90 ? '11:00' : '14:00').toISOString(),
       });
       expect(Date.parse(morning[0].start)).toBeLessThan(deps.now.getTime());
       expect(Date.parse(morning[0].end)).toBeGreaterThan(deps.now.getTime());
@@ -774,6 +775,25 @@ describe('generateWeekScoutForecast', () => {
     const anyTime = await generateWeekScoutForecast('user-week-scout', { ...request, sessionTime: 'any' }, dependencies());
     expect(anyTime.sessionTimePreference).toBeNull();
     expect(anyTime.sessionDecision.selection?.candidateId).toBe(unsetSelection.candidateId);
+  });
+
+  it('keeps a morning selection out of the afternoon preference when its countdown extends to 14:00', async () => {
+    const deps = dependencies();
+    deps.now = new Date('2026-07-31T16:15:00.000Z');
+    const result = await generateWeekScoutForecast('user-week-scout', {
+      candidateBeachIds: [BEACH_A, BEACH_B],
+      localTimezone: 'Pacific/Honolulu',
+      startLocalDate: '2026-07-31',
+      dayCount: 7,
+      sessionTime: 'afternoon',
+    }, deps);
+    const morning = result.days[0].windows.find((window) => window.start === '2026-07-31T16:00:00.000Z');
+    expect(morning).toMatchObject({
+      end: '2026-07-31T18:00:00.000Z',
+      displayWindowEnd: '2026-08-01T00:00:00.000Z',
+    });
+    expect(result.days[0].bestDayWindow?.start).toBe('2026-08-01T00:00:00.000Z');
+    expect(result.sessionDecision.selection?.windowStart).toBe('2026-08-01T00:00:00.000Z');
   });
 
   it('names the session pick as the best window of its day and leaves other days alone', () => {

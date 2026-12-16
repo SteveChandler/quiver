@@ -15,6 +15,24 @@ export interface MajorEventHoldBoundaryDecision {
   blockedCandidateIds: ReadonlySet<string>;
 }
 
+/**
+ * Only the hold lookup and overlap check use the extended interval. The
+ * serializer still binds the decision to the original candidate and times.
+ * A score slot or a narrowed surf call may have its own, shorter raw end.
+ */
+export function withDisplayHoldCoverage(
+  candidate: MajorEventHoldCandidate,
+  displayEnd: string | null | undefined,
+  selectionEnd: string | null = candidate.endsAt,
+): MajorEventHoldCandidate {
+  if (!displayEnd || !selectionEnd) return candidate;
+  const end = parseAbsoluteInstant(displayEnd);
+  const raw = parseAbsoluteInstant(selectionEnd);
+  const bound = parseAbsoluteInstant(candidate.endsAt);
+  if (end === null || raw === null || bound === null || end <= Math.max(raw, bound)) return candidate;
+  return { ...candidate, endsAt: displayEnd };
+}
+
 interface ParsedDecision {
   candidateId: string;
   state: "available" | "blocked" | "unavailable";

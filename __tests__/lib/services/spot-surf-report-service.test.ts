@@ -37,6 +37,7 @@ jest.mock("next/server", () => ({ connection: () => mockConnection() }));
 
 const mockSelectBestWindow = jest.fn();
 jest.mock("@/lib/services/discovery/window-selector", () => ({
+  ...jest.requireActual("@/lib/services/discovery/window-selector"),
   selectBestWindow: (...args: unknown[]) => mockSelectBestWindow(...args),
 }));
 
@@ -415,6 +416,28 @@ describe("spot surf report service", () => {
       state: "available",
       holdEpoch: "surf-call-test-epoch",
     });
+  });
+
+  it("checks the extended display end while binding the public call to its raw window", async () => {
+    const start = "2024-01-15T18:00:00.000Z";
+    const end = "2024-01-15T20:00:00.000Z";
+    const displayEnd = "2024-01-15T21:00:00.000Z";
+    setupDatabase([start, displayEnd].map((forecast_at) => ({
+      ...forecast, id: forecast_at, forecast_at, forecast_time: forecast_at.slice(11, 16),
+      wind_speed: "4 mph", wind_direction: "E",
+    })));
+    mockSelectBestWindow.mockReturnValueOnce({
+      start: new Date(start), end: new Date(end), peakTime: new Date("2024-01-15T19:00:00Z"),
+      waveHeight: "4", score: 80, timezone: "America/Los_Angeles",
+    });
+    const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+    const result = await getSpotSurfReportPublic(beach);
+    expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith({
+      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: displayEnd }],
+      profileExperience: null,
+    });
+    expect(result?.report.bestWindowEnd).toBe(end);
+    expect(result?.forecastContext).toMatchObject({ selectedWindowEnd: end, displayWindowEnd: displayEnd });
   });
 
   it("blocks a matching event hold through the real evaluator and service adapter", async () => {
