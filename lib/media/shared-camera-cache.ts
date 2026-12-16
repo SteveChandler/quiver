@@ -140,6 +140,17 @@ async function claim(db: SupabaseClient, key: string, owner: string | null): Pro
   return data;
 }
 
+// Waiters otherwise poll an abandoned lease until it expires. The caller keeps its original error.
+async function releaseLease(db: SupabaseClient, key: string, owner: string): Promise<void> {
+  try {
+    const { error } = await db.from("camera_relay_cache").delete()
+      .eq("resource_key", key).eq("lease_owner", owner);
+    if (error) console.warn("[cam-relay] lease release failed");
+  } catch {
+    console.warn("[cam-relay] lease release failed");
+  }
+}
+
 async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheResult> {
   const db = cameraClient();
   const owner = randomUUID();
@@ -147,7 +158,10 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
   let result = await claim(db, key, owner);
   if (result.state === "claimed") {
     // The longest origin operation takes 20s. The database grants 40s.
-    if (Date.now() - started > 5_000) throw new Error("Insufficient camera lease time");
+    if (Date.now() - started > 5_000) {
+      await releaseLease(db, key, owner);
+      throw new Error("Insufficient camera lease time");
+    }
     console.info("[cam-relay] origin load", { resource: key.slice(-24) });
     let loaded: CameraResource | undefined;
     let record: Stored;
@@ -164,7 +178,10 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
     const { data, error } = await db.rpc("publish_camera_resource", {
       p_key: key, p_owner: owner, p_payload: record, p_ttl_ms: record.ttlMs,
     });
-    if (error || data !== true) throw new Error("Lost camera cache lease");
+    if (error || data !== true) {
+      await releaseLease(db, key, owner);
+      throw new Error("Lost camera cache lease");
+    }
     if (loaded && record.bypass) return { resource: loaded, cache: "bypass" };
     return { resource: unpack(record), cache: "miss" };
   }

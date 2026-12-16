@@ -1,17 +1,23 @@
 /** @jest-environment node */
+import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { GET as discover } from "@/app/api/cam-resolve/route";
 import { GET as media } from "@/app/api/hls-proxy/[...path]/route";
+import { readSharedCamera, type CameraResource } from "@/lib/media/shared-camera-cache";
 
 // Exercise the actual loaders, publication code and cache-hit guard without a service.
 jest.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     rpc: mockRpc,
+    from: (table: string) => ({ delete: () => ({ eq: (column: string, value: string) => ({
+      eq: (other: string, owner: string) => mockRelease(table, { [column]: value, [other]: owner }),
+    }) }) }),
     storage: { from: () => ({ upload: mockUpload, createSignedUrl: mockSign }) },
   }),
 }));
 
 const mockRpc = jest.fn();
+const mockRelease = jest.fn();
 const mockUpload = jest.fn();
 const mockSign = jest.fn();
 const origin = "https://storage.invalid";
@@ -88,6 +94,7 @@ beforeEach(() => {
     now += publishMs;
     return { data: true };
   });
+  mockRelease.mockReset().mockResolvedValue({ error: null });
   mockUpload.mockReset().mockImplementation(async () => {
     now += uploadMs;
     return { error: null };
@@ -440,5 +447,49 @@ describe("direct delivery of valid provider responses that cannot be shared", ()
     expect(bodies.sort()).toEqual(["first", "second"]);
     expect(fetchOrigin).toHaveBeenCalledTimes(2);
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+});
+
+describe("publication that the database does not accept", () => {
+  const segment = "https://watch.hdrelay.io/live/cam/lease.ts";
+  const key = createHash("sha256").update(segment).digest("hex");
+  const valid = async (): Promise<CameraResource> => ({
+    status: 200, type: "video/mp2t", body: Buffer.from("bytes"), ttlMs: 120_000,
+  });
+
+  function publishReturns(reply: unknown): void {
+    mockRpc.mockImplementation(async (name: string) =>
+      name === "claim_camera_resource" ? { data: { state: "claimed" } } : reply);
+  }
+
+  function expectReleased(): void {
+    const owner = mockRpc.mock.calls[0][1].p_owner;
+    expect(owner).toEqual(expect.any(String));
+    expect(mockRelease).toHaveBeenCalledWith("camera_relay_cache", { resource_key: key, lease_owner: owner });
+  }
+
+  it.each([
+    ["succeeds", async () => ({ error: null })],
+    ["returns an error", async () => ({ error: { message: "storage down" } })],
+    ["throws", async () => { throw new Error("network down"); }],
+  ])("releases its own lease after a publication error and keeps the error when the release %s", async (outcome, release) => {
+    publishReturns({ data: null, error: { message: "timeout" } });
+    mockRelease.mockImplementation(release);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(readSharedCamera(segment, valid)).rejects.toThrow("Lost camera cache lease");
+    expectReleased();
+    expect(warn).toHaveBeenCalledTimes(outcome === "succeeds" ? 0 : 1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("hdrelay");
+  });
+
+  it("releases a lease that it received too late to load", async () => {
+    mockRpc.mockImplementation(async () => {
+      now += 5_001;
+      return { data: { state: "claimed" } };
+    });
+    const loader = jest.fn(valid);
+    await expect(readSharedCamera(segment, loader)).rejects.toThrow("Insufficient camera lease time");
+    expect(loader).not.toHaveBeenCalled();
+    expectReleased();
   });
 });
