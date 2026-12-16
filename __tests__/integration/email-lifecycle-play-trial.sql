@@ -39,9 +39,15 @@ BEGIN
   d := public.evaluate_email_lifecycle(u);
   ASSERT d->>'status'='held' AND d->>'reason'='trial_unverified',d::text;
 
-  -- An end time one second later or earlier is still held.
+  -- An end time rounded up to the next second (0.621 s apart) is verified too.
   UPDATE public.email_contact_state SET provider_trial=provider_trial||jsonb_build_object('product_id','app.quiversurf.surf.pro',
     'expires_at',to_char((date_trunc('second',ends)+interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')) WHERE user_id=u;
+  d := public.evaluate_email_lifecycle(u);
+  ASSERT d->>'job'='trial_support',d::text;
+
+  -- An end time one second or more apart is still held.
+  UPDATE public.email_contact_state SET provider_trial=provider_trial||jsonb_build_object('product_id','app.quiversurf.surf.pro',
+    'expires_at',to_char((date_trunc('second',ends)+interval '2 seconds') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')) WHERE user_id=u;
   d := public.evaluate_email_lifecycle(u);
   ASSERT d->>'status'='held' AND d->>'reason'='trial_unverified',d::text;
   UPDATE public.email_contact_state SET provider_trial=provider_trial||jsonb_build_object(

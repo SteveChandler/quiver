@@ -2,7 +2,7 @@
 -- the webhook writes user_entitlements.product_id as 'subscription:base_plan' (app.quiversurf.surf.pro:annual) and
 -- trial_ends_at with milliseconds, but email_contact_state.provider_trial (the RevenueCat customer read) gives
 -- 'app.quiversurf.surf.pro' and whole seconds. The two provider_trial comparisons now use the part before ':' and
--- the time truncated to the second. App Store IDs have no ':' and whole seconds, so they compare as before.
+-- accept an end time less than 1 second apart. App Store IDs have no ':' and whole seconds, so they compare as before.
 -- The function is the 20261124161000 text with only those two comparisons (and their comment) changed.
 -- Signature, language, SECURITY INVOKER, search_path and grants are unchanged (CREATE OR REPLACE keeps the grants
 -- of 20261124161000: EXECUTE for service_role only).
@@ -77,11 +77,12 @@ BEGIN
     SELECT * INTO t FROM public.revenuecat_provider_events WHERE app_user_id=p_user_id
       AND environment='PRODUCTION' AND processed_at IS NOT NULL AND product_id=e.product_id
       AND period_type='TRIAL' AND event_type IN ('INITIAL_PURCHASE','RENEWAL')
-    -- Play sends product_id as subscription:base_plan and expiration with milliseconds; the RevenueCat customer read
-    -- (provider_trial) gives the subscription ID only and whole seconds. Compare the subscription ID and the second.
       AND purchased_at<=n AND expiration_at=e.trial_ends_at ORDER BY event_timestamp DESC LIMIT 1;
+    -- Play sends product_id as subscription:base_plan and expiration with milliseconds; the RevenueCat customer read
+    -- (provider_trial) gives the subscription ID only (no base plan to compare) and whole seconds. Compare the
+    -- subscription ID, and accept an end time less than 1 second apart (the read may cut or round the milliseconds).
     IF t.provider_event_id IS NULL OR e.trial_ends_at<=n OR e.is_pro IS DISTINCT FROM true OR s.provider_access_active IS DISTINCT FROM true OR split_part(s.provider_trial->>'product_id',':',1) IS DISTINCT FROM split_part(e.product_id,':',1)
-      OR date_trunc('second',(s.provider_trial->>'expires_at')::timestamptz) IS DISTINCT FROM date_trunc('second',e.trial_ends_at) THEN
+      OR (abs(extract(epoch FROM ((s.provider_trial->>'expires_at')::timestamptz-e.trial_ends_at)))<1) IS NOT TRUE THEN
       RETURN jsonb_build_object('user_id',p_user_id,'campaign_id',c.id,'status','held','reason','trial_unverified');
     END IF;
     trial_target_reached := EXISTS(SELECT 1 FROM public.user_events WHERE user_id=p_user_id AND bot_flagged IS NOT TRUE
