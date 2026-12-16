@@ -14,7 +14,8 @@ BEGIN
     'will_renew',false,'billing_issue',false,'store','play_store');
   INSERT INTO auth.users(id,email) VALUES (u,'feedback-play@example.com');
   INSERT INTO public.profiles(id,email,analytics_is_real_user,notif_email_enabled,timezone)
-  VALUES (u,'feedback-play@example.com',true,true,'America/Los_Angeles');
+  VALUES (u,'feedback-play@example.com',true,true,
+    (SELECT name FROM pg_timezone_names WHERE extract(hour FROM now() AT TIME ZONE name) BETWEEN 10 AND 15 LIMIT 1));
   INSERT INTO public.user_entitlements(user_id,is_pro,is_trialing,will_renew,product_id,trial_ends_at)
   VALUES (u,true,true,false,'app.quiversurf.surf.pro:annual',ends);
   INSERT INTO public.revenuecat_provider_events(provider_event_id,app_user_id,environment,environment_verified,store,processed_at,product_id,period_type,event_type,purchased_at,expiration_at,event_timestamp)
@@ -32,6 +33,10 @@ BEGIN
   ASSERT r IS NOT NULL,'a cancelled Play trial must be a current feedback trial';
   ASSERT r->>'store'='PLAY_STORE' AND r->>'product_id'='app.quiversurf.surf.pro:annual'
     AND (r->>'trial_ends_at')::timestamptz=ends AND r->>'cancellation_event_id'='feedback-play-trial-cancel',r::text;
+  -- The lifecycle email for that trial is the feedback email.
+  UPDATE public.trial_feedback_controls SET enabled=true;
+  ASSERT public.evaluate_email_lifecycle(u)->>'job'='trial_feedback',public.evaluate_email_lifecycle(u)::text;
+  ASSERT public.evaluate_email_lifecycle(u)->>'status'='due',public.evaluate_email_lifecycle(u)::text;
 
   -- A different subscription is not current.
   UPDATE public.email_contact_state SET provider_trial=play_snapshot||jsonb_build_object('product_id','other') WHERE user_id=u;
