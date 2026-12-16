@@ -91,6 +91,7 @@ const cachedDirectory = unstable_cache(
       .not("camera_url", "is", null)
       .neq("camera_url", "");
 
+    if (error) console.error("Failed to fetch beaches with cameras:", error.message);
     // Only a successful query can confirm an empty directory.
     if (error || !data) throw new IncompleteDirectory(null);
 

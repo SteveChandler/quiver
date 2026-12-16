@@ -72,8 +72,10 @@ describe("camera directory playback state", () => {
     const healthy = await getBeachesWithCameras();
     expect(healthy).toMatchObject([{ id: "first" }]);
 
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
     setRows(null, { message: "directory unavailable" });
     expect(await getBeachesWithCameras()).toEqual([]);
+    expect(logged).toHaveBeenCalledWith("Failed to fetch beaches with cameras:", "directory unavailable");
     expect(unstable_noStore).toHaveBeenCalledTimes(1);
     await expect(generateMetadata(props)).rejects.toThrow("Camera directory temporarily unavailable");
     await expect(regionPage(props)).rejects.toThrow("Camera directory temporarily unavailable");
@@ -91,6 +93,7 @@ describe("camera directory playback state", () => {
     expect(mockCacheWrite).toHaveBeenCalledTimes(3);
     expect(mockCacheWrite).toHaveBeenLastCalledWith([]);
     await expect(generateMetadata(props)).resolves.toMatchObject({ robots: { index: true } });
+    logged.mockRestore();
   });
 
   it("serves the unaffected cameras but only caches the recovered directory", async () => {
@@ -147,6 +150,7 @@ describe("camera directory playback state", () => {
     const original = jest.mocked(resolveCamPlayback).getMockImplementation();
     const phase = process.env.NEXT_PHASE;
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
       delete process.env.NEXT_PHASE;
       temporary();
@@ -174,6 +178,7 @@ describe("camera directory playback state", () => {
       else process.env.NEXT_PHASE = phase;
       jest.mocked(resolveCamPlayback).mockImplementation(original);
       warn.mockRestore();
+      logged.mockRestore();
     }
   });
 
