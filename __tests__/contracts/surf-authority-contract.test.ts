@@ -4,6 +4,7 @@
 
 import { NextRequest } from "next/server";
 import type { Beach } from "@/types/database";
+import type { PersonalizedForecastWindow } from "@/types/personalization";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { WeekScoutServiceDependencies } from "@/lib/services/discovery/week-scout";
 import type { ResolvedMajorEventHold } from "@/lib/recommendations/major-event-hold/types";
@@ -275,7 +276,7 @@ import { resolveDisplaySwell } from "@/lib/domains/conditions/display-swell";
 import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
 import { discoverSurfSpots } from "@/lib/services/discovery/surf-discovery-orchestrator";
 import { generateWeekScoutForecast } from "@/lib/services/discovery/week-scout";
-import { selectBeachDayWindows } from "@/lib/services/discovery/window-authority";
+import { selectBeachDayWindows, withDisplayWindow } from "@/lib/services/discovery/window-authority";
 import { selectBestWindows, scoreWindowConditionScore } from "@/lib/services/discovery/window-selector";
 import { beachToSpotProfile, createDiscoveryScoringEngine, scoreBeachWithEngine } from "@/lib/domains/scoring";
 import { rerankHero } from "@/lib/services/discovery/hero-ranking";
@@ -504,12 +505,49 @@ describe("surf authority producer contract", () => {
         scoped: scoped.recommendations[0].window.displayWindowEnd?.toISOString(),
         now: read.nowRecommendation.window.displayWindowEnd?.toISOString(),
         nowContext: read.nowContext.displayWindowEnd,
+        best: read.bestRecommendation.window.currentConditionsEnd?.toISOString(),
+        bestContext: read.bestWindowContext.currentConditionsEnd,
+        day: read.authority.bestDayWindow?.currentConditionsEnd?.toISOString(),
+        scout: read.weekScout.bestDayWindow?.currentConditionsEnd,
+        bulk: read.bulk.todayHeadlines[BEACH_ID].currentConditionsEnd,
+      };
+    }
+
+    // Installed apps read a ranked window's display pair as its band, so the band stays there.
+    // Week Scout rows are live: a peak at the request instant anchors the band on the row start.
+    function bandEnd(raw: { start: Date | string; end: Date | string; peakTime: Date | string }, now: Date, live = false): string {
+      const window = {
+        start: new Date(raw.start), end: new Date(raw.end), peakTime: new Date(raw.peakTime), timezone: beach.timezone,
+      } as PersonalizedForecastWindow;
+      const sun = sunTimes.get(BEACH_ID);
+      const band = withDisplayWindow(window, sun);
+      if (!live || window.peakTime!.getTime() !== now.getTime()) return band.displayWindowEnd.toISOString();
+      const anchored = withDisplayWindow(window, sun, { ...window, peakTime: window.start });
+      return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd
+        ? anchored.displayWindowEnd.toISOString()
+        : band.displayWindowEnd.toISOString();
+    }
+
+    function expectRankedBandEnds(read: ProducerResults, now: Date, conditionsEnd: string): void {
+      const day = read.authority.bestDayWindow!;
+      const scout = read.weekScout.bestDayWindow!;
+      const headline = read.bulk.todayHeadlines[BEACH_ID];
+      // Bulk and the day authority select from the same stored rows.
+      expect({ start: headline.windowStart, end: headline.windowEnd })
+        .toEqual({ start: day.start.toISOString(), end: day.end.toISOString() });
+      const bands = {
+        best: bandEnd({ ...read.bestRecommendation.window, peakTime: read.bestRecommendation.window.peakTime! }, now),
+        day: bandEnd(day, now),
+        scout: bandEnd(scout, now, true),
+      };
+      expect(Object.values(bands)).not.toContain(conditionsEnd);
+      expect({
         best: read.bestRecommendation.window.displayWindowEnd?.toISOString(),
         bestContext: read.bestWindowContext.displayWindowEnd,
-        day: read.authority.bestDayWindow?.displayWindowEnd.toISOString(),
-        scout: read.weekScout.bestDayWindow?.displayWindowEnd,
-        bulk: read.bulk.todayHeadlines[BEACH_ID].displayWindowEnd,
-      };
+        day: day.displayWindowEnd.toISOString(),
+        scout: scout.displayWindowEnd,
+        bulk: headline.displayWindowEnd,
+      }).toEqual({ best: bands.best, bestContext: bands.best, day: bands.day, scout: bands.scout, bulk: bands.day });
     }
 
     it("keeps one end for the current row across NOW, scoped, ranked, bulk and Week Scout", async () => {
@@ -519,6 +557,9 @@ describe("surf authority producer contract", () => {
         scoped: lastLight, now: lastLight, nowContext: lastLight, best: lastLight, bestContext: lastLight,
         day: lastLight, scout: lastLight, bulk: lastLight,
       });
+      expectRankedBandEnds(result, NOW, lastLight);
+      expect(result.nowRecommendation.window.currentConditionsEnd?.toISOString()).toBe(lastLight);
+      expect(result.nowContext.currentConditionsEnd).toBe(lastLight);
       expect(result.nowRecommendation.window.displayWindowStart?.toISOString()).toBe(CURRENT_AT);
       expect(result.bestRecommendation.window.end.getTime()).toBeLessThan(Date.parse(lastLight));
       expect(result.bestWindowContext.selectedWindowEnd).toBe(result.bestRecommendation.window.end.toISOString());
@@ -544,6 +585,7 @@ describe("surf authority producer contract", () => {
         scoped: NEXT_AT, now: NEXT_AT, nowContext: NEXT_AT, best: NEXT_AT, bestContext: NEXT_AT,
         day: NEXT_AT, scout: NEXT_AT, bulk: NEXT_AT,
       });
+      expectRankedBandEnds(read, NOW, NEXT_AT);
       expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
     });
 
@@ -556,6 +598,7 @@ describe("surf authority producer contract", () => {
         scoped: end, now: end, nowContext: end, best: end, bestContext: end,
         day: end, scout: end, bulk: end,
       });
+      expectRankedBandEnds(read, NOW, end);
       expect(read.nowRecommendation.window.end).toEqual(result.nowRecommendation.window.end);
       expect(read.bestRecommendation.window.end).toEqual(result.bestRecommendation.window.end);
       expect(read.bestRecommendation.score).toBe(result.bestRecommendation.score);
@@ -575,6 +618,7 @@ describe("surf authority producer contract", () => {
         scoped: NEXT_AT, now: NEXT_AT, nowContext: NEXT_AT, best: NEXT_AT, bestContext: NEXT_AT,
         day: NEXT_AT, scout: NEXT_AT, bulk: NEXT_AT,
       });
+      expectRankedBandEnds(read, now, NEXT_AT);
     });
 
     it("keeps the synthetic current row when the stored grid maps the hour to 14:00", async () => {
@@ -592,6 +636,7 @@ describe("surf authority producer contract", () => {
         scoped: lastLight, now: lastLight, nowContext: lastLight, best: lastLight, bestContext: lastLight,
         day: lastLight, scout: lastLight, bulk: lastLight,
       });
+      expectRankedBandEnds(read, NOW, lastLight);
     });
 
     function holdInExtension(): ResolvedMajorEventHold {
@@ -609,7 +654,8 @@ describe("surf authority producer contract", () => {
       const original = result.weekScout.bestDayWindow!;
       mockHolds = [holdInExtension()];
       expect(Date.parse(original.end)).toBeLessThan(Date.parse(mockHolds[0].validFrom));
-      expect(Date.parse(original.displayWindowEnd)).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
+      expect(Date.parse(original.displayWindowEnd)).toBeLessThan(Date.parse(mockHolds[0].validFrom));
+      expect(Date.parse(original.currentConditionsEnd!)).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
       const held = await runProducers(NOW);
       expect(held.weekScout.bestWindowId).toBeNull();
       expect(held.weekScout.windows.find((window) => window.id === original.id)).toMatchObject({
@@ -637,7 +683,8 @@ describe("surf authority producer contract", () => {
       mockHolds = [holdInExtension()];
       const { window } = result.bestRecommendation;
       expect(window.end.getTime()).toBeLessThan(Date.parse(mockHolds[0].validFrom));
-      expect(window.displayWindowEnd!.getTime()).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
+      expect(window.displayWindowEnd!.getTime()).toBeLessThan(Date.parse(mockHolds[0].validFrom));
+      expect(window.currentConditionsEnd!.getTime()).toBeGreaterThan(Date.parse(mockHolds[0].validFrom));
       const held = await read();
       expect(held.decision).toMatchObject({ selection: null, verdict: "no", reasonCode: "major_event_hold" });
       expect(held.discovery.recommendationAvailability).toMatchObject({

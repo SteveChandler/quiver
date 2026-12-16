@@ -382,6 +382,8 @@ describe('withImmediateDisplayWindow (quiver#728)', () => {
     expect(banded.displayWindowEnd.toISOString()).toBe('2026-09-30T20:30:00.000Z');
     expect(result.displayWindowStart).toEqual(banded.displayWindowStart);
     expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    // NOW keeps the countdown in displayWindowEnd and names it in the additive field too.
+    expect(result.currentConditionsEnd).toEqual(result.displayWindowEnd);
     expect(result.start).toBe(now.start);
     expect(result.end).toBe(now.end);
   });
@@ -397,7 +399,9 @@ describe('withImmediateDisplayWindow (quiver#728)', () => {
     const anchor = window('2026-09-30T18:00:00.000Z', '2026-09-30T20:00:00.000Z', '2026-09-30T18:00:00.000Z');
     const now = { ...anchor, peakTime: new Date(nowAt) };
 
-    expect(withImmediateDisplayWindow(now, sunTimes, anchor)).toEqual(withDisplayWindow(now, sunTimes, anchor));
+    const banded = withDisplayWindow(now, sunTimes, anchor);
+    expect(withImmediateDisplayWindow(now, sunTimes, anchor))
+      .toEqual({ ...banded, currentConditionsEnd: banded.displayWindowEnd });
   });
 
   it('reads the anchor row run, so NOW and the scoped call name one end', () => {
@@ -440,7 +444,7 @@ describe('createRankedWindowDisplay current conditions end', () => {
     } as EnhancedForecastEntity;
   }
 
-  it('starts the display at now when the current run ends before the peak', () => {
+  it('keeps the band and names the earlier current conditions end separately', () => {
     // 07:00 and 08:00 are good, 09:00 drops a tier, the peak is at 10:00.
     const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 40, 10: 90, 11: 75 };
     const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
@@ -448,18 +452,20 @@ describe('createRankedWindowDisplay current conditions end', () => {
     const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
     expect(run?.end.toISOString()).toBe(localAt(9));
     const slot = window(localAt(6), localAt(12), localAt(10));
-    // The peak-centred band opens at 08:45; the run ends at 09:00, before the peak.
-    expect(withDisplayWindow(slot, sunTimes).displayWindowStart.toISOString()).toBe('2026-09-30T15:45:00.000Z');
+    // The peak-centred band is 08:45-11:15; the run ends at 09:00, before the peak.
+    const band = withDisplayWindow(slot, sunTimes);
+    expect(band.displayWindowStart.toISOString()).toBe('2026-09-30T15:45:00.000Z');
+    expect(band.displayWindowEnd.toISOString()).toBe('2026-09-30T18:15:00.000Z');
 
     const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
 
-    expect(result.displayWindowStart).toEqual(now);
-    expect(result.displayWindowEnd.toISOString()).toBe(localAt(9));
-    expect(result.displayWindowStart < result.displayWindowEnd).toBe(true);
+    expect(result.displayWindowStart).toEqual(band.displayWindowStart);
+    expect(result.displayWindowEnd).toEqual(band.displayWindowEnd);
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(9));
     expect(result).toMatchObject({ start: slot.start, end: slot.end, peakTime: slot.peakTime });
   });
 
-  it('keeps the band start of a current window whose run lasts past the peak', () => {
+  it('keeps the band of a current window whose run lasts past the peak', () => {
     const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 75, 10: 75, 11: 75 };
     const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
     const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
@@ -469,7 +475,8 @@ describe('createRankedWindowDisplay current conditions end', () => {
     const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
 
     expect(result.displayWindowStart).toEqual(band.displayWindowStart);
-    expect(result.displayWindowEnd.toISOString()).toBe(localAt(12));
+    expect(result.displayWindowEnd).toEqual(band.displayWindowEnd);
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(12));
   });
 
   it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {
@@ -486,8 +493,8 @@ describe('createRankedWindowDisplay current conditions end', () => {
     const sameGrid = createRankedWindowDisplay(options)(slot);
     const storedGrid = createRankedWindowDisplay({ ...options, storedForecasts: [...forecasts] })(slot);
 
-    expect(storedGrid.displayWindowStart).toEqual(sameGrid.displayWindowStart);
-    expect(storedGrid.displayWindowEnd).toEqual(sameGrid.displayWindowEnd);
+    expect(sameGrid.currentConditionsEnd).toBeInstanceOf(Date);
+    expect(storedGrid.currentConditionsEnd).toEqual(sameGrid.currentConditionsEnd);
   });
 
   it('lets a persisted snapshot keep the band end instead of the current conditions end', () => {
@@ -501,8 +508,10 @@ describe('createRankedWindowDisplay current conditions end', () => {
       ...(extendToCurrentConditions === undefined ? {} : { extendToCurrentConditions }),
     }).bestDayWindow;
 
-    expect(select()?.displayWindowEnd).not.toEqual(band.displayWindowEnd);
+    expect(select()?.displayWindowEnd).toEqual(band.displayWindowEnd);
+    expect(select()?.currentConditionsEnd?.toISOString()).toBe(localAt(18));
     expect(select(false)?.displayWindowStart).toEqual(band.displayWindowStart);
     expect(select(false)?.displayWindowEnd).toEqual(band.displayWindowEnd);
+    expect(select(false)).not.toHaveProperty('currentConditionsEnd');
   });
 });

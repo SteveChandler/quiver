@@ -418,7 +418,7 @@ describe("spot surf report service", () => {
     });
   });
 
-  it("checks the extended display end while binding the public call to its raw window", async () => {
+  it("checks the current conditions end while binding the public call to its raw window", async () => {
     const start = "2024-01-15T18:00:00.000Z";
     const end = "2024-01-15T20:00:00.000Z";
     const displayEnd = "2024-01-15T21:00:00.000Z";
@@ -437,7 +437,10 @@ describe("spot surf report service", () => {
       profileExperience: null,
     });
     expect(result?.report.bestWindowEnd).toBe(end);
-    expect(result?.forecastContext).toMatchObject({ selectedWindowEnd: end, displayWindowEnd: displayEnd });
+    // The ranked display keeps its band; the current conditions end is additive.
+    expect(result?.forecastContext).toMatchObject({
+      selectedWindowEnd: end, displayWindowEnd: end, currentConditionsEnd: displayEnd,
+    });
   });
 
   it("blocks a matching event hold through the real evaluator and service adapter", async () => {

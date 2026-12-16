@@ -84,6 +84,7 @@ export async function resolveCanonicalSessionDecisionContext(
   // boundary. Check only its ranked scope, after the water-quality filter.
   if (discovery.recommendationAvailability?.state !== "none" &&
       eligible.some(({ window }) => (window?.displayWindowEnd && window.displayWindowEnd > window.end) ||
+        (window?.currentConditionsEnd && window.currentConditionsEnd > window.end) ||
         (window?.displayWindowStart && window.displayWindowStart < window.start))) {
     const checked = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
       { ...discovery, recommendations: eligible, includedRecommendations: undefined, recommendationsV2: undefined },

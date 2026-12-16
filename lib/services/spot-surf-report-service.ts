@@ -167,7 +167,11 @@ async function applySurfCallMajorEventHold(
   const decisions = await evaluateMajorEventHoldCandidates({
     candidates: [withDisplayHoldCoverage(
       candidate,
-      { start: result.forecastContext?.displayWindowStart, end: result.forecastContext?.displayWindowEnd },
+      {
+        start: result.forecastContext?.displayWindowStart,
+        end: result.forecastContext?.displayWindowEnd,
+        currentConditionsEnd: result.forecastContext?.currentConditionsEnd,
+      },
       { start: result.forecastContext?.selectedWindowStart, end: result.forecastContext?.selectedWindowEnd },
     )],
     profileExperience,

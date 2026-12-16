@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { createHash } from 'node:crypto';
-import { selectBeachDayWindows, daypartForTime, withDisplayWindow, type AuthoritativeWindow } from '@/lib/services/discovery/window-authority';
+import { selectBeachDayWindows, daypartForTime, type AuthoritativeWindow } from '@/lib/services/discovery/window-authority';
 import { selectBestWindows } from '@/lib/services/discovery/window-selector/window-selector-core';
 import type { WindowSelectorOptions } from '@/lib/services/discovery/window-selector/types';
 import { scoreWindowForSelection } from '@/lib/services/discovery/window-selector/window-scorer';
@@ -55,14 +55,17 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
   beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(time('09:16')); });
   afterEach(() => { jest.useRealTimers(); });
 
-  it.each(['08:03', '08:58'])('keeps future slots independent of the extended current run at %s', (now) => {
+  it.each(['08:03', '08:58'])('keeps future slots independent of the current conditions end at %s', (now) => {
     const args = options(profiles[0], now);
     const { morning, midday, evening } = selectBeachDayWindows({ ...args, rowLiveness: 'until-next-row' }).dayparts;
-    expect(morning?.displayWindowEnd).toEqual(time('14:00'));
+    expect(morning?.displayWindowEnd).toEqual(time('10:30'));
+    expect(morning?.currentConditionsEnd).toEqual(time('14:00'));
     expect(midday?.displayWindowStart).toEqual(time('11:00'));
     expect(midday?.displayWindowEnd).toEqual(time('13:30'));
+    expect(midday).not.toHaveProperty('currentConditionsEnd');
     expect(evening?.displayWindowStart).toEqual(time('14:00'));
     expect(evening?.displayWindowEnd).toEqual(time('16:30'));
+    expect(evening).not.toHaveProperty('currentConditionsEnd');
   });
 
   it.each([0, 1].flatMap((profile) => ['08:50', '09:16', '10:29'].map((now) => ({ profile, now }))))(
@@ -70,7 +73,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
       const result = selectBeachDayWindows({ ...options(profiles[profile], now), rowLiveness: 'until-next-row' });
       expect(result.dayparts.morning).toMatchObject({
         start: time('08:00'), end: time('12:00'),
-        displayWindowStart: time('08:00'), displayWindowEnd: time('14:00'),
+        displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'), currentConditionsEnd: time('14:00'),
       });
       expect(result.dayparts.midday).toMatchObject({ start: time('11:00'), end: time('15:00') });
       expect(result.dayparts.evening).toMatchObject({ start: time('14:00'), end: time('18:00') });
@@ -78,11 +81,9 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     },
   );
 
-  it.each([0, 1])('keeps flat profile %s morning past the old 10:30 cutoff while the row is live', (profile) => {
+  it.each([0, 1])('drops flat profile %s morning once its 08:00–10:30 band has ended', (profile) => {
     const result = selectBeachDayWindows({ ...options(profiles[profile], '10:30'), rowLiveness: 'until-next-row' });
-    expect(result.dayparts.morning).toMatchObject({
-      start: time('08:00'), end: time('12:00'), displayWindowEnd: time('14:00'),
-    });
+    expect(result.dayparts.morning).toBeNull();
     expect(result.dayparts.midday).toMatchObject({ start: time('11:00'), end: time('15:00') });
     expect(result.dayparts.evening).toMatchObject({ start: time('14:00'), end: time('18:00') });
     expect(result.bestDayWindow).toBe(result.dayparts.midday);
@@ -116,9 +117,11 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
       const result = selectBeachDayWindows({ ...options(profiles[5], now), rowLiveness: 'until-next-row' });
       expect(result.dayparts.morning).toMatchObject({
         start: time('09:00'), end: time('12:45'), peakTime: time(now === '09:16' ? '09:16' : '09:20'),
-        displayWindowStart: time('09:00'), displayWindowEnd: time(now === '09:16' ? '10:00' : '11:30'),
+        displayWindowStart: time('09:00'), displayWindowEnd: time('11:30'),
         sourceForecast: expect.objectContaining({ forecast_at: time('09:00').toISOString() }),
       });
+      // Before 09:00 the current row is not this window's row, so the field is absent.
+      expect(result.dayparts.morning?.currentConditionsEnd).toEqual(now === '09:16' ? time('10:00') : undefined);
       expect(result.dayparts.midday).toMatchObject({
         start: time('12:00'), displayWindowStart: time('12:00'),
         sourceForecast: expect.objectContaining({ forecast_at: time('12:00').toISOString() }),
@@ -130,7 +133,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     const result = selectBeachDayWindows({ ...options(profiles[2], now), rowLiveness: 'until-next-row' });
     expect(result.dayparts.morning).toMatchObject({
       start: time('08:00'), end: time('12:00'),
-      displayWindowStart: time('08:00'), displayWindowEnd: time('11:00'),
+      displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'), currentConditionsEnd: time('11:00'),
       sourceForecast: expect.objectContaining({ forecast_at: time('08:00').toISOString() }),
     });
     expect(result.dayparts.morning!.peakTime).toEqual(time(now === '07:55' ? '08:30' : now));
@@ -155,17 +158,21 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     }
   });
 
-  // Preserve the pre-1716 hashes for every field except the deliberately changed display end.
-  it('keeps selection bounds, scores, identity and display starts across all default probe grids', () => {
+  // SHA-256 pins include every response field of origin/main, generated with the origin/main
+  // authority, selector and daylight sources. The additive current conditions end is checked above.
+  it('pins complete default selector and authority output to origin/main across all probe grids', () => {
     const outputs = profiles.flatMap((profile) => clocks.map((now) => {
       const args = options(profile, now);
       const selector = selectBestWindows({ ...args, maxWindows: 6 });
       const authority = selectBeachDayWindows(args);
       expect(selectBestWindows({ ...args, maxWindows: 6, rowLiveness: 'default' })).toEqual(selector);
       expect(selectBeachDayWindows({ ...args, rowLiveness: 'default' })).toEqual(authority);
-      const originalEnd = (window: AuthoritativeWindow | null): AuthoritativeWindow | null => window && ({
-        ...window, displayWindowEnd: withDisplayWindow(window, args.sunTimesCache?.get(beach.id)).displayWindowEnd,
-      });
+      const originalEnd = (window: AuthoritativeWindow | null): AuthoritativeWindow | null => {
+        if (!window) return null;
+        const mainFields = { ...window };
+        delete mainFields.currentConditionsEnd;
+        return mainFields;
+      };
       const { morning, midday, evening } = authority.dayparts;
       return { selector, authority: {
         bestDayWindow: originalEnd(authority.bestDayWindow),

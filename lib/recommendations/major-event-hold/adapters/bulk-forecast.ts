@@ -54,6 +54,7 @@ export interface BulkForecastResponseLike {
     windowEnd: string;
     displayWindowStart: string;
     displayWindowEnd: string;
+    currentConditionsEnd?: string;
   } | undefined>>;
   verdicts?: Readonly<Record<string, "go" | "maybe" | "no" | null>>;
   conditionLabels?: Readonly<Record<string, string | null>>;

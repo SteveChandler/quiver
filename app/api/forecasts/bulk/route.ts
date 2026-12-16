@@ -146,7 +146,7 @@ type HourlyTimelineWindowParseResult =
  *     },
  *     todayHeadlines: {
  *       [beachId]: { label, minFt, maxFt, forecastAt, windowStart, windowEnd,
- *         displayWindowStart, displayWindowEnd } | undefined
+ *         displayWindowStart, displayWindowEnd, currentConditionsEnd? } | undefined
  *     }, // Additive best-window context; the web map does not consume this yet.
  *     waterTemps: {
  *       [beachId]: string | undefined
@@ -217,7 +217,11 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
       const headline = response.todayHeadlines?.[candidate.beachId];
       return withDisplayHoldCoverage(
         candidate,
-        { start: headline?.displayWindowStart, end: headline?.displayWindowEnd },
+        {
+          start: headline?.displayWindowStart,
+          end: headline?.displayWindowEnd,
+          currentConditionsEnd: headline?.currentConditionsEnd,
+        },
         { start: headline?.windowStart, end: headline?.windowEnd },
       );
     }),
@@ -235,6 +239,7 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
   for (const [beachId, headline] of Object.entries(todayHeadlines)) {
     if (!headline) continue;
     const widened = Date.parse(headline.displayWindowEnd) > Date.parse(headline.windowEnd) ||
+      Date.parse(headline.currentConditionsEnd ?? headline.windowEnd) > Date.parse(headline.windowEnd) ||
       Date.parse(headline.displayWindowStart) < Date.parse(headline.windowStart);
     if (!widened) continue;
     if (sanitized.recommendationHolds[beachId] || sanitized.recommendationAvailability.state === "none") {
@@ -913,6 +918,7 @@ export async function bulkForecastHandler(
       windowEnd: string;
       displayWindowStart: string;
       displayWindowEnd: string;
+      currentConditionsEnd?: string;
     }> = {};
     const timelineByBeach = groupForecastsByBeach(timelineRows);
     const swellPartitionMap: Record<string, SwellPartition> = {};
@@ -1021,6 +1027,7 @@ export async function bulkForecastHandler(
             windowEnd: window.end.toISOString(),
             displayWindowStart: window.displayWindowStart.toISOString(),
             displayWindowEnd: window.displayWindowEnd.toISOString(),
+            ...(window.currentConditionsEnd ? { currentConditionsEnd: window.currentConditionsEnd.toISOString() } : {}),
           };
         }
       }

@@ -27,7 +27,6 @@ import {
   type WindowConditionScoreDetails,
 } from '@/lib/services/discovery/window-selector';
 import {
-  DISPLAY_WINDOW_MINUTES,
   daypartForTime,
   selectBeachDayWindows,
   type AuthoritativeWindow,
@@ -237,6 +236,8 @@ export interface WeekScoutWindowResponse extends WeekScoutPersonalCall {
   end: string;
   displayWindowStart: string;
   displayWindowEnd: string;
+  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  currentConditionsEnd?: string;
   peakTime: string;
   beachId: string;
   isBeachDayBest: boolean;
@@ -843,6 +844,7 @@ function buildDraftWindow(args: {
       end: window.end.toISOString(),
       displayWindowStart: window.displayWindowStart.toISOString(),
       displayWindowEnd: window.displayWindowEnd.toISOString(),
+      ...(window.currentConditionsEnd ? { currentConditionsEnd: window.currentConditionsEnd.toISOString() } : {}),
       peakTime: window.peakTime.toISOString(),
       beachId: args.beach.id,
       isBeachDayBest: args.isBeachDayBest,
@@ -1286,6 +1288,7 @@ async function finalizeWeekScoutDays(
           withDisplayHoldCoverage(candidate, {
             start: windows[index].displayWindowStart,
             end: windows[index].displayWindowEnd,
+            currentConditionsEnd: windows[index].currentConditionsEnd,
           })),
         profileExperience: ratingSkillLevel,
         applyWaterQualityHolds: true,
@@ -1635,8 +1638,9 @@ function validateDayCount(dayCount: number): void {
 }
 
 /**
- * Match the preferred hours against the selected session. A raw window can
- * span most of a day, and the current conditions may outlast the session.
+ * Window ids of each beach's highest-ranked window per day whose displayed
+ * window overlaps the preferred hours. Raw windows can span most of a day, so
+ * the check uses the range people actually see.
  */
 function preferredSessionWindowIds(
   response: MajorEventHoldWeekScoutResponse,
@@ -1650,13 +1654,7 @@ function preferredSessionWindowIds(
     for (const window of day.windows) {
       const timezone = timezoneByBeach.get(window.beachId);
       if (!timezone || window.rankingScore === null || window.verdict === null) continue;
-      const start = new Date(window.displayWindowStart);
-      const end = new Date(Math.min(
-        Date.parse(window.displayWindowEnd),
-        Date.parse(window.end),
-        start.getTime() + DISPLAY_WINDOW_MINUTES * 60_000,
-      ));
-      if (!overlapsSessionTime(start, end, timezone, sessionTime)) continue;
+      if (!overlapsSessionTime(new Date(window.displayWindowStart), new Date(window.displayWindowEnd), timezone, sessionTime)) continue;
       const key = `${day.localDate}:${window.beachId}`;
       const current = best.get(key);
       if (!current || window.rankingScore > current.score) best.set(key, { id: window.id, score: window.rankingScore });

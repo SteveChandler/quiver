@@ -197,19 +197,29 @@ export function withDisplayWindow(
   };
 }
 
+function cappedConditionsEnd(
+  displayed: AuthoritativeWindow,
+  conditionsEnd: Date,
+  now: Date,
+  sunTimes?: BeachSunTimes,
+): Date | null {
+  const lastLight = lastLightWhileLit(now, displayed.timezone, sunTimes);
+  const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
+  return end > now ? end : null;
+}
+
 function withConditionsEnd(
   displayed: AuthoritativeWindow,
   conditionsEnd: Date,
   now: Date,
   sunTimes?: BeachSunTimes,
 ): AuthoritativeWindow {
-  const lastLight = lastLightWhileLit(now, displayed.timezone, sunTimes);
-  const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
-  if (end <= now) return displayed;
+  const end = cappedConditionsEnd(displayed, conditionsEnd, now, sunTimes);
+  if (!end) return displayed;
   // At dusk the nearest row may start after last light. Only the display
   // moves back to the request instant, never the selected row or its peak.
   const start = displayed.displayWindowStart < end ? displayed.displayWindowStart : now;
-  return { ...displayed, displayWindowStart: start, displayWindowEnd: end };
+  return { ...displayed, displayWindowStart: start, displayWindowEnd: end, currentConditionsEnd: end };
 }
 
 type ForecastRows = WindowSelectorOptions['forecasts'];
@@ -318,13 +328,10 @@ export function createRankedWindowDisplay(
     // A later slot is independent even when the current run lasts into it.
     // On a sparse grid the current hour can itself map to a later row.
     if (window.start.getTime() >= hourEnd && window.start.getTime() !== current.start.getTime()) return displayed;
-    const ended = withConditionsEnd(displayed, current.end, now, sunTimes);
-    // A run that ends before the peak leaves a band start placed around that
-    // peak. The end comes from the current state, so the start does too.
-    if (ended === displayed || ended.displayWindowEnd >= displayed.peakTime || ended.displayWindowStart <= now) {
-      return ended;
-    }
-    return { ...ended, displayWindowStart: now };
+    // Installed apps read the display pair of a ranked window as its band.
+    // The current conditions end goes in its own additive field.
+    const end = cappedConditionsEnd(displayed, current.end, now, sunTimes);
+    return end ? { ...displayed, currentConditionsEnd: end } : displayed;
   };
 }
 

@@ -55,6 +55,7 @@ export async function sanitizeSurfDiscoveryForSerializationMajorEventHold(
     candidates: candidates.map((candidate, index) => withDisplayHoldCoverage(candidate, {
       start: serializedInstant(recommendations[index].window?.displayWindowStart),
       end: serializedInstant(recommendations[index].window?.displayWindowEnd),
+      currentConditionsEnd: serializedInstant(recommendations[index].window?.currentConditionsEnd),
     })),
     profileExperience,
   });

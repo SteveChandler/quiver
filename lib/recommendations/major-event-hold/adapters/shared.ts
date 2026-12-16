@@ -20,6 +20,11 @@ export interface HoldCoverageInterval {
   end?: string | null;
 }
 
+export interface DisplayHoldCoverageInterval extends HoldCoverageInterval {
+  /** A ranked window keeps its band; the current conditions can outlast it. */
+  currentConditionsEnd?: string | null;
+}
+
 /**
  * Only the hold lookup and overlap check use the widened interval. The
  * serializer still binds the decision to the original candidate and times.
@@ -28,13 +33,17 @@ export interface HoldCoverageInterval {
  */
 export function withDisplayHoldCoverage(
   candidate: MajorEventHoldCandidate,
-  display: HoldCoverageInterval,
+  display: DisplayHoldCoverageInterval,
   selection: HoldCoverageInterval = {},
 ): MajorEventHoldCandidate {
   const displayStart = parseAbsoluteInstant(display.start);
   const rawStart = parseAbsoluteInstant(selection.start ?? candidate.startsAt);
   const boundStart = parseAbsoluteInstant(candidate.startsAt);
-  const displayEnd = parseAbsoluteInstant(display.end);
+  const bandEnd = parseAbsoluteInstant(display.end);
+  const conditionsEnd = parseAbsoluteInstant(display.currentConditionsEnd);
+  const conditionsLater = conditionsEnd !== null && (bandEnd === null || conditionsEnd > bandEnd);
+  const coverEnd = conditionsLater ? display.currentConditionsEnd : display.end;
+  const displayEnd = conditionsLater ? conditionsEnd : bandEnd;
   const rawEnd = parseAbsoluteInstant(selection.end ?? candidate.endsAt);
   const boundEnd = parseAbsoluteInstant(candidate.endsAt);
   const startsEarlier = displayStart !== null && rawStart !== null && boundStart !== null &&
@@ -45,7 +54,7 @@ export function withDisplayHoldCoverage(
   return {
     ...candidate,
     ...(startsEarlier ? { startsAt: display.start as string } : {}),
-    ...(endsLater ? { endsAt: display.end as string } : {}),
+    ...(endsLater ? { endsAt: coverEnd as string } : {}),
   };
 }
 
