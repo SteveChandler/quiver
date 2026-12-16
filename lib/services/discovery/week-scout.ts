@@ -274,6 +274,12 @@ export interface WeekScoutDayResponse {
   bestDayWindow: WeekScoutWindowResponse | null;
   exclusionReasons: WeekScoutDayExclusionReason[];
   /**
+   * Additive, for diagnostics (quiver#1741): the day's best window before the week's session
+   * pick replaced it, equal to `bestWindowId` when nothing replaced it. No client reads it, and
+   * the window itself can be compacted out of `windows`.
+   */
+  preSessionBestWindowId?: string | null;
+  /**
    * Additive, opt-in (`?fartherOut=1`): a beach past the drive range, at most
    * 45 drive minutes out, whose best window is at least one label above this
    * day's best. Absent when there is no such beach.
@@ -1092,6 +1098,14 @@ export function alignDayBestWithSessionPick<T extends MajorEventHoldWeekScoutRes
   };
 }
 
+/** Keeps each day's own best, which alignDayBestWithSessionPick can replace, so a replay can tell the two rules apart. */
+function recordPreSessionBest<T extends MajorEventHoldWeekScoutResponse>(response: T): T {
+  return {
+    ...response,
+    days: response.days.map((day) => ({ ...day, preSessionBestWindowId: day.bestWindowId })),
+  } as T;
+}
+
 function applyCanonicalDecisionToWeekScout(
   response: MajorEventHoldWeekScoutResponse,
   sessionDecision: CanonicalSessionDecision,
@@ -1749,7 +1763,7 @@ function buildCanonicalWeekScoutResponse(
     : context.heldResponse;
   const compacted = compactHeldResponse(
     {
-      ...applyCanonicalDecisionToWeekScout(dayBestResponse, sessionDecision),
+      ...applyCanonicalDecisionToWeekScout(recordPreSessionBest(dayBestResponse), sessionDecision),
       coverage: context.coverage,
     },
     sessionDecision.selection?.candidateId,
