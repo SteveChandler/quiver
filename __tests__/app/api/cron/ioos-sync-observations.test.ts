@@ -442,33 +442,18 @@ describe("IOOS Sync - Observation Sync", () => {
     expect(data.stationsReactivated).toBe(1);
   });
 
-  it("handles null observations gracefully without incrementing stationsFailed", async () => {
-    // Setup: fetchObservationDynamic returns null (valid case - no data available)
-    // Reset the IOOSService mock to return null
-    (IOOSService as jest.Mock).mockImplementation(() => ({
-      fetchObservationDynamic: jest.fn((stationId: string) => {
-        // Simulate successful fetch but no data (null is valid)
-        return Promise.resolve(null);
-      }),
-      getStationsWithoutWaveData: jest.fn(() => []),
-      getStationsReturning404: jest.fn(() => []),
-      getConfig: jest.fn(() => ({
-        timeoutMs: 10000,
-        batchSize: 10,
-        maxRuntime: 50000,
-      })),
-    }));
+  it("counts unavailable observations as failed stations in the run summary", async () => {
+    mockIOOSService.fetchObservationDynamic.mockResolvedValue(null);
 
     const request = new NextRequest("http://localhost/api/cron/ioos-sync?phase=observations");
     const response = await GET(request);
     const data = await response.json();
 
-    // The IOOSService mock was re-created in this test, so verify via response data
-    // rather than the stale mockIOOSService reference from beforeEach.
-    expect(data.stationsFailed).toBeGreaterThanOrEqual(0);
-    expect(typeof data.stationsSynced).toBe("number");
-
-    // Verify no observations were inserted (null = no data)
-    expect(data.observationsInserted).toBe(0);
+    expect(data).toMatchObject({
+      stationsFailed: 2,
+      stationsSynced: 0,
+      observationsInserted: 0,
+      stationsDeactivated404: 0,
+    });
   });
 });
