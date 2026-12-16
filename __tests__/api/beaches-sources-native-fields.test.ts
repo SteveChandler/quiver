@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readSharedCamera, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { hlsProxyPath } from "@/lib/media/hls-path";
 import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
+import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
 
 jest.mock("@/lib/media/shared-camera-cache", () => ({
   ...jest.requireActual("@/lib/media/shared-camera-cache"),
@@ -167,6 +168,7 @@ describe("GET /api/beaches/[id]/sources", () => {
     const response = await GET({ url: url.href, nextUrl: url } as any, { params: Promise.resolve({ id: VALID_BEACH_UUID }) });
     const { data: { sources } } = await response.json();
     expect(sources).toMatchObject(expected);
+    expectConsoleWarnings([/^\[cam-relay\] camera rejected by relay/]);
   });
 
   it("preserves web fields and exposes native-friendly cam fields", async () => {
@@ -593,6 +595,17 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
     jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
     expect(await getSources(url)).toMatchObject({ cam_kind: "none", camera_url: null });
     expect(await resolveCamPlayback(url)).toEqual({ kind: "none" });
+    expectConsoleWarnings([/^\[cam-relay\] camera rejected by relay/]);
+  });
+
+  it("logs the host of a camera that the relay rejects, without its query", async () => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await getSources("https://unlisted.invalid/fake.m3u8?sig=secret")).toMatchObject({ camera_url: null });
+    expect(warn).toHaveBeenCalledWith("[cam-relay] camera rejected by relay", {
+      beachId: VALID_BEACH_UUID, host: "unlisted.invalid",
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret");
   });
 
   it.each([

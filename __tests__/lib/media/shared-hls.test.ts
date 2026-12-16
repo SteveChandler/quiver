@@ -67,6 +67,24 @@ describe("shared HLS playback", () => {
     }
   });
 
+  it("accepts every HDRelay media server that discovery accepts, except the config host", () => {
+    for (const host of ["b16.hdrelay.com", "relay99.hdrelay.com", "edge-2.us.hdrelay.com"]) {
+      const url = new URL(`https://${host}/camera/abc-123/relay/playlist.m3u8`);
+      expect(hlsProxyPath(url)).toBe(`/api/hls-proxy/${host}/camera/abc-123/relay/playlist.m3u8`);
+      expect(sharedPlaylist("#EXTM3U\n#EXTINF:2,\nseg.ts", url.href))
+        .toBe(`#EXTM3U\n#EXTINF:2,\n/api/hls-proxy/${host}/camera/abc-123/relay/seg.ts\n`);
+    }
+    for (const href of [
+      "https://manage.hdrelay.com/camera/abc/relay/playlist.m3u8",
+      "https://hdrelay.com/camera/abc/relay/playlist.m3u8",
+      "https://evilhdrelay.com/camera/abc/relay/playlist.m3u8",
+      "https://b16.hdrelay.com.evil.invalid/camera/abc/relay/playlist.m3u8",
+      "https://b16.hdrelay.com:8443/camera/abc/relay/playlist.m3u8",
+    ]) {
+      expect(hlsProxyPath(new URL(href))).toBeNull();
+    }
+  });
+
   it("slices full segment bytes and rejects impossible or multipart ranges", () => {
     expect(byteRange("bytes=0-0", 8)).toEqual([0, 0]);
     expect(byteRange("bytes=-3", 8)).toEqual([5, 7]);

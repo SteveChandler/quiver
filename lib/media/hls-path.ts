@@ -17,6 +17,11 @@ export function playbackUrlWithRelay(url: URL): string | null {
   return DIRECT_PLAYLISTS.has(url.origin + url.pathname) ? url.href : null;
 }
 
+/** An HDRelay media server named by a player config. manage.hdrelay.com serves the config itself. */
+export function isHdRelayMediaHost(hostname: string): boolean {
+  return /^(?:[a-z0-9-]+\.)+hdrelay\.com$/.test(hostname) && hostname !== "manage.hdrelay.com";
+}
+
 /** Only the media paths served by the direct cameras and partner resolver. */
 export function hlsProxyPath(url: URL): string | null {
   if (url.protocol !== "https:" || url.port || url.username || url.password ||
@@ -24,6 +29,6 @@ export function hlsProxyPath(url: URL): string | null {
   const { hostname, pathname, search } = url;
   const allowed = hostname === "hls.cdn-surfline.com" ||
     (hostname === "watch.hdrelay.io" && pathname.startsWith("/live/")) ||
-    (hostname === "b16.hdrelay.com" && /^\/camera\/[a-z0-9_-]+\/relay\//i.test(pathname));
+    (isHdRelayMediaHost(hostname) && /^\/camera\/[a-z0-9_-]+\/relay\//i.test(pathname));
   return allowed ? `/api/hls-proxy/${hostname}${pathname}${search}` : null;
 }

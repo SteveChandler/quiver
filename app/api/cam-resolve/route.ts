@@ -6,7 +6,7 @@ import {
   withRateLimit,
 } from "@/lib/middleware/api-wrappers";
 import { HDRELAY_PLAYER_RE, SURFLINE_EMBED_HOST, surflineEmbedIds } from "@/lib/media/cam-constants";
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { hlsProxyPath, isHdRelayMediaHost } from "@/lib/media/hls-path";
 import { cameraCacheDeadlineMs } from "@/lib/media/shared-hls";
 import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -345,7 +345,7 @@ async function resolvePage(parsed: URL, cache?: DiscoveryCache): Promise<NextRes
         try {
           const serverUrl = new URL(hlsServer.startsWith("http") ? hlsServer : `https://${hlsServer}`);
           if (serverUrl.protocol !== "https:" || serverUrl.username || serverUrl.password ||
-              serverUrl.port || !serverUrl.hostname.endsWith(".hdrelay.com") ||
+              serverUrl.port || !isHdRelayMediaHost(serverUrl.hostname) ||
               isBlockedCameraUrl(serverUrl.href)) {
             console.warn("[cam-resolve] Untrusted HDRelay HLS server:", serverUrl.hostname);
             return NextResponse.json({ error: "Untrusted stream server" }, { status: 502, headers: DEFAULT_SECURITY_HEADERS });

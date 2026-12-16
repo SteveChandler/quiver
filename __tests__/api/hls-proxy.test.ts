@@ -158,6 +158,13 @@ describe("HLS Proxy Route", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    it.each(["b16.hdrelay.com", "relay99.hdrelay.com"])("keeps resolved HDRelay media %s off the unshared path", async (host) => {
+      const path = [host, "camera", "cam1", "relay", "playlist.m3u8"];
+      const response = await GET(createRequest("/api/hls-proxy/" + path.join("/")), createContext(path));
+      expect(response.status).toBe(403);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it("should reject hosts that are substrings of allowed hosts", async () => {
       const request = createRequest(
         "http://localhost/api/hls-proxy/not-hls.cdn-surfline.com/path"

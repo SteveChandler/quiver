@@ -105,6 +105,21 @@ describe("shared discovery", () => {
     });
   });
 
+  it("relays every HDRelay media server that discovery accepts", async () => {
+    const other = JSON.stringify({ camera: { id: "cam1" }, server: { hls: "//relay99.hdrelay.com" } });
+    upstream.mockResolvedValueOnce(new Response(page)).mockResolvedValueOnce(new Response(other));
+    const response = await resolve(hotel);
+    expect(response.status).toBe(200);
+    const { hlsUrl } = await response.json();
+    expect(hlsUrl).toBe("https://www.quiversurf.app/api/hls-proxy/relay99.hdrelay.com/camera/cam1/relay/playlist.m3u8");
+
+    upstream.mockResolvedValueOnce(new Response("#EXTM3U\n#EXTINF:2,\nseg.ts"));
+    const path = new URL(hlsUrl).pathname.split("/").slice(3);
+    const played = await media(request(new URL(hlsUrl).pathname), { params: Promise.resolve({ path }) });
+    expect(played.status).toBe(200);
+    expect(await played.text()).toContain("/api/hls-proxy/relay99.hdrelay.com/camera/cam1/relay/seg.ts");
+  });
+
   it("limits the shared path lifetime to the shortest remaining upstream lifetime", async () => {
     jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     upstream.mockResolvedValueOnce(new Response(JSON.stringify({ camId: id }), {

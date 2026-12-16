@@ -115,6 +115,7 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       ? new URL(cameraUrl) : null;
     if (direct && /\.m3u8$/i.test(direct.pathname)) {
       const source = playbackUrlWithRelay(direct);
+      if (!source) console.warn("[cam-relay] camera rejected by relay", { beachId, host: direct.hostname });
       cameraUrl = source ? new URL(source, request.url).href : null;
     } else if (intent.kind === "hls" && intent.src.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
       cameraUrl = new URL(intent.src, request.url).href;

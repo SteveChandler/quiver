@@ -1,4 +1,4 @@
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { hlsProxyPath, isHdRelayMediaHost } from "@/lib/media/hls-path";
 import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { byteRange, cameraCacheDeadlineMs, playlistLifetimeMs, sharedPlaylist } from "@/lib/media/shared-hls";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
@@ -129,7 +129,7 @@ async function hlsProxyHandler(
   }
   if (!/^[a-z0-9.-]+$/.test(hostname) || !URL.canParse(targetUrl) ||
       !hlsProxyPath(new URL(targetUrl)) ||
-      (!shared && hostname === "b16.hdrelay.com")) {
+      (!shared && isHdRelayMediaHost(hostname))) {
     return NextResponse.json({ error: "Host not allowed" }, { status: 403 });
   }
 
