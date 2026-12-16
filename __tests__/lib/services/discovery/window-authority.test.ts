@@ -456,4 +456,20 @@ describe('createRankedWindowDisplay current conditions end', () => {
     expect(storedGrid.displayWindowStart).toEqual(sameGrid.displayWindowStart);
     expect(storedGrid.displayWindowEnd).toEqual(sameGrid.displayWindowEnd);
   });
+
+  it('lets a persisted snapshot keep the band end instead of the current conditions end', () => {
+    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, 75));
+    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
+    const slot = window(localAt(9), localAt(17), localAt(9));
+    const band = withDisplayWindow(slot, sunTimes);
+    const select = (extendToCurrentConditions?: boolean) => selectBeachDayWindows({
+      beach, forecasts, userPrefs: null, now, sunTimesCache, localDate: '2026-09-30',
+      selectWindows: (() => [slot]) as unknown as typeof selectBestWindows,
+      ...(extendToCurrentConditions === undefined ? {} : { extendToCurrentConditions }),
+    }).bestDayWindow;
+
+    expect(select()?.displayWindowEnd).not.toEqual(band.displayWindowEnd);
+    expect(select(false)?.displayWindowStart).toEqual(band.displayWindowStart);
+    expect(select(false)?.displayWindowEnd).toEqual(band.displayWindowEnd);
+  });
 });

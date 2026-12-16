@@ -288,7 +288,10 @@ function withLiveDisplayWindow(
   return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd ? anchored : displayed;
 }
 
-type RankedDisplayOptions = CurrentDisplayOptions & Pick<WindowSelectorOptions, 'now' | 'sunTimesCache' | 'rowLiveness'>;
+type RankedDisplayOptions = CurrentDisplayOptions & Pick<WindowSelectorOptions, 'now' | 'sunTimesCache' | 'rowLiveness'> & {
+  /** False keeps the band end, for a snapshot stored past its request instant. */
+  extendToCurrentConditions?: boolean;
+};
 
 /** Resolve the current run at most once per beach, before Week Scout checks which slots are open. */
 export function createRankedWindowDisplay(
@@ -303,7 +306,7 @@ export function createRankedWindowDisplay(
     const displayed = options.rowLiveness === 'until-next-row'
       ? withLiveDisplayWindow(window, now, sunTimes)
       : withDisplayWindow(window, sunTimes);
-    if (window.end <= now) return displayed;
+    if (options.extendToCurrentConditions === false || window.end <= now) return displayed;
     const date = getLocalDateStr(window.start, timezone);
     if (date !== getLocalDateStr(now, timezone)) return displayed;
     const light = usableLightIntervalForDate(date, timezone, sunTimes);
@@ -352,12 +355,14 @@ export function selectBeachDayWindows(
   options: Omit<WindowSelectorOptions, 'maxWindows'> & {
     localDate: string;
     storedForecasts?: ForecastRows;
+    extendToCurrentConditions?: boolean;
     selectWindows?: typeof selectBestWindows;
   },
 ): BeachDayWindowAuthority {
   const {
     localDate,
     storedForecasts,
+    extendToCurrentConditions,
     selectWindows = selectBestWindows,
     ...selectorOptions
   } = options;
@@ -379,7 +384,10 @@ export function selectBeachDayWindows(
   const now = options.now ?? new Date();
   const daySelectorOptions: WindowSelectorOptions = { ...selectorOptions, forecasts: dayRows, now };
   const liveNow = options.rowLiveness === 'until-next-row' ? now : null;
-  const display = createRankedWindowDisplay({ ...daySelectorOptions, storedForecasts }, timezone);
+  const display = createRankedWindowDisplay(
+    { ...daySelectorOptions, storedForecasts, extendToCurrentConditions },
+    timezone,
+  );
   // The app closes a slot at its display end; never send one it reads as passed.
   const isOpen = (window: AuthoritativeWindow): boolean => !liveNow || window.displayWindowEnd > liveNow;
   if (options.rowLiveness === 'until-next-row') {
