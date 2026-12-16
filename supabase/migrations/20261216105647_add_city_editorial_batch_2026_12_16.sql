@@ -74,7 +74,7 @@ WITH city_rows (
       ARRAY[
         'Encinitas strings a row of breaks along its bluffs. Grandview and Beacons are at the north end, Moonlight and D Street are in the middle, and Swami''s and Cardiff Reef are at the south end. State Parks says the locals call Leucadia State Beach Beacons, and you reach it on a trail at the foot of Leucadia Boulevard.',
         'The town faces west. Quiver''s data has Swami''s working on swell from south-southwest around to northwest, and Cardiff Reef taking southwest to north-northwest. Both reefs like a rising tide, as does Beacons. The sand at Moonlight, D Street and Grandview is better on a falling mid tide. An east wind is offshore along the whole stretch, and the best months run from fall into spring.',
-        'Swami''s State Marine Conservation Area lies in the waters next to Moonlight State Beach. Take of marine life is not allowed there, except hook-and-line fishing for finfish from shore. State Parks calls Cardiff State Beach a very popular surfing location, and its lot is busy all year. The gates open at 7 a.m. and close at sunset.'
+        'Swami''s State Marine Conservation Area lies in the waters next to Moonlight State Beach. Take is not allowed there, except recreational hook-and-line fishing from shore and spearfishing for white seabass and some open-ocean fish. State Parks calls Cardiff State Beach a very popular surfing location, and its lot is busy all year. The gates open at 7 a.m. and close at sunset.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Match the reef to the tide. Swami''s, Cardiff Reef and Beacons want it coming up; the beachbreaks in the middle of town want it going out."},{"icon":"clock","title":"Now","summary":"Stay away from the base of the bluffs. Quiver lists bluff collapse zones at Swami''s."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates Swami''s and Cardiff Reef as very crowded. Get to the Cardiff lot early, or pick a beachbreak to the north."}]'::jsonb,
       '[{"label":"Swami''s","href":"/ca/encinitas/swamis"},{"label":"Cardiff Reef","href":"/ca/encinitas/cardiff-reef"},{"label":"Beacons","href":"/ca/encinitas/beacons"},{"label":"Encinitas tide chart","href":"/tide/encinitas"},{"label":"Encinitas longboard spots","href":"/longboard/encinitas"},{"label":"San Diego forecast","href":"/forecast/san-diego"}]'::jsonb,
@@ -87,7 +87,7 @@ WITH city_rows (
       ]::text[],
       '[{"url":"https://www.parks.ca.gov/?page_id=661","publisher":"California State Parks","retrievedAt":"2026-12-16T10:50:27Z"},{"url":"https://www.parks.ca.gov/?page_id=656","publisher":"California State Parks","retrievedAt":"2026-12-16T10:50:27Z"},{"url":"https://wildlife.ca.gov/Conservation/Marine/MPAs/Swamis-San-Elijo-Lagoon","publisher":"California Department of Fish and Wildlife","retrievedAt":"2026-12-16T10:46:00Z"},{"url":"https://www.parks.ca.gov/?page_id=27929","publisher":"California State Parks","retrievedAt":"2026-12-16T10:46:35Z"},{"url":"https://www.sandiegocounty.gov/content/sdc/deh/lwqd/beachandbay.html","publisher":"County of San Diego Department of Environmental Health and Quality","retrievedAt":"2026-12-16T10:50:27Z"}]'::jsonb,
       'Encinitas surf runs from Grandview and Beacons in the north to Swami''s and Cardiff Reef in the south, with beachbreaks at Moonlight and D Street.',
-      'Swami''s State Marine Conservation Area, next to Moonlight State Beach, is no-take except shore fishing for finfish. Cardiff State Beach opens at 7 a.m. and closes at sunset, and its lot is busy all year. Beacons is reached by a trail from Leucadia Boulevard.'
+      'Swami''s State Marine Conservation Area, next to Moonlight State Beach, bans take except shore fishing and some spearfishing. Cardiff State Beach opens at 7 a.m. and closes at sunset, and its lot is busy all year. Beacons is reached by a trail from Leucadia Boulevard.'
     ),
     (
       'virginia-beach',
@@ -97,7 +97,7 @@ WITH city_rows (
       ARRAY[
         'Virginia Beach surf runs for miles down an east-facing coast. In town, 1st Street Jetty sits by Rudee Inlet and the Oceanfront runs north past the pier to the North End. South of the inlet are Croatan, Camp Pendleton, Little Island and the long stretch at Sandbridge and S-Turn.',
         'Quiver''s data gives most of these spots a swell window from the northeast around to the south, with a west to west-southwest wind offshore. Sandbars shift here, so Quiver lists rip currents and shorebreak at almost every spot. The city notes that hard structures such as jetties and piers create rips that stay in place.',
-        'From Memorial Day weekend to Labor Day weekend, surfing is limited by time and place. In the resort area from Rudee Inlet to 42nd Street, it is not allowed from 10 a.m. to 4 p.m. on weekdays and 10 a.m. to 6 p.m. on weekends and holidays, except in the surfing areas at Rudee Inlet and between 4th and 5th Streets. Surfers must wear a leash and stay at least 30 feet from the shoreline.'
+        'From Memorial Day weekend to Labor Day weekend, surfing is limited by time and place. The city''s visitor bureau says that in the resort area from Rudee Inlet to 42nd Street, it is not allowed from 10 a.m. to 4 p.m. on weekdays and 10 a.m. to 6 p.m. on weekends and holidays, except in the surfing areas at Rudee Inlet and between 4th and 5th Streets. Surfers must wear a leash and stay at least 30 feet from the shoreline.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Check the wind first. Anything from the west is offshore along this coast."},{"icon":"clock","title":"Now","summary":"Watch a set from the sand before you paddle out near a jetty or a pier. The rips there sit in the same places."},{"icon":"calendar","title":"Weekend","summary":"In summer, check the clock: midday surfing in the resort area is limited to Rudee Inlet and 4th to 5th Streets."}]'::jsonb,
       '[{"label":"1st Street Jetty","href":"/va/virginia-beach/1st-street-jetty-virginia-beach-va"},{"label":"Croatan Jetty","href":"/va/virginia-beach/croatan-jetty-virginia-beach-va"},{"label":"Sandbridge","href":"/va/virginia-beach/sandbridge-beach-virginia-beach-va"},{"label":"Virginia Beach tide chart","href":"/tide/virginia-beach"},{"label":"Virginia Beach water temperature","href":"/water-temp/virginia-beach"}]'::jsonb,
@@ -143,14 +143,14 @@ WITH city_rows (
       ARRAY[
         'Dana Point has three surf spots that face different ways. Doheny State Beach faces south. Salt Creek and Strands sit to the northwest and face southwest to west-southwest.',
         'Quiver''s data has Doheny taking swell from the east around to the west-northwest, with a north wind offshore. Salt Creek takes southeast to west-southwest swell, and Quiver puts its best months from June through October. OC Parks says a small offshore reef at Salt Creek makes the lefts. At Strands, an east-northeast wind is offshore.',
-        'State Parks lifeguards patrol Doheny all year, and its towers are staffed roughly Memorial Day weekend through Labor Day weekend. Doheny is open 6 a.m. to 10 p.m. OC Parks keeps Salt Creek and Strands open from 5 a.m. to midnight, and its fees change on January 1, 2027. When OC Health closed water near San Juan Creek at Doheny in 2023, the closure covered surfing and lifted only after follow-up tests passed.'
+        'State Parks lifeguards patrol Doheny all year, and its towers are staffed roughly Memorial Day weekend through Labor Day weekend. Doheny is open 6 a.m. to 10 p.m. OC Parks keeps Salt Creek and Strands open from 5 a.m. to midnight. When OC Health closed water near San Juan Creek at Doheny in 2023, the closure covered surfing and lifted only after follow-up tests passed.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Compare the facing. Doheny looks south; Salt Creek and Strands look more to the west."},{"icon":"clock","title":"Now","summary":"Look for closure signs at Doheny after rain. Quiver flags water quality there after storms."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates Salt Creek as very crowded. State Parks puts the consistent break at Doheny''s north end, so the pack forms there."}]'::jsonb,
       '[{"label":"Doheny State Beach","href":"/ca/dana-point/doheny-state-beach"},{"label":"Salt Creek","href":"/ca/dana-point/salt-creek"},{"label":"Strands","href":"/ca/dana-point/strands"},{"label":"Dana Point tide chart","href":"/tide/dana-point"},{"label":"Best time to surf Dana Point","href":"/best-time-to-surf/dana-point"},{"label":"Orange County forecast","href":"/forecast/orange-county"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
         'Shuffle your feet at Doheny. Quiver lists stingrays there.',
-        'Check the OC Parks page for the new 2027 fees before you park at Salt Creek.',
+        'Check the OC Parks page for current parking fees at Salt Creek.',
         'Leave the tidepools as they are. The Dana Point conservation area bars tidepool take.',
         'Be at Doheny between 6 a.m. and 10 p.m., the park''s open hours.'
       ]::text[],
@@ -166,7 +166,7 @@ WITH city_rows (
       ARRAY[
         'Cocoa Beach is a straight, east-facing sand beach. The Cocoa Beach Pier is the center of it, and 16th Street South is a sandbar peak to the south. The city counts 40 street-end beach accesses with dune crossovers and metered parking.',
         'Quiver''s data has the beach facing east, with a west wind offshore. Quiver lists shifting sandbars here, so a peak that works one month can move the next. Quiver''s best months run from August through March.',
-        'The city says surfing is welcome, and it asks surfers to check the conditions and the flags first. Rip currents are common. Lifeguard towers run daily from 10 a.m. to 5 p.m. with Brevard County Ocean Rescue, at Alan Shepard Park, Lori Wilson Park, Minutemen Causeway and south of the pier. City-managed parking is paid by app only, and overnight parking is not allowed.'
+        'The city says surfing is welcome, and it asks surfers to check the conditions and the flags first. Rip currents are common. The city lists lifeguard towers daily from 10 a.m. to 5 p.m. with Brevard County Ocean Rescue, at Alan Shepard Park, Lori Wilson Park, Minutemen Causeway and south of the pier. City-managed parking is paid by app only, and overnight parking is not allowed.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Swell with east in it reaches this whole beach. Walk a few accesses and look for the bar that is breaking best."},{"icon":"clock","title":"Now","summary":"Read the beach flags at the nearest tower before you paddle out."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates the pier as very crowded and 16th Street South as moderate."}]'::jsonb,
       '[{"label":"Cocoa Beach Pier","href":"/fl/cocoa-beach/cocoa-beach-pier-cocoa-beach-fl"},{"label":"16th Street South","href":"/fl/cocoa-beach/16th-st-south-cocoa-beach-fl"},{"label":"Cocoa Beach tide chart","href":"/tide/cocoa-beach"},{"label":"Best time to surf Cocoa Beach","href":"/best-time-to-surf/cocoa-beach"},{"label":"Florida forecast","href":"/forecast/florida"}]'::jsonb,
@@ -179,7 +179,7 @@ WITH city_rows (
       ]::text[],
       '[{"url":"https://cityofcocoabeach.com/192/Beach-Guidelines","publisher":"City of Cocoa Beach","retrievedAt":"2026-12-16T10:46:36Z"},{"url":"https://cityofcocoabeach.com/193/Beach-Safety","publisher":"City of Cocoa Beach","retrievedAt":"2026-12-16T10:46:37Z"},{"url":"https://cityofcocoabeach.com/185/Parking","publisher":"City of Cocoa Beach","retrievedAt":"2026-12-16T10:46:29Z"},{"url":"https://cityofcocoabeach.com/198/Beach-Access-Parks","publisher":"City of Cocoa Beach","retrievedAt":"2026-12-16T10:46:38Z"},{"url":"https://www.weather.gov/mlb/ripcurrents","publisher":"NOAA National Weather Service Melbourne","retrievedAt":"2026-12-16T10:46:18Z"},{"url":"https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8721604.json","publisher":"NOAA CO-OPS","retrievedAt":"2026-12-16T10:46:52Z"}]'::jsonb,
       'Cocoa Beach surf centers on the pier and the sandbar peaks south of it, on a straight east-facing beach.',
-      'Lifeguard towers run daily 10 a.m. to 5 p.m. at Alan Shepard Park, Lori Wilson Park, Minutemen Causeway and south of the pier. Rip currents are common. City parking is paid by app, with no overnight parking.'
+      'The city lists lifeguard towers daily 10 a.m. to 5 p.m. at Alan Shepard Park, Lori Wilson Park, Minutemen Causeway and south of the pier. Rip currents are common. City parking is paid by app, with no overnight parking.'
     ),
     (
       'belmar',
@@ -207,15 +207,15 @@ WITH city_rows (
     (
       'haleiwa',
       'hi',
-      'Haleʻiwa',
+      'Haleiwa',
       'North Shore, Oʻahu, Hawaiʻi',
       ARRAY[
-        'Haleʻiwa surf starts at the river mouth at Haleʻiwa Aliʻi Beach. Puaʻena Point is just to the north, and the reefs at Laniakea and Chun''s Reef sit farther northeast along the coast.',
+        'Haleiwa surf starts at the river mouth at Haleʻiwa Aliʻi Beach. Puaʻena Point is just to the north, and the reefs at Laniakea and Chun''s Reef sit farther northeast along the coast.',
         'These reefs face northwest. Quiver''s data gives them a swell window from the west around to the northeast, with a wind from the south or south-southeast offshore, and a rising tide between low and mid. Quiver''s best months run from October through April, and Quiver lists shallow reef at every spot here.',
         'The National Weather Service issues a High Surf Advisory for north-facing shores at 15 feet and a warning at 25 feet, measured as full face height. Quiver lists turtles at Laniakea, and NOAA Fisheries asks people to stay at least 10 feet from sea turtles in Hawaiʻi, on land and in the water. Stay out of brown storm water at beaches and stream mouths after rain.'
       ]::text[],
       '[{"icon":"sun","title":"Today","summary":"Plan the reefs around the tide. Quiver''s window here is the rising stretch from low to mid."},{"icon":"clock","title":"Now","summary":"Check for a High Surf Advisory or Warning before you paddle out. Quiver lists strong currents at the river mouth."},{"icon":"calendar","title":"Weekend","summary":"Quiver rates Laniakea, Chun''s and Puaʻena as high-crowd spots, and lists traffic at Laniakea. Go early."}]'::jsonb,
-      '[{"label":"Haleʻiwa Aliʻi Beach","href":"/hi/haleiwa/haleiwa"},{"label":"Laniakea","href":"/hi/haleiwa/laniakea"},{"label":"Chun''s Reef","href":"/hi/haleiwa/chuns-reef"},{"label":"Puaʻena Point","href":"/hi/haleiwa/puaena-point"},{"label":"Haleʻiwa tide chart","href":"/tide/haleiwa"},{"label":"Hawaiʻi forecast","href":"/forecast/hawaii"}]'::jsonb,
+      '[{"label":"Haleʻiwa Aliʻi Beach","href":"/hi/haleiwa/haleiwa"},{"label":"Laniakea","href":"/hi/haleiwa/laniakea"},{"label":"Chun''s Reef","href":"/hi/haleiwa/chuns-reef"},{"label":"Puaʻena Point","href":"/hi/haleiwa/puaena-point"},{"label":"Haleiwa tide chart","href":"/tide/haleiwa"},{"label":"Hawaiʻi forecast","href":"/forecast/hawaii"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
         'Check the NWS Honolulu surf products for an advisory or warning.',
@@ -224,7 +224,7 @@ WITH city_rows (
         'Skip the river mouth after heavy rain. The state says to stay out of brown water.'
       ]::text[],
       '[{"url":"https://www.weather.gov/hfo/highsurfinfo","publisher":"NOAA National Weather Service Honolulu","retrievedAt":"2026-12-16T10:46:02Z"},{"url":"https://www.fisheries.noaa.gov/topic/marine-life-viewing-guidelines/guidelines-and-distances","publisher":"NOAA Fisheries","retrievedAt":"2026-12-16T10:46:02Z"},{"url":"https://health.hawaii.gov/cwb/?p=232","publisher":"Hawaiʻi Department of Health, Clean Water Branch","retrievedAt":"2026-12-16T10:46:14Z"}]'::jsonb,
-      'Haleʻiwa surf covers the river mouth at Aliʻi Beach, Puaʻena Point, and the reefs at Laniakea and Chun''s on Oʻahu''s North Shore.',
+      'Haleiwa surf covers the river mouth at Aliʻi Beach, Puaʻena Point, and the reefs at Laniakea and Chun''s on Oʻahu''s North Shore.',
       'NWS issues a High Surf Advisory for north-facing shores at 15 feet full face and a warning at 25 feet. Stay at least 10 feet from sea turtles. Stay out of brown storm water after rain.'
     ),
     (
