@@ -492,4 +492,35 @@ describe("publication that the database does not accept", () => {
     expect(loader).not.toHaveBeenCalled();
     expectReleased();
   });
+
+  it.each([
+    ["video.ts", "bytes"],
+    ["index.m3u8", "/api/hls-proxy/watch.hdrelay.io/live/cam/video.ts"],
+  ])("serves a valid %s to its own viewer when the database refuses a late deadline", async (file, body) => {
+    upstream(file === "video.ts" ? "bytes" : playlist, { "cache-control": "max-age=20" });
+    publishReturns({ data: false, error: null });
+    const response = await play(file);
+    expect(response.headers.get("x-hls-proxy-cache")).toBe("bypass");
+    expect(response.headers.has("location")).toBe(false);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(body);
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the failure of a provider error when the database refuses publication", async () => {
+    fetchOrigin.mockResolvedValueOnce(new Response("down", { status: 500 }));
+    publishReturns({ data: false, error: null });
+    const response = await play("video.ts");
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("down");
+  });
+
+  it("serves directly when the signed delivery expires before publication", async () => {
+    upstream("bytes", { "cache-control": "max-age=8" });
+    uploadMs = 1;
+    signMs = 1_500;
+    await expectDirect(await play("video.ts"), "bytes");
+    expect(mockSign).toHaveBeenCalledTimes(1);
+    expectBypassMarker();
+  });
 });

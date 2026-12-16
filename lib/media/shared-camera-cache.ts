@@ -169,6 +169,9 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
       loaded = await loader();
       if (loaded.unshareable) throw new UnshareableResource("Unshareable camera resource");
       record = await storeResource(db, owner, id, loaded);
+      if (record.expiresAtMs !== undefined && record.expiresAtMs <= Date.now()) {
+        throw new UnshareableResource("Camera resource expired before publication");
+      }
       record.ttlMs = remainingLifetime(record);
     } catch (error) {
       if (!(error instanceof UnshareableResource)) loaded = undefined;
@@ -180,6 +183,8 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
     });
     if (error || data !== true) {
       await releaseLease(db, key, owner);
+      // The database refuses a deadline that passed in transit. A valid load still serves its own viewer.
+      if (!error && loaded?.status === 200) return { resource: loaded, cache: "bypass" };
       throw new Error("Lost camera cache lease");
     }
     if (loaded && record.bypass) return { resource: loaded, cache: "bypass" };
