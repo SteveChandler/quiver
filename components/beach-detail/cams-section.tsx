@@ -74,8 +74,9 @@ export function CamsSection({
   const partnerCameraPageUrl = intent?.kind === "hdontap" ? intent.pageUrl
     : sources?.resolve_hls && intent?.kind === "iframe" && sources.embed_allowed !== false
       ? intent.src : null;
+  // The provider embed still plays when a resolved Surfline stream fails.
   const allowIframe =
-    !partnerCameraPageUrl &&
+    (!partnerCameraPageUrl || hlsError) &&
     intent &&
     intent.kind === "iframe" &&
     iframeBlocked === false &&

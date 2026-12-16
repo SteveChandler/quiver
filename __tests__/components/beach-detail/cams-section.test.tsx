@@ -81,10 +81,33 @@ describe("CamsSection", () => {
       expect(player).toHaveAttribute("data-surface", surface);
     });
 
+    it("falls back to the Surfline embed instead of the still after one failed retry", async () => {
+      const fetchSpy = jest.mocked(global.fetch).mockResolvedValue(failure(503, "1"));
+      const { container } = render(<CamsSection variant="hero" beachName="Inches" sources={{
+        ...surfline, cam_thumbnail_url: "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
+      }} />);
+      await advance(0);
+      expect(container.querySelector("iframe")).toBeNull();
+      await advance(1_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const iframe = container.querySelector("iframe");
+      expect(iframe).toHaveAttribute("src", surfline.camera_url);
+      expect(screen.queryByAltText("Camera at Inches still frame")).not.toBeInTheDocument();
+      await advance(20_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not embed a Surfline page that disallows embedding when discovery fails", async () => {
+      jest.mocked(global.fetch).mockResolvedValue(failure(404, null));
+      const { container } = render(<CamsSection sources={{ ...surfline, embed_allowed: false }} />);
+      await advance(0);
+      expect(container.querySelector("iframe")).toBeNull();
+    });
+
     it("falls back to the stored still after one retry without a hero refresh button", async () => {
       const fetchSpy = jest.mocked(global.fetch).mockResolvedValue(failure(503, "1"));
       render(<CamsSection variant="hero" beachName="Inches" sources={{
-        ...surfline, cam_thumbnail_url: "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
+        ...hotel, cam_thumbnail_url: "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
       }} />);
       await advance(0);
       expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
