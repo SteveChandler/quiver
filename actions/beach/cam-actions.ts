@@ -6,6 +6,7 @@ import { createPublicReadClient } from "@/lib/supabase/server";
 import { getRegionForBeach } from "@/lib/data/cam-regions";
 import {
   dedupeCameraBeachesForDirectory,
+  isTemporaryCamBeach,
   type CamDirectoryBeach,
 } from "@/lib/media/cam-directory";
 import {
@@ -13,7 +14,8 @@ import {
   getResolvedSpotPhotoMap,
 } from "@/lib/community-photos";
 import { pickPhotoThumbUrl } from "@/lib/utils/image-utils";
-import { unstable_cache } from "next/cache";
+import { unstable_cache, unstable_noStore } from "next/cache";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import type { CamPlaybackState } from "@/lib/media/cam-embed";
 import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
 
@@ -49,11 +51,22 @@ type CameraBeachResult = Omit<CamBeachWithRegion, "playback"> &
     cameraTitleHint: string | null;
   };
 
-/**
- * Fetch all beaches that have a camera_url in beach_sources.
- * Results are cached for 1 hour since camera URLs change infrequently.
- */
-export const getBeachesWithCameras = unstable_cache(
+// Only successful snapshots should replace the last complete cached directory.
+class IncompleteDirectory extends Error {
+  // Next logs revalidation errors. Keep signed URLs out of the error's public fields.
+  readonly #cameras: CamBeachWithRegion[] | null;
+
+  constructor(cameras: CamBeachWithRegion[] | null) {
+    super("Camera directory temporarily unavailable");
+    this.#cameras = cameras;
+  }
+
+  get cameras(): CamBeachWithRegion[] | null {
+    return this.#cameras;
+  }
+}
+
+const cachedDirectory = unstable_cache(
   async (): Promise<CamBeachWithRegion[]> => {
     const supabase = createPublicReadClient();
 
@@ -78,12 +91,8 @@ export const getBeachesWithCameras = unstable_cache(
       .not("camera_url", "is", null)
       .neq("camera_url", "");
 
-    if (error) {
-      console.error("Failed to fetch beaches with cameras:", error.message);
-      return [];
-    }
-
-    if (!data) return [];
+    // Only a successful query can confirm an empty directory.
+    if (error || !data) throw new IncompleteDirectory(null);
 
     const results: CameraBeachResult[] = [];
 
@@ -178,7 +187,7 @@ export const getBeachesWithCameras = unstable_cache(
       return a.name.localeCompare(b.name);
     });
 
-    return dedupedResults.map((beach) => ({
+    const cameras: CamBeachWithRegion[] = dedupedResults.map((beach) => ({
       id: beach.id,
       name: beach.name,
       slug: beach.slug,
@@ -190,7 +199,31 @@ export const getBeachesWithCameras = unstable_cache(
       regionSlug: beach.regionSlug,
       playback: playbackById.get(beach.id) ?? { kind: "none" },
     }));
+    if (cameras.some(isTemporaryCamBeach)) {
+      throw new IncompleteDirectory(cameras);
+    }
+    return cameras;
   },
-  ["beaches-with-unique-cameras-v6"],
+  ["beaches-with-unique-cameras-v8"],
   { revalidate: 3600 },
 );
+
+export async function getBeachesWithCameras(
+  { requireSourceRead = false, prerendered = false }: { requireSourceRead?: boolean; prerendered?: boolean } = {},
+): Promise<CamBeachWithRegion[]> {
+  try {
+    return await cachedDirectory();
+  } catch (error) {
+    if (!(error instanceof IncompleteDirectory)) throw error;
+    if (requireSourceRead && error.cameras === null) throw error;
+    if (prerendered) {
+      // noStore would make an ISR page dynamic. A failed regeneration keeps the last complete page,
+      // but a build has no earlier page, so it renders what it has and regenerates on schedule.
+      if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) throw error;
+      console.warn("Camera directory incomplete during build");
+      return error.cameras ?? [];
+    }
+    unstable_noStore();
+    return error.cameras ?? [];
+  }
+}

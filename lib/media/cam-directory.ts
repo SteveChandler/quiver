@@ -5,6 +5,16 @@ export function isLiveCamBeach(beach: { playback: CamPlaybackState }): boolean {
   return beach.playback.kind !== "none";
 }
 
+export function isTemporaryCamBeach({ playback }: { playback: CamPlaybackState }): boolean {
+  return playback.kind === "none" && playback.temporary === true;
+}
+
+/** A transient failure must not remove a region from navigation or the sitemap. */
+export function linkedCamRegions(beaches: { playback: CamPlaybackState; regionSlug: string }[]): Set<string> {
+  return new Set(beaches.filter((beach) => isLiveCamBeach(beach) || isTemporaryCamBeach(beach))
+    .map((beach) => beach.regionSlug));
+}
+
 export function isVerifiedLivePlayback(playback: CamPlaybackState): boolean {
   return playback.kind === "inline" && playback.verifiedLive === true;
 }

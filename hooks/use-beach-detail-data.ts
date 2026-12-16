@@ -1,21 +1,13 @@
 import { useEffect, useCallback, useMemo, useRef } from "react";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
+import { useBeachSources } from "@/hooks/use-beach-sources";
 import { useOptionalAuth } from "@/context/auth-context";
 import { forecastCache, RequestCache } from "@/lib/utils/request-cache";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import { trackFallback } from "@/lib/monitoring/fallback-tracker";
 
-export interface BeachSources {
-  beach_id?: string;
-  camera_url?: string | null;
-  resolve_hls?: boolean;
-  cam_unavailable?: boolean;
-  web_cam_unavailable?: boolean;
-  cam_thumbnail_url?: string | null;
-  embed_allowed?: boolean | null;
-  diorama_url?: string | null;
-}
+export type { BeachSources } from "@/hooks/use-beach-sources";
 
 export interface BeachForecastMetadata {
   cached?: boolean;
@@ -116,20 +108,7 @@ export function useBeachDetailData({
     cache: forecastCache,
   });
 
-  // Fetch sources — don't retry on error (sources are non-critical)
-  const fetchSources = useCallback(async () => {
-    const res = await fetch(`/api/beaches/${beachId}/sources`, {
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
-  }, [beachId]);
-
-  const {
-    data: sourcesRawData,
-    loading: sourcesLoading,
-    error: sourcesError,
-  } = useDataFetcher(fetchSources);
+  const { sources, error: sourcesError } = useBeachSources(beachId);
 
   // Extract actual data from API responses
   const beach = useMemo(() => {
@@ -179,16 +158,6 @@ export function useBeachDetailData({
         fallbackValue: "[]",
       });
   }, [forecastError]);
-
-  const sources = useMemo(() => {
-    if (sourcesError) {
-      console.debug("Warning: Source data unavailable:", sourcesError);
-      return null;
-    }
-    return (
-      sourcesRawData?.data?.sources || sourcesRawData?.sources || null
-    );
-  }, [sourcesRawData, sourcesError]);
 
   // Combined loading state — only loading if beach is loading
   // (other data can load progressively)

@@ -47,6 +47,7 @@ describe("shared HLS playback", () => {
   });
 
   it.each([
+    "  #EXT-X-SKIP:SKIPPED-SEGMENTS=2",
     "https://untrusted.invalid/live/a.ts", "http://watch.hdrelay.io/live/a.ts",
     "https://user@watch.hdrelay.io/live/a.ts", "https://watch.hdrelay.io:9443/live/a.ts",
     "../../../admin/part.m4s", "//live.hdontap.com/live/segment.ts",

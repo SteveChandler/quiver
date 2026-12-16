@@ -20,7 +20,7 @@ jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({
 
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
-import SeoSurfCamsPage from "@/app/surf-cams/[region]/page";
+import SeoSurfCamsPage, { generateMetadata } from "@/app/surf-cams/[region]/page";
 import { readBeachPageHeadline } from "@/lib/services/beach-page-headline-service";
 import { CAM_REGIONS } from "@/lib/data/cam-regions";
 import { getIndexableSurfCamPages } from "@/lib/seo/funnel-pages";
@@ -87,6 +87,37 @@ beforeEach(() => {
 });
 
 describe("/surf-cams/[region] paper page", () => {
+  it.each([
+    ["hawaii", cam("pipe", "Pipeline", "Haleiwa", "hawaii", "HI")],
+    ["orange-county", OC_CAMS[0]],
+  ] as const)("blocks incomplete static output for %s and renders on recovery", async (region, beach) => {
+    const props = { params: Promise.resolve({ region }) };
+    const read = jest.mocked(getBeachesWithCameras);
+    read.mockResolvedValue([{ ...beach, playback: { kind: "none", temporary: true } }]);
+
+    await expect(generateMetadata(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    await expect(SeoSurfCamsPage(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    expect(readBeachPageHeadline).not.toHaveBeenCalled();
+
+    read.mockResolvedValue([beach]);
+    expect((await generateMetadata(props)).robots).toMatchObject({ index: true });
+    await renderRegion(region);
+    expect(cardNames()).toEqual([beach.name]);
+  });
+
+  it("blocks a reduced camera list only in the affected region", async () => {
+    const pipe = cam("pipe", "Pipeline", "Haleiwa", "hawaii", "HI");
+    jest.mocked(getBeachesWithCameras).mockResolvedValue([
+      pipe,
+      { ...cam("sunset", "Sunset", "Haleiwa", "hawaii", "HI"), playback: { kind: "none", temporary: true } },
+      OC_CAMS[0],
+    ]);
+    await expect(SeoSurfCamsPage({ params: Promise.resolve({ region: "hawaii" }) }))
+      .rejects.toThrow("Camera directory temporarily unavailable");
+    await renderRegion("orange-county");
+    expect(cardNames()).toEqual([OC_CAMS[0].name]);
+  });
+
   it("leads with the heading, eyebrow and the real cam count", async () => {
     jest.mocked(getBeachesWithCameras).mockResolvedValue(OC_CAMS);
     await renderRegion("orange-county");
@@ -217,6 +248,17 @@ describe("/surf-cams/[region] paper page", () => {
     expect(screen.getByRole("link", { name: /Southern California surf cams/ })).toHaveAttribute(
       "href",
       "/surf-cams/southern-california",
+    );
+  });
+
+  it("retains a link to another region with temporarily unavailable cameras", async () => {
+    jest.mocked(getBeachesWithCameras).mockResolvedValue([
+      cam("pipe", "Pipeline", "Haleiwa", "hawaii", "HI"),
+      { ...OC_CAMS[0], playback: { kind: "none", temporary: true } },
+    ]);
+    await renderRegion("hawaii");
+    expect(screen.getByRole("link", { name: /Southern California surf cams/ })).toHaveAttribute(
+      "href", "/surf-cams/southern-california",
     );
   });
 

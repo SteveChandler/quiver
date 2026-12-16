@@ -1,6 +1,7 @@
 "use client";
 
 import { getCameraViewLabel } from "@/lib/media/cam-directory";
+import { cameraRetryDelayMs } from "@/lib/media/cam-constants";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -84,22 +85,42 @@ export function CamsSection({
   const openCamUrl = intent?.kind === "hdontap" ? null : viewableUrl;
   useEffect(() => {
     if (!partnerCameraPageUrl) return;
-    let cancelled = false;
+    const endpoint = `/api/cam-resolve?url=${encodeURIComponent(partnerCameraPageUrl)}`;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setResolvedHlsUrl(null);
     setHlsError(false);
-    fetch(`/api/cam-resolve?url=${encodeURIComponent(partnerCameraPageUrl)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((data: { hlsUrl?: string }) => {
-        if (cancelled) return;
+
+    async function resolvePartner(canRetry: boolean): Promise<void> {
+      try {
+        const response = await fetch(endpoint, { cache: "no-store", signal });
+        if (signal.aborted) return;
+        const delay = canRetry ? cameraRetryDelayMs(response) : null;
+        if (delay !== null) {
+          timer = setTimeout(() => void resolvePartner(false), delay);
+          return;
+        }
+        if (!response.ok) {
+          setHlsError(true);
+          return;
+        }
+        const data: { hlsUrl?: string } = await response.json();
+        if (signal.aborted) return;
         const src = data.hlsUrl ? toProxiedHlsUrl(data.hlsUrl) : null;
         if (src) setResolvedHlsUrl(src);
         else setHlsError(true);
-      })
-      .catch(() => {
-        if (!cancelled) setHlsError(true);
-      });
-    return () => { cancelled = true; };
-  }, [partnerCameraPageUrl, playerKey]);
+      } catch {
+        if (!signal.aborted) setHlsError(true);
+      }
+    }
+
+    void resolvePartner(true);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cameraUrl, partnerCameraPageUrl, playerKey]);
 
   const handleRefresh = () => {
     setHlsError(false);

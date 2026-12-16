@@ -213,7 +213,11 @@ describe("buildCamEmbed", () => {
 });
 
 describe("toProxiedHlsUrl", () => {
-
+  it("only rewrites approved HDRelay paths even when called outside the sources route", () => {
+    expect(toProxiedHlsUrl("https://watch.hdrelay.io/archive/cam.m3u8")).toBeNull();
+    expect(toProxiedHlsUrl("https://watch.hdrelay.io/live/cam.m3u8?sig=a%2Bb"))
+      .toBe("/api/hls-proxy/watch.hdrelay.io/live/cam.m3u8?sig=a%2Bb");
+  });
 
   it("passes through non-HDOnTap URLs unchanged", () => {
     const surflineUrl =

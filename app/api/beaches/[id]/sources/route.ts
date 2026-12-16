@@ -7,9 +7,9 @@ import {
   createSuccessResponse,
   handleApiError,
 } from "@/lib/middleware/api-wrappers";
-import { buildCamEmbed, getViewableUrl, isWebCamPlaybackUnverified, toProxiedHlsUrl } from "@/lib/media/cam-embed";
+import { buildCamEmbed, getViewableUrl, isWebCamPlaybackUnverified } from "@/lib/media/cam-embed";
 import { toNativeCamEmbed } from "@/lib/media/native-cam-embed";
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { playbackUrlWithRelay } from "@/lib/media/hls-path";
 import { surflineEmbedIds } from "@/lib/media/cam-constants";
 import { sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -100,21 +100,24 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
 
     // Cached per camera URL and shared with the cam directory, so both read one answer.
     const preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
+    if (preflight?.coordinationUnavailable) {
+      const response = createBeachSourcesErrorResponse("Camera temporarily unavailable", 503);
+      response.headers.set("Retry-After", "2");
+      return response;
+    }
     if (preflight?.surflineHls === "down") {
       cameraUrl = null;
     }
 
     const shared = sharedCameraEnabled();
-    const direct = shared && cameraUrl && buildCamEmbed(cameraUrl).kind !== "none"
+    const intent = buildCamEmbed(cameraUrl);
+    const direct = shared && cameraUrl && intent.kind !== "none"
       ? new URL(cameraUrl) : null;
     if (direct && /\.m3u8$/i.test(direct.pathname)) {
-      const proxy = hlsProxyPath(direct);
-      cameraUrl = proxy ? new URL(proxy, request.url).href : null;
-    } else if (cameraUrl) {
-      const proxy = toProxiedHlsUrl(cameraUrl);
-      if (proxy?.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
-        cameraUrl = new URL(proxy, request.url).href;
-      }
+      const source = playbackUrlWithRelay(direct);
+      cameraUrl = source ? new URL(source, request.url).href : null;
+    } else if (intent.kind === "hls" && intent.src.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
+      cameraUrl = new URL(intent.src, request.url).href;
     }
 
     // Diorama: match to condition_key if provided, fallback chain: exact -> medium_day -> any

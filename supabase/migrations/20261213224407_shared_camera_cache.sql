@@ -44,14 +44,18 @@ $$;
 create function public.publish_camera_resource(
   p_key text, p_owner uuid, p_payload jsonb, p_ttl_ms integer
 ) returns boolean language plpgsql security invoker set search_path = '' as $$
+declare
+  -- Keep the provider deadline across RPC transit. Unbounded responses use the normal TTL.
+  v_deadline timestamptz := to_timestamp((p_payload ->> 'expiresAtMs')::double precision / 1000);
 begin
   update public.camera_relay_cache set
     lease_owner = null,
-    payload = jsonb_build_object('state', 'ready', 'resource', p_payload),
-    expires_at = clock_timestamp() + p_ttl_ms * interval '1 millisecond'
+    payload = case when v_deadline <= clock_timestamp() then '{"state":"expired"}'::jsonb
+      else jsonb_build_object('state', 'ready', 'resource', p_payload) end,
+    expires_at = least(clock_timestamp() + p_ttl_ms * interval '1 millisecond', v_deadline)
   where resource_key = p_key and lease_owner = p_owner
     and expires_at > clock_timestamp() and p_ttl_ms between 1 and 3600000;
-  return found;
+  return found and (v_deadline is null or v_deadline > clock_timestamp());
 end;
 $$;
 

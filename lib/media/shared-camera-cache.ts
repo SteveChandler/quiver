@@ -4,6 +4,11 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const BUCKET = "camera-relay";
 const ERROR_MS = 2_000;
+// Allow for whole-second signing precision and a delayed player request after the 307.
+const REDIRECT_RESERVE_MS = 5_000;
+const SIGNING_ALLOWANCE_SECONDS = 1;
+// A whole second of usable time must remain beyond the redirect reserve.
+const MIN_SEGMENT_LIFETIME_MS = REDIRECT_RESERVE_MS + (SIGNING_ALLOWANCE_SECONDS + 1) * 1_000;
 const MAX_TEXT_BYTES = 256 * 1024;
 const SEGMENT_TYPES: Record<string, string> = {
   ts: "video/mp2t", m4s: "video/iso.segment", mp4: "video/mp4", aac: "audio/aac",
@@ -16,7 +21,8 @@ export interface CameraResource {
   type: string;
   body: Buffer;
   ttlMs: number;
-  delivery?: { url: string; size: number };
+  expiresAtMs?: number;
+  delivery?: { url: string; size: number; signedUntilMs?: number };
 }
 
 type Stored = Omit<CameraResource, "body"> & { body: string };
@@ -52,8 +58,22 @@ function cameraClient(): SupabaseClient {
   });
 }
 
+function remainingLifetime({ ttlMs, expiresAtMs }: Pick<CameraResource, "ttlMs" | "expiresAtMs">): number {
+  if (expiresAtMs === undefined) return ttlMs;
+  const remaining = expiresAtMs - Date.now();
+  if (!Number.isSafeInteger(expiresAtMs) || remaining <= 0) throw new Error("Expired camera resource");
+  return Math.min(ttlMs, remaining);
+}
+
 function unpack(record: Stored): CameraResource {
+  const ttlMs = remainingLifetime(record);
   if (record.delivery) {
+    // Older records used the signature expiry itself as the cache deadline.
+    const signedUntil = record.delivery.signedUntilMs ?? record.expiresAtMs;
+    if (signedUntil === undefined || !Number.isSafeInteger(signedUntil) ||
+        signedUntil - Date.now() <= REDIRECT_RESERVE_MS) {
+      throw new Error("Insufficient camera redirect lifetime");
+    }
     const target = new URL(record.delivery.url);
     if (target.origin !== new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin ||
         !target.pathname.startsWith(`/storage/v1/object/sign/${BUCKET}/`) ||
@@ -61,30 +81,48 @@ function unpack(record: Stored): CameraResource {
       throw new Error("Unexpected camera delivery origin");
     }
   }
-  return { ...record, body: Buffer.from(record.body) };
+  return { ...record, ttlMs, body: Buffer.from(record.body) };
 }
 
 async function storeResource(
   db: SupabaseClient, owner: string, id: string, resource: CameraResource,
 ): Promise<Stored> {
-  const { status, body, type, ttlMs } = resource;
+  const { status, body, type, ttlMs, expiresAtMs } = resource;
   if (status !== 200 || !id.startsWith("https://") || type === "application/vnd.apple.mpegurl") {
     if (body.length > MAX_TEXT_BYTES) throw new Error("Oversized camera metadata");
-    return { status, type, ttlMs: status === 200 ? ttlMs : ERROR_MS, body: body.toString() };
+    return { status, type, ttlMs: status === 200 ? ttlMs : ERROR_MS, expiresAtMs, body: body.toString() };
   }
 
+  if (remainingLifetime(resource) < MIN_SEGMENT_LIFETIME_MS) {
+    throw new Error("Insufficient time to upload and sign camera media");
+  }
   // Never overwrite a path. Old signatures cannot read a newer segment.
   const ext = new URL(id).pathname.match(/\.(ts|m4s|mp4|aac)$/i)?.[1]?.toLowerCase() ?? "bin";
   const path = `${owner}.${ext}`;
   const contentType = SEGMENT_TYPES[ext] ?? "application/octet-stream";
   const storage = db.storage.from(BUCKET);
-  const upload = await storage.upload(path, body, {
-    contentType, cacheControl: "120", upsert: false,
-  });
+  // Storage max-age starts again at each download. A relative age cannot enforce an absolute cutoff.
+  const cacheControl = expiresAtMs === undefined ? "120" : "0";
+  const upload = await storage.upload(path, body, { contentType, cacheControl, upsert: false });
   if (upload.error) throw new Error("Camera upload failed");
-  const { data, error } = await storage.createSignedUrl(path, 180);
+  const signingStarted = Date.now();
+  let seconds = 180;
+  if (expiresAtMs !== undefined) {
+    const remainingMs = expiresAtMs - signingStarted;
+    if (remainingMs < MIN_SEGMENT_LIFETIME_MS) throw new Error("Insufficient lifetime after camera upload");
+    seconds = Math.min(seconds, Math.floor(remainingMs / 1_000) - SIGNING_ALLOWANCE_SECONDS);
+  }
+  const { data, error } = await storage.createSignedUrl(path, seconds);
   if (error || !data?.signedUrl) throw new Error("Camera signing failed");
-  return { status, type: contentType, ttlMs, body: "", delivery: { url: data.signedUrl, size: body.length } };
+  if (expiresAtMs !== undefined && Date.now() + seconds * 1_000 > expiresAtMs) {
+    throw new Error("Camera signature exceeds provider lifetime");
+  }
+  const signedUntilMs = signingStarted + seconds * 1_000;
+  return {
+    status, type: contentType, ttlMs, body: "",
+    expiresAtMs: signedUntilMs - REDIRECT_RESERVE_MS,
+    delivery: { url: data.signedUrl, size: body.length, signedUntilMs },
+  };
 }
 
 async function claim(db: SupabaseClient, key: string, owner: string | null): Promise<Claim> {
@@ -105,6 +143,7 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
     let record: Stored;
     try {
       record = await storeResource(db, owner, id, await loader());
+      record.ttlMs = remainingLifetime(record);
     } catch {
       record = { status: 503, type: "text/plain", body: "Camera temporarily unavailable", ttlMs: ERROR_MS };
     }

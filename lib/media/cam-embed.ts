@@ -43,7 +43,7 @@ export function toProxiedHlsUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.hostname === "watch.hdrelay.io") {
-      return `/api/hls-proxy/${parsed.hostname}${parsed.pathname}${parsed.search}`;
+      return hlsProxyPath(parsed);
     }
     return url;
   } catch {
@@ -194,7 +194,7 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
 export type CamPlaybackState =
   | { kind: "inline"; verifiedLive?: true }
   | { kind: "external"; provider: string; pageUrl: string }
-  | { kind: "none" };
+  | { kind: "none"; temporary?: true };
 
 export function getCamPlaybackState(
   intent: CamEmbedIntent,

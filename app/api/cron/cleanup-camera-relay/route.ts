@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { jsonPlainNoStore } from "@/lib/middleware/api-wrappers/cache-wrappers";
 import { withObservedCron } from "@/lib/cron/observability";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { pruneCameraCache, sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
@@ -13,9 +13,9 @@ const path = "/api/cron/cleanup-camera-relay";
 
 async function cleanup(request: Request): Promise<Response> {
   if (!validateCronRequest(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return jsonPlainNoStore({ error: "Unauthorized" }, 401);
   }
-  if (!sharedCameraEnabled()) return NextResponse.json({ ok: true, disabled: true });
+  if (!sharedCameraEnabled()) return jsonPlainNoStore({ ok: true, disabled: true });
 
   const result = await withCronOutcome({
     job: path,
@@ -24,8 +24,8 @@ async function cleanup(request: Request): Promise<Response> {
     getProduced: (value) => value.objects,
     legitimatelyZero: (value) => value.objects === 0 ? { reason: "No expired camera media" } : undefined,
   }, pruneCameraCache);
-  return NextResponse.json({ ok: true, ...result });
+  return jsonPlainNoStore({ ok: true, ...result });
 }
 
 const handleGet = withObservedCron(path, cleanup, undefined, { skipIdleRuns: true });
-export const GET = withErrorNoStore(handleGet, path);
+export const GET = withErrorNoStore(handleGet, "/api/cron/cleanup-camera-relay");

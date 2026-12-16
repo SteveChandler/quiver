@@ -4,7 +4,7 @@ import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { getYouTubeVideoId } from "@/lib/media/cam-thumbnail";
 import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { surflineEmbedIds } from "@/lib/media/cam-constants";
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { hlsProxyPath, playbackUrlWithRelay } from "@/lib/media/hls-path";
 import { readSharedCamera, sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import {
   buildCamEmbed,
@@ -143,6 +143,7 @@ async function checkYouTubeBroadcast(videoId: string): Promise<BroadcastStatus> 
 }
 
 interface CamPreflightResult extends CamEmbedPreflight {
+  coordinationUnavailable?: true;
   youtube: BroadcastStatus | null;
   /** null when the camera is not a Surfline HLS stream. */
   surflineHls: SurflineHlsHealth | null;
@@ -183,7 +184,8 @@ export async function getCamPreflight(cameraUrl: string): Promise<CamPreflightRe
     return {
       embedAllowed: false,
       redirectsToBlockedProvider: false,
-      surflineHls: direct ? "down" : null,
+      coordinationUnavailable: true,
+      surflineHls: null,
       youtube: null,
     };
   }
@@ -193,6 +195,7 @@ export function playbackFromPreflight(
   cameraUrl: string,
   preflight: CamPreflightResult,
 ): CamPlaybackState {
+  if (preflight.coordinationUnavailable) return { kind: "none", temporary: true };
   if (preflight.surflineHls === "down" || preflight.redirectsToBlockedProvider || preflight.youtube === "offline") {
     return { kind: "none" };
   }
@@ -207,6 +210,10 @@ export async function resolveCamPlayback(
   cameraUrl: string | null | undefined,
 ): Promise<CamPlaybackState> {
   if (!cameraUrl || isWebCamPlaybackUnverified(cameraUrl)) return { kind: "none" };
-  if (buildCamEmbed(cameraUrl).kind === "none") return { kind: "none" };
+  const intent = buildCamEmbed(cameraUrl);
+  if (intent.kind === "none") return { kind: "none" };
+  if (intent.kind === "hls" && sharedCameraEnabled() && !playbackUrlWithRelay(new URL(cameraUrl))) {
+    return { kind: "none" };
+  }
   return playbackFromPreflight(cameraUrl, await getCamPreflight(cameraUrl));
 }

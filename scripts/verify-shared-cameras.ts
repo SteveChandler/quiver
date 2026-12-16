@@ -157,6 +157,23 @@ async function verify(): Promise<void> {
     assert.equal((await db.rpc("publish_camera_resource", publish)).data, false);
     console.log("PASS anonymous access denied, observers never take over, stale owners cannot publish");
 
+    const timedClaim = { p_key: createHash("sha256").update("deadline-test").digest("hex"), p_owner: randomUUID() };
+    const timedPublish = { ...timedClaim, p_ttl_ms: 120_000 };
+    assert.equal((await db.rpc("claim_camera_resource", timedClaim)).data?.state, "claimed");
+    assert.equal((await db.rpc("publish_camera_resource", {
+      ...timedPublish, p_payload: { expiresAtMs: Date.now() - 60_000 },
+    })).data, false);
+    assert.equal((await db.rpc("claim_camera_resource", timedClaim)).data?.state, "claimed");
+    const deadline = Date.now() + 60_000;
+    assert.equal((await db.rpc("publish_camera_resource", {
+      ...timedPublish, p_payload: { expiresAtMs: deadline },
+    })).data, true);
+    const { data: timed } = await db.from("camera_relay_cache").select("expires_at")
+      .eq("resource_key", timedClaim.p_key).single();
+    assert(timed);
+    assert.equal(Date.parse(timed.expires_at), deadline);
+    console.log("PASS expired publication refused, next owner can retry, TTL capped at provider deadline");
+
     const address = await listen(provider);
     const servers = await Promise.all([0, 1].map(async (): Promise<string> => {
       const child = fork(__filename, [address], {

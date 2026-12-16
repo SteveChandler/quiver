@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CamsSection } from "@/components/beach-detail/cams-section";
 import type { BeachSources } from "@/hooks/use-beach-detail-data";
 
@@ -29,6 +29,118 @@ jest.mock("@/components/beach-detail/hls-video-player", () => ({
 describe("CamsSection", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+  });
+
+  describe("partner discovery recovery", () => {
+    const previousFetch = global.fetch;
+    const surfline = {
+      camera_url: "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584",
+      resolve_hls: true, embed_allowed: true,
+    };
+    const hotel = { camera_url: "https://www.obhotel.com/Webcam-Oceanbeach.php" };
+    const stream = "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/cam.m3u8?sig=test";
+
+    function failure(status: number, delay: string | null): Response {
+      const headers = new Headers();
+      if (delay !== null) headers.set("Retry-After", delay);
+      return { ok: false, status, headers } as Response;
+    }
+
+    async function advance(ms: number): Promise<void> {
+      await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+    }
+
+    beforeEach(() => {
+      global.fetch = jest.fn();
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      global.fetch = previousFetch;
+    });
+
+    it.each([
+      ["home", "hero", surfline],
+      ["beach_detail", "default", hotel],
+    ] as const)("waits for the server delay and recovers the %s player", async (surface, variant, sources) => {
+      const fetchSpy = jest.mocked(global.fetch)
+        .mockResolvedValueOnce(failure(503, "2"))
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ hlsUrl: stream }) } as Response);
+      const { container } = render(<CamsSection sources={sources} surface={surface} variant={variant} />);
+      await advance(0);
+      await advance(1_999);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/connecting to live cam/i)).toBeInTheDocument();
+      expect(container.querySelector("iframe")).toBeNull();
+      await advance(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[1][0]).toBe(`/api/cam-resolve?url=${encodeURIComponent(sources.camera_url)}`);
+      expect(fetchSpy.mock.calls[1][1]?.cache).toBe("no-store");
+      const player = await screen.findByTestId("hls-video-player");
+      expect(player).toHaveAttribute("src", stream);
+      expect(player).toHaveAttribute("data-surface", surface);
+    });
+
+    it("falls back to the stored still after one retry without a hero refresh button", async () => {
+      const fetchSpy = jest.mocked(global.fetch).mockResolvedValue(failure(503, "1"));
+      render(<CamsSection variant="hero" beachName="Inches" sources={{
+        ...surfline, cam_thumbnail_url: "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
+      }} />);
+      await advance(0);
+      expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
+      await advance(1_000);
+      await advance(20_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByAltText("Camera at Inches still frame")).toBeInTheDocument();
+    });
+
+    it.each([[404, "2"], [429, "2"], [503, null], [503, "0"], [503, "bad"], [503, "11"]] as const)(
+      "does not retry status %i with Retry-After %s",
+      async (status, delay) => {
+        const fetchSpy = jest.mocked(global.fetch).mockResolvedValue(failure(status, delay));
+        render(<CamsSection sources={hotel} />);
+        await advance(0);
+        expect(screen.getByText(/live stream unavailable right now/i)).toBeInTheDocument();
+        await advance(20_000);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("cancels pending timers on camera change and unmount", async () => {
+      const fetchSpy = jest.mocked(global.fetch).mockResolvedValue(failure(503, "2"));
+      const { rerender, unmount } = render(<CamsSection sources={hotel} />);
+      await advance(0);
+      await advance(1_000);
+      rerender(<CamsSection sources={surfline} />);
+      await advance(0);
+      await advance(1_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText(/connecting to live cam/i)).toBeInTheDocument();
+      unmount();
+      await advance(2_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("aborts an in-flight retry on refresh and ignores its late response", async () => {
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => { finish = resolve; });
+      const fetchSpy = jest.mocked(global.fetch)
+        .mockResolvedValueOnce(failure(503, "1"))
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce(failure(404, null));
+      render(<CamsSection sources={hotel} />);
+      await advance(0);
+      await advance(1_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const signal = fetchSpy.mock.calls[1][1]?.signal;
+      fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+      expect(signal?.aborted).toBe(true);
+      finish({ ok: true, json: async () => ({ hlsUrl: stream }) } as Response);
+      await advance(0);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(screen.queryByTestId("hls-video-player")).not.toBeInTheDocument();
+      expect(screen.getByText(/live stream unavailable right now/i)).toBeInTheDocument();
+    });
   });
 
   it.each([
@@ -165,7 +277,9 @@ describe("CamsSection", () => {
     expect(player).toHaveAttribute("src", hlsUrl);
     expect(player).toHaveAttribute("data-beach", "beach-1");
     expect(player).toHaveAttribute("data-surface", "home");
-    expect(fetchSpy).toHaveBeenCalledWith(`/api/cam-resolve?url=${encodeURIComponent(camera)}`, { cache: "no-store" });
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/cam-resolve?url=${encodeURIComponent(camera)}`, {
+      cache: "no-store", signal: expect.any(AbortSignal),
+    });
   });
 
   it("renders authorized OB Hotel cams as in-app HLS video", async () => {
@@ -191,7 +305,7 @@ describe("CamsSection", () => {
     });
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/cam-resolve?url=https%3A%2F%2Fwww.obhotel.com%2FWebcam-Oceanbeach.php",
-      { cache: "no-store" }
+      { cache: "no-store", signal: expect.any(AbortSignal) }
     );
     expect(screen.queryByRole("link", { name: /open camera/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /open cam/i })).not.toBeInTheDocument();
@@ -221,7 +335,7 @@ describe("CamsSection", () => {
     });
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/cam-resolve?url=https%3A%2F%2Fwww.obhotel.com%2FWebcam-Oceanbeach.php",
-      { cache: "no-store" }
+      { cache: "no-store", signal: expect.any(AbortSignal) }
     );
     expect(
       screen.queryByRole("link", {

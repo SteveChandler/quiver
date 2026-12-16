@@ -3,9 +3,21 @@ import { useRef } from "react";
 
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
 import { subscribeCamPlayback } from "@/lib/app-store/cam-install-sheet";
-import { captureClientPostHogEvent, isClientPostHogTrackingAllowed } from "@/lib/posthog-client";
+import {
+  captureClientPostHogEvent,
+  identifyPostHogUser,
+  isClientPostHogTrackingAllowed,
+  resetPostHog,
+  setClientPostHogTrackingAllowed,
+} from "@/lib/posthog-client";
 
+jest.mock("posthog-js", () => ({
+  init: jest.fn(), reset: jest.fn(), identify: jest.fn(),
+  get_distinct_id: () => "previous-viewer",
+  opt_in_capturing: jest.fn(), opt_out_capturing: jest.fn(),
+}));
 jest.mock("@/lib/posthog-client", () => ({
+  ...jest.requireActual("@/lib/posthog-client"),
   captureClientPostHogEvent: jest.fn(),
   isClientPostHogTrackingAllowed: jest.fn(),
 }));
@@ -81,7 +93,40 @@ describe("visible camera analytics", () => {
   });
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
+
+  it.each(["denial", "unresolved consent", "reset", "new viewer"])(
+    "discards the old id and progress on %s between video events",
+    (change) => {
+      jest.replaceProperty(process, "env", { ...process.env, NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_test" });
+      setClientPostHogTrackingAllowed(true);
+      const { getByTestId } = render(<Player beachId="beach-1" />);
+      const video = getByTestId("cam") as HTMLVideoElement;
+      visible(true);
+      tick(video, 1);
+      tick(video, 2);
+      const first = capture.mock.calls[0][1]?.playback_id;
+      expect(first).toEqual(expect.any(String));
+
+      if (change === "reset") resetPostHog();
+      else if (change === "new viewer") identifyPostHogUser("next-viewer");
+      else {
+        setClientPostHogTrackingAllowed(change === "denial" ? false : null);
+        setClientPostHogTrackingAllowed(true);
+      }
+
+      jest.advanceTimersByTime(15_001);
+      tick(video, 3);
+      expect(capture).toHaveBeenCalledTimes(1);
+      tick(video, 4);
+      expect(capture).toHaveBeenCalledTimes(2);
+      expect(capture.mock.calls[1][1]).toMatchObject({
+        playback_id: expect.any(String), phase: "start", sequence: 0, played_seconds: 1,
+      });
+      expect(capture.mock.calls[1][1]?.playback_id).not.toBe(first);
+    },
+  );
 
   it("counts clock progress after consent and stops on pause, loss of visibility or unmount", () => {
     const { getByTestId, unmount } = render(<Player beachId="beach-1" />);
@@ -126,6 +171,31 @@ describe("visible camera analytics", () => {
     unmount();
     expect(capture.mock.calls[6][1]?.phase).toBe("stop");
     expect(JSON.stringify(capture.mock.calls)).not.toContain("secret");
+  });
+
+  it("drops events after consent is revoked and starts fresh if it returns", () => {
+    const { getByTestId } = render(<Player beachId="beach-1" />);
+    const video = getByTestId("cam") as HTMLVideoElement;
+    visible(true);
+    tick(video, 1);
+    tick(video, 2);
+    expect(capture).toHaveBeenCalledTimes(1);
+    const firstId = capture.mock.calls[0][1]?.playback_id;
+
+    consent.mockReturnValue(false);
+    jest.advanceTimersByTime(15_001);
+    tick(video, 3);
+    tick(video, 4);
+    video.dispatchEvent(new Event("pause"));
+    expect(capture).toHaveBeenCalledTimes(1);
+
+    consent.mockReturnValue(true);
+    tick(video, 5);
+    expect(capture).toHaveBeenCalledTimes(1);
+    tick(video, 6);
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture.mock.calls[1][1]).toMatchObject({ phase: "start", sequence: 0, played_seconds: 1 });
+    expect(capture.mock.calls[1][1]?.playback_id).not.toBe(firstId);
   });
 
   it("starts a new session after a gap and closes the right one on a beach change", () => {

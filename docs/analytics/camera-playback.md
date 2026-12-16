@@ -4,6 +4,8 @@ The web and native players send `cam_playback` to PostHog when tracking is allow
 
 Each event includes a random `playback_id`, `beach_id`, `surface` (home or beach_detail), `phase`, increasing `sequence` and cumulative `played_seconds`. The event payload omits the camera URL. SDKs add platform and environment metadata. The install sheet keeps its own clock.
 
+On the web, consent withdrawal, a pending consent check, a new identity or a PostHog reset discards the old ID and progress without sending another event. Tracking resumes with a new ID only after consent and fresh visible playback. The previous session expires from the active count within 45 seconds.
+
 ## Active viewers
 
 Run this query in the Quiver PostHog SQL editor. It counts distinct tracked people and active players separately. Two visible players for one person count as two players and one viewer. A stop with a higher sequence wins even if PostHog receives events out of order. A session without a final stop disappears after 45 seconds. Ingestion delays can affect this estimate.

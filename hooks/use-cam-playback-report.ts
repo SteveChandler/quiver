@@ -3,7 +3,11 @@
 import { useEffect, type RefObject } from "react";
 import { createCamPlaybackTracker } from "@/lib/analytics/cam-playback";
 import { playbackDeltaSeconds, reportCamPlayback } from "@/lib/app-store/cam-install-sheet";
-import { captureClientPostHogEvent, isClientPostHogTrackingAllowed } from "@/lib/posthog-client";
+import {
+  captureClientPostHogEvent,
+  isClientPostHogTrackingAllowed,
+  onPostHogTrackingReset,
+} from "@/lib/posthog-client";
 
 export function useCamPlaybackReport(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -23,6 +27,11 @@ export function useCamPlaybackReport(
     let previousTime: number | null = null;
     let inView = false;
     let visibleTime: number | null = null;
+    // Consent and identity can change twice between consecutive media events.
+    const unsubscribe = onPostHogTrackingReset(() => {
+      visibleTime = null;
+      tracker.discard();
+    });
     const stop = (): void => {
       visibleTime = null;
       tracker.stop();
@@ -61,6 +70,7 @@ export function useCamPlaybackReport(
     window.addEventListener("pagehide", stop);
 
     return () => {
+      unsubscribe();
       observer?.disconnect();
       breaks.forEach((event) => video.removeEventListener(event, onBreak));
       video.removeEventListener("timeupdate", onTimeUpdate);

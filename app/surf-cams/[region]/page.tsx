@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { getBeachesWithCameras, type CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import { CAM_REGIONS, getCamRegionBySlug, getCamRegionPath } from "@/lib/data/cam-regions";
-import { isLiveCamBeach } from "@/lib/media/cam-directory";
+import { isLiveCamBeach, isTemporaryCamBeach, linkedCamRegions } from "@/lib/media/cam-directory";
 import { CamRegionPage } from "@/components/seo/funnel/CamRegionPage";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
@@ -17,6 +17,7 @@ import {
   getSeoFunnelInternalLinks,
   getSeoFunnelPageByTypeAndSlug,
   type SeoInternalLink,
+  type SeoPageConfig,
 } from "@/lib/seo/funnel-pages";
 
 // The public read client fetches with no-store; see createPublicReadClient.
@@ -31,6 +32,17 @@ interface PageProps {
 
 const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app").replace(/\/$/, "");
 
+async function getRegionalDirectory(region: string, page: SeoPageConfig | null): Promise<CamBeachWithRegion[]> {
+  const cameras = await getBeachesWithCameras({ requireSourceRead: true });
+  const pending = cameras.filter(isTemporaryCamBeach);
+  const incomplete = page
+    ? filterSeoCamBeaches(page, pending).length > 0
+    : pending.some((cam) => cam.regionSlug === region);
+  // force-static ignores noStore. Fail regeneration to keep the last complete page.
+  if (incomplete) throw new Error("Camera directory temporarily unavailable");
+  return cameras;
+}
+
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const { region } = await props.params;
   const page = getSeoFunnelPageByTypeAndSlug("surf-cams", region);
@@ -44,7 +56,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       };
     }
 
-    const cameras = await getBeachesWithCameras();
+    const cameras = await getRegionalDirectory(region, page);
     const camCount = cameras.filter(
       (camera) => camera.regionSlug === region && isLiveCamBeach(camera),
     ).length;
@@ -85,16 +97,16 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     image: page.heroImage.src,
   });
   // As for the directory regions: a failed cam read keeps the page indexable; no live cams does not.
-  const cameras = await getBeachesWithCameras();
+  const cameras = await getRegionalDirectory(region, page);
   const liveCount = filterSeoCamBeaches(page, cameras.filter(isLiveCamBeach)).length;
   return cameras.length === 0 || liveCount > 0
     ? metadata
     : applyIndexabilityToMetadata(metadata, { indexable: false, reason: "insufficient-data" });
 }
 
-function otherCamRegionLinks(regionSlug: string, liveCams: CamBeachWithRegion[]): SeoInternalLink[] {
-  const liveRegions = new Set(liveCams.map((cam) => cam.regionSlug));
-  return CAM_REGIONS.filter((r) => r.slug !== regionSlug && liveRegions.has(r.slug)).map((r) => ({
+function otherCamRegionLinks(regionSlug: string, cameras: CamBeachWithRegion[]): SeoInternalLink[] {
+  const regions = linkedCamRegions(cameras);
+  return CAM_REGIONS.filter((r) => r.slug !== regionSlug && regions.has(r.slug)).map((r) => ({
     label: `${r.name} surf cams`,
     href: getCamRegionPath(r),
     kind: "cam" as const,
@@ -103,8 +115,9 @@ function otherCamRegionLinks(regionSlug: string, liveCams: CamBeachWithRegion[])
 
 export default async function SeoSurfCamsPage(props: PageProps) {
   const { region } = await props.params;
-  const liveCams = (await getBeachesWithCameras()).filter(isLiveCamBeach);
   const page = getSeoFunnelPageByTypeAndSlug("surf-cams", region);
+  const cameras = await getRegionalDirectory(region, page);
+  const liveCams = cameras.filter(isLiveCamBeach);
 
   if (page) {
     const beaches = orderCamsByFeaturedTerms(page.slug, filterSeoCamBeaches(page, liveCams));
@@ -173,7 +186,7 @@ export default async function SeoSurfCamsPage(props: PageProps) {
       states={beaches.length > 0 ? beaches.map((beach) => beach.state) : camRegion.states}
       cams={cams}
       linksHeading="More cam regions"
-      links={otherCamRegionLinks(camRegion.slug, liveCams)}
+      links={otherCamRegionLinks(camRegion.slug, cameras)}
       faqs={buildCamRegionFaqs(camRegion.name)}
       forecastLink={getCamRegionForecastLink(camRegion.slug, camRegion.name)}
       stickyAsk={{

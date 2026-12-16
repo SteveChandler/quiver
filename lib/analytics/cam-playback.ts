@@ -9,7 +9,7 @@ type PlaybackEvent = {
 export function createCamPlaybackTracker(
   makeId: () => string,
   report: (event: PlaybackEvent) => void,
-): { progress: (seconds: number) => void; stop: () => void } {
+): { progress: (seconds: number) => void; stop: () => void; discard: () => void } {
   let id: string | null = null;
   let sequence = 0;
   let played = 0;
@@ -22,11 +22,17 @@ export function createCamPlaybackTracker(
     lastReport = Date.now();
   }
 
-  function stop(): void {
-    emit("stop");
+  function discard(): void {
     id = null;
     played = 0;
     sequence = 0;
+    lastProgress = 0;
+    lastReport = 0;
+  }
+
+  function stop(): void {
+    emit("stop");
+    discard();
   }
 
   function progress(seconds: number): void {
@@ -43,5 +49,5 @@ export function createCamPlaybackTracker(
     }
   }
 
-  return { progress, stop };
+  return { progress, stop, discard };
 }

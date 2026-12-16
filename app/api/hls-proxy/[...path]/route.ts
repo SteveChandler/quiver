@@ -1,6 +1,6 @@
 import { hlsProxyPath } from "@/lib/media/hls-path";
 import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
-import { byteRange, playlistLifetimeMs, sharedPlaylist } from "@/lib/media/shared-hls";
+import { byteRange, cameraCacheDeadlineMs, playlistLifetimeMs, sharedPlaylist } from "@/lib/media/shared-hls";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { NextRequest, NextResponse } from "next/server";
@@ -138,7 +138,11 @@ async function hlsProxyHandler(
     bytes: delivery?.size ?? body.length, ms: elapsed,
   });
   if (status >= 400) {
-    return new NextResponse(body.toString(), { status, headers: { "Cache-Control": "no-store" } });
+    // A stored 503 is a failed load that the cache holds for 2 seconds.
+    return new NextResponse(body.toString(), {
+      status,
+      headers: { "Cache-Control": "no-store", ...(shared && status === 503 ? { "Retry-After": "2" } : {}) },
+    });
   }
 
   const headers = new Headers({
@@ -224,13 +228,16 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
       await upstream.body?.cancel();
       return failure(upstream.status >= 400 ? upstream.status : 502);
     }
-    if (shared && (/\b(?:private|no-store)\b/i.test(upstream.headers.get("cache-control") ?? "") ||
-        upstream.headers.get("set-cookie") || upstream.headers.get("content-range"))) {
+    const now = Date.now();
+    const expiresAtMs = shared ? cameraCacheDeadlineMs(upstream, now) : undefined;
+    if (expiresAtMs !== undefined && expiresAtMs <= now) {
       await upstream.body?.cancel();
       return failure(502);
     }
     const body = await readMedia(upstream);
     if (!body) return failure(413, "Response too large");
+    const ttlMs = expiresAtMs === undefined ? 120_000 : Math.min(120_000, expiresAtMs - Date.now());
+    if (ttlMs <= 0) return failure(502);
 
     const contentType = upstream.headers.get("content-type") ?? "";
     const isPlaylist = isManifest || /mpegurl/i.test(contentType) ||
@@ -239,7 +246,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
       if (shared && (!body.length || /^(?:text\/|application\/(?:json|xml))/i.test(contentType) ||
           /\.(?:key|html?)$/i.test(pathname))) return failure(502);
       return {
-        status: upstream.status, body, ttlMs: 120_000,
+        status: upstream.status, body, ttlMs, expiresAtMs,
         type: /\.(?:ts|aac)$/i.test(pathname) ? "video/mp2t" : contentType || "application/octet-stream",
       };
     }
@@ -247,7 +254,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
     if (shared && body.length > 256 * 1024) return failure(413, "Playlist too large");
     const text = body.toString("utf8");
     // HDRelay's low-latency playlist is rejected by AVPlayer.
-    const compatible = hostname === "watch.hdrelay.io"
+    const compatible = !shared && hostname === "watch.hdrelay.io"
       ? text.split(/\r?\n/)
           .filter(line => !/^#EXT-X-(?:PART|PRELOAD-HINT|SERVER-CONTROL|RENDITION-REPORT|SKIP)(?::|-)/.test(line))
           .map(line => line.startsWith("#EXT-X-VERSION:") ? "#EXT-X-VERSION:6" : line)
@@ -257,7 +264,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
     if (rewritten === null) return failure(502, "Invalid media source");
     return {
       status: upstream.status, type: "application/vnd.apple.mpegurl",
-      body: Buffer.from(rewritten), ttlMs: playlistLifetimeMs(rewritten),
+      body: Buffer.from(rewritten), ttlMs: Math.min(ttlMs, playlistLifetimeMs(rewritten)), expiresAtMs,
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") return failure(504, "Gateway timeout");
@@ -270,7 +277,10 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
 // Type assertion needed: withRateLimit returns RouteHandler (Record<string, string> params)
 // but Next.js catch-all routes require { path: string[] } params.
 // The handler internally handles the string[] via pathSegments extraction.
-const handleGet = withRateLimit(hlsProxyHandler, "hls-proxy") as unknown as
-  (request: NextRequest, context: { params: Promise<{ path: string[] }> }) => Promise<Response>;
+type MediaGet = (request: NextRequest, context: { params: Promise<{ path: string[] }> }) => Promise<Response>;
+const proxyGet = withRateLimit(hlsProxyHandler, "hls-proxy") as unknown as MediaGet;
+const relayGet = withRateLimit(hlsProxyHandler, "hls-relay") as unknown as MediaGet;
+const handleGet: MediaGet = (request, context) =>
+  sharedCameraEnabled() ? relayGet(request, context) : proxyGet(request, context);
 
 export const GET = withErrorNoStore(handleGet, "/api/hls-proxy/[...path]");
