@@ -23,14 +23,23 @@ export interface CameraResource {
   ttlMs: number;
   expiresAtMs?: number;
   delivery?: { url: string; size: number; signedUntilMs?: number };
+  /** A valid provider answer that is private or too stale to share. Serve it only to its own viewer. */
+  unshareable?: true;
 }
 
-type Stored = Omit<CameraResource, "body"> & { body: string };
+// Older workers read the bypass marker as an ordinary stored 503.
+type Stored = Omit<CameraResource, "body" | "unshareable"> & { body: string; bypass?: true };
 type Claim = { state: "claimed" | "busy" | "expired" } | { state: "ready"; resource: Stored };
 type Loader = () => Promise<CameraResource>;
-interface CacheResult {
-  resource: CameraResource;
-  cache: "miss" | "hit" | "joined";
+/** On bypass, only the viewer whose load produced the response receives it. Others load directly. */
+type CacheResult =
+  | { resource: CameraResource; cache: "miss" | "hit" | "joined" }
+  | { resource: CameraResource | null; cache: "bypass" };
+
+class UnshareableResource extends Error {}
+
+function failedLoad(): Stored {
+  return { status: 503, type: "text/plain", body: "Camera temporarily unavailable", ttlMs: ERROR_MS };
 }
 
 export function sharedCameraEnabled(): boolean {
@@ -94,7 +103,7 @@ async function storeResource(
   }
 
   if (remainingLifetime(resource) < MIN_SEGMENT_LIFETIME_MS) {
-    throw new Error("Insufficient time to upload and sign camera media");
+    throw new UnshareableResource("Insufficient time to upload and sign camera media");
   }
   // Never overwrite a path. Old signatures cannot read a newer segment.
   const ext = new URL(id).pathname.match(/\.(ts|m4s|mp4|aac)$/i)?.[1]?.toLowerCase() ?? "bin";
@@ -109,13 +118,13 @@ async function storeResource(
   let seconds = 180;
   if (expiresAtMs !== undefined) {
     const remainingMs = expiresAtMs - signingStarted;
-    if (remainingMs < MIN_SEGMENT_LIFETIME_MS) throw new Error("Insufficient lifetime after camera upload");
+    if (remainingMs < MIN_SEGMENT_LIFETIME_MS) throw new UnshareableResource("Insufficient lifetime after camera upload");
     seconds = Math.min(seconds, Math.floor(remainingMs / 1_000) - SIGNING_ALLOWANCE_SECONDS);
   }
   const { data, error } = await storage.createSignedUrl(path, seconds);
   if (error || !data?.signedUrl) throw new Error("Camera signing failed");
   if (expiresAtMs !== undefined && Date.now() + seconds * 1_000 > expiresAtMs) {
-    throw new Error("Camera signature exceeds provider lifetime");
+    throw new UnshareableResource("Camera signature exceeds provider lifetime");
   }
   const signedUntilMs = signingStarted + seconds * 1_000;
   return {
@@ -140,17 +149,23 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
     // The longest origin operation takes 20s. The database grants 40s.
     if (Date.now() - started > 5_000) throw new Error("Insufficient camera lease time");
     console.info("[cam-relay] origin load", { resource: key.slice(-24) });
+    let loaded: CameraResource | undefined;
     let record: Stored;
     try {
-      record = await storeResource(db, owner, id, await loader());
+      loaded = await loader();
+      if (loaded.unshareable) throw new UnshareableResource("Unshareable camera resource");
+      record = await storeResource(db, owner, id, loaded);
       record.ttlMs = remainingLifetime(record);
-    } catch {
-      record = { status: 503, type: "text/plain", body: "Camera temporarily unavailable", ttlMs: ERROR_MS };
+    } catch (error) {
+      if (!(error instanceof UnshareableResource)) loaded = undefined;
+      // Publish no content. Viewers who find the marker load directly until it expires.
+      record = loaded ? { ...failedLoad(), bypass: true } : failedLoad();
     }
     const { data, error } = await db.rpc("publish_camera_resource", {
       p_key: key, p_owner: owner, p_payload: record, p_ttl_ms: record.ttlMs,
     });
     if (error || data !== true) throw new Error("Lost camera cache lease");
+    if (loaded && record.bypass) return { resource: loaded, cache: "bypass" };
     return { resource: unpack(record), cache: "miss" };
   }
 
@@ -162,6 +177,7 @@ async function loadOnce(key: string, id: string, loader: Loader): Promise<CacheR
     result = await claim(db, key, null);
   }
   if (result.state !== "ready") throw new Error("Camera cache wait expired");
+  if (result.resource.bypass) return { resource: null, cache: "bypass" };
   return { resource: unpack(result.resource), cache: joined ? "joined" : "hit" };
 }
 
@@ -169,7 +185,10 @@ export async function readSharedCamera(id: string, loader: Loader): Promise<Cach
   // Include the entire signature in the identity. Never log the URL.
   const key = createHash("sha256").update(id).digest("hex");
   const active = pending.get(key);
-  if (active) return { resource: (await active).resource, cache: "joined" };
+  if (active) {
+    const shared = await active;
+    return shared.cache === "bypass" ? { resource: null, cache: "bypass" } : { resource: shared.resource, cache: "joined" };
+  }
 
   const task = loadOnce(key, id, loader);
   pending.set(key, task);

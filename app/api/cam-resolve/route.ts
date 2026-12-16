@@ -8,7 +8,7 @@ import {
 import { HDRELAY_PLAYER_RE, SURFLINE_EMBED_HOST, surflineEmbedIds } from "@/lib/media/cam-constants";
 import { hlsProxyPath } from "@/lib/media/hls-path";
 import { cameraCacheDeadlineMs } from "@/lib/media/shared-hls";
-import { readSharedCamera, sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
+import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,8 @@ const ALLOWED_RESOLVE_HOSTS = [
 
 interface DiscoveryCache {
   expiresAt: number;
+  /** A valid private or stale answer. Its result serves only the current viewer. */
+  unshareable?: boolean;
 }
 
 async function fetchDiscovery(
@@ -37,12 +39,15 @@ async function fetchDiscovery(
 ): Promise<Response | null> {
   const response = await fetch(url, { headers, signal, cache: "no-store", redirect: "manual" });
   if (!cache || !response.ok) return response;
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    return null;
+  }
   const now = Date.now();
   const deadline = cameraCacheDeadlineMs(response, now);
   if (deadline !== undefined) cache.expiresAt = Math.min(cache.expiresAt, deadline);
-  if (cache.expiresAt > now) return response;
-  await response.body?.cancel();
-  return null;
+  if (cache.expiresAt <= now) cache.unshareable = true;
+  return response;
 }
 
 function restrictedDiscovery(): NextResponse {
@@ -218,21 +223,28 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
   // Share discovery as well as playback. Store only a validated relative path,
   // so one request's Host header cannot change another viewer's destination.
   parsed.hash = "";
+  const load = async (): Promise<CameraResource> => {
+    const cache: DiscoveryCache = { expiresAt: Date.now() + 60_000 };
+    const result = await resolvePage(parsed, cache);
+    const stream = result.ok ? (await result.json()).hlsUrl : null;
+    const ttlMs = cache.expiresAt - Date.now();
+    const path = stream && URL.canParse(stream) ? hlsProxyPath(new URL(stream)) : null;
+    // A private or stale answer still resolves for this viewer. The cache never stores it.
+    if (path && (cache.unshareable || ttlMs <= 0)) {
+      return { status: 200, type: "text/plain", body: Buffer.from(path), ttlMs: 0, unshareable: true };
+    }
+    return {
+      status: path ? 200 : result.ok ? 502 : result.status,
+      type: "text/plain",
+      body: Buffer.from(path ?? ""),
+      ttlMs: path ? ttlMs : 2_000,
+      expiresAtMs: path ? cache.expiresAt : undefined,
+    };
+  };
   try {
-    const { resource } = await readSharedCamera("resolve:v2:" + parsed.href, async () => {
-      const cache = { expiresAt: Date.now() + 60_000 };
-      const result = await resolvePage(parsed, cache);
-      const stream = result.ok ? (await result.json()).hlsUrl : null;
-      const ttlMs = cache.expiresAt - Date.now();
-      const path = ttlMs > 0 && stream && URL.canParse(stream) ? hlsProxyPath(new URL(stream)) : null;
-      return {
-        status: path ? 200 : result.ok ? 502 : result.status,
-        type: "text/plain",
-        body: Buffer.from(path ?? ""),
-        ttlMs: path ? ttlMs : 2_000,
-        expiresAtMs: path ? cache.expiresAt : undefined,
-      };
-    });
+    const shared = await readSharedCamera("resolve:v2:" + parsed.href, load);
+    // Discovery has the same limit in both modes. Other viewers resolve once directly.
+    const resource = shared.resource ?? await load();
     if (resource.status !== 200) {
       // A stored 503 is a failed load that the cache holds for 2 seconds.
       return NextResponse.json({ error: "Stream unavailable" }, {

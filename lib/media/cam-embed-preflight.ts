@@ -178,7 +178,8 @@ export async function getCamPreflight(cameraUrl: string): Promise<CamPreflightRe
       body: Buffer.from(JSON.stringify(await runCamPreflight(cameraUrl))),
       ttlMs: PREFLIGHT_REVALIDATE_SECONDS * 1000,
     }));
-    if (resource.status !== 200) throw new Error("Camera health check failed");
+    // This loader never marks a result unshareable, so a bypass cannot occur here.
+    if (resource?.status !== 200) throw new Error("Camera health check failed");
     return JSON.parse(resource.body.toString());
   } catch {
     return {

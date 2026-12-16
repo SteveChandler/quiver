@@ -41,14 +41,38 @@ function play(file: string): Promise<Response> {
     { params: Promise.resolve({ path }) });
 }
 
+let client = 0;
+
 function resolveCamera(): Promise<Response> {
   const embed = "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584";
-  return discover(new NextRequest("https://www.quiversurf.app/api/cam-resolve?url=" + encodeURIComponent(embed)));
+  // The frozen clock would otherwise put every test in one discovery rate-limit window.
+  return discover(new NextRequest("https://www.quiversurf.app/api/cam-resolve?url=" + encodeURIComponent(embed), {
+    headers: { "x-vercel-forwarded-for": "192.0.2." + ++client },
+  }));
 }
 
 function published(): { p_ttl_ms: number; p_payload: { body: string; status: number; expiresAtMs?: number } } {
   expect(mockRpc.mock.calls[1]?.[0]).toBe("publish_camera_resource");
   return mockRpc.mock.calls[1][1];
+}
+
+const proxied = "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/index.m3u8";
+
+/** The shared record only tells other viewers to go direct. It holds no content. */
+function expectBypassMarker(): void {
+  const { p_payload, p_ttl_ms } = published();
+  expect(p_payload).toMatchObject({ status: 503, bypass: true });
+  expect(p_payload).not.toHaveProperty("delivery");
+  expect(JSON.stringify(p_payload)).not.toMatch(/m3u8|bytes|video\.ts|hls-proxy/);
+  expect(p_ttl_ms).toBe(2_000);
+}
+
+async function expectDirect(response: Response, body: string): Promise<void> {
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.has("location")).toBe(false);
+  expect(response.headers.has("set-cookie")).toBe(false);
+  expect(await response.text()).toBe(body);
 }
 
 beforeEach(() => {
@@ -84,7 +108,7 @@ describe("provider freshness through camera publication", () => {
     ["discovery", "repeated"],
     ["segment", "combined"],
     ["segment", "repeated"],
-  ])("rejects a wildcard in %s with %s Vary headers", async (kind, format) => {
+  ])("serves a wildcard in %s with %s Vary headers to one viewer without sharing it", async (kind, format) => {
     const headers = new Headers();
     if (format === "combined") {
       headers.set("Vary", "Accept-Encoding,  * , Origin");
@@ -94,11 +118,9 @@ describe("provider freshness through camera publication", () => {
     }
     upstream(kind === "discovery" ? details : "bytes", headers);
     const response = kind === "discovery" ? await resolveCamera() : await play("video.ts");
-    expect(response.status).toBe(502);
-    expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(response.headers.has("location")).toBe(false);
-    expect(published().p_payload.status).toBe(502);
-    expect(published().p_payload.body).not.toMatch(/m3u8|bytes/);
+    await expectDirect(response, kind === "discovery" ? JSON.stringify({ hlsUrl: proxied }) : "bytes");
+    expectBypassMarker();
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
     expect(mockUpload).not.toHaveBeenCalled();
     expect(mockSign).not.toHaveBeenCalled();
   });
@@ -130,27 +152,30 @@ describe("provider freshness through camera publication", () => {
   });
 
   it("instructs players to retry a stored media failure", async () => {
-    upstream("bytes", { "cache-control": "max-age=4" });
+    upstream("bytes", { "cache-control": "public" });
+    mockUpload.mockResolvedValueOnce({ error: { message: "storage down" } });
     const response = await play("video.ts");
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("2");
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.has("location")).toBe(false);
     expect(published().p_payload.status).toBe(503);
-    expect(mockUpload).not.toHaveBeenCalled();
+    expect(published().p_payload).not.toHaveProperty("bypass");
+    expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
-  it.each([["age", "0.5"], ["date", "not-a-date"]])("rejects a malformed %s header", async (name, value) => {
+  it.each([["age", "0.5"], ["date", "not-a-date"]])("does not share a malformed %s header", async (name, value) => {
     upstream("bytes", { "cache-control": "max-age=60", [name]: value });
-    expect((await play("video.ts")).status).toBe(502);
+    await expectDirect(await play("video.ts"), "bytes");
+    expectBypassMarker();
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it("rejects stale discovery by Date even with a smaller Age", async () => {
+  it("does not share stale discovery by Date even with a smaller Age", async () => {
     upstream(details, { date: new Date(start - 6_000).toUTCString(), age: "1", "cache-control": "max-age=5" });
-    const response = await resolveCamera();
-    expect(response.status).toBe(502);
-    expect(published().p_payload.body).toBe("");
+    await expectDirect(await resolveCamera(), JSON.stringify({ hlsUrl: proxied }));
+    expectBypassMarker();
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the larger of apparent age and Age and deducts body time once", async () => {
@@ -164,16 +189,20 @@ describe("provider freshness through camera publication", () => {
     upstream(details, {
       date: new Date(start - 2_000).toUTCString(), expires: new Date(start + 4_000).toUTCString(), age: "6",
     });
-    expect((await resolveCamera()).status).toBe(502);
+    await expectDirect(await resolveCamera(), JSON.stringify({ hlsUrl: proxied }));
+    expectBypassMarker();
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["video.ts", "index.m3u8"])("never publishes %s when the body exhausted its lifetime", async (file) => {
+  it.each(["video.ts", "index.m3u8"])("serves %s directly and never publishes it when the body exhausted its lifetime", async (file) => {
     upstream(file === "video.ts" ? "bytes" : playlist, { "cache-control": "max-age=1" }, 1_001);
     const response = await play(file);
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.has("location")).toBe(false);
+    expect(await response.text()).toContain(file === "video.ts" ? "bytes" : "/api/hls-proxy/watch.hdrelay.io/live/cam/video.ts");
     expect(mockUpload).not.toHaveBeenCalled();
-    expect(published().p_payload.status).toBe(502);
+    expectBypassMarker();
   });
 
   it("caps even a valid playlist by the remaining upstream lifetime", async () => {
@@ -182,23 +211,21 @@ describe("provider freshness through camera publication", () => {
     expect(published()).toMatchObject({ p_ttl_ms: 400, p_payload: { expiresAtMs: start + 2_000 } });
   });
 
-  it("never signs a segment that expired during upload", async () => {
+  it("serves directly and never signs a segment that expired during upload", async () => {
     upstream("bytes", { "cache-control": "s-maxage=8" });
     uploadMs = 8_100;
-    const response = await play("video.ts");
-    expect(response.status).toBe(503);
-    expect(response.headers.has("location")).toBe(false);
+    await expectDirect(await play("video.ts"), "bytes");
     expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(mockSign).not.toHaveBeenCalled();
-    expect(published().p_payload).not.toHaveProperty("delivery");
+    expectBypassMarker();
   });
 
-  it("does not publish a destination that expired during signing", async () => {
+  it("serves directly and does not publish a destination that expired during signing", async () => {
     upstream("bytes", { "cache-control": "max-age=8" });
     signMs = 8_001;
-    expect((await play("video.ts")).status).toBe(503);
+    await expectDirect(await play("video.ts"), "bytes");
     expect(mockSign).toHaveBeenCalledTimes(1);
-    expect(published().p_payload).not.toHaveProperty("delivery");
+    expectBypassMarker();
   });
 
   it("bounds Storage, the signature and the published TTL after actual upload delays", async () => {
@@ -294,23 +321,19 @@ describe("time to follow signed segment redirects", () => {
     [7, 1],
   ])("skips Storage if a %is segment spent %ims loading and cannot cover a redirect", async (age, delay) => {
     upstream("bytes", { "cache-control": "max-age=" + age }, delay);
-    const response = await play("video.ts");
-    expect(response.status).toBe(503);
-    expect(response.headers.has("location")).toBe(false);
+    await expectDirect(await play("video.ts"), "bytes");
     expect(mockUpload).not.toHaveBeenCalled();
     expect(mockSign).not.toHaveBeenCalled();
-    expect(published().p_payload).not.toHaveProperty("delivery");
+    expectBypassMarker();
   });
 
   it("does not attempt signing if upload leaves less than seven seconds", async () => {
     upstream("bytes", { "cache-control": "s-maxage=8" });
     uploadMs = 1_001;
-    const response = await play("video.ts");
-    expect(response.status).toBe(503);
-    expect(response.headers.has("location")).toBe(false);
+    await expectDirect(await play("video.ts"), "bytes");
     expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(mockSign).not.toHaveBeenCalled();
-    expect(published().p_payload).not.toHaveProperty("delivery");
+    expectBypassMarker();
   });
 
   it("still delivers with exactly seven seconds left after upload", async () => {
@@ -320,5 +343,102 @@ describe("time to follow signed segment redirects", () => {
     expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(mockSign.mock.calls[0][1]).toBe(6);
     expect(published().p_ttl_ms).toBe(1_000);
+  });
+});
+
+describe("direct delivery of valid provider responses that cannot be shared", () => {
+  const rewritten = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n/api/hls-proxy/watch.hdrelay.io/live/cam/video.ts\n";
+
+  it.each([
+    ["a playlist marked no-cache", "index.m3u8", { "cache-control": "public, no-cache" }],
+    ["a playlist expired by clock difference", "index.m3u8",
+      { date: new Date(start - 10_000).toUTCString(), "cache-control": "max-age=5" }],
+    ["a segment with four seconds of freshness", "video.ts", { "cache-control": "max-age=4" }],
+    ["a segment that sets a cookie", "video.ts", { "set-cookie": "session=viewer-secret", "cache-control": "public" }],
+    ["a segment that varies on everything", "video.ts", { vary: "*" }],
+  ] as const)("serves %s from the unshared path", async (_case, file, headers) => {
+    upstream(file === "video.ts" ? "bytes" : playlist, headers);
+    const response = await play(file);
+    expect(response.headers.get("x-hls-proxy-cache")).toBe("bypass");
+    expect(response.headers.get("content-type")).toBe(file === "video.ts" ? "video/mp2t" : "application/vnd.apple.mpegurl");
+    expect([...response.headers.values()].join()).not.toContain("viewer-secret");
+    await expectDirect(response, file === "video.ts" ? "bytes" : rewritten);
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+    expectBypassMarker();
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockSign).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a segment", "video.ts"],
+    ["a playlist", "index.m3u8"],
+  ])("keeps the current failure when the provider returns 500 for %s", async (_case, file) => {
+    fetchOrigin.mockResolvedValueOnce(new Response("down", { status: 500, headers: { "cache-control": "no-store" } }));
+    const response = await play(file);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.text()).not.toContain("down");
+    expect(published().p_payload).toMatchObject({ status: 500 });
+    expect(published().p_payload).not.toHaveProperty("bypass");
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current failure after a provider network error", async () => {
+    fetchOrigin.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const response = await play("video.ts");
+    expect(response.status).toBe(502);
+    expect(published().p_payload).toMatchObject({ status: 502 });
+    expect(published().p_payload).not.toHaveProperty("bypass");
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current discovery failure when the provider returns 500", async () => {
+    fetchOrigin.mockResolvedValueOnce(new Response("down", { status: 500, headers: { "cache-control": "private" } }));
+    const response = await resolveCamera();
+    expect(response.status).toBe(502);
+    expect(published().p_payload).toMatchObject({ status: 502 });
+    expect(published().p_payload).not.toHaveProperty("bypass");
+  });
+
+  it("still rejects a delta playlist that cannot be shared", async () => {
+    upstream("#EXTM3U\n#EXT-X-SKIP:SKIPPED-SEGMENTS=3\nsegment.ts\n", { "cache-control": "no-store" });
+    const response = await play("index.m3u8");
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("segment.ts");
+    expect(published().p_payload).not.toHaveProperty("bypass");
+  });
+
+  it("sends a viewer that finds the bypass marker to the provider without publishing", async () => {
+    mockRpc.mockResolvedValueOnce({ data: { state: "ready", resource: {
+      status: 503, type: "text/plain", body: "Camera temporarily unavailable", ttlMs: 2_000, bypass: true,
+    } } });
+    upstream("bytes", { "cache-control": "max-age=4" });
+    const response = await play("video.ts");
+    expect(response.headers.get("x-hls-proxy-cache")).toBe("bypass");
+    await expectDirect(response, "bytes");
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it("sends a discovery viewer that finds the bypass marker to the provider without publishing", async () => {
+    mockRpc.mockResolvedValueOnce({ data: { state: "ready", resource: {
+      status: 503, type: "text/plain", body: "Camera temporarily unavailable", ttlMs: 2_000, bypass: true,
+    } } });
+    upstream(details, { "cache-control": "private" });
+    await expectDirect(await resolveCamera(), JSON.stringify({ hlsUrl: proxied }));
+    expect(fetchOrigin).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("never hands one viewer's unshareable body to a concurrent viewer", async () => {
+    upstream("first", { "set-cookie": "a=1" });
+    upstream("second", { "set-cookie": "b=2" });
+    const responses = await Promise.all([play("video.ts"), play("video.ts")]);
+    const bodies = await Promise.all(responses.map((response) => response.text()));
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(bodies.sort()).toEqual(["first", "second"]);
+    expect(fetchOrigin).toHaveBeenCalledTimes(2);
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 });

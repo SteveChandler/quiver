@@ -258,10 +258,18 @@ async function verify(): Promise<void> {
 
     await wave(root + "down.ts", 502);
     await wave(root + "down.ts", 502);
-    await wave(root + "private.ts", 502);
     assert.equal(calls.get("/live/down.ts"), 1);
+    // Private media plays for its own viewer only. It never reaches Storage or a shared redirect.
+    const own = await fetch(servers[0] + root + "private.ts", {
+      headers: { "x-real-ip": "192.0.2.201" }, signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(own.status, 200);
+    assert(!own.redirected);
+    assert.equal(own.headers.get("cache-control"), "no-store");
+    assert.equal(own.headers.get("x-hls-proxy-cache"), "bypass");
+    assert.deepEqual(Buffer.from(await own.arrayBuffer()), data);
     assert.equal(calls.get("/live/private.ts"), 1);
-    console.log("PASS concurrent upstream failure, retry suppression, private media rejected");
+    console.log("PASS concurrent upstream failure, retry suppression, private media served directly without sharing");
     if (video) {
       await playback(servers, apple ? stack.buildApplePlayer() : undefined);
       if (apple) console.log("PASS macOS AVPlayer decoded an actual 320x180 frame after one second");

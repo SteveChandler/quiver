@@ -35,7 +35,8 @@ beforeEach(() => {
   read.mockReset().mockImplementation(async (_key, load) => {
     const resource = await load();
     loads.push(resource);
-    return { cache: "miss", resource };
+    // The real cache hands an unshareable load back to its own viewer only.
+    return resource.unshareable ? { cache: "bypass", resource } : { cache: "miss", resource };
   });
 });
 
@@ -58,26 +59,37 @@ describe("shared discovery", () => {
     return discover(request("/api/cam-resolve?url=" + encodeURIComponent(url)));
   }
 
+  const surflineProxy = "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/index.m3u8?sig=private-value";
+  const hdrelayProxy = "https://www.quiversurf.app/api/hls-proxy/b16.hdrelay.com/camera/cam1/relay/playlist.m3u8";
+
   it.each([
-    ["Surfline config", config, null, JSON.stringify({ camId: id }), { "cache-control": "private" }, details],
-    ["Surfline details", surfline, null, details, { "cache-control": "public, NO-STORE" }, null],
-    ["HDRelay HTML", hotel, null, page, { "set-cookie": "session=value" }, player],
-    ["HDRelay config", hotel, page, player, { "content-range": "bytes 0-9/20" }, null],
-    ["partial details", surfline, null, details, {}, null],
-    ["revalidation required", surfline, null, details, { "cache-control": "no-cache" }, null],
-    ["shared expiry", surfline, null, details, { "cache-control": "public, s-maxage=0" }, null],
-    ["expired details", surfline, null, details, { "cache-control": "max-age=5", age: "6" }, null],
-  ] as const)("rejects restricted %s before publishing a destination", async (stage, url, first, body, headers, next) => {
+    ["Surfline config", config, null, JSON.stringify({ camId: id }), { "cache-control": "private" }, details, surflineProxy],
+    ["Surfline details", surfline, null, details, { "cache-control": "public, NO-STORE" }, null, surflineProxy],
+    ["HDRelay HTML", hotel, null, page, { "set-cookie": "session=value" }, player, hdrelayProxy],
+    ["HDRelay config", hotel, page, player, { "content-range": "bytes 0-9/20" }, null, hdrelayProxy],
+    ["revalidation required", surfline, null, details, { "cache-control": "no-cache" }, null, surflineProxy],
+    ["shared expiry", surfline, null, details, { "cache-control": "public, s-maxage=0" }, null, surflineProxy],
+    ["expired details", surfline, null, details, { "cache-control": "max-age=5", age: "6" }, null, surflineProxy],
+  ] as const)("resolves restricted %s for one viewer without sharing it", async (_stage, url, first, body, headers, next, hlsUrl) => {
     if (first) upstream.mockResolvedValueOnce(new Response(first));
-    upstream.mockResolvedValueOnce(new Response(body, {
-      headers, status: stage === "partial details" ? 206 : 200,
-    }));
+    upstream.mockResolvedValueOnce(new Response(body, { headers }));
     if (next) upstream.mockResolvedValueOnce(new Response(next));
 
     const response = await resolve(url);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(await response.json()).toEqual({ hlsUrl });
+    expect(upstream).toHaveBeenCalledTimes(next || first ? 2 : 1);
+    expect(loads).toHaveLength(1);
+    expect(loads[0]).toMatchObject({ status: 200, unshareable: true });
+  });
+
+  it("rejects partial discovery before publishing a destination", async () => {
+    upstream.mockResolvedValueOnce(new Response(details, { status: 206 }));
+    const response = await resolve(surfline);
     expect(response.status).toBe(502);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(upstream).toHaveBeenCalledTimes(first ? 2 : 1);
     expect(await response.text()).not.toContain("private-value");
     expect(loads).toHaveLength(1);
     expect(loads[0].status).toBe(502);
@@ -108,14 +120,42 @@ describe("shared discovery", () => {
 });
 
 describe("shared HDRelay playback", () => {
-  it.each(["private", "no-store", "s-maxage=0"])("refuses %s media before sharing bytes", async (policy) => {
+  it.each(["private", "no-store", "s-maxage=0"])("serves %s media to its own viewer without sharing bytes", async (policy) => {
     upstream.mockResolvedValueOnce(new Response("private-media", {
-      headers: { "cache-control": policy, "content-type": "video/mp2t" },
+      headers: { "cache-control": policy, "content-type": "video/mp2t", "set-cookie": "session=value" },
     }));
     const response = await play("video.ts");
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-hls-proxy-cache")).toBe("bypass");
     expect(response.headers.has("location")).toBe(false);
-    expect(loads[0].body.toString()).not.toContain("private-media");
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(await response.text()).toBe("private-media");
+    expect(loads[0]).toMatchObject({ status: 200, unshareable: true });
+  });
+
+  it("applies the unshared rate limit to direct fallback requests", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    read.mockResolvedValue({ cache: "bypass", resource: null });
+    upstream.mockImplementation(async () => new Response("#EXTM3U\nsegment.ts\n"));
+
+    // Five requests a second stay under the shared burst cap but exceed the unshared one.
+    for (let i = 0; i < 200; i++) {
+      now.mockReturnValue(1_800_000_000_000 + i * 200);
+      const before = upstream.mock.calls.length;
+      const response = await play("video.m3u8");
+      if (response.status === 200) continue;
+      expect(response.status).toBe(429);
+      expect(i).toBe(RATE_LIMITS["hls-proxy"].burstLimit);
+      expect(upstream).toHaveBeenCalledTimes(before);
+      expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(warn).toHaveBeenCalled();
+      return;
+    }
+    throw new Error("The unshared limit was not applied to fallback requests");
   });
 
   it("rejects a delta before compatibility filtering can remove the skip tag", async () => {

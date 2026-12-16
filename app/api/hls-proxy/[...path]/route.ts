@@ -6,6 +6,10 @@ import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { NextRequest, NextResponse } from "next/server";
 import { withRateLimit } from "@/lib/middleware/api-wrappers";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { getClientIdentifier } from "@/lib/middleware/api-wrappers/rate-limit-wrapper";
+import { RATE_LIMITS, getRateLimitMessage } from "@/lib/api/rate-limit-config";
+import { getCachedRateLimiter } from "@/lib/utils/enhanced-rate-limiter";
+import { logRateLimitViolation } from "@/lib/monitoring/rate-limit-telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +77,21 @@ const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
 /** Request timeout in ms */
 const REQUEST_TIMEOUT = 15_000;
 
+/** A direct fallback costs the provider one fetch per viewer, so it also counts against the unshared limit. */
+function unsharedLimit(request: NextRequest): NextResponse | null {
+  const limiter = getCachedRateLimiter("hls-proxy", RATE_LIMITS["hls-proxy"]);
+  const identifier = getClientIdentifier(request);
+  if (limiter.canMakeRequest(identifier)) {
+    limiter.recordRequest(identifier, request.nextUrl.pathname);
+    return null;
+  }
+  const retryAfter = Math.max(1, limiter.getRetryAfter(identifier));
+  logRateLimitViolation("hls-proxy", identifier, RATE_LIMITS["hls-proxy"]);
+  return NextResponse.json({
+    success: false, error: getRateLimitMessage("hls-proxy"), retryAfter, timestamp: new Date().toISOString(),
+  }, { status: 429, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } });
+}
+
 async function hlsProxyHandler(
   request: NextRequest,
   context?: { params?: Record<string, string> | Promise<Record<string, string>> }
@@ -120,7 +139,16 @@ async function hlsProxyHandler(
   let cache = "off";
   try {
     if (shared) {
-      ({ resource, cache } = await readSharedCamera(targetUrl, load));
+      const result = await readSharedCamera(targetUrl, load);
+      cache = result.cache;
+      if (result.cache === "bypass") {
+        const limited = unsharedLimit(request);
+        if (limited) return limited;
+        // Reuse the body that this request already loaded. Other viewers load once directly.
+        resource = result.resource ?? await load();
+      } else {
+        resource = result.resource;
+      }
     } else {
       resource = await load();
     }
@@ -153,9 +181,10 @@ async function hlsProxyHandler(
     "X-HLS-Proxy-Host": hostname,
     "X-HLS-Proxy-Ms": elapsed.toString(),
     "X-HLS-Proxy-Cache": cache,
-    "X-HLS-Proxy-Attempts": cache === "miss" || cache === "off" ? "1" : "0",
+    "X-HLS-Proxy-Attempts": cache === "hit" || cache === "joined" ? "0" : "1",
   });
-  if (shared && !isPlaylist) {
+  // A bypassed response never enters Storage. Serve its bytes like the unshared path, without caching.
+  if (shared && !isPlaylist && cache !== "bypass") {
     if (!delivery) return new NextResponse(null, { status: 503, headers });
     headers.set("Accept-Ranges", "bytes");
     if (range && !byteRange(range, delivery.size)) {
@@ -230,14 +259,11 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
     }
     const now = Date.now();
     const expiresAtMs = shared ? cameraCacheDeadlineMs(upstream, now) : undefined;
-    if (expiresAtMs !== undefined && expiresAtMs <= now) {
-      await upstream.body?.cancel();
-      return failure(502);
-    }
     const body = await readMedia(upstream);
     if (!body) return failure(413, "Response too large");
     const ttlMs = expiresAtMs === undefined ? 120_000 : Math.min(120_000, expiresAtMs - Date.now());
-    if (ttlMs <= 0) return failure(502);
+    // A valid 200 that is private or stale still plays for this viewer. The cache never stores it.
+    const unshareable = ttlMs <= 0 ? { unshareable: true as const } : {};
 
     const contentType = upstream.headers.get("content-type") ?? "";
     const isPlaylist = isManifest || /mpegurl/i.test(contentType) ||
@@ -246,7 +272,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
       if (shared && (!body.length || /^(?:text\/|application\/(?:json|xml))/i.test(contentType) ||
           /\.(?:key|html?)$/i.test(pathname))) return failure(502);
       return {
-        status: upstream.status, body, ttlMs, expiresAtMs,
+        status: upstream.status, body, ttlMs, expiresAtMs, ...unshareable,
         type: /\.(?:ts|aac)$/i.test(pathname) ? "video/mp2t" : contentType || "application/octet-stream",
       };
     }
@@ -265,6 +291,7 @@ async function fetchMedia(url: URL, shared: boolean, range: string | null): Prom
     return {
       status: upstream.status, type: "application/vnd.apple.mpegurl",
       body: Buffer.from(rewritten), ttlMs: Math.min(ttlMs, playlistLifetimeMs(rewritten)), expiresAtMs,
+      ...unshareable,
     };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") return failure(504, "Gateway timeout");
