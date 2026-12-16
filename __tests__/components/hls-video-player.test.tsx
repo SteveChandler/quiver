@@ -194,6 +194,14 @@ describe("HLSVideoPlayer Component", () => {
     it.each([
       [hdRelayProxyUrl, "https://watch.hdrelay.io/live/cam/index.m3u8?quality=high"],
       [
+        `${new URL(document.baseURI).origin}/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8`,
+        "https://watch.hdrelay.io/live/cam/index.m3u8",
+      ],
+      [
+        "https://evil.example/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8",
+        "https://evil.example/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8",
+      ],
+      [
         "/api/hls-proxy/hls.cdn-surfline.com/cam/index.m3u8",
         "/api/hls-proxy/hls.cdn-surfline.com/cam/index.m3u8",
       ],
