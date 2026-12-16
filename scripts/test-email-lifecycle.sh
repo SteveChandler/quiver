@@ -30,6 +30,9 @@ psql_local -f "$repo_dir/__tests__/integration/email-automation.sql"
 psql_local -f "$repo_dir/supabase/migrations/20260912050000_lifecycle_audience_copy.sql"
 psql_local -f "$repo_dir/supabase/migrations/20260912214631_lifecycle_full_audience.sql"
 psql_local -f "$repo_dir/supabase/migrations/20260913150000_trial_cancellation_feedback.sql"
+# Applied two times: the migration must be safe to run again. trial-feedback.sql then checks the earlier rules on the new function.
+psql_local -f "$repo_dir/supabase/migrations/20261216160700_feedback_play_trial_match.sql" \
+  -f "$repo_dir/supabase/migrations/20261216160700_feedback_play_trial_match.sql"
 psql_local -f "$repo_dir/__tests__/integration/trial-feedback.sql"
 pids=()
 for worker in 1 2; do
@@ -38,6 +41,9 @@ for worker in 1 2; do
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 psql_local -c "DO \$\$ BEGIN ASSERT (SELECT count(*) FROM trial_feedback_submissions WHERE user_id='dddd0000-0000-4000-8000-000000000001')=1; END \$\$;"
+psql_local -f "$repo_dir/__tests__/integration/trial-feedback-play-trial.sql" \
+  -c "DO \$\$ BEGIN ASSERT has_function_privilege('service_role','public.current_feedback_trial(uuid)','EXECUTE') AND NOT has_function_privilege('authenticated','public.current_feedback_trial(uuid)','EXECUTE') AND NOT has_function_privilege('anon','public.current_feedback_trial(uuid)','EXECUTE'), 'grants changed'; END \$\$" \
+  -c "DO \$\$ BEGIN ASSERT (SELECT provolatile='s' AND prolang=(SELECT oid FROM pg_language WHERE lanname='sql') AND NOT prosecdef AND proconfig='{\"search_path=public, pg_temp\"}' FROM pg_proc WHERE oid='public.current_feedback_trial(uuid)'::regprocedure), 'function attributes changed'; END \$\$"
 psql_local -f "$repo_dir/supabase/migrations/20260913230000_trial_feedback_web_recovery.sql"
 psql_local -f "$repo_dir/supabase/migrations/20260914170000_gmail_reply_reconciliation.sql"
 psql_local -f "$repo_dir/supabase/migrations/20260915132444_gmail_reply_retry_backoff.sql"
