@@ -583,7 +583,9 @@ describe("surf authority producer contract", () => {
       const read = await runProducers(NOW);
       const bridgedAt = "2026-09-10T20:00:00.000Z";
       expect(read.nowRecommendation.forecast.forecast_at).toBe(bridgedAt);
-      expect(read.nowRecommendation.forecast.raw_forecast?.hourly_bridge).toBeDefined();
+      expect(read.nowRecommendation.forecast.raw_forecast?.hourly_bridge).toEqual({
+        from: PAST_AT, to: CURRENT_AT, t: expect.closeTo(2 / 3, 5), tide_source: "row_lerp",
+      });
       expect(read.bulk.displayForecasts[BEACH_ID].forecastAt).toBe(CURRENT_AT);
       const lastLight = "2026-09-11T02:25:00.000Z";
       expect(await currentEnds(read, bridgedAt)).toEqual({
