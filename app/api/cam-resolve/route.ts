@@ -6,7 +6,7 @@ import {
   withRateLimit,
 } from "@/lib/middleware/api-wrappers";
 import { HDRELAY_PLAYER_RE, SURFLINE_EMBED_HOST, surflineEmbedIds } from "@/lib/media/cam-constants";
-import { hlsProxyPath, isHdRelayMediaHost } from "@/lib/media/hls-path";
+import { isHdRelayMediaHost, sharedProxyPath } from "@/lib/media/hls-path";
 import { cameraCacheDeadlineMs } from "@/lib/media/shared-hls";
 import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -228,7 +228,7 @@ async function camResolveHandler(request: NextRequest): Promise<NextResponse> {
     const result = await resolvePage(parsed, cache);
     const stream = result.ok ? (await result.json()).hlsUrl : null;
     const ttlMs = cache.expiresAt - Date.now();
-    const path = stream && URL.canParse(stream) ? hlsProxyPath(new URL(stream)) : null;
+    const path = stream && URL.canParse(stream) ? sharedProxyPath(new URL(stream)) : null;
     // A private or stale answer still resolves for this viewer. The cache never stores it.
     if (path && (cache.unshareable || ttlMs <= 0)) {
       return { status: 200, type: "text/plain", body: Buffer.from(path), ttlMs: 0, unshareable: true };

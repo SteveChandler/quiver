@@ -1,4 +1,4 @@
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { sharedProxyPath } from "@/lib/media/hls-path";
 
 const TARGET_BITRATE = 3_000_000;
 
@@ -83,7 +83,7 @@ export function sharedPlaylist(text: string, source: string): string | null {
   if (!selected) return null;
 
   function rewrite(uri: string): string {
-    const path = hlsProxyPath(new URL(uri, source));
+    const path = sharedProxyPath(new URL(uri, source));
     if (!path) throw new Error("Unsupported HLS source");
     return path;
   }

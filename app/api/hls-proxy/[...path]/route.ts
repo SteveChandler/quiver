@@ -1,4 +1,4 @@
-import { hlsProxyPath, isHdRelayMediaHost } from "@/lib/media/hls-path";
+import { hlsProxyPath, isHdRelayMediaHost, sharedMediaUrl } from "@/lib/media/hls-path";
 import { readSharedCamera, sharedCameraEnabled, type CameraResource } from "@/lib/media/shared-camera-cache";
 import { byteRange, cameraCacheDeadlineMs, playlistLifetimeMs, sharedPlaylist } from "@/lib/media/shared-hls";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
@@ -132,14 +132,21 @@ async function hlsProxyHandler(
       (!shared && isHdRelayMediaHost(hostname))) {
     return NextResponse.json({ error: "Host not allowed" }, { status: 403 });
   }
+  // A shared object per query variant would let any caller fill the cache.
+  const media = shared ? sharedMediaUrl(new URL(targetUrl)) : new URL(targetUrl);
+  if (!media) {
+    return NextResponse.json({ error: "Query not allowed" }, {
+      status: 400, headers: { "Cache-Control": "no-store" },
+    });
+  }
 
   const range = request.headers.get("range");
-  const load = (): Promise<CameraResource> => fetchMedia(new URL(targetUrl), shared, shared ? null : range);
+  const load = (): Promise<CameraResource> => fetchMedia(media, shared, shared ? null : range);
   let resource: CameraResource;
   let cache = "off";
   try {
     if (shared) {
-      const result = await readSharedCamera(targetUrl, load);
+      const result = await readSharedCamera(media.href, load);
       cache = result.cache;
       if (result.cache === "bypass") {
         const limited = unsharedLimit(request);

@@ -10,8 +10,47 @@ const DIRECT_PLAYLISTS = new Set([
   ),
 ]);
 
+// Query names each relayed host uses. Any other name only adds another shared cache object.
+const SHARED_QUERY_NAMES = new Map<string, readonly string[]>([
+  ["hls.cdn-surfline.com", ["e", "sig", "t"]],
+  ["watch.hdrelay.io", ["sig", "t"]],
+]);
+const MAX_SHARED_QUERY_LENGTH = 1_024;
+
+/** The shared identity of a media URL: listed query names only, sorted by name. Null rejects the URL. */
+export function sharedMediaUrl(url: URL): URL | null {
+  const query = url.search.slice(1);
+  if (query.length > MAX_SHARED_QUERY_LENGTH) return null;
+  const allowed = SHARED_QUERY_NAMES.get(url.hostname) ?? [];
+  const pairs: [string, string][] = [];
+  for (const part of query.split("&")) {
+    if (!part) continue;
+    const split = part.indexOf("=");
+    let name: string;
+    try {
+      name = decodeURIComponent((split < 0 ? part : part.slice(0, split)).replace(/\+/g, " "));
+    } catch {
+      return null;
+    }
+    if (!allowed.includes(name)) return null;
+    // Keep the value bytes as sent. A signature can depend on its exact encoding.
+    pairs.push([name, split < 0 ? "" : part.slice(split + 1)]);
+  }
+  pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const media = new URL(url.href);
+  media.hash = "";
+  media.search = pairs.map(([name, value]) => `${name}=${value}`).join("&");
+  return media;
+}
+
+/** The proxy path of a media URL in its shared form. */
+export function sharedProxyPath(url: URL): string | null {
+  const media = sharedMediaUrl(url);
+  return media && hlsProxyPath(media);
+}
+
 export function playbackUrlWithRelay(url: URL): string | null {
-  const proxy = hlsProxyPath(url);
+  const proxy = sharedProxyPath(url);
   if (proxy) return proxy;
   if (url.protocol !== "https:" || url.username || url.password || isBlockedCameraUrl(url.href)) return null;
   return DIRECT_PLAYLISTS.has(url.origin + url.pathname) ? url.href : null;

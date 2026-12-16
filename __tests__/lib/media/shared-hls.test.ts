@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { hlsProxyPath } from "@/lib/media/hls-path";
+import { hlsProxyPath, sharedMediaUrl } from "@/lib/media/hls-path";
 import { byteRange, playlistLifetimeMs, sharedPlaylist } from "@/lib/media/shared-hls";
 
 const source = "https://watch.hdrelay.io/live/a/list/index.m3u8";
@@ -83,6 +83,50 @@ describe("shared HLS playback", () => {
     ]) {
       expect(hlsProxyPath(new URL(href))).toBeNull();
     }
+  });
+
+  it("keys shared media on listed query names only, in a stable order", () => {
+    const surfline = "https://hls.cdn-surfline.com/live/a.m3u8";
+    expect(sharedMediaUrl(new URL(surfline + "?t=1&sig=a%2Bb&e=2"))?.href).toBe(surfline + "?e=2&sig=a%2Bb&t=1");
+    expect(sharedMediaUrl(new URL(surfline + "?e=2&&t=1&sig=a%2Bb&"))?.href).toBe(surfline + "?e=2&sig=a%2Bb&t=1");
+    expect(sharedMediaUrl(new URL(surfline + "?"))?.href).toBe(surfline);
+    expect(sharedMediaUrl(new URL(source + "?t=1&sig=x"))?.href).toBe(source + "?sig=x&t=1");
+    expect(sharedMediaUrl(new URL("https://b16.hdrelay.com/camera/a/relay/p.m3u8"))?.href)
+      .toBe("https://b16.hdrelay.com/camera/a/relay/p.m3u8");
+    for (const href of [
+      surfline + "?cb=1", surfline + "?sig=x&cache=2", source + "?e=1",
+      "https://b16.hdrelay.com/camera/a/relay/p.m3u8?sig=x", surfline + "?constructor=1",
+      surfline + "?%E0=1", surfline + "?sig=" + "x".repeat(1_021),
+    ]) {
+      expect(sharedMediaUrl(new URL(href))).toBeNull();
+    }
+    expect(sharedMediaUrl(new URL(surfline + "?sig=" + "x".repeat(1_020)))).not.toBeNull();
+    expect(sharedMediaUrl(new URL("https://constructor/live/a.m3u8?sig=x"))).toBeNull();
+  });
+
+  it("rewrites shared playlists to URLs that pass the shared query check", () => {
+    const surfline = "https://hls.cdn-surfline.com/live/master.m3u8?sig=a%2Bb";
+    const result = sharedPlaylist([
+      "#EXTM3U",
+      '#EXT-X-MAP:URI="init.mp4?t=1&sig=s"',
+      "#EXTINF:2,",
+      "seg.ts?t=1&e=2",
+      "#EXTINF:2,",
+      "plain.ts",
+    ].join("\n"), surfline);
+    expect(result).toBe([
+      "#EXTM3U",
+      '#EXT-X-MAP:URI="/api/hls-proxy/hls.cdn-surfline.com/live/init.mp4?sig=s&t=1"',
+      "#EXTINF:2,",
+      "/api/hls-proxy/hls.cdn-surfline.com/live/seg.ts?e=2&t=1",
+      "#EXTINF:2,",
+      "/api/hls-proxy/hls.cdn-surfline.com/live/plain.ts",
+      "",
+    ].join("\n"));
+    const uris = [...result!.matchAll(/\/api\/hls-proxy\/([^"\n]+)/g)].map((match) => new URL("https://" + match[1]));
+    expect(uris).toHaveLength(3);
+    for (const uri of uris) expect(sharedMediaUrl(uri)?.href).toBe(uri.href);
+    expect(sharedPlaylist("#EXTM3U\n#EXTINF:2,\nseg.ts?cb=1", surfline)).toBeNull();
   });
 
   it("slices full segment bytes and rejects impossible or multipart ranges", () => {

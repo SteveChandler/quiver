@@ -879,6 +879,15 @@ describe("HLS Proxy Route", () => {
       });
     });
 
+    it("forwards any query unchanged while sharing is off", async () => {
+      mockUpstreamResponse("#EXTM3U\n");
+      const query = "?cb=1&t=abc&" + "x=".padEnd(1_100, "y");
+      const path = ["hls.cdn-surfline.com", "live", "playlist.m3u8"];
+      const response = await GET(createRequest("http://localhost/api/hls-proxy/" + path.join("/") + query), createContext(path));
+      expect(response.status).toBe(200);
+      expect(mockFetch.mock.calls[0][0]).toBe("https://hls.cdn-surfline.com/live/playlist.m3u8" + query);
+    });
+
     it("should not append query string when none is present (Surfline regression)", async () => {
       mockUpstreamResponse("#EXTM3U\n");
 

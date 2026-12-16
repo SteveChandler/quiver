@@ -173,6 +173,29 @@ describe("shared HDRelay playback", () => {
     throw new Error("The unshared limit was not applied to fallback requests");
   });
 
+  it.each([
+    ["an unlisted query name", "video.ts?sig=a&cb=1"],
+    ["a query over the length cap", "video.ts?sig=" + "x".repeat(1_021)],
+  ])("rejects %s before the cache or the provider", async (_label, file) => {
+    const response = await play(file);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(read).not.toHaveBeenCalled();
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("keys and fetches query variants of one resource as one object", async () => {
+    upstream.mockImplementation(async () => new Response("media", {
+      headers: { "content-type": "video/mp2t", "cache-control": "private" },
+    }));
+    for (const file of ["video.ts?t=1&sig=a%2Bb", "video.ts?sig=a%2Bb&t=1&", "video.ts?&t=1&sig=a%2Bb"]) {
+      expect((await play(file)).status).toBe(200);
+    }
+    const canonical = "https://watch.hdrelay.io/live/cam/video.ts?sig=a%2Bb&t=1";
+    expect(read.mock.calls.map(([key]) => key)).toEqual([canonical, canonical, canonical]);
+    expect(upstream.mock.calls.map(([url]) => url)).toEqual([canonical, canonical, canonical]);
+  });
+
   it("rejects a delta before compatibility filtering can remove the skip tag", async () => {
     upstream.mockResolvedValueOnce(new Response("#EXTM3U\n#EXT-X-SKIP:SKIPPED-SEGMENTS=3\nsegment.ts"));
     expect((await play("index.m3u8")).status).toBe(502);
