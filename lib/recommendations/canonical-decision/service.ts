@@ -6,6 +6,7 @@ import { sanitizeSurfDiscoveryForSerializationMajorEventHold } from "@/lib/servi
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type {
   SurfDiscoveryOptions,
+  SurfDiscoveryRecommendation,
   SurfDiscoveryResponse,
 } from "@/types/personalization";
 import { buildCanonicalDecisionFromSurfDiscovery } from "./discovery-adapter";
@@ -90,7 +91,19 @@ export async function resolveCanonicalSessionDecisionContext(
       evaluateMajorEventHoldCandidates,
     );
     if (checked.recommendations.length < eligible.length) {
-      discovery = checked;
+      // Keep the rest of discovery; drop only the ranked recommendations the
+      // boundary withheld (all of them when it is unavailable).
+      const allowed = new Set(checked.recommendations.map(({ recommendationId }) => recommendationId));
+      const withheld = new Set(eligible
+        .map(({ recommendationId }) => recommendationId)
+        .filter((recommendationId) => !allowed.has(recommendationId)));
+      const isKept = ({ recommendationId }: SurfDiscoveryRecommendation): boolean => !withheld.has(recommendationId);
+      discovery = {
+        ...discovery,
+        recommendations: discovery.recommendations.filter(isKept),
+        includedRecommendations: discovery.includedRecommendations?.filter(isKept),
+        recommendationAvailability: checked.recommendationAvailability,
+      };
       eligible = checked.recommendations;
     }
   }
