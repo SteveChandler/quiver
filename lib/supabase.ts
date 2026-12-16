@@ -175,6 +175,7 @@ export function publicReadClientRole(client: object): "anon" | "service_role" | 
 }
 
 const PUBLIC_READ_RETRY_DELAY_MS = 100;
+const SERVICE_ROLE_READ_RETRY_DELAY_MS = 200;
 const RETRYABLE_NETWORK_CODES = new Set([
   "UND_ERR_SOCKET",
   "UND_ERR_CONNECT_TIMEOUT",
@@ -192,25 +193,43 @@ function isTransientFetchError(error: unknown): boolean {
   return error.cause === undefined && error instanceof TypeError && error.message === "fetch failed";
 }
 
-async function fetchPublicRead(
+function isTransientServiceRoleReadError(error: unknown, input: Parameters<typeof fetch>[0]): boolean {
+  if (!(error instanceof TypeError) || error.message !== "fetch failed") return false;
+
+  const cause: unknown = error.cause;
+  if (typeof cause !== "object" || cause === null || !("code" in cause) ||
+      typeof cause.code !== "string" || !RETRYABLE_NETWORK_CODES.has(cause.code)) {
+    return false;
+  }
+
+  // PostgREST can send RPCs as GET or HEAD when callers opt in.
+  // URL.canParse works on every Node 22 release; URL.parse needs 22.1.
+  const href = input instanceof Request ? input.url : input.toString();
+  return URL.canParse(href) && !new URL(href).pathname.includes("/rest/v1/rpc/");
+}
+
+async function fetchReadWithRetry(
+  baseFetch: typeof fetch,
+  delayMs: number,
+  shouldRetry: (error: unknown, input: Parameters<typeof fetch>[0]) => boolean,
   input: Parameters<typeof fetch>[0],
   init?: RequestInit,
 ): Promise<Response> {
   try {
-    return await globalThis.fetch(input, init);
+    return await baseFetch(input, init);
   } catch (error) {
     const request = input instanceof Request ? input : undefined;
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     const signal = init?.signal === undefined ? request?.signal : init.signal;
 
-    if ((method !== "GET" && method !== "HEAD") || signal?.aborted || !isTransientFetchError(error)) {
+    if ((method !== "GET" && method !== "HEAD") || signal?.aborted || !shouldRetry(error, input)) {
       throw error;
     }
 
-    await new Promise<void>((resolve) => setTimeout(resolve, PUBLIC_READ_RETRY_DELAY_MS));
+    await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     signal?.throwIfAborted();
     // Next.js memoizes rejected reads within a render unless fetch receives a signal.
-    return globalThis.fetch(input, { ...init, signal: signal ?? new AbortController().signal });
+    return baseFetch(input, { ...init, signal: signal ?? new AbortController().signal });
   }
 }
 
@@ -243,7 +262,10 @@ export const createPublicReadClient = () => {
 
   const client = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
-    global: { fetch: fetchPublicRead },
+    global: {
+      fetch: (input, init) =>
+        fetchReadWithRetry(globalThis.fetch, PUBLIC_READ_RETRY_DELAY_MS, isTransientFetchError, input, init),
+    },
   });
   publicReadClients.set(client, "anon");
   return client;
@@ -277,7 +299,8 @@ export const createServiceRoleClient = () => {
       detectSessionInUrl: false,
     },
     global: {
-      fetch: noStoreFetch as any,
+      fetch: (input, init) =>
+        fetchReadWithRetry(noStoreFetch, SERVICE_ROLE_READ_RETRY_DELAY_MS, isTransientServiceRoleReadError, input, init),
     },
   });
 
