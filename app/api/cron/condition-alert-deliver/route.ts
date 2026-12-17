@@ -363,6 +363,12 @@ function buildAlertSessionDecision(args: {
   });
 }
 
+/** A beginner window is labelled "Beginner friendly" under any verdict. */
+function hasBeginnerWindow(item: QueueItemWithMeta): boolean {
+  const reason = item.conditions_snapshot.beginner_window_reason;
+  return typeof reason === "string" && reason.trim().length > 0;
+}
+
 function selectedAlertMatch(
   matches: MatchingWindow[],
   decision: CanonicalSessionDecision,
@@ -800,6 +806,11 @@ async function handleGet(request: Request): Promise<NextResponse> {
               deliberateReasons.add("contact_policy_hold");
             } else if (
               attempt.status === "skipped_disabled" &&
+              attempt.skipReason === "canonical_decision:verdict_no"
+            ) {
+              deliberateReasons.add("canonical_decision:verdict_no");
+            } else if (
+              attempt.status === "skipped_disabled" &&
               attempt.skipReason?.startsWith("canonical_decision:")
             ) {
               deliberateReasons.add("canonical_safety_rejected");
@@ -1211,10 +1222,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
           await markQueueItemsConsumed(heldItems, "major_event_hold");
 
           const verdictNoItems = forecastDeliveryEnabled && decision.verdict === "no"
-            ? unheldItems.filter((item) => {
-                const reason = item.conditions_snapshot.beginner_window_reason;
-                return typeof reason !== "string" || reason.trim().length === 0;
-              })
+            ? unheldItems.filter((item) => !hasBeginnerWindow(item))
             : [];
           for (const item of verdictNoItems) {
             for (const channel of enabledChannels(item)) {
@@ -1372,6 +1380,45 @@ async function handleGet(request: Request): Promise<NextResponse> {
             return survivors;
           }
 
+          // A no verdict with a selection labels the alert "Not ideal"
+          // (decisionLabel), which contradicts the user's own matched rule.
+          // Step 4 applies this per user; a channel's own matches (one beach,
+          // after throttle and notify flags) can still reach it, so check again
+          // here. Only beginner windows, labelled "Beginner friendly", go out.
+          async function withholdNotIdeal(
+            channelItems: QueueItemWithMeta[],
+            channel: Channel,
+          ): Promise<QueueItemWithMeta[]> {
+            if (!forecastDeliveryEnabled) return channelItems;
+            const ruleIds = new Set(channelItems.map((item) => item.rule_id));
+            const matches = payload.matches.filter(
+              (match) =>
+                (channel === "email" ? match.notify_email : match.notify_push) &&
+                ruleIds.has(match.rule_id),
+            );
+            const decision = buildAlertSessionDecision({ matches, profileExperience });
+            // No selection is the safety rejection below, with its own reason.
+            if (decision.verdict !== "no" || !selectedAlertMatch(matches, decision)) {
+              return channelItems;
+            }
+            const kept: QueueItemWithMeta[] = [];
+            for (const item of channelItems) {
+              if (hasBeginnerWindow(item)) {
+                kept.push(item);
+                continue;
+              }
+              await recordAttempt({
+                queueId: item.id,
+                ruleId: item.rule_id,
+                userId: payload.user_id,
+                channel,
+                status: "skipped_disabled",
+                skipReason: "canonical_decision:verdict_no",
+              });
+            }
+            return kept;
+          }
+
           // Quiet-hours guard for the EMAIL channel. Mirrors the push worker:
           // resolve the recipient timezone the same way, honor the per-rule
           // quiet_hours override (else DEFAULT_QUIET), and defer the whole email
@@ -1520,6 +1567,10 @@ async function handleGet(request: Request): Promise<NextResponse> {
                       .eq("channel", "email")
                       .limit(1);
                   if (existingEmailError) throw existingEmailError;
+                  const emailSendItems =
+                    existingEmail && existingEmail.length > 0
+                      ? []
+                      : await withholdNotIdeal(emailSurvivors, "email");
 
                   if (existingEmail && existingEmail.length > 0) {
                     for (const item of emailSurvivors) {
@@ -1533,10 +1584,10 @@ async function handleGet(request: Request): Promise<NextResponse> {
                           "alert_deliveries row already exists for (user, date, email)",
                       });
                     }
-                  } else {
+                  } else if (emailSendItems.length > 0) {
                     const messageInstanceId = randomUUID();
                     const survivorRuleIds = new Set(
-                      emailSurvivors.map((i) => i.rule_id),
+                      emailSendItems.map((i) => i.rule_id),
                     );
                     const candidateEmailMatches = payload.matches
                       .filter(
@@ -1590,7 +1641,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                       ? { data: null, error: null }
                       : await sendEmail({
                           purpose: "condition_alert",
-                          alertContact: { userId: payload.user_id, episode: emailSurvivors.map(item => item.id).sort().join(":") },
+                          alertContact: { userId: payload.user_id, episode: emailSendItems.map(item => item.id).sort().join(":") },
                           from: MAIL_FROM,
                           replyTo: MAIL_REPLY_TO,
                           to: profile.email,
@@ -1609,7 +1660,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                     const { data: sendData, error: sendError } = sendResult;
 
                     if (emailSelectionRejected) {
-                      for (const item of emailSurvivors) {
+                      for (const item of emailSendItems) {
                         await recordAttempt({
                           queueId: item.id,
                           ruleId: item.rule_id,
@@ -1620,14 +1671,14 @@ async function handleGet(request: Request): Promise<NextResponse> {
                         });
                       }
                     } else if (!forecastDeliveryEnabled) {
-                      addShadowChannel(emailSurvivors, "email");
+                      addShadowChannel(emailSendItems, "email");
                     } else if ("deferred" in sendResult && sendResult.deferred === "quiet_hours") {
                       // The contact gate has its own quiet window. It has not
                       // handed off to the provider, so retain these rows for retry.
-                      for (const item of emailSurvivors) {
+                      for (const item of emailSendItems) {
                         quietDeferredEmailQueueIds.add(item.id);
                       }
-                      result.emailQuietHoursSkipped += emailSurvivors.length;
+                      result.emailQuietHoursSkipped += emailSendItems.length;
                     } else if (sendError) {
                       const errorMessage =
                         (sendError as { message?: string })?.message ??
@@ -1640,7 +1691,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                         );
                         result.errors++;
                       }
-                      for (const item of emailSurvivors) {
+                      for (const item of emailSendItems) {
                         await recordAttempt({
                           queueId: item.id,
                           ruleId: item.rule_id,
@@ -1653,7 +1704,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                         });
                       }
                     } else {
-                      for (const item of emailSurvivors) {
+                      for (const item of emailSendItems) {
                         deliveryAcceptedQueueIds.add(item.id);
                       }
                       // Write dedup record
@@ -1677,7 +1728,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                           deliveryInsertError,
                         );
                         result.errors++;
-                        for (const item of emailSurvivors) {
+                        for (const item of emailSendItems) {
                           await recordAttempt({
                             queueId: item.id,
                             ruleId: item.rule_id,
@@ -1707,7 +1758,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                           `${CONTEXT_TAG} Email sent to user ${payload.user_id} (${emailMatches.length} matches)`,
                         );
 
-                        for (const item of emailSurvivors) {
+                        for (const item of emailSendItems) {
                           await recordAttempt({
                             queueId: item.id,
                             ruleId: item.rule_id,
@@ -1763,6 +1814,10 @@ async function handleGet(request: Request): Promise<NextResponse> {
                       .eq("channel", "push")
                       .limit(1);
                   if (existingPushError) throw existingPushError;
+                  const pushSendItems =
+                    existingPush && existingPush.length > 0
+                      ? []
+                      : await withholdNotIdeal(pushSurvivors, "push");
 
                   if (existingPush && existingPush.length > 0) {
                     for (const item of pushSurvivors) {
@@ -1776,14 +1831,14 @@ async function handleGet(request: Request): Promise<NextResponse> {
                           "alert_deliveries row already exists for (user, date, push)",
                       });
                     }
-                  } else {
+                  } else if (pushSendItems.length > 0) {
                     // Phase 3d: this branch no longer sends push directly.
                     // It enqueues a notification_event; the notifications-deliver
                     // worker handles devices, FCM, retries, and per-channel
                     // pref enforcement. The `notif_push_enabled` master gate
                     // above is kept as a cheap producer-side pre-filter.
                     const survivorRuleIdsPush = new Set(
-                      pushSurvivors.map((i) => i.rule_id),
+                      pushSendItems.map((i) => i.rule_id),
                     );
                     const candidatePushMatches = payload.matches.filter(
                       (m) =>
@@ -1823,7 +1878,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                     );
                     const topMatch = primaryPushMatch ?? undefined;
                     const quietHoursOverride =
-                      resolveQuietHoursOverride(pushSurvivors);
+                      resolveQuietHoursOverride(pushSendItems);
                     const topPolicyContext = policyContextForMatch(topMatch);
                     const pushPayload = {
                       alert_date: payload.alert_date,
@@ -1849,7 +1904,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                         ? { policy_context: topPolicyContext }
                         : {}),
                       session_decision: persistableSessionDecision(pushDecision),
-                      queue_items: pushSurvivors.map((s) => ({
+                      queue_items: pushSendItems.map((s) => ({
                         queue_id: s.id,
                         rule_id: s.rule_id,
                       })),
@@ -1886,7 +1941,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                       !enqueueResult.enqueued &&
                       enqueueResult.reason === "canonical_safety_rejected"
                     ) {
-                      for (const item of pushSurvivors) {
+                      for (const item of pushSendItems) {
                         await recordAttempt({
                           queueId: item.id,
                           ruleId: item.rule_id,
@@ -1900,9 +1955,9 @@ async function handleGet(request: Request): Promise<NextResponse> {
                       !enqueueResult.enqueued &&
                       enqueueResult.reason === "shadow_withheld"
                     ) {
-                      addShadowChannel(pushSurvivors, "push");
+                      addShadowChannel(pushSendItems, "push");
                     } else if (enqueueResult.enqueued) {
-                      for (const item of pushSurvivors) {
+                      for (const item of pushSendItems) {
                         deliveryAcceptedQueueIds.add(item.id);
                       }
                       // Evaluator-side day gate: condition-alert-evaluate skips
@@ -1949,7 +2004,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                     } else if (enqueueResult.reason === "duplicate") {
                       // Worker-level dedup caught it (a prior tick already
                       // enqueued the same forecast_alert for today).
-                      for (const item of pushSurvivors) {
+                      for (const item of pushSendItems) {
                         await recordAttempt({
                           queueId: item.id,
                           ruleId: item.rule_id,
@@ -1966,7 +2021,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
                         enqueueResult,
                       );
                       result.errors++;
-                      for (const item of pushSurvivors) {
+                      for (const item of pushSendItems) {
                         await recordAttempt({
                           queueId: item.id,
                           ruleId: item.rule_id,

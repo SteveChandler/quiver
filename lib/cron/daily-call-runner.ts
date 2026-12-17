@@ -95,8 +95,8 @@ import {
   formatWindowLabel,
   limitSentence,
   notificationBeachName,
+  openingSentence,
   swellPhrase,
-  windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
 import { parseFiniteNumberOrNull as numberValue } from "@/lib/utils/number-parsing";
 
@@ -459,16 +459,16 @@ function titleVars(
     beach,
     home_beach: profile.homeBeach ? notificationBeachName(profile.homeBeach) : beach,
     window: formatWindowLabel(candidate.window.start, candidate.window.end, timezone),
-    lead: comparison ? `${comparison}: ` : "",
+    // The go path reads swell to skip a call it cannot describe; the body reads only opening and limit.
     swell: swellPhrase(forecast),
-    wind: windPhrase(forecast),
+    opening: openingSentence(comparison, forecast),
     limit: limitSentence(candidate.window.drivers, candidate.window.end, timezone),
   };
 }
 
 /** The same sentence the title pool renders, for a call that fell back to no template. */
 function fallbackReason(vars: Record<string, string>): string {
-  return `${vars.lead}${vars.swell} with ${vars.wind}. ${vars.limit}`;
+  return `${vars.opening}${vars.limit}`;
 }
 
 function buildPayload(args: {

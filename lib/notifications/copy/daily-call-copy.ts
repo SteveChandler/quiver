@@ -92,6 +92,24 @@ export function windPhrase(forecast: ForecastNumbers): string {
   return [`${Math.round(speed)} mph`, forecast.wind_direction?.trim() || null, "wind"].filter(Boolean).join(" ");
 }
 
+/** " with 8 mph NW wind" for the body; empty when the speed is unknown, so a push never prints a stand-in. */
+export function windClause(forecast: ForecastNumbers): string {
+  return numberOf(forecast.wind_speed) === null ? "" : ` with ${windPhrase(forecast)}`;
+}
+
+/**
+ * The body's first sentence and its trailing space, from the known parts only
+ * ("Bigger than OB today: 4–5 ft at 15s WSW with light wind. "); empty when no
+ * part is known, so a body never starts with punctuation.
+ */
+export function openingSentence(comparison: string | null, forecast: ForecastNumbers): string {
+  const swell = swellPhrase(forecast);
+  const wind = windClause(forecast);
+  const conditions = swell ? `${swell}${wind}` : wind && windPhrase(forecast);
+  const sentence = comparison && conditions ? `${comparison}: ${conditions}` : comparison || conditions;
+  return sentence ? `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. ` : "";
+}
+
 function swingStartClock(iso: string, timezone: string): string {
   const clock = formatClock12(iso, timezone);
   return clock === "12 PM" ? "noon" : clock;
