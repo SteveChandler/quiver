@@ -254,9 +254,9 @@ it.each([false, true])('shares the real NWS grid request and preserves per-beach
 });
 
 it.each([
-  { budgetMs: 2_000, pointTimeoutMs: 2_000, hourlyTimeoutMs: 500, attempted: 1 },
-  { budgetMs: 40_000, pointTimeoutMs: 30_000, hourlyTimeoutMs: 30_000, attempted: 2 },
-])('bounds stalled NWS wind requests within a $budgetMs ms cron budget', async ({ budgetMs, pointTimeoutMs, hourlyTimeoutMs, attempted }) => {
+  { budgetMs: 2_000, pointTimeoutMs: 2_000, hourlyTimeoutMs: null, attempted: 2, windFailed: 2 },
+  { budgetMs: 40_000, pointTimeoutMs: 30_000, hourlyTimeoutMs: 30_000, attempted: 2, windFailed: 1 },
+])('bounds stalled NWS wind requests within a $budgetMs ms cron budget', async ({ budgetMs, pointTimeoutMs, hourlyTimeoutMs, attempted, windFailed }) => {
   jest.replaceProperty(process, 'env', {
     ...process.env,
     FORECAST_CRON_TIME_BUDGET_MS: String(budgetMs),
@@ -300,20 +300,21 @@ it.each([
   try {
     const run = GET(new Request('http://localhost/api/cron/forecasts/refresh?source=marine&maxBeaches=2'));
     await jest.advanceTimersByTimeAsync(1_500);
-    expect(transport.mock.calls.map(([url, init]) => [url, init?.signal && timeouts.get(init.signal)])).toEqual([
-      [firstPointUrl, pointTimeoutMs],
-      [hourlyUrl, hourlyTimeoutMs],
-    ]);
-    await jest.advanceTimersByTimeAsync(hourlyTimeoutMs);
-    const response = await run;
-    expect(transport.mock.calls[1][1]?.signal?.aborted).toBe(true);
-    expect(transport.mock.calls.map(([url]) => url)).toEqual(
-      attempted === 2 ? [firstPointUrl, hourlyUrl, secondPointUrl] : [firstPointUrl, hourlyUrl]
+    // With under 2 s left no hourly request is sent: it could not finish and would only count against NOAA.
+    expect(transport.mock.calls.map(([url, init]) => [url, init?.signal && timeouts.get(init.signal)])).toEqual(
+      hourlyTimeoutMs === null ? [[firstPointUrl, pointTimeoutMs]] : [[firstPointUrl, pointTimeoutMs], [hourlyUrl, hourlyTimeoutMs]]
     );
-    expect(response.status).toBe(503);
-    expect((await response.json()).data.marineCoverage).toMatchObject({
-      expectedCoverage: 2, attemptedCoverage: attempted, rejectionCounts: { wind_fetch_failed: 1 },
+    if (hourlyTimeoutMs !== null) await jest.advanceTimersByTimeAsync(hourlyTimeoutMs);
+    const response = await run;
+    expect(hourlyTimeoutMs === null || transport.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    expect(transport.mock.calls.map(([url]) => url)).toEqual(
+      hourlyTimeoutMs === null ? [firstPointUrl] : [firstPointUrl, hourlyUrl, secondPointUrl]
+    );
+    const body = await response.json();
+    expect(body.data.marineCoverage).toMatchObject({
+      expectedCoverage: 2, attemptedCoverage: attempted, rejectionCounts: { wind_fetch_failed: windFailed },
     });
+    expect(response.status).toBe(503);
   } finally {
     globalThis.fetch = originalFetch;
   }

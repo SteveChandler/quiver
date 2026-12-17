@@ -18,6 +18,14 @@ type NwsHourlyForecastPeriod = {
 export type NwsForecastCache = Map<string, Promise<NwsHourlyForecastPeriod[]>>;
 
 const NWS_WIND_ATTEMPT_TIMEOUT_MS = 30_000;
+// Below this a request cannot finish; sending it only adds a NOAA circuit-breaker failure.
+const NWS_WIND_MIN_ATTEMPT_MS = 2_000;
+// One retry costs at most 2 attempts + backoff (8 s), so keep it only while that fits.
+const NWS_WIND_RETRY_BUDGET_MS = 2 * NWS_WIND_ATTEMPT_TIMEOUT_MS + 10_000;
+
+function nwsDeadlineError(): DOMException {
+  return new DOMException("NWS wind deadline exceeded", "TimeoutError");
+}
 
 function clampDegrees(deg: number): number {
   const normalized = ((deg % 360) + 360) % 360;
@@ -132,10 +140,12 @@ export class NwsWindService {
     const pointsUrl = `https://api.weather.gov/points/${lat},${lon}`;
     const fetchWind = (url: string, options: RequestInit): Promise<Response> => {
       if (!msRemaining) return apiClient.fetchNOAAData(url, options);
-      const timeout = Math.floor(Math.min(NWS_WIND_ATTEMPT_TIMEOUT_MS, msRemaining()));
-      if (timeout <= 0) throw new DOMException("NWS wind deadline exceeded", "TimeoutError");
-      // A single attempt leaves time for later beaches when NOAA stalls.
-      return apiClient.fetchNOAAData(url, options, { timeout, maxRetries: 0 });
+      const remaining = msRemaining();
+      if (remaining < NWS_WIND_MIN_ATTEMPT_MS) throw nwsDeadlineError();
+      const timeout = Math.floor(Math.min(NWS_WIND_ATTEMPT_TIMEOUT_MS, remaining));
+      // Near the deadline a single attempt leaves time for later beaches when NOAA stalls.
+      const maxRetries = remaining >= NWS_WIND_RETRY_BUDGET_MS ? 1 : 0;
+      return apiClient.fetchNOAAData(url, options, { timeout, maxRetries });
     };
 
     try {
@@ -189,6 +199,8 @@ export class NwsWindService {
       }
 
       if (!periods.length && fallbackUrl) {
+        // Out of time: an empty hourly answer is no data, not a failed fetch.
+        if (msRemaining && msRemaining() < NWS_WIND_MIN_ATTEMPT_MS) return [];
         periods = await fetchForecast(fallbackUrl);
       }
 
