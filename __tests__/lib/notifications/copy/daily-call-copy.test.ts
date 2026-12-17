@@ -9,6 +9,7 @@ import {
   limitSentence,
   notificationBeachName,
   swellPhrase,
+  windClause,
   windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
 import { refineWindow, type WindowDriver } from "@/lib/alerts/window-refiner";
@@ -161,6 +162,18 @@ describe("daily body slots are never empty", () => {
       expect(windPhrase(forecast as never).trim().length).toBeGreaterThan(0);
     },
   );
+
+  it.each([[{}], [{ wind_speed: null }], [{ wind_speed: "" }], [{ wind_speed: "calm" }]])(
+    "windClause leaves an unknown wind out of the body for %j",
+    (forecast) => {
+      expect(windClause(forecast as never)).toBe("");
+    },
+  );
+
+  it("windClause carries its own connective for a known wind", () => {
+    expect(windClause({ wind_speed: "0" } as never)).toBe(" with light wind");
+    expect(windClause({ wind_speed: "12", wind_direction: "NW" } as never)).toBe(" with 12 mph NW wind");
+  });
 
   it("limitSentence fills the limit slot with no drivers", () => {
     expect(limitSentence([], "2026-11-12T19:00:00.000Z", "America/Los_Angeles")).toBe("Good until 11 AM.");

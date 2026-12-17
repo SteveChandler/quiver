@@ -92,6 +92,11 @@ export function windPhrase(forecast: ForecastNumbers): string {
   return [`${Math.round(speed)} mph`, forecast.wind_direction?.trim() || null, "wind"].filter(Boolean).join(" ");
 }
 
+/** " with 8 mph NW wind" for the body; empty when the speed is unknown, so a push never prints a stand-in. */
+export function windClause(forecast: ForecastNumbers): string {
+  return numberOf(forecast.wind_speed) === null ? "" : ` with ${windPhrase(forecast)}`;
+}
+
 function swingStartClock(iso: string, timezone: string): string {
   const clock = formatClock12(iso, timezone);
   return clock === "12 PM" ? "noon" : clock;

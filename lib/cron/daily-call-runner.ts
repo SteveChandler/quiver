@@ -96,7 +96,7 @@ import {
   limitSentence,
   notificationBeachName,
   swellPhrase,
-  windPhrase,
+  windClause,
 } from "@/lib/notifications/copy/daily-call-copy";
 import { parseFiniteNumberOrNull as numberValue } from "@/lib/utils/number-parsing";
 
@@ -461,14 +461,14 @@ function titleVars(
     window: formatWindowLabel(candidate.window.start, candidate.window.end, timezone),
     lead: comparison ? `${comparison}: ` : "",
     swell: swellPhrase(forecast),
-    wind: windPhrase(forecast),
+    wind_clause: windClause(forecast),
     limit: limitSentence(candidate.window.drivers, candidate.window.end, timezone),
   };
 }
 
 /** The same sentence the title pool renders, for a call that fell back to no template. */
 function fallbackReason(vars: Record<string, string>): string {
-  return `${vars.lead}${vars.swell} with ${vars.wind}. ${vars.limit}`;
+  return `${vars.lead}${vars.swell}${vars.wind_clause}. ${vars.limit}`;
 }
 
 function buildPayload(args: {
