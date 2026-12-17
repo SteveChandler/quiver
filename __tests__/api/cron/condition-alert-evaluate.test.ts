@@ -26,6 +26,7 @@ if (typeof (globalThis as any).Response?.json !== "function") {
 
 import { GET } from "@/app/api/cron/condition-alert-evaluate/route";
 import { readFileSync } from "fs";
+import { getRegistryEntry } from "@/lib/notifications/registry";
 
 // ---- Mocks ----
 
@@ -620,8 +621,20 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     expect(store.queueUpserts).toHaveLength(1);
     expect(store.queueUpserts[0]).toMatchObject({
       alert_date: "2026-10-09",
-      conditions_snapshot: { alert_type: "watched_call_update", payload: { category: "still_on" } },
+      conditions_snapshot: {
+        alert_type: "watched_call_update",
+        payload: { category: "still_on", alert_rule_id: store.rules[0].id },
+      },
     });
+    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
+    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
+    expect(typeof validatePayload).toBe("function");
+    expect(() =>
+      validatePayload!({
+        ...(payload as Record<string, unknown>),
+        queue_items: [{ queue_id: "queue-1", rule_id: store.rules[0].id }],
+      }),
+    ).not.toThrow();
   });
 });
 
