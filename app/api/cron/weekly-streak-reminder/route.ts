@@ -53,6 +53,7 @@ interface Candidate {
   userId: string;
   streak: number;
   periodKey: string;
+  ends: "today" | "tomorrow";
 }
 
 interface RunSummary {
@@ -202,6 +203,10 @@ async function _GET(request: Request): Promise<Response> {
       return data ?? [];
     });
 
+    // The streak the app shows ends at next UTC Monday 00:00. East of UTC its last moment is
+    // on the user's next local date, so the push says "tomorrow" there.
+    const lastStreakMoment = new Date(keyToDate(shiftDateKey(thisWeekStart, 7)).getTime() - 1);
+    const timezoneByUser = new Map<string, string>();
     const users: string[] = [];
     for (const profile of profiles) {
       if (!profile.id) continue;
@@ -227,6 +232,7 @@ async function _GET(request: Request): Promise<Response> {
         continue;
       }
       users.push(profile.id);
+      timezoneByUser.set(profile.id, timezone);
     }
 
     if (users.length === 0) {
@@ -313,7 +319,11 @@ async function _GET(request: Request): Promise<Response> {
         summary.skipped.streakTooShort++;
         continue;
       }
-      candidates.push({ userId, streak, periodKey });
+      const timezone = timezoneByUser.get(userId);
+      const ends = getLocalDateString(lastStreakMoment, timezone) === getLocalDateString(now, timezone)
+        ? "today"
+        : "tomorrow";
+      candidates.push({ userId, streak, periodKey, ends });
     }
 
     summary.candidates = candidates.length;
@@ -331,6 +341,7 @@ async function _GET(request: Request): Promise<Response> {
           payload: {
             streak: candidate.streak,
             period_key: candidate.periodKey,
+            ends: candidate.ends,
             ...buildNotificationRelevanceMetadata({
               category: "session_growth",
               triggerSource: "weekly_streak_reminder",

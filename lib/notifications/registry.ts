@@ -255,6 +255,9 @@ const weekendWindowSchema = z
 const weeklyStreakReminderSchema = z.object({
   streak: z.number().int().min(1),
   period_key: z.string().optional(),
+  // The local date of the streak's last moment, against the send date. Missing on events
+  // queued before the field existed.
+  ends: z.enum(["today", "tomorrow"]).optional(),
   notification_category: z.string().optional(),
   trigger_source: z.string().optional(),
   relevance_confidence: z.enum(["high", "medium", "low", "unknown"]).optional(),
@@ -1002,8 +1005,8 @@ export const NOTIFICATION_REGISTRY = {
     validatePayload: (input) => weeklyStreakReminderSchema.parse(input),
     buildPushPayload: (p) => ({
       title: "Keep your streak alive",
-      // Sent on the last day of the streak week, before the streak the app shows ends.
-      body: `Your ${p.streak}-week streak ends today. Log a session to keep it going.`,
+      // Sent on the last local day of the streak week, before the streak the app shows ends.
+      body: `Your ${p.streak}-week streak ends ${p.ends ?? "today"}. Log a session to keep it going.`,
       data: {
         type: "weekly_streak_reminder",
         streak: p.streak,

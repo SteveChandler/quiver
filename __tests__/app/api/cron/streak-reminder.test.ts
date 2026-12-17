@@ -233,6 +233,18 @@ describe("streak reminder registry entries", () => {
     });
   });
 
+  it("says tomorrow when the streak ends on the user's next local date", () => {
+    const build = NOTIFICATION_REGISTRY.weekly_streak_reminder.buildPushPayload!;
+    expect(build({ streak: 3, ends: "tomorrow" }).body)
+      .toBe("Your 3-week streak ends tomorrow. Log a session to keep it going.");
+    expect(build({ streak: 3, ends: "today" }).body)
+      .toBe("Your 3-week streak ends today. Log a session to keep it going.");
+  });
+
+  it("rejects an unknown end day instead of saying today", () => {
+    expect(() => NOTIFICATION_REGISTRY.weekly_streak_reminder.validatePayload({ streak: 3, ends: "monday" })).toThrow();
+  });
+
   it("runs hourly on UTC Sunday, off minute 0, with the Sentry monitor on the same schedule", () => {
     const config = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: Array<{ path: string; schedule: string }> };
     const schedule = config.crons.find((cron) => cron.path === "/api/cron/weekly-streak-reminder")?.schedule ?? "";
@@ -291,6 +303,7 @@ describe("weekly-streak-reminder cron", () => {
       payload: {
         streak: 2,
         period_key: "2026-25",
+        ends: "today",
         notification_category: "session_growth",
         trigger_source: "weekly_streak_reminder",
         relevance_confidence: "medium",
@@ -308,17 +321,21 @@ describe("weekly-streak-reminder cron", () => {
 
   // The app's streak (get_user_streaks) counts weeks from Monday 00:00 UTC, so west of UTC
   // the visible streak ends before local midnight; the send stays 2 h ahead of that end.
+  // East of UTC that end is on the next local date, so the push says "tomorrow".
   it.each([
-    { zone: "America/Los_Angeles", hourStart: "2026-06-21T22:00:00.000Z", local: "15:00 PDT" },
-    { zone: "America/Los_Angeles", hourStart: "2026-12-20T22:00:00.000Z", local: "14:00 PST" },
-    { zone: "America/Denver", hourStart: "2026-06-21T22:00:00.000Z", local: "16:00 MDT" },
-    { zone: "America/Chicago", hourStart: "2026-06-21T22:00:00.000Z", local: "17:00 CDT" },
-    { zone: "America/New_York", hourStart: "2026-06-21T21:00:00.000Z", local: "17:00 EDT" },
-    { zone: "Pacific/Honolulu", hourStart: "2026-06-21T22:00:00.000Z", local: "12:00 HST" },
-    { zone: "Europe/London", hourStart: "2026-06-21T16:00:00.000Z", local: "17:00 BST" },
-    { zone: "Asia/Kolkata", hourStart: "2026-06-21T11:30:00.000Z", local: "17:00 IST" },
-    { zone: "Asia/Tokyo", hourStart: "2026-06-21T08:00:00.000Z", local: "17:00 JST" },
-  ])("sends to $zone once, in the hour from $local on the last day of the week", async ({ zone, hourStart }) => {
+    { zone: "America/Los_Angeles", hourStart: "2026-06-21T22:00:00.000Z", local: "15:00 PDT", ends: "today" },
+    { zone: "America/Los_Angeles", hourStart: "2026-12-20T22:00:00.000Z", local: "14:00 PST", ends: "today" },
+    { zone: "America/Denver", hourStart: "2026-06-21T22:00:00.000Z", local: "16:00 MDT", ends: "today" },
+    { zone: "America/Chicago", hourStart: "2026-06-21T22:00:00.000Z", local: "17:00 CDT", ends: "today" },
+    { zone: "America/New_York", hourStart: "2026-06-21T21:00:00.000Z", local: "17:00 EDT", ends: "today" },
+    { zone: "Pacific/Honolulu", hourStart: "2026-06-21T22:00:00.000Z", local: "12:00 HST", ends: "today" },
+    // At UTC+0 the streak ends at local midnight, so the last moment to log is still today.
+    { zone: "Europe/London", hourStart: "2026-12-20T17:00:00.000Z", local: "17:00 GMT", ends: "today" },
+    { zone: "UTC", hourStart: "2026-06-21T17:00:00.000Z", local: "17:00 UTC", ends: "today" },
+    { zone: "Europe/London", hourStart: "2026-06-21T16:00:00.000Z", local: "17:00 BST", ends: "tomorrow" },
+    { zone: "Asia/Kolkata", hourStart: "2026-06-21T11:30:00.000Z", local: "17:00 IST", ends: "tomorrow" },
+    { zone: "Asia/Tokyo", hourStart: "2026-06-21T08:00:00.000Z", local: "17:00 JST", ends: "tomorrow" },
+  ])("sends to $zone once, in the hour from $local on the last day of the week, ending $ends", async ({ zone, hourStart, ends }) => {
     const start = new Date(hourStart).getTime();
     const sunday = hourStart.slice(0, 10);
     const daysBefore = (days: number): string =>
@@ -343,7 +360,7 @@ describe("weekly-streak-reminder cron", () => {
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
       recipientUserId: "u-zone",
-      payload: expect.objectContaining({ streak: 2 }),
+      payload: expect.objectContaining({ streak: 2, ends }),
     }));
   });
 
