@@ -208,8 +208,9 @@ const weekendWindowSchema = z
     variant_index: z.number().int().min(0).max(WEEKEND_WINDOW_VARIANT_COUNT - 1).optional(),
     forecast_at: z.string().datetime({ offset: true }),
     policy_context: positiveRecommendationPolicyContextSchema,
-    // WEEKEND_WINDOW_BODY_V2_ENABLED only: the slot date, and the v2 title and body.
+    // The local date of the surf slot the push claims; without it the push takes no slot.
     alert_date: weekendLocalDateSchema.optional(),
+    // WEEKEND_WINDOW_BODY_V2_ENABLED only: the v2 title and body.
     title: z.string().min(1).optional(),
     body: z.string().min(1).optional(),
     body_version: z.literal("v2").optional(),
@@ -489,7 +490,8 @@ export const NOTIFICATION_REGISTRY = {
       const liker = ctx.actor?.display_name || "Someone";
       return {
         title: `${liker} liked your session`,
-        body: p.beach_name ?? "",
+        // No beach: the title alone, as follow sends; no stand-in text.
+        body: p.beach_name?.trim() ?? "",
         data: {
           type: "like",
           session_id: p.session_id,
@@ -768,7 +770,8 @@ export const NOTIFICATION_REGISTRY = {
       perType: { push: "notif_forecast_alerts" },
     },
     suppressSelfNotify: false,
-    // One-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it. A processed or
+    // One-surf-push-a-day slot; a payload takes it only when it carries alert_date
+    // (weekend-scout-runner.ts decides when it sets one). A processed or
     // processing winner keeps the day, so whichever surf push is delivered first that day wins; a pending
     // winner gives way only to a higher priority, so on a tie with swell_watch the first claim wins.
     surfAlertPriority: 1,
@@ -952,7 +955,10 @@ export const NOTIFICATION_REGISTRY = {
     validatePayload: (input) => watchSessionReadySchema.parse(input),
     buildPushPayload: (p) => ({
       title: "Your surf is in Quiver",
-      body: `${p.beach_name}: ${p.wave_count} ${p.wave_count === 1 ? "wave" : "waves"}`,
+      // A session with no waves counted names the beach only; "0 waves" reads as a failed upload.
+      body: p.wave_count > 0
+        ? `${p.beach_name}: ${p.wave_count} ${p.wave_count === 1 ? "wave" : "waves"}`
+        : p.beach_name,
       data: { type: "watch_session_ready", session_id: p.session_id, url: `/sessions/${p.session_id}`, deeplink: `quiver://sessions/${p.session_id}` },
     }),
   } satisfies NotificationTypeDef<WatchSessionReadyPayload>,

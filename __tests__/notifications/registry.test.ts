@@ -6,6 +6,7 @@
  */
 
 import { NOTIFICATION_REGISTRY, weekendWindowVariant } from "@/lib/notifications/registry";
+import type { BuildCtx } from "@/lib/notifications/types";
 import { buildFirstSightingPayload } from "@/lib/alerts/swell-outlook/first-sighting";
 import { outlookSwell } from "@/__tests__/helpers/outlook-swell";
 
@@ -1023,6 +1024,37 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
       water_quality_summary: { advisory_count: 0, closure_count: 0 },
     });
     expect(out.body).toBe("Top match: Ocean Beach");
+  });
+});
+
+describe("like push body", () => {
+  const ctx: BuildCtx = {
+    recipientUserId: "owner-1",
+    actorUserId: "liker-1",
+    recipient: { display_name: null, timezone: null },
+    actor: { display_name: "Kai" },
+  };
+
+  it.each([
+    ["no beach name", { session_id: "s-1" }],
+    ["a null beach name", { session_id: "s-1", beach_name: null }],
+    ["an empty beach name", { session_id: "s-1", beach_name: "" }],
+    ["a blank beach name", { session_id: "s-1", beach_name: "   " }],
+  ])("sends the title alone for %s, with no stand-in text", (_label, input) => {
+    const push = NOTIFICATION_REGISTRY.like.buildPushPayload!(
+      NOTIFICATION_REGISTRY.like.validatePayload!(input),
+      ctx,
+    );
+    expect(push.title).toBe("Kai liked your session");
+    expect(push.body).toBe("");
+  });
+
+  it("names the beach, trimmed, when the session has one", () => {
+    const push = NOTIFICATION_REGISTRY.like.buildPushPayload!(
+      NOTIFICATION_REGISTRY.like.validatePayload!({ session_id: "s-1", beach_name: " Del Mar " }),
+      ctx,
+    );
+    expect(push.body).toBe("Del Mar");
   });
 });
 
