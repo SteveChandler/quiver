@@ -21,6 +21,7 @@ import {
   resolveWeekScoutScopeAnchor,
 } from '@/lib/services/discovery/week-scout-scope';
 import { calculateDistanceInMiles } from '@/lib/utils/distance-utils';
+import { retryAfterSeconds } from '@/lib/utils/retry-after';
 import { driveRadiusMiles, MAX_DRIVE_RADIUS_MILES } from '@/lib/profile/drive-range';
 import {
   isWeekScoutSwellsEnabled,
@@ -66,6 +67,8 @@ export const dynamic = 'force-dynamic';
  */
 export const maxDuration = 30;
 
+// Leave headroom before both Vercel and the native client's 25 s timeout.
+const WEEK_SCOUT_DEADLINE_MS = 20_000;
 const MAX_LEGACY_CANDIDATE_BEACHES = 30;
 const MAX_RADIUS_MILES = MAX_DRIVE_RADIUS_MILES;
 const MAP_PREFILTER_MARGIN_RATIO = 0.006;
@@ -523,13 +526,27 @@ export const POST = async (
   const stopProbe = startInstanceProbe();
   const { stages, result } = runWithStageTimings(() => protectedPOST(...args));
   let response: NextResponse | null = null;
+  let outcome: 'deadline' | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    response = await result;
+    const deadline = new Promise<null>((resolve) => {
+      timeoutId = setTimeout(() => resolve(null), WEEK_SCOUT_DEADLINE_MS);
+    });
+    // Rank work can be shared with other requests, so bound the response wait.
+    response = await Promise.race([result, deadline]);
+    if (response === null) {
+      outcome = 'deadline';
+      response = NextResponse.json(
+        { success: false, error: 'Week Scout request timed out' },
+        { status: 504, headers: { 'Retry-After': String(retryAfterSeconds()) } },
+      );
+    }
   } finally {
+    clearTimeout(timeoutId);
     const instance = stopProbe();
     const totalMs = Math.round(performance.now() - startedAt);
     // One line per request via console.info, which production log levels keep.
-    console.info(`[WeekScoutTiming] ${JSON.stringify({ status: response?.status ?? null, totalMs, ...requestTags.get(args[0]), ...instance, stages })}`);
+    console.info(`[WeekScoutTiming] ${JSON.stringify({ status: response?.status ?? null, outcome, totalMs, ...requestTags.get(args[0]), ...instance, stages })}`);
   }
   response.headers.set(
     'Server-Timing',
