@@ -1222,10 +1222,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
           await markQueueItemsConsumed(heldItems, "major_event_hold");
 
           const verdictNoItems = forecastDeliveryEnabled && decision.verdict === "no"
-            ? unheldItems.filter((item) => {
-                const reason = item.conditions_snapshot.beginner_window_reason;
-                return typeof reason !== "string" || reason.trim().length === 0;
-              })
+            ? unheldItems.filter((item) => !hasBeginnerWindow(item))
             : [];
           for (const item of verdictNoItems) {
             for (const channel of enabledChannels(item)) {
