@@ -18,6 +18,21 @@ describe("per-run NWS grid fetches", () => {
   const fetch = jest.mocked(apiClient.fetchNOAAData);
   beforeEach(() => fetch.mockReset());
 
+  it("does not start a fallback wind request after the deadline", async () => {
+    let remainingMs = 1000;
+    fetch.mockResolvedValueOnce(Response.json({ properties: { forecastHourly: hourlyUrl, forecast: fallbackUrl } }));
+    fetch.mockImplementationOnce(async () => {
+      remainingMs = 0;
+      return Response.json({ properties: { periods: [] } });
+    });
+
+    await expect(new NwsWindService().fetchHourlyWindPoints({
+      ...params(33, 10, 12),
+      msRemaining: () => remainingMs,
+    })).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://api.weather.gov/points/33,-117", hourlyUrl]);
+  });
+
   it('shares an in-flight grid request while filtering each beach window independently', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>(resolve => { release = resolve; });
