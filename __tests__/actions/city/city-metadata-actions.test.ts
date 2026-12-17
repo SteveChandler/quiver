@@ -600,6 +600,20 @@ describe("City Metadata Actions", () => {
       expect(result.error).toContain("Database connection failed");
     });
 
+    it("preserves a metadata timeout for a matched city", async () => {
+      const message = "canceling statement due to statement timeout";
+      mockSupabaseClient.rpc.mockResolvedValue({
+        data: [{ city: "El Granada", state: "CA", beach_count: 1 }],
+        error: null,
+      });
+      tableChain.order.mockResolvedValue({ data: null, error: { code: "57014", message } });
+
+      await expect(findCityBySlug("el-granada")).resolves.toEqual({
+        success: false,
+        error: message,
+      });
+    });
+
     it("calls RPC with correct pattern for case-insensitive matching", async () => {
       mockSupabaseClient.rpc.mockResolvedValue({
         data: [],

@@ -12,7 +12,7 @@ import { briefingInputHash, canonicalJson, sha256Hex } from "./swell-briefing-ha
 import { addDays, localDate, zonedWallClockToUtc } from "./local-date";
 import { buildEarlyLookCandidates, buildEventCandidates, buildStoryCandidates, MAX_FACTS, storyEventKey, storyEventsFromRegion,
   type RegionalDaySignal } from "./week-scout-story-candidates";
-import { beachDayFactsFromBuild, beachFeel, breakerCharacter, eventFactsFromBuild, faceRangeFt, sizeWordsFor, windHoursFor } from "./week-scout-story-facts";
+import { beachDayFactsFromBuild, beachFeel, breakerCharacter, eventFactsFromBuild, faceRangeFt, sizeWordsForHeights, windHoursFor } from "./week-scout-story-facts";
 import { median } from "@/lib/utils/median";
 import { glanceFromBuild } from "./week-scout-glance";
 import { buildRegionGateContext } from "./week-scout-story-region-gate";
@@ -185,7 +185,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
         aiConfidence: beach.wave_punchiness_ai_confidence, persona: beach.persona, break_type: beach.break_type, skill_level: beach.skill_level });
       const swellDirection = (coveringEvent ? coveringEvent.memberDirections?.[beach.id] ?? coveringEvent.exposureDirectionDeg ?? coveringEvent.directionDeg : null) ?? meanDirection(beachRows.flatMap((row) => row.swell_direction_om === null ? [] : [row.swell_direction_om]));
       const factor = swellDirection === null ? null : exposureFactor(swellDirection, swellWindowForBeach(beach));
-      return [{ beachId: beach.id, beachName: beach.name, score, facts: { faceFt, sizes: sizeWordsFor(faceFt),
+      return [{ beachId: beach.id, beachName: beach.name, score, facts: { faceFt, sizes: faceFt ? sizeWordsForHeights(beachRows.map((row) => row.wave_height)) : [],
         windHours: windHoursFor(beachRows, beach, active.timezone), breaker: { character, feel: beachFeel(character, punchiness),
           closingOut: factor !== null && exposureLabel(factor) === "open" && faceFt !== null && faceFt.max >= CLOSING_OUT_FACE_FT } } }];
     }).sort((a, b) => b.score - a.score || a.beachName.localeCompare(b.beachName) || a.beachId.localeCompare(b.beachId))

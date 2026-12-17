@@ -25,8 +25,8 @@ export const dynamic = 'force-dynamic';
 
 const SENTRY_MONITOR = {
   slug: "forecast-health",
-  // Must match vercel.json: off minutes 0 and 30, where the forecast writers run.
-  schedule: "12 * * * *",
+  // Must match vercel.json: after the hourly group (minutes 0 to 12), off minutes 0 and 30.
+  schedule: "17 * * * *",
   maxRuntimeMinutes: 3,
 };
 

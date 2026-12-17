@@ -2,8 +2,8 @@
  * Public buoy station page: /buoys/station/[slug].
  *
  * Alternate ids (/buoys/station/46225, CDIP "100") 308 to the canonical slug
- * when they match exactly one station. Unknown slugs, met-only stations and a
- * catalogue that is not migrated yet are real 404s.
+ * when they match exactly one station. Unknown slugs and met-only stations
+ * are real 404s.
  */
 
 import type { Metadata } from "next";

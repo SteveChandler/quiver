@@ -6,6 +6,8 @@ import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { X } from "lucide-react";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { useBeachSearch } from "@/hooks/use-beach-search";
+import { useBeachSearchOutcome } from "@/hooks/use-beach-search-outcome";
+import { beachSearchPlaceCenter } from "@/lib/beach-search/beach-search-match";
 import { MapToolbar } from "@/components/map/map-toolbar";
 import { useCustomSpots } from "@/hooks/use-custom-spots";
 import { MapContent } from "@/components/map/map-content";
@@ -28,16 +30,13 @@ import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import type { RegionDot } from "@/components/map/map-marker-builder";
 import { useProfileContext } from "@/context/profile-context";
 import type { Beach } from "@/types/database";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 const MISSION_BEACH_COORDS = { lat: 32.7702, lon: -117.2525 } as const;
 
 // Shared with use-geolocation / use-nearest-beach. The two writers disagree on
 // shape ({lat,lon} vs {id,name}), so the resolver below handles both.
 const LAST_BEACH_KEY = "quiver:lastBeach";
-
-function isFiniteCoord(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
 
 function isTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0) return false;
@@ -68,10 +67,10 @@ export function resolveViewedMapTimezone({
 
   if (viewCenter) {
     const nearestBeach = loadedBeaches.reduce<Beach | null>((nearest, beach) => {
-      if (!isFiniteCoord(beach.lat) || !isFiniteCoord(beach.lon) || !isTimeZone(beach.timezone)) {
+      if (!isFiniteNumber(beach.lat) || !isFiniteNumber(beach.lon) || !isTimeZone(beach.timezone)) {
         return nearest;
       }
-      if (!nearest || !isFiniteCoord(nearest.lat) || !isFiniteCoord(nearest.lon)) return beach;
+      if (!nearest || !isFiniteNumber(nearest.lat) || !isFiniteNumber(nearest.lon)) return beach;
       const currentDistance = (beach.lat - viewCenter.lat) ** 2 + (beach.lon - viewCenter.lon) ** 2;
       const nearestDistance = (nearest.lat - viewCenter.lat) ** 2 + (nearest.lon - viewCenter.lon) ** 2;
       return currentDistance < nearestDistance ? beach : nearest;
@@ -97,7 +96,7 @@ async function resolveLastViewedCenter(): Promise<{
     if (!raw) return null;
     const parsed = JSON.parse(raw);
 
-    if (isFiniteCoord(parsed?.lat) && isFiniteCoord(parsed?.lon)) {
+    if (isFiniteNumber(parsed?.lat) && isFiniteNumber(parsed?.lon)) {
       return { lat: parsed.lat, lon: parsed.lon };
     }
 
@@ -108,7 +107,7 @@ async function resolveLastViewedCenter(): Promise<{
       if (res.ok) {
         const json = await res.json();
         const beach = json?.data?.beach ?? json?.beach;
-        if (isFiniteCoord(beach?.lat) && isFiniteCoord(beach?.lon)) {
+        if (isFiniteNumber(beach?.lat) && isFiniteNumber(beach?.lon)) {
           return { lat: beach.lat, lon: beach.lon };
         }
       }
@@ -132,7 +131,7 @@ function parseRegionBasis(basis: unknown, hour: unknown): Pick<RegionDot, "basis
 // An older cache or deploy sends no bestBeach; a bad one is left out, and the region still shows.
 function parseRegionBestBeach(bestBeach: unknown): Pick<RegionDot, "bestBeach"> {
   const { lat, lon } = (bestBeach ?? {}) as { lat?: unknown; lon?: unknown };
-  if (!isFiniteCoord(lat) || !isFiniteCoord(lon)) return {};
+  if (!isFiniteNumber(lat) || !isFiniteNumber(lon)) return {};
   return { bestBeach: { lat, lon } };
 }
 
@@ -142,7 +141,7 @@ function parseRegionDots(payload: unknown): RegionDot[] | null {
   const dots = regions.flatMap((region): RegionDot[] => {
     const { id, name, center, zoom, best, basis, hour, bestBeach } = (region ?? {}) as Partial<RegionDot>;
     if (typeof id !== "string" || typeof name !== "string" || typeof zoom !== "number") return [];
-    if (!center || !isFiniteCoord(center.lat) || !isFiniteCoord(center.lon)) return [];
+    if (!center || !isFiniteNumber(center.lat) || !isFiniteNumber(center.lon)) return [];
     return [{
       id,
       name,
@@ -224,6 +223,7 @@ export function MapView() {
   const preserveSearchStateOnNextUrlClearRef = useRef(false);
 
   const [showSwellField, setShowSwellField] = useState(true);
+  const [isEditingSearch, setIsEditingSearch] = useState(false);
   const [swellLayerId, setSwellLayerId] = useState<SwellLayerId>("s1");
   const [locationDeniedPromptDismissed, setLocationDeniedPromptDismissed] =
     useState(false);
@@ -260,6 +260,12 @@ export function MapView() {
     toggleBeginnerFriendly,
     toggleBreakType,
     clearAllFilters,
+    searchPlace,
+    searchSuggestion,
+    searchHiddenByFilters,
+    searchPending,
+    searchError,
+    retrySearch,
   } = useBeachSearch();
   // Read at gesture end without re-creating the interaction handler per list.
   const filteredBeachesRef = useRef(filteredBeaches);
@@ -302,8 +308,8 @@ export function MapView() {
     if (
       !initialCenterResolvedRef.current &&
       homeBeach &&
-      isFiniteCoord(homeBeach.lat) &&
-      isFiniteCoord(homeBeach.lon)
+      isFiniteNumber(homeBeach.lat) &&
+      isFiniteNumber(homeBeach.lon)
     ) {
       return;
     }
@@ -355,7 +361,7 @@ export function MapView() {
     };
 
     // 1. Signed-in home beach.
-    if (homeBeach && isFiniteCoord(homeBeach.lat) && isFiniteCoord(homeBeach.lon)) {
+    if (homeBeach && isFiniteNumber(homeBeach.lat) && isFiniteNumber(homeBeach.lon)) {
       centerOn(homeBeach.lat, homeBeach.lon, "home");
       return;
     }
@@ -464,8 +470,8 @@ export function MapView() {
     const firstBeach = filteredBeaches[0];
     if (
       !firstBeach ||
-      !isFiniteCoord(firstBeach.lat) ||
-      !isFiniteCoord(firstBeach.lon)
+      !isFiniteNumber(firstBeach.lat) ||
+      !isFiniteNumber(firstBeach.lon)
     ) {
       return;
     }
@@ -498,9 +504,10 @@ export function MapView() {
 
   const handleBeachSelect = useCallback(
     (beach: Beach) => {
+      setIsEditingSearch(false);
       setSelectedBeach(beach);
       setLocationDeniedPromptDismissed(true);
-      if (isFiniteCoord(beach.lat) && isFiniteCoord(beach.lon)) {
+      if (isFiniteNumber(beach.lat) && isFiniteNumber(beach.lon)) {
         issueCameraCommand(
           { source: "pin", center: { lat: beach.lat, lon: beach.lon } },
           "explicit-command",
@@ -569,6 +576,15 @@ export function MapView() {
     [issueCameraCommand, loadNearbyBeaches, setSelectedBeach],
   );
 
+  // A town or region opens its area on the map; it never selects a beach.
+  const handlePlaceSelect = useCallback((): void => {
+    if (!searchPlace) return;
+    setIsEditingSearch(false);
+    const center = beachSearchPlaceCenter(searchQuery, searchPlace, filteredBeaches);
+    if (!center) return;
+    issueCameraCommand({ source: "search", center }, "explicit-command");
+  }, [filteredBeaches, issueCameraCommand, searchPlace, searchQuery]);
+
   const handleSuggestionSelect = useCallback(
     (beach: Beach) => {
       handleBeachSelect(beach);
@@ -617,6 +633,7 @@ export function MapView() {
   }, [viewCenter, userLocation, loadNearbyBeaches, getUserLocation]);
 
   const handleClearSearch = useCallback(() => {
+    setIsEditingSearch(false);
     clearSearch();
     stripMapUrlParams(["search"]);
     reloadNearbyAroundView();
@@ -624,6 +641,7 @@ export function MapView() {
 
   const handleSearchChange = useCallback(
     (query: string) => {
+      setIsEditingSearch(Boolean(query.trim()));
       setSelectedBeach(null);
       setSearchQuery(query);
       stripMapUrlParams(["search"], { preserveSearchState: true });
@@ -693,6 +711,20 @@ export function MapView() {
     setCameraOwner("user");
   }, [globeMode, loadNearbyBeaches, searchQuery]);
 
+  const searchOutcome = useBeachSearchOutcome({
+    source: "map_search",
+    query: searchQuery,
+    isLoading: Boolean(searchPending),
+    isError: Boolean(searchError),
+    resultCount: searchPending || searchError ? 0 : filteredBeaches.length,
+    suggestion: searchSuggestion ?? null,
+    setQuery: handleSearchChange,
+    // A break that the filters hide is not a missing place.
+    lookUpCoverage: !searchHiddenByFilters,
+    // The map filter settles on each key press; ask Mapbox once the typing stops.
+    coverageDebounceMs: 300,
+  });
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     filters.beginnerFriendly ||
@@ -714,6 +746,10 @@ export function MapView() {
     searchInputRef.current?.focus();
   }, []);
 
+  // The search hook highlights the first match before the surfer picks a beach.
+  const showSuggestions =
+    resultsQuery === searchQuery.trim() && (isEditingSearch || !selectedBeach);
+
   return (
     <div className="flex-1 flex flex-col min-h-0" data-testid="map-view">
       <MapToolbar
@@ -721,7 +757,7 @@ export function MapView() {
         onSearchChange={handleSearchChange}
         searchInputRef={searchInputRef}
         onClearSearch={handleClearSearch}
-        suggestions={selectedBeach ? [] : filteredBeaches.slice(0, 6)}
+        suggestions={showSuggestions ? filteredBeaches.slice(0, 6) : []}
         onSuggestionSelect={handleSuggestionSelect}
         onUseMyLocation={handleUseMyLocation}
         filters={filters}
@@ -734,6 +770,12 @@ export function MapView() {
         fieldGuideVisible={fieldGuideVisible}
         fieldGuideTriggerRef={fieldGuideTriggerRef}
         onOpenFieldGuide={handleOpenFieldGuide}
+        searchOutcome={searchOutcome}
+        showSearchStates={isEditingSearch || !selectedBeach}
+        searchPlace={searchPlace ?? null}
+        onPlaceSelect={handlePlaceSelect}
+        onRetrySearch={() => void retrySearch?.()}
+        searchHiddenByFilters={Boolean(searchHiddenByFilters)}
       />
 
       {/* Content */}

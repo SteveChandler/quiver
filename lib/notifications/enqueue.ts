@@ -27,6 +27,7 @@ import type {
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
 const SURF_ALERT_COALESCE_MS = 5 * 60 * 1000;
+const SLOT_ALERT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type ServiceClient = SupabaseClient<Database>;
 
@@ -108,7 +109,9 @@ export async function enqueueNotification(
 
   const supabase = client ?? createSupabaseServiceRoleClient();
   const notifClient = supabase as unknown as NotificationEventsClient;
-  const nextAttemptAt = def.surfAlertPriority
+  const canTakeSlot = !def.surfAlertHoldNeedsAlertDate
+    || (typeof validatedPayload.alert_date === "string" && SLOT_ALERT_DATE.test(validatedPayload.alert_date));
+  const nextAttemptAt = def.surfAlertPriority && canTakeSlot
     ? new Date(Date.now() + SURF_ALERT_COALESCE_MS).toISOString()
     : null;
 

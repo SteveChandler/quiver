@@ -13,7 +13,7 @@ const MAX_REGION_DISTANCE_MILES = 200;
  * Same loop as getClosestRegion (server module), kept here so the guest home
  * page does not pull server code into the client bundle.
  */
-export function nearestForecastRegionSlug(lat: number, lon: number): string | null {
+function nearestForecastRegionSlug(lat: number, lon: number): string | null {
   let closest: string | null = null;
   let minDistance = Infinity;
   for (const region of Object.values(FORECAST_REGIONS)) {

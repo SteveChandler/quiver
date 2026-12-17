@@ -84,20 +84,20 @@ describe("buildGlance", () => {
       }
     }
     expect(texts).toEqual([
-      "A west groundswell peaked midday yesterday, chest-high at most spots, easing by tomorrow.",
+      "A west groundswell peaked midday yesterday, chest-to-shoulder at most spots, easing by tomorrow.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "A west groundswell is already in the water and peaks midday Saturday, chest-high at most spots, easing by Monday.",
+      "A west groundswell is already in the water and peaks midday Saturday, chest-to-shoulder at most spots, easing by Monday.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "A west groundswell is already in the water and looks likely to peak Wednesday, chest-high at most spots.",
+      "A west groundswell is already in the water and looks likely to peak Wednesday, chest-to-shoulder at most spots.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "A west groundswell is already in the water, with an early look at a peak a week from Tuesday, chest-high at most spots.",
+      "A west groundswell is already in the water, with an early look at a peak a week from Tuesday, chest-to-shoulder at most spots.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "A west groundswell arrives tomorrow morning and peaks around midday, chest-high at most spots.",
+      "A west groundswell arrives tomorrow morning and peaks around midday, chest-to-shoulder at most spots.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "A week from Monday brings an early look at a west groundswell with a south groundswell behind it, chest-high at most spots.",
+      "A week from Monday brings an early look at a west groundswell with a south groundswell behind it, chest-to-shoulder at most spots.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
-      "The week after next looks likely to bring a west groundswell, chest-high at most spots.",
-      "A west groundswell arrives midday Saturday and peaks midday Sunday, chest-high at most spots, then a south groundswell follows midday Monday.",
+      "The week after next looks likely to bring a west groundswell, chest-to-shoulder at most spots.",
+      "A west groundswell arrives midday Saturday and peaks midday Sunday, chest-to-shoulder at most spots, then a south groundswell follows midday Monday.",
       "Further out, a west-northwest swell is on the radar for a week from Wednesday, too early to call.",
     ]);
   });
@@ -146,7 +146,7 @@ describe("buildGlance", () => {
     const glance = buildGlance({ stored: ahead, tail: [], timezone, today, now, todayCovered: true, factsFor });
     expect(glance.map((s) => s.text)).toEqual([
       "No clear swell in the water today.",
-      "A south-southwest groundswell arrives Sunday morning and peaks that afternoon, then a west-northwest mid-period swell follows Monday afternoon, both chest-high at most spots.",
+      "A south-southwest groundswell arrives Sunday morning and peaks that afternoon, then a west-northwest mid-period swell follows Monday afternoon, both chest-to-shoulder at most spots.",
       S[2],
     ]);
     expect(glance[0]).toMatchObject({ role: "today", facts: null, eventKeys: [] });
@@ -167,7 +167,7 @@ describe("buildGlance", () => {
     const past = event("w-past", 270, "2026-11-03T20:00:00Z", "2026-11-04T20:00:00Z", "2026-11-06T20:00:00Z");
     const glance = buildGlance({ stored: [past], tail: [], timezone, today, now, todayCovered: true, factsFor: chest });
     // Nov 6 is the day after Nov 5, so the anchor table names it "tomorrow".
-    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked midday yesterday, chest-high at most spots, easing by tomorrow."]);
+    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked midday yesterday, chest-to-shoulder at most spots, easing by tomorrow."]);
   });
 
   describe("dates a today group by its members' peaks, not the anchor's", () => {
@@ -180,7 +180,7 @@ describe("buildGlance", () => {
       const group = [event("w-anchor", 270, "2026-11-03T20:00:00Z", "2026-11-04T20:00:00Z", "2026-11-06T20:00:00Z"),
         event("w-big", 275, "2026-11-04T08:00:00Z", "2026-11-05T20:00:00Z", "2026-11-07T20:00:00Z")];
       const glance = buildGlance({ stored: group, tail: [], timezone, today, now, todayCovered: true, factsFor: small });
-      expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaks midday today, chest-high at most spots, easing by Saturday."]);
+      expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaks midday today, chest-to-shoulder at most spots, easing by Saturday."]);
       selfChecks(glance[0].text, glance[0].facts);
       // The fingerprint still dates the group by its anchor.
       expect(JSON.parse(glance[0].fingerprint)[2][3]).toBe("2026-11-04");
@@ -190,7 +190,7 @@ describe("buildGlance", () => {
       const group = [event("w-anchor", 270, "2026-11-02T20:00:00Z", "2026-11-03T20:00:00Z", "2026-11-06T20:00:00Z"),
         event("w-big", 275, "2026-11-03T08:00:00Z", "2026-11-04T18:00:00Z", "2026-11-06T18:00:00Z")];
       const glance = buildGlance({ stored: group, tail: [], timezone, today, now, todayCovered: true, factsFor: small });
-      expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked yesterday morning, chest-high at most spots, easing by tomorrow."]);
+      expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked yesterday morning, chest-to-shoulder at most spots, easing by tomorrow."]);
     });
 
     it("peaks on the earliest future member peak when none peaks today", () => {
@@ -199,7 +199,7 @@ describe("buildGlance", () => {
         event("w-big", 275, "2026-11-04T08:00:00Z", "2026-11-06T16:00:00Z", "2026-11-08T20:00:00Z")];
       const glance = buildGlance({ stored: group, tail: [], timezone, today, now, todayCovered: true, factsFor: small });
       expect(glance.map((s) => s.text)).toEqual([
-        "A west groundswell is already in the water and peaks tomorrow morning, chest-high at most spots, easing by Sunday."]);
+        "A west groundswell is already in the water and peaks tomorrow morning, chest-to-shoulder at most spots, easing by Sunday."]);
       selfChecks(glance[0].text, glance[0].facts);
     });
 
@@ -209,7 +209,7 @@ describe("buildGlance", () => {
         event("s-today", 180, "2026-11-04T08:00:00Z", "2026-11-05T18:00:00Z", "2026-11-07T18:00:00Z")];
       const glance = buildGlance({ stored, tail: [], timezone, today, now, todayCovered: true, factsFor: small });
       expect(glance.map((s) => s.text)).toEqual([
-        "A west groundswell and a south groundswell both peak today, chest-high at most spots, easing by Saturday."]);
+        "A west groundswell and a south groundswell both peak today, chest-to-shoulder at most spots, easing by Saturday."]);
       selfChecks(glance[0].text, glance[0].facts);
     });
   });
@@ -218,7 +218,7 @@ describe("buildGlance", () => {
     // Peaks 10:00 and fades 20:00 PST tomorrow: never "peaks tomorrow, easing by tomorrow".
     const sameDay = event("w-same", 270, "2026-11-05T14:00:00Z", "2026-11-06T18:00:00Z", "2026-11-07T04:00:00Z");
     const glance = buildGlance({ stored: [sameDay], tail: [], timezone, today, now, todayCovered: true, factsFor: chest });
-    expect(glance.map((s) => s.text)).toEqual(["A west groundswell is already in the water and peaks tomorrow morning, chest-high at most spots."]);
+    expect(glance.map((s) => s.text)).toEqual(["A west groundswell is already in the water and peaks tomorrow morning, chest-to-shoulder at most spots."]);
     expect(checkWrittenSentence(glance[0].text, { text: glance[0].text, facts: glance[0].facts ?? undefined }, [], ["San Diego"])).toEqual({ ok: true });
   });
 
@@ -244,14 +244,14 @@ describe("buildGlance", () => {
   it("dates by the region's local day near midnight", () => {
     const late = event("w-late", 270, "2026-11-08T20:00:00Z", "2026-11-09T07:30:00Z", null);
     const glance = buildGlance({ stored: [late], tail: [], timezone, today, now, todayCovered: false, factsFor: chest });
-    expect(glance.map((s) => s.text)).toEqual(["A west groundswell arrives midday Sunday and peaks that night, chest-high at most spots."]);
+    expect(glance.map((s) => s.text)).toEqual(["A west groundswell arrives midday Sunday and peaks that night, chest-to-shoulder at most spots."]);
   });
 
   it("writes an early look without the standouts", () => {
     const radar = event("w-radar", 270, "2026-11-15T20:00:00Z", "2026-11-16T20:00:00Z", null, "on_the_radar");
     const glance = buildGlance({ stored: [radar], tail: [], timezone, today, now, todayCovered: false,
       factsFor: () => sized({ min: 3, max: 5 }, { min: 8, max: 10 }) });
-    expect(glance.map((s) => s.text)).toEqual(["A week from Monday brings an early look at a west groundswell, chest-high at most spots."]);
+    expect(glance.map((s) => s.text)).toEqual(["A week from Monday brings an early look at a west groundswell, chest-to-shoulder at most spots."]);
   });
 
   describe("a locked pair of different sizes", () => {
@@ -261,7 +261,7 @@ describe("buildGlance", () => {
     it("states only the lead's size", () => {
       const glance = buildGlance({ stored: pair, tail: [], timezone, today, now, todayCovered: false, factsFor: lockedPairFacts });
       expect(glance.map((s) => s.text)).toEqual([
-        "A west groundswell arrives midday Saturday and peaks midday Sunday, chest-high at most spots, then a south groundswell follows midday Monday.",
+        "A west groundswell arrives midday Saturday and peaks midday Sunday, chest-to-shoulder at most spots, then a south groundswell follows midday Monday.",
       ]);
     });
 
@@ -352,13 +352,13 @@ describe("buildGlance times", () => {
 
   it("says a swell that peaked this morning is easing", () => {
     const glance = build([event("w-am", 270, "2026-11-05T08:00:00Z", "2026-11-05T17:00:00Z", "2026-11-06T04:00:00Z")], afternoon);
-    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked this morning and is easing, chest-high at most spots."]);
+    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaked this morning and is easing, chest-to-shoulder at most spots."]);
     selfCheck(glance);
   });
 
   it("says when a swell still ahead today peaks", () => {
     const glance = build([event("w-pm", 270, "2026-11-05T08:00:00Z", "2026-11-05T23:00:00Z", null)], morning);
-    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaks this afternoon, chest-high at most spots."]);
+    expect(glance.map((s) => s.text)).toEqual(["A west groundswell peaks this afternoon, chest-to-shoulder at most spots."]);
     selfCheck(glance);
   });
 
@@ -366,7 +366,7 @@ describe("buildGlance times", () => {
     const glance = build([event("w-am", 270, "2026-11-05T08:00:00Z", "2026-11-05T17:00:00Z", "2026-11-06T04:00:00Z"),
       event("s-am", 180, "2026-11-05T08:00:00Z", "2026-11-05T18:00:00Z", "2026-11-06T04:00:00Z")], afternoon);
     expect(glance.map((s) => s.text)).toEqual([
-      "A west groundswell and a south groundswell both peaked this morning and are easing, chest-high at most spots."]);
+      "A west groundswell and a south groundswell both peaked this morning and are easing, chest-to-shoulder at most spots."]);
     selfCheck(glance);
   });
 
@@ -374,22 +374,22 @@ describe("buildGlance times", () => {
     const glance = build([event("w-am", 270, "2026-11-05T08:00:00Z", "2026-11-05T17:00:00Z", "2026-11-06T04:00:00Z"),
       event("s-pm", 180, "2026-11-05T08:00:00Z", "2026-11-06T01:00:00Z", "2026-11-06T04:00:00Z")], afternoon);
     expect(glance.map((s) => s.text)).toEqual([
-      "A west groundswell peaked this morning and is easing, chest-high at most spots.",
-      "A south groundswell peaks this afternoon, chest-high at most spots."]);
+      "A west groundswell peaked this morning and is easing, chest-to-shoulder at most spots.",
+      "A south groundswell peaks this afternoon, chest-to-shoulder at most spots."]);
   });
 
   it("says one time when a next swell arrives and peaks in the same part of a day", () => {
     const glance = build([event("w-sun", 270, "2026-11-08T22:00:00Z", "2026-11-08T23:30:00Z", null)], morning);
     expect(glance.map((s) => s.text)).toEqual(["No clear swell in the water today.",
-      "A west groundswell arrives and peaks Sunday afternoon, chest-high at most spots."]);
+      "A west groundswell arrives and peaks Sunday afternoon, chest-to-shoulder at most spots."]);
   });
 
   it("changes the today fingerprint once the swell has peaked, so an old rewording stops serving", () => {
     const pm = [event("w-pm", 270, "2026-11-05T08:00:00Z", "2026-11-05T21:00:00Z", "2026-11-06T04:00:00Z")];
     const before = build(pm, morning)[0];
     const after = build(pm, afternoon)[0];
-    expect(before.text).toBe("A west groundswell peaks midday today, chest-high at most spots.");
-    expect(after.text).toBe("A west groundswell peaked midday today and is easing, chest-high at most spots.");
+    expect(before.text).toBe("A west groundswell peaks midday today, chest-to-shoulder at most spots.");
+    expect(after.text).toBe("A west groundswell peaked midday today and is easing, chest-to-shoulder at most spots.");
     expect(after.fingerprint).not.toBe(before.fingerprint);
   });
 

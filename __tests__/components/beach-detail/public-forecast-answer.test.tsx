@@ -551,6 +551,69 @@ describe("PublicForecastAnswer", () => {
     });
   });
 
+  describe("Condition strip", () => {
+    // San Antonio Del Mar North on 2026-12-08 had no wind reading; the ink
+    // ground filled the fourth slot as a solid black box.
+    const noWindReport = { ...report, windSpeed: null, windCompass: null, windType: null } as unknown as SurfCallResult;
+    const noWindContext = { ...context, windSpeed: null, windDirection: null };
+
+    function strip(): HTMLElement {
+      return screen.getByText("Primary swell").closest("dl") as HTMLElement;
+    }
+
+    it("sets one column per cell on wide screens and lets a third cell take the phone row", () => {
+      renderAnswer({ answerReport: noWindReport, answerContext: noWindContext });
+
+      const cells = [...strip().children];
+      expect(cells.map((cell) => cell.querySelector("dt")?.textContent)).toEqual(["Primary swell", "Tide", "Confidence"]);
+      expect(strip()).toHaveClass("grid-cols-2", "lg:grid-cols-3");
+      expect(strip()).not.toHaveClass("lg:grid-cols-4");
+      expect(cells[2]).toHaveClass("col-span-2", "lg:col-span-1");
+    });
+
+    it("keeps four columns when every reading is there", () => {
+      renderAnswer();
+
+      expect(strip().children).toHaveLength(4);
+      expect(strip()).toHaveClass("grid-cols-2", "lg:grid-cols-4");
+      expect([...strip().children].some((cell) => cell.classList.contains("col-span-2"))).toBe(false);
+    });
+
+    it("uses a single column when only one reading is there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, tidePhase: null, tideHeight: null, nextTideType: null, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: noWindContext,
+      });
+
+      expect(strip().children).toHaveLength(1);
+      expect(strip()).toHaveClass("grid-cols-1");
+      expect(strip()).not.toHaveClass("grid-cols-2");
+    });
+
+    it("uses two columns on every screen when two readings are there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: noWindContext,
+      });
+
+      expect([...strip().children].map((cell) => cell.querySelector("dt")?.textContent)).toEqual(["Primary swell", "Tide"]);
+      expect(strip()).toHaveClass("grid-cols-2");
+      expect(strip()).not.toHaveClass("grid-cols-1");
+      expect([...strip().classList].some((name) => name.startsWith("lg:grid-cols-"))).toBe(false);
+    });
+
+    it("draws no strip when no reading is there", () => {
+      renderAnswer({
+        answerReport: { ...noWindReport, tidePhase: null, tideHeight: null, nextTideType: null, forecastConfidence: null } as unknown as SurfCallResult,
+        answerContext: { ...noWindContext, primarySwellHeight: null, swellPeriod: null, swellDirection: null },
+      });
+
+      expect(screen.getByText("Surf")).toBeInTheDocument();
+      expect(screen.queryByText("Primary swell")).not.toBeInTheDocument();
+      expect(document.querySelector("dl.gap-px")).toBeNull();
+    });
+  });
+
   it("uses the stored beach timezone and distinguishes today from tomorrow", () => {
     renderAnswer({
       answerBeach: { ...beach, timezone: "Pacific/Honolulu" },
@@ -785,6 +848,180 @@ describe("public forecast context consistency", () => {
     expect(screen.queryByText("Tomorrow")).not.toBeInTheDocument();
     expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-09-07");
     expect(screen.getByText(/Source updated Mon 5:01 AM/)).toBeInTheDocument();
+  });
+});
+
+describe("selected window bounds", () => {
+  // A recommendation link carries the raw selector window, 8 AM-12 PM. The
+  // scoped call's display window is 9-11 AM.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T19:00:00Z";
+  const scopedReport = { ...report, bestWindowStart: rawStart, bestWindowEnd: rawEnd };
+  const scopedContext = {
+    ...context,
+    localDate: "2026-09-10",
+    startTime: rawStart,
+    endTime: rawEnd,
+    displayWindowStart: "2026-09-10T16:00:00Z",
+    displayWindowEnd: "2026-09-10T18:00:00Z",
+  };
+
+  function statusLine(): HTMLElement {
+    return screen.getByText(/Selected comparison window:/);
+  }
+
+  function bestWindowRow(): HTMLElement | null {
+    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+  });
+
+  it("prints the resolved call's display window in the status line and the Best window row", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: scopedReport, forecastContext: scopedContext, isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+  });
+
+  it("prints the raw pair in both places when the call has no display window", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: scopedReport,
+      forecastContext: { ...scopedContext, displayWindowStart: null, displayWindowEnd: null },
+      isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^8:00 AM–12:00 PM$/);
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(screen.getByTestId("public-forecast-answer")).not.toHaveTextContent(/undefined|Invalid Date/);
+  });
+
+  it("keeps the link's window in the status line when the call resolves to another window", async () => {
+    // The forecast moved after the link was made: the call now selects 1-4 PM.
+    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      report: { ...report, bestWindowStart: "2026-09-10T20:00:00Z", bestWindowEnd: "2026-09-10T23:00:00Z" },
+      forecastContext: {
+        ...scopedContext,
+        startTime: "2026-09-10T20:00:00Z",
+        endTime: "2026-09-10T23:00:00Z",
+        displayWindowStart: "2026-09-10T21:00:00Z",
+        displayWindowEnd: "2026-09-10T22:30:00Z",
+      },
+      isTomorrow: false,
+    } }), { status: 200 }));
+    renderAnswer();
+
+    await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
+    expect(bestWindowRow()).toHaveTextContent(/^2:00 PM–3:30 PM$/);
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link's window in the status line until the call resolves", () => {
+    global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
+    renderAnswer();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+});
+
+describe("selected window bounds on the public call", () => {
+  // The link carries the raw window, 8 AM-12 PM. The public display pair is 9-11 AM.
+  const rawStart = "2026-09-10T15:00:00Z";
+  const rawEnd = "2026-09-10T19:00:00Z";
+  const publicPair = { start: "2026-09-10T16:00:00Z", end: "2026-09-10T18:00:00Z" };
+  // A real page strips the raw window from the public report.
+  const publicReport = selectPublicForecastReportFacts(report) as unknown as SurfCallResult;
+  const publicContext = selectPublicForecastContextFacts({
+    ...context,
+    localDate: "2026-09-10",
+    startTime: rawStart,
+    endTime: rawEnd,
+  }) as unknown as ForecastRecommendationContext;
+
+  function statusLine(): HTMLElement {
+    return screen.getByText(/Selected comparison window:/);
+  }
+
+  function bestWindowRow(): HTMLElement | null {
+    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
+  }
+
+  function renderPublic(publicWindow: { start: string; end: string } = publicPair): ReturnType<typeof renderAnswer> {
+    return renderAnswer({ answerReport: publicReport, answerContext: publicContext, publicWindow });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn();
+  });
+
+  it("prints the public display pair for a signed-out visitor when the link span holds it", () => {
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
+  });
+
+  it("keeps the link pair when the link names another window of the day", () => {
+    mockSearch = new URLSearchParams({ window: "2026-09-10T20:00:00Z", windowEnd: "2026-09-10T23:00:00Z" });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 1:00 PM–4:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the start-only label when the link has no end", () => {
+    mockSearch = new URLSearchParams({ window: rawStart });
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair is only partly inside the link span", () => {
+    renderPublic({ start: "2026-09-10T18:00:00Z", end: "2026-09-10T20:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair when the public pair starts before the link span", () => {
+    renderPublic({ start: "2026-09-10T14:00:00Z", end: "2026-09-10T16:00:00Z" });
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("prints the public display pair once the personal call is unavailable", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 500 }));
+    renderPublic();
+
+    await waitFor(() => expect(screen.getByText(/Selected call unavailable/)).toBeInTheDocument());
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while the personal call loads", () => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
+    renderPublic();
+
+    expect(screen.getByText(/Loading the selected call/)).toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+  });
+
+  it("keeps the link pair while auth loads", () => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: true } as ReturnType<typeof useAuth>);
+    renderPublic();
+
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
   });
 });
 

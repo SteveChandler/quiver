@@ -50,3 +50,30 @@ describe("ZineMainGrid About this spot", () => {
     expect(container).toHaveTextContent("works best on rising tide at 1–3 ft");
   });
 });
+
+describe("ZineMainGrid tracks", () => {
+  const section = (container: HTMLElement) => container.querySelector("section") as HTMLElement;
+
+  it.each([
+    ["an empty list", []],
+    ["null", null],
+  ])("uses two tracks when hazards is %s", (_name, hazards) => {
+    const { container } = render(<ZineMainGrid beach={createMockBeach({ hazards: hazards as never })} />);
+
+    expect(section(container)).toHaveClass("md:grid-cols-[1fr_1.05fr]");
+    expect(section(container)).not.toHaveClass("md:grid-cols-[1fr_1.05fr_0.85fr]");
+  });
+
+  it("uses three tracks when the beach lists hazards", () => {
+    const { container } = render(<ZineMainGrid beach={createMockBeach({ hazards: ["Rip currents"] })} />);
+
+    expect(section(container)).toHaveClass("md:grid-cols-[1fr_1.05fr_0.85fr]");
+    expect(screen.getByText("Rip currents")).toBeInTheDocument();
+  });
+
+  it("prints the wave note once, in Local knowledge only", () => {
+    render(<ZineMainGrid beach={createMockBeach({ wave_tips: "Best on a mid tide push" })} />);
+
+    expect(screen.getAllByText("Best on a mid tide push")).toHaveLength(1);
+  });
+});

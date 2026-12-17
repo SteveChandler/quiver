@@ -21,6 +21,7 @@ let mockBeachLoading = false;
 let mockHomeBeach: { lat: number; lon: number } | null = null;
 let mockProfileLoading = true;
 let mockFilteredBeaches: Beach[] = [];
+let mockSelectedBeach: Beach | null = null;
 let mockResultsQuery = "";
 let mockSearchQuery = "";
 let mockFilters = { beginnerFriendly: false, breakTypes: new Set<string>() };
@@ -74,7 +75,7 @@ jest.mock("@/hooks/use-beach-search", () => ({
     resultsQuery: mockResultsQuery,
     loading: mockBeachLoading,
     searchQuery: mockSearchQuery,
-    selectedBeach: null,
+    selectedBeach: mockSelectedBeach,
     filters: mockFilters,
     loadBeaches: jest.fn(),
     loadNearbyBeaches: mockLoadNearbyBeaches,
@@ -155,6 +156,7 @@ describe("MapView", () => {
     mockHomeBeach = null;
     mockProfileLoading = true;
     mockFilteredBeaches = [];
+    mockSelectedBeach = null;
     mockResultsQuery = "";
     mockSearchQuery = "";
     mockFilters = { beginnerFriendly: false, breakTypes: new Set<string>() };
@@ -325,6 +327,37 @@ describe("MapView", () => {
         center: { lat: 21.2767, lon: -157.8263 },
       });
     });
+  });
+
+  it("keeps town options open after the search hook highlights its first match", async () => {
+    const caspar = { id: "caspar", name: "Caspar Beach", lat: 39.36, lon: -123.82 } as Beach;
+    const ward = { id: "ward", name: "Ward Avenue Beach", lat: 39.50, lon: -123.79 } as Beach;
+    const user = userEvent.setup();
+    const { rerender } = render(<MapView />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Fort Bragg" } });
+    expect(mockSetSearchQuery).toHaveBeenLastCalledWith("Fort Bragg");
+    mockSearchQuery = "Fort Bragg";
+    mockFilteredBeaches = [caspar, ward];
+    mockSelectedBeach = caspar;
+    mockResultsQuery = "Fort Bragg";
+    rerender(<MapView />);
+
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await user.click(screen.getByRole("option", { name: /Ward Avenue Beach/ }));
+    expect(mockSetSelectedBeach).toHaveBeenLastCalledWith(ward);
+    expect(lastMapContentProps.cameraCommand).toMatchObject({
+      source: "pin",
+      center: { lat: ward.lat, lon: ward.lon },
+    });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("does not offer results that belong to the previous query", () => {
+    mockSearchQuery = "Eureka";
+    mockResultsQuery = "Fort Bragg";
+    mockFilteredBeaches = [{ id: "caspar", name: "Caspar Beach" } as Beach];
+    render(<MapView />);
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
   it("keeps search suggestion selection on the map and centers the selected beach", async () => {

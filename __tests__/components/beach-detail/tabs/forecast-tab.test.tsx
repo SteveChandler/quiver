@@ -741,6 +741,26 @@ describe("ForecastTab", () => {
       expect(screen.getByText("SSW")).toBeInTheDocument();
     });
 
+    it("names the swell the score reads on the Swell line and the direction tile (quiver#644)", () => {
+      const currentForecast = {
+        ...mockForecast,
+        wave_period: "13",
+        wave_direction: "WNW",
+        swell_1_height: "2.1",
+        swell_1_period: "9",
+        swell_1_direction: "WNW",
+        swell_2_height: "1.9",
+        swell_2_period: "13",
+        swell_2_direction: "W",
+      } as EnhancedForecastEntity;
+      render(<ForecastTab {...defaultProps} currentForecast={currentForecast} />);
+
+      // 1.9 ft is within 80 % of 2.1 ft, so the longer 13 s W train is the display swell.
+      expect(screen.getByText("13.0 s · W")).toBeInTheDocument();
+      const tile = screen.getByText("Swell Direction").parentElement!;
+      expect(tile).toHaveTextContent(/^Swell DirectionW$/);
+    });
+
     it("displays water temperature in secondary conditions", () => {
       render(<ForecastTab {...defaultProps} />);
 

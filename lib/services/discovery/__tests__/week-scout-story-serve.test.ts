@@ -1246,7 +1246,7 @@ describe("live surfer facts", () => {
     const story = bindStory({ region: input.region, availability: "ready", input, selections: ["other"],
       live: response, regional, requireCover: false });
 
-    expect(story.chapters).toEqual([{ slot: `day:${date}`, text: "On Wednesday, Picked Beach runs chest-high, offshore early." }]);
+    expect(story.chapters).toEqual([{ slot: `day:${date}`, text: "On Wednesday, Picked Beach runs waist-high, offshore early." }]);
   });
 
   it("checks a generated pick line against its own day_surf facts", () => {

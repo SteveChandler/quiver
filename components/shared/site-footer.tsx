@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Instagram, Play } from "lucide-react";
 import { FOOTER_LINKS } from "@/lib/constants/footer-links";
-import { isLandingRefreshV2Enabled } from "@/lib/flags/landing-refresh-v2";
 
 interface SiteFooterProps {
   showBrandSection?: boolean;
@@ -42,9 +41,9 @@ export function SiteFooter({
 
   // Twilight chrome below the stage, matching the native tab bar (#0D1020
   // with a #404C92 hairline) rather than a neutral grey.
-  // With the v2 home page on, /download redirects to /.
+  // /download redirects to /.
   const aboutLinks = FOOTER_LINKS.about.filter(
-    (link) => link.href !== "/download" || !isLandingRefreshV2Enabled(),
+    (link) => link.href !== "/download",
   );
 
   return (
