@@ -89,10 +89,30 @@ describe("loadSwellAlertProfiles board classes", () => {
         "notifPushEnabled",
         "notifSwellAlerts",
         "preferredSessionTime",
+        "slotDateInputs",
         "timezone",
       ]);
     }
     expect(stub.tablesRead).not.toContain("boards");
+  });
+
+  it("carries the raw fix, profile zone and home beach that the Daily Call dates its slot from", async () => {
+    setFlag(null);
+    const fix = { lat: 1.87, lon: -157.4, timezone: "Pacific/Kiritimati", captured_at: "2026-09-17T23:00:00.000Z" };
+    const home = { lat: 32.88, lon: -117.25, timezone: "America/Los_Angeles" };
+    const stub = createTableClient({
+      rows: {
+        profiles: [
+          { ...profileRow("p1"), timezone: null, user_location_snapshots: [fix], home_beach: home },
+          profileRow("p2"),
+        ],
+      },
+    });
+
+    const [traveller, stayer] = await loadSwellAlertProfiles(stub.client, NOW);
+
+    expect(traveller.slotDateInputs).toEqual({ location: fix, timezone: null, homeBeach: home });
+    expect(stayer.slotDateInputs).toEqual({ location: null, timezone: "America/Los_Angeles", homeBeach: null });
   });
 
   it("gives an allowlisted user with no board rows, or a failed boards read, an empty list", async () => {

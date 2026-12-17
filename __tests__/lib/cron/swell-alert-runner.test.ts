@@ -109,6 +109,8 @@ function dependencies(
     markAlertEnqueued: jest.fn(async () => undefined),
     recordForecast: jest.fn(async () => ({ inserted: true })),
     resolveHeldBeaches: jest.fn(async () => new Map()),
+    isSurfSlotTaken: jest.fn(async () => false),
+    releaseRedundantAlerts: jest.fn(async () => 0),
     ...overrides,
   };
 }

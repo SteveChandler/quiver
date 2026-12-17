@@ -168,6 +168,8 @@ async function run(
       loadProfiles: async () => [profile],
       enqueue,
       resolveHeldBeaches: async () => new Map(),
+      isSurfSlotTaken: async () => false,
+      releaseRedundantAlerts: async () => 0,
       ...deps,
     },
   });

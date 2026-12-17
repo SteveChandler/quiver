@@ -408,7 +408,150 @@ function dailyCandidate(): DailyCallCandidate & {
   };
 }
 
+/** A slot that the worker's claim would refuse a swell (priority 1): any pending, processing or processed winner. */
+function harnessSlotTaken(state: HarnessState, userId: string, alertDate: string): boolean {
+  const slot = state.surfSlots.get(`${userId}:${alertDate}`);
+  const winner = slot && state.events.find(({ id }) => id === slot.eventId);
+  return winner?.status === "pending" || winner?.status === "processing" || winner?.status === "processed";
+}
+
+function swellAlertDeps(state: HarnessState): SwellAlertDeps {
+  const swellProfile: SwellAlertProfile = {
+    id: USER_ID,
+    timezone: "America/Los_Angeles",
+    homeBeachId: BLACKS_ID,
+    location: null,
+    maxDriveMinutes: null,
+    experienceLevel: "advanced",
+    notifPushEnabled: true,
+    notifSwellAlerts: true, notifForecastAlerts: false,
+  };
+  return {
+    isEnabled: () => true,
+    isUserAllowed: () => true,
+    loadProfiles: async () => [swellProfile],
+    evaluatePool: async () => ({
+      history: [
+        { localDate: "2026-09-14", bestScore: 50, go: false },
+        { localDate: "2026-09-15", bestScore: 55, go: false },
+        { localDate: "2026-09-16", bestScore: 60, go: false },
+      ],
+      candidates: [blacks, osprey, poolBeach(
+        "20000000-0000-4000-8000-000000000003",
+        "Scripps",
+        "nearby",
+      )].map((pool, index) => ({
+        beach: {
+          id: pool.beach.id,
+          name: pool.beach.name,
+          shortName: pool.beach.short_name,
+          slug: pool.beach.slug,
+          state: "CA",
+        },
+        event: beachSwellEvent({
+          beachId: pool.beach.id,
+          eventKey: `${pool.beach.id}:SW:2026-09-19`,
+          directionDeg: 225,
+          directionBand: "SW",
+          directionLabel: "SW",
+          peakFaceHeightFt: 6 - index,
+          periodS: 16 - index,
+          arrivalAt: "2026-09-18T15:00:00.000Z",
+          peakAt: `2026-09-19T${15 + index}:00:00.000Z`,
+          peakLocalDate: "2026-09-19",
+        }),
+        arrivalDate: "2026-09-18",
+        peakDate: "2026-09-19",
+        peakScore: 85 - index,
+        peakVerdict: "go" as const,
+        serious: false,
+        awarenessSignal: "forecast_trend" as const,
+        officialEvidenceRefs: [],
+      })),
+    }),
+    loadAlertState: async () => ({
+      eventExists: false,
+      lastAlertAt: null,
+      recentTitleIds: [],
+      recentFilmCount: 0,
+    }),
+    insertAlert: async () => ({ id: "swell-alert-1" }),
+    enqueue: async (args) => eventFromEnqueue(state, args),
+    markAlertEnqueued: async () => undefined,
+    recordForecast: async () => ({ inserted: true }),
+    resolveHeldBeaches: async () => new Map(),
+    isSurfSlotTaken: async (userId, alertDate) => harnessSlotTaken(state, userId, alertDate),
+    releaseRedundantAlerts: async () => 0,
+  };
+}
+
+const allowHold = async () => ({ status: "allowed" as const, candidate: null });
+const allowSwellDispatchEligibility = async () => ({ allowed: true as const });
+
+function recordingFcm(state: HarnessState) {
+  return {
+    sendEach: jest.fn(async (messages: Array<{ data?: Record<string, string> }>) => {
+      state.pushes.push(...messages);
+      return {
+        successCount: messages.length,
+        failureCount: 0,
+        responses: messages.map(() => ({ success: true })),
+      };
+    }),
+  };
+}
+
 describe("surf push budget integration", () => {
+  it("holds the 17:00 swell on a day another surf push took, and sends it the next day", async () => {
+    // Thursday 2026-09-17, 07:00 PDT: a forecast alert takes Thursday's slot.
+    const thursdayMorning = new Date("2026-09-17T14:00:00.000Z");
+    // Friday 2026-09-18, 17:00 PDT: the swell's next send hour.
+    const fridayEvening = new Date("2026-09-19T00:00:00.000Z");
+    const state: HarnessState = { events: [], attempts: [], surfSlots: new Map(), pushes: [], now: thursdayMorning };
+    const client = buildWorkerClient(state);
+    const fcm = recordingFcm(state);
+    const deliver = (now: Date) => processPendingEvents(client as never, {
+      now,
+      fcm: fcm as never,
+      resolveMajorEventHold: allowHold,
+      resolveSwellDispatchEligibility: allowSwellDispatchEligibility,
+    });
+
+    eventFromEnqueue(state, {
+      type: "forecast_alert",
+      recipientUserId: USER_ID,
+      entityType: "beach",
+      entityId: BLACKS_ID,
+      dedupeKey: `forecast_alert:${USER_ID}:${BLACKS_ID}:2026-09-17`,
+      payload: {
+        alert_date: "2026-09-17",
+        title: "Blacks lines up this morning",
+        body: "4ft @ 14s SW with light offshore wind.",
+        beach_id: BLACKS_ID,
+        beach_slug: "blacks",
+        forecast_at: "2026-09-17T15:00:00.000Z",
+        queue_items: [{ queue_id: "queue-1", rule_id: "rule-1" }],
+      },
+    });
+    await deliver(thursdayMorning);
+    expect(state.pushes.map(({ data }) => data?.type)).toEqual(["forecast_alert"]);
+
+    state.now = SWELL_TICK;
+    const insertAlert = jest.fn(async () => ({ id: "swell-alert-1" }));
+    const held = await runSwellAlertCron({ now: SWELL_TICK, deps: { ...swellAlertDeps(state), insertAlert } });
+    expect(held.skippedCounts.slot_taken).toBe(1);
+    expect(insertAlert).not.toHaveBeenCalled();
+    expect(state.events.filter(({ type }) => type === "swell_watch")).toHaveLength(0);
+
+    state.now = fridayEvening;
+    const sent = await runSwellAlertCron({ now: fridayEvening, deps: { ...swellAlertDeps(state), insertAlert } });
+    await deliver(fridayEvening);
+
+    expect(sent.sent).toBe(1);
+    expect(state.events.find(({ type }) => type === "swell_watch")?.payload.alert_date).toBe("2026-09-18");
+    expect(state.pushes.map(({ data }) => data?.type)).toEqual(["forecast_alert", "swell_watch"]);
+  });
+
   it("delivers one evening swell push and lets the manual rule win the morning", async () => {
     const state: HarnessState = {
       events: [],
@@ -420,71 +563,7 @@ describe("surf push budget integration", () => {
     const client = buildWorkerClient(state);
     const enqueue = async (args: EnqueueArgs): Promise<EnqueueResult> =>
       eventFromEnqueue(state, args);
-    const swellProfile: SwellAlertProfile = {
-      id: USER_ID,
-      timezone: "America/Los_Angeles",
-      homeBeachId: BLACKS_ID,
-      location: null,
-      maxDriveMinutes: null,
-      experienceLevel: "advanced",
-      notifPushEnabled: true,
-      notifSwellAlerts: true, notifForecastAlerts: false,
-    };
-    const swellDeps: SwellAlertDeps = {
-      isEnabled: () => true,
-      isUserAllowed: () => true,
-      loadProfiles: async () => [swellProfile],
-      evaluatePool: async () => ({
-        history: [
-          { localDate: "2026-09-14", bestScore: 50, go: false },
-          { localDate: "2026-09-15", bestScore: 55, go: false },
-          { localDate: "2026-09-16", bestScore: 60, go: false },
-        ],
-        candidates: [blacks, osprey, poolBeach(
-          "20000000-0000-4000-8000-000000000003",
-          "Scripps",
-          "nearby",
-        )].map((pool, index) => ({
-          beach: {
-            id: pool.beach.id,
-            name: pool.beach.name,
-            shortName: pool.beach.short_name,
-            slug: pool.beach.slug,
-            state: "CA",
-          },
-          event: beachSwellEvent({
-            beachId: pool.beach.id,
-            eventKey: `${pool.beach.id}:SW:2026-09-19`,
-            directionDeg: 225,
-            directionBand: "SW",
-            directionLabel: "SW",
-            peakFaceHeightFt: 6 - index,
-            periodS: 16 - index,
-            arrivalAt: "2026-09-18T15:00:00.000Z",
-            peakAt: `2026-09-19T${15 + index}:00:00.000Z`,
-            peakLocalDate: "2026-09-19",
-          }),
-          arrivalDate: "2026-09-18",
-          peakDate: "2026-09-19",
-          peakScore: 85 - index,
-          peakVerdict: "go" as const,
-          serious: false,
-          awarenessSignal: "forecast_trend" as const,
-          officialEvidenceRefs: [],
-        })),
-      }),
-      loadAlertState: async () => ({
-        eventExists: false,
-        lastAlertAt: null,
-        recentTitleIds: [],
-        recentFilmCount: 0,
-      }),
-      insertAlert: async () => ({ id: "swell-alert-1" }),
-      enqueue,
-      markAlertEnqueued: async () => undefined,
-      recordForecast: async () => ({ inserted: true }),
-      resolveHeldBeaches: async () => new Map(),
-    };
+    const swellDeps = swellAlertDeps(state);
 
     const swellSummary = await runSwellAlertCron({
       now: SWELL_TICK,

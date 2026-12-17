@@ -76,6 +76,8 @@ function makeDeps(overrides: Record<string, unknown> = {}): SwellOutlookDeps & R
     markAlertEnqueued: jest.fn(async () => undefined),
     recordForecast: jest.fn(async () => ({ inserted: true })),
     resolveHeldBeaches: jest.fn(async () => new Map()),
+    isSurfSlotTaken: jest.fn(async () => false),
+    releaseRedundantAlerts: jest.fn(async () => 0),
     isFollowupEnabled: jest.fn(() => true),
     isFollowupUserAllowed: jest.fn(() => true),
     loadFollowupStates: jest.fn(async () => [] as SwellFollowupState[]),
@@ -506,15 +508,17 @@ describe("swell alert cron: persistence and concurrency", () => {
   beforeEach(() => jest.spyOn(console, "error").mockImplementation(() => {}));
   afterEach(() => jest.restoreAllMocks());
 
-  it("saves follow-ups and a first sighting in one pure transition, preserving fresh lists", async () => {
+  it("saves the follow-up in one pure transition, preserving fresh lists, while the first sighting waits", async () => {
     const list = { runDate: "2026-09-18", swells: [outlookSwell()] };
     const deps = makeDeps({ loadFollowupStates: jest.fn(async () => [pinnedState()]),
       evaluatePinned: jest.fn(async () => biggerPinned()) });
     const summary = await runSwellAlertCron({ now: MORNING, deps });
-    expect(summary.sent).toBe(2);
+    // One surf push a day: the follow-up takes the slot, so the first sighting waits for a free day.
+    expect(summary.sent).toBe(1);
+    expect(summary.skippedCounts.slot_taken).toBe(1);
     expect(deps.saveEngagement).toHaveBeenCalledTimes(1);
     const fresh = { ...EMPTY_SWELL_OUTLOOK_USER_STATE, outlookList: list };
-    expect(savedState(deps, fresh)).toMatchObject({ consecutiveUnanswered: 2, outlookList: list });
+    expect(savedState(deps, fresh)).toMatchObject({ consecutiveUnanswered: 1, outlookList: list });
     expect(savedState(deps, fresh)).toEqual(savedState(deps, fresh));
     expect(fresh.consecutiveUnanswered).toBe(0);
   });
