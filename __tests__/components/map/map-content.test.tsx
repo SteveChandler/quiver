@@ -13,6 +13,7 @@ jest.mock("next/dynamic", () => () => {
     markerDisplay,
     onLocationClick,
     onBeachSelect,
+    regionDots,
     showConditionsOnTap,
     swellTimelineMode,
     viewTimezone,
@@ -30,6 +31,7 @@ jest.mock("next/dynamic", () => () => {
         data-marker-display={String(markerDisplay)}
         data-mount-id={mountId}
         data-show-conditions-on-tap={String(showConditionsOnTap)}
+        data-region-dots={regionDots === undefined ? "off" : regionDots === null ? "none" : String(regionDots.length)}
         data-swell-timeline-mode={String(swellTimelineMode)}
         data-view-timezone={String(viewTimezone)}
       >
@@ -430,6 +432,18 @@ describe("MapContent", () => {
       expect(
         screen.queryByRole("button", { name: "Show beach list" }),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("region dots (map_globe_intro)", () => {
+    it("passes no region dots with the globe off, even if some are given", () => {
+      render(<MapContent {...defaultProps} regionDots={[]} />);
+      expect(screen.getByTestId("interactive-map")).toHaveAttribute("data-region-dots", "off");
+    });
+
+    it("turns region dots on with the globe, with none drawn while they load", () => {
+      render(<MapContent {...defaultProps} globeMode="intro" />);
+      expect(screen.getByTestId("interactive-map")).toHaveAttribute("data-region-dots", "none");
     });
   });
 });

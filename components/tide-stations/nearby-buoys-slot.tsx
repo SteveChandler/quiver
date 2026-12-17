@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import { stationPath } from "@/lib/buoy-pages/geo-names";
-import { isMissingCatalogueError } from "@/lib/buoy-pages/source";
 import { withinNearbyRadius } from "@/lib/buoy-pages/station-page-data";
 import { getNearbyStations, type NearbyWaveStation } from "@/lib/services/wave-stations";
 
@@ -19,12 +18,10 @@ async function loadNearbyBuoys(lat: number, lon: number): Promise<NearbyWaveStat
     const nearby = await getNearbyStations(lat, lon, FETCH_LIMIT);
     return withinNearbyRadius([...nearby].sort((a, b) => a.distance_km - b.distance_km)).slice(0, SHOW_LIMIT);
   } catch (error) {
-    // A side block never fails the tide page; only a missing catalogue stays quiet.
-    if (!isMissingCatalogueError(error)) {
-      console.warn("Nearby buoys for tide station failed", {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
+    // A side block never fails the tide page.
+    console.warn("Nearby buoys for tide station failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
     return [];
   }
 }
@@ -44,6 +41,7 @@ export async function NearbyBuoysSlot({ lat, lon }: NearbyBuoysSlotProps) {
           <li key={buoy.id}>
             <Link
               href={stationPath(buoy.slug)}
+              prefetch={false}
               className="flex justify-between gap-3 border-b border-dashed border-[#11100D]/30 py-2 hover:text-[#AA4918]"
             >
               <span className="font-semibold">{buoy.name}</span>

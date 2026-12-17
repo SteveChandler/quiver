@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
 import { processImport, type ProcessImportResult } from "@/lib/sessions/imports/process-import";
 import { enqueueNotification } from "@/lib/notifications/enqueue";
 import { parseQuiverWatch } from "@/lib/sessions/tracks/parse-quiver-watch";
@@ -207,6 +208,20 @@ async function enqueueWatchImportNotification(
   }
 }
 
+// A failed watch import sends the user no notification, so each failure must reach ops.
+function alertFailedWatchImport(upload: Upload, importId: string, code: TrackFileError["code"]): void {
+  try {
+    const header = z.object({ appVersion: z.string() }).safeParse(upload.header);
+    Sentry.captureMessage("Watch import failed", {
+      level: "error", tags: { component: "watch-upload" },
+      extra: { importId, surfId: upload.id, code, appVersion: header.success ? header.data.appVersion : null },
+      fingerprint: ["watch-import-failed", code],
+    });
+  } catch (error) {
+    console.warn("[watch-upload] failed-import alert failed", { importId, error });
+  }
+}
+
 async function processWatchImport(ctx: WatchContext, upload: Upload, importId: string): Promise<Response> {
   let response: Response;
   try {
@@ -215,6 +230,7 @@ async function processWatchImport(ctx: WatchContext, upload: Upload, importId: s
     await enqueueWatchImportNotification(ctx, upload, importId, result);
   } catch (error) {
     if (!(error instanceof TrackFileError)) throw error;
+    alertFailedWatchImport(upload, importId, error.code);
     response = createSuccessResponse({ status: WATCH_CONTRACT.failedUploadStatus, sessionId: null });
   }
   await cleanChunks(ctx, upload);

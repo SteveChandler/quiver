@@ -8,6 +8,7 @@ import { OrbitAnimation } from "./orbit-animation";
 import { AuthMethodPicker } from "./auth-method-picker";
 import { Button } from "@/components/ui/button";
 import { NativeAppFunnelCta } from "@/components/app-store/native-app-funnel-cta";
+import { isAndroidPlayHandoffEnabled } from "@/lib/flags/android-play-handoff";
 import {
   getFirstTouchPlatform,
   type FirstTouchPlatform,
@@ -177,7 +178,11 @@ export function WelcomeScreen() {
                   placement="below-auth"
                   className="mt-1 inline-flex w-full items-center justify-center text-sm font-medium text-blue-200/80 underline underline-offset-4 hover:text-white"
                   iosLabel="Prefer the app? Get it on the App Store"
-                  androidLabel="On Android? Join the beta"
+                  androidLabel={
+                    isAndroidPlayHandoffEnabled()
+                      ? "On Android? Get it on Google Play"
+                      : "On Android? Join the beta"
+                  }
                 />
               )}
             </motion.div>

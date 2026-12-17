@@ -6,12 +6,9 @@ import {
   toForecastForScoring,
   type ForecastForScoring,
   type ConditionScore,
-  type OptimalWindow,
   type MatchQuality,
   type RecommendationLabel,
   type ConditionSubscores,
-  type WindowBoundaryReason,
-  type WindowCalculatorOptions,
   type BeachWithThresholds,
 } from '@/lib/scoring/types';
 import type { EnhancedForecastEntity } from '@/types/forecast';
@@ -283,44 +280,5 @@ describe('Type definitions', () => {
     expect(score.matchQuality).toBe('excellent');
     expect(score.character.category).toBe('medium-clean');
     expect(score.swellQualityBoost).toBe(0);
-  });
-
-  it('OptimalWindow interface is correctly shaped', () => {
-    const now = new Date();
-    const later = new Date(now.getTime() + 4 * 60 * 60 * 1000);
-
-    const window: OptimalWindow = {
-      start: now,
-      end: later,
-      startReason: {
-        time: now,
-        factor: 'tide',
-        description: 'Rising tide improves conditions',
-      },
-      endReason: {
-        time: later,
-        factor: 'wind',
-        description: 'Onshore wind picks up',
-      },
-      message: 'Best window is 6am to 10am',
-      peakTime: new Date(now.getTime() + 2 * 60 * 60 * 1000),
-    };
-
-    expect(window.start).toBeInstanceOf(Date);
-    expect(window.end).toBeInstanceOf(Date);
-    expect(window.startReason.factor).toBe('tide');
-    expect(window.endReason.factor).toBe('wind');
-  });
-
-  it('WindowCalculatorOptions interface is correctly shaped', () => {
-    const options: WindowCalculatorOptions = {
-      horizonHours: 12,
-      sunsetTime: new Date('2026-01-14T17:30:00Z'),
-      minScoreThreshold: 60,
-      minSessionHours: 1.5,
-    };
-
-    expect(options.horizonHours).toBe(12);
-    expect(options.minScoreThreshold).toBe(60);
   });
 });

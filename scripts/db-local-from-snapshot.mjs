@@ -55,8 +55,27 @@ const patch = (toml) => {
   // point the seed at the snapshots, schema first
   const seed = /(\[db\.seed\][\s\S]*?)^sql_paths\s*=\s*\[[^\]]*\]/m;
   if (!seed.test(out)) throw new Error("could not find [db.seed] sql_paths in config.toml");
-  out = out.replace(seed, `$1sql_paths = ["./snapshots/schema.sql", "./snapshots/local-postgis.sql", "./snapshots/storage-policies.sql", "./snapshots/catalog.sql"]`);
+  out = out.replace(seed, `$1sql_paths = ["./snapshots/schema.sql", "./snapshots/local-postgis.sql", "./snapshots/catalog.sql"]`);
   return out;
+};
+
+// The seed runs as postgres, which does not own storage.objects in current
+// Supabase images, so the storage policies go in as supabase_admin after start.
+const applyStoragePolicies = () => {
+  const projectId = original.match(/^project_id\s*=\s*"([^"]+)"/m)?.[1];
+  if (!projectId) throw new Error("could not find project_id in config.toml");
+  execFileSync(
+    "docker",
+    [
+      "exec", "-i",
+      "-e", "PGPASSWORD=postgres",
+      "-e", "PGOPTIONS=-c client_min_messages=warning",
+      `supabase_db_${projectId}`,
+      "psql", "-h", "127.0.0.1", "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q",
+    ],
+    { input: readFileSync(STORAGE), stdio: ["pipe", "inherit", "inherit"] },
+  );
+  console.log("storage policies applied");
 };
 
 const run = (args) =>
@@ -68,6 +87,7 @@ try {
 
   try { run(["stop", "--no-backup"]); } catch { /* not running is fine */ }
   run(["start"]);
+  applyStoragePolicies();
 
   restore();
   console.log("\nLocal Supabase is up, built from the snapshot.");

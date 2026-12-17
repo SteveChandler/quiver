@@ -12,7 +12,7 @@ import {
 const BULK_WATER_QUALITY_TIMEOUT_MS = 2_500;
 const BULK_CANDIDATE_DURATION_MS = 3 * 60 * 60 * 1000;
 
-export type BulkWaterQuality = Record<string, SurfCallWaterQuality>;
+type BulkWaterQuality = Record<string, SurfCallWaterQuality>;
 
 interface ResolveBulkWaterQualityOptions {
   client?: WaterQualityHoldClient;

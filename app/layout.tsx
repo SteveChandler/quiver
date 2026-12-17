@@ -13,6 +13,7 @@ import { SEO_CONFIG } from "@/lib/constants/seo";
 import { Providers } from "@/components/providers";
 import { SiteFooter } from "@/components/shared/site-footer";
 import { HideOnRoutes } from "@/components/hide-on-routes";
+import { GuestHomeFooterGate } from "@/components/landing-page/v2/guest-home-footer-gate";
 import { buildRootStructuredDataGraph } from "@/lib/seo/root-structured-data";
 import { buildIosSmartAppBannerContent } from "@/lib/constants/app-store";
 
@@ -316,8 +317,10 @@ export default function RootLayout({
         <Providers>{children}</Providers>
 
         {/* HideOnRoutes client gate handles footer visibility via useRoutePathname() */}
-        <HideOnRoutes exact={["/"]} prefixes={hideFooterPrefixes}>
-          <SiteFooter />
+        <HideOnRoutes prefixes={hideFooterPrefixes}>
+          <GuestHomeFooterGate>
+            <SiteFooter />
+          </GuestHomeFooterGate>
         </HideOnRoutes>
       </body>
     </html>

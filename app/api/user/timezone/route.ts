@@ -9,6 +9,7 @@ import {
   withRateLimit,
   type AuthenticatedContext,
 } from "@/lib/middleware/api-wrappers";
+import { privateNoStore } from "@/lib/middleware/api-wrappers/cache-wrappers";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { normalizeIanaTimezone } from "@/lib/utils/iana-timezone";
 
@@ -21,11 +22,6 @@ const TimezoneSchema = z.object({
     .refine((value) => value.length >= 1 && value.length <= 100)
     .refine((value) => normalizeIanaTimezone(value) !== null),
 });
-
-function privateNoStore(response: NextResponse): NextResponse {
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
-}
 
 async function postTimezone(
   request: NextRequest,

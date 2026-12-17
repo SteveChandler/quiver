@@ -186,11 +186,11 @@ interface BeachLocationRow {
  * selection the city hub uses. find_cities_by_pattern compares names, so it
  * misses cities whose ʻokina slugifies to a hyphen ("Kaʻaʻawa" -> "ka-a-awa").
  */
-async function findCityBySlugEquality(
+async function findCityMatchBySlugEquality(
   supabase: ReturnType<typeof createPublicReadClient>,
   cityPattern: string,
   stateFilter: string | null
-): Promise<CityMetadata | null> {
+): Promise<BeachLocationRow | null> {
   const { data: locations, error } = await supabase.rpc("get_all_beach_locations");
 
   if (error) {
@@ -204,13 +204,7 @@ async function findCityBySlugEquality(
     return isValidStateSlug(loc.state.toLowerCase());
   });
 
-  if (matches.length !== 1) {
-    return null;
-  }
-
-  const { city, state } = matches[0];
-  const metadataResult = await getCityMetadata(city, state);
-  return metadataResult.success && metadataResult.data ? metadataResult.data : null;
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /**
@@ -223,7 +217,7 @@ async function findCityBySlugEquality(
 export async function findCityBySlug(
   slug: string
 ): Promise<ServerActionResponse<CityMetadata | null>> {
-  return withServerAction(async () => {
+  const match = await withServerAction(async () => {
     const supabase = createPublicReadClient();
     const { cityPattern, stateFilter } = resolveCityFromSlug(slug);
 
@@ -241,7 +235,7 @@ export async function findCityBySlug(
     }
 
     if (!matches || matches.length === 0) {
-      return findCityBySlugEquality(supabase, cityPattern, stateFilter);
+      return findCityMatchBySlugEquality(supabase, cityPattern, stateFilter);
     }
 
     // Filter to cities with at least 1 beach (RPC returns beach_count)
@@ -250,7 +244,7 @@ export async function findCityBySlug(
     );
 
     if (validCities.length === 0) {
-      return findCityBySlugEquality(supabase, cityPattern, stateFilter);
+      return findCityMatchBySlugEquality(supabase, cityPattern, stateFilter);
     }
 
     // Handle multiple matches by preferring exact matches
@@ -262,9 +256,7 @@ export async function findCityBySlug(
 
       // If exactly one exact match, use it (even without state filter)
       if (exactMatches.length === 1) {
-        const { city, state } = exactMatches[0];
-        const metadataResult = await getCityMetadata(city, state);
-        return metadataResult.success && metadataResult.data ? metadataResult.data : null;
+        return exactMatches[0];
       }
 
       // If no state filter and multiple (or zero) exact matches, ambiguous
@@ -279,15 +271,12 @@ export async function findCityBySlug(
     }
 
     // Use first valid city (or only match with state filter)
-    const { city, state } = validCities[0];
-
-    // Get full metadata using existing function
-    const metadataResult = await getCityMetadata(city, state);
-    if (!metadataResult.success || !metadataResult.data) {
-      return null;
-    }
-    return metadataResult.data;
+    return validCities[0];
   });
+
+  if (!match.success) return { success: false, error: match.error };
+  if (!match.data) return { success: true, data: null };
+  return getCityMetadata(match.data.city, match.data.state);
 }
 
 /**

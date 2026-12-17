@@ -194,13 +194,14 @@ function ForecastDayTable({
   const getWeatherIcon = (condition: string | null | undefined) => {
     if (!condition) return "—";
     const lower = condition.toLowerCase();
-    if (lower.includes("sunny") || lower.includes("clear")) return "☀️";
+    // Rain and fog first: a label can carry sky words too ("Cloudy, Patchy Fog").
+    if (lower.includes("storm") || lower.includes("thunder")) return "⛈️";
+    if (lower.includes("rain") || lower.includes("shower") || lower.includes("drizzle")) return "🌧️";
+    if (lower.includes("fog") || lower.includes("mist")) return "🌫️";
     if (lower.includes("partly cloudy") || lower.includes("scattered"))
       return "⛅";
+    if (lower.includes("sunny") || lower.includes("clear")) return "☀️";
     if (lower.includes("cloudy") || lower.includes("overcast")) return "☁️";
-    if (lower.includes("rain") || lower.includes("shower")) return "🌧️";
-    if (lower.includes("storm") || lower.includes("thunder")) return "⛈️";
-    if (lower.includes("fog") || lower.includes("mist")) return "🌫️";
     if (lower.includes("wind")) return "💨";
     return "🌤️";
   };

@@ -14,6 +14,8 @@ import type {
   MapCameraCommand,
   MapCameraOwner,
 } from "@/components/map/map-camera-command";
+import type { MapGlobeMode } from "@/components/map/map-globe-intro";
+import type { RegionDot } from "@/components/map/map-marker-builder";
 
 const DEFAULT_MAP_CENTER = { lat: 32.7702, lon: -117.2525 } as const;
 
@@ -64,6 +66,8 @@ interface MapContentProps {
     action: "pan" | "zoom" | "rotate";
     center: { lat: number; lon: number };
     phase: "start" | "end";
+    /** Camera zoom at the end of the gesture (end phase only). */
+    zoom?: number;
   }) => void;
   autoNavigateOnMarkerClick?: boolean;
   showSwellField?: boolean;
@@ -77,6 +81,10 @@ interface MapContentProps {
   swellTimelineMode?: "legacy" | "hourly" | "expandable-hourly";
   viewTimezone?: string;
   timelineFocusBeachId?: string | null;
+  globeMode?: MapGlobeMode;
+  /** map_globe_intro region dots; undefined when the flag is off. */
+  regionDots?: RegionDot[] | null;
+  onRegionSelect?: (region: RegionDot, diveCenter: { lat: number; lon: number }) => void;
 }
 
 const InteractiveMap = dynamic(
@@ -99,6 +107,7 @@ export function MapContent({
   customSpots,
   searchQuery,
   regionViewport,
+  cameraOwner,
   cameraCommand,
   onGetUserLocation,
   onUseDefaultLocation,
@@ -120,6 +129,9 @@ export function MapContent({
   swellTimelineMode = "legacy",
   viewTimezone,
   timelineFocusBeachId,
+  globeMode = "off",
+  regionDots,
+  onRegionSelect,
 }: MapContentProps) {
   const mapCenterState = useMemo(() => {
     if (
@@ -307,6 +319,16 @@ export function MapContent({
             swellTimelineMode={swellTimelineMode}
             viewTimezone={viewTimezone}
             timelineFocusBeachId={timelineFocusBeachId}
+            globeProjection={globeMode !== "off"}
+            verdictDotMarkers={globeMode !== "off"}
+            // Any explicit command or user camera move ends the opening.
+            globeIntro={
+              (globeMode === "intro" || globeMode === "intro-still") &&
+              cameraOwner === "initial"
+            }
+            globeIntroTurn={globeMode === "intro"}
+            regionDots={globeMode === "off" ? undefined : regionDots ?? null}
+            onRegionSelect={onRegionSelect}
             className="absolute inset-0 z-0 w-full h-full"
           />
         </DataErrorBoundary>

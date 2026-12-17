@@ -13,6 +13,7 @@ import {
   type WeekendScoutResultV1,
 } from '@/lib/services/discovery/weekend-scout-contract';
 import { calculateDistancePenalty } from '@/lib/services/discovery/distance-friction';
+import { localDate } from '@/lib/services/discovery/local-date';
 import {
   generateWeekScoutRankingForDays,
   type WeekScoutDaysRequest,
@@ -214,19 +215,6 @@ function defaultDependencies(now: Date): WeekendScoutDependencies {
     buildCandidatePool: (userId, options) => buildWeekendScoutCandidatePool(userId, options),
     generateForecast: (userId, request) => generateWeekScoutRankingForDays(userId, request),
   };
-}
-
-function localDate(now: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  const value = (type: Intl.DateTimeFormatPartTypes): string => (
-    parts.find((part) => part.type === type)?.value ?? ''
-  );
-  return `${value('year')}-${value('month')}-${value('day')}`;
 }
 
 function resolveMaxDriveMinutes(configuredMinutes: number | null): number {

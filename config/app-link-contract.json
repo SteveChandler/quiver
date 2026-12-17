@@ -6,7 +6,7 @@
     { "path": "/beach", "match": "prefix" },
     { "path": "/sessions", "match": "prefix" },
     { "path": "/profile", "match": "prefix" },
-    { "path": "/p", "match": "prefix" },
+    { "path": "/p", "match": "subpaths" },
     { "path": "/auth", "match": "prefix" },
     { "path": "/settings", "match": "exact" },
     { "path": "/map", "match": "exact" },

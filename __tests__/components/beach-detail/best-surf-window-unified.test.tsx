@@ -2,22 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { BestSurfWindow } from '@/components/beach-detail/best-surf-window';
 import type { SurfCallResult } from '@/lib/utils/surf-call-logic';
 
-// Mock the data fetcher and related hooks
-jest.mock('@/hooks/use-data-fetcher', () => ({
-  useDataFetcher: jest.fn(() => ({
-    data: null,
-    loading: false,
-    error: null,
-  })),
-}));
-
-jest.mock('@/hooks/use-magic-hour', () => ({
-  useMagicHour: jest.fn(() => ({
-    magicHour: null,
-    isLoading: false,
-  })),
-}));
-
 jest.mock('next/navigation', () => ({
   usePathname: jest.fn(() => '/ca/san-diego/ocean-beach'),
 }));
@@ -220,8 +204,8 @@ describe('BestSurfWindow - Unified Card Integration', () => {
     });
   });
 
-  describe('when surfCall is null/undefined (legacy fallback)', () => {
-    it('should render without crashing when surfCall is null', () => {
+  describe('when surfCall is null or undefined', () => {
+    it('renders nothing when surfCall is null', () => {
       const { container } = render(
         <BestSurfWindow
           beachId={mockBeachId}
@@ -231,11 +215,10 @@ describe('BestSurfWindow - Unified Card Integration', () => {
         />
       );
 
-      // Just verify it renders something (legacy behavior)
-      expect(container).toBeInTheDocument();
+      expect(container).toBeEmptyDOMElement();
     });
 
-    it('should render without crashing when surfCall is undefined', () => {
+    it('renders nothing when surfCall is undefined', () => {
       const { container } = render(
         <BestSurfWindow
           beachId={mockBeachId}
@@ -244,8 +227,7 @@ describe('BestSurfWindow - Unified Card Integration', () => {
         />
       );
 
-      // Just verify it renders something (legacy behavior)
-      expect(container).toBeInTheDocument();
+      expect(container).toBeEmptyDOMElement();
     });
   });
 });

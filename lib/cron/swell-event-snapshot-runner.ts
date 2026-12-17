@@ -6,6 +6,7 @@ import {
   SWELL_EVENT_KEY_REUSE_DAYS,
   SWELL_EVENT_THRESHOLDS,
   SWELL_OUTLOOK_PULSE_DETECTOR_VERSION,
+  SWELL_STORM_EVENT_DETECTOR_VERSION,
   detectBeachSwellEvents,
   detectBeachSwellPulses,
   detectSwellCrossing,
@@ -24,6 +25,7 @@ import {
   type SwellEventSnapshotRow,
 } from "@/lib/alerts/swell-events";
 import { readAllPages } from "@/lib/alerts/swell-events/paging";
+import { isSwellStormSnapshotsEnabled } from "@/lib/flags/swell-storm-snapshots";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { getStalenessDetails } from "@/lib/utils/forecast-service-utils";
 import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
@@ -82,6 +84,8 @@ export interface SwellEventSnapshotRunDependencies {
   ) => Promise<Map<string, SwellEventForecastRow[]>>;
   loadSnapshots: (beachIds: string[], since: Date) => Promise<SwellEventSnapshot[]>;
   loadPulseSnapshots?: (beachIds: string[], since: Date) => Promise<SwellEventSnapshot[]>;
+  /** Storm-class history for key reuse; without it no storm rows are written. */
+  loadStormSnapshots?: (beachIds: string[], since: Date) => Promise<SwellEventSnapshot[]>;
   writeSnapshots: (rows: SwellEventSnapshotRow[]) => Promise<number>;
   resolveOutcomes?: (now: Date) => Promise<number>;
   isStale?: (updatedAt: string, dataSource: string | null) => boolean;
@@ -100,6 +104,7 @@ interface SwellEventSnapshotRunSummary {
   snapshotsWritten: number;
   pulsesDetected: number;
   pulseSnapshotsWritten: number;
+  stormsDetected: number;
   outcomesResolved: number;
   durationMs: number;
 }
@@ -138,6 +143,9 @@ function defaultDependencies(client: SupabaseClient<Database>): SwellEventSnapsh
     loadSnapshots: (beachIds, since) => loadRecentSwellSnapshots(client, beachIds, since),
     loadPulseSnapshots: (beachIds, since) => (
       loadRecentSwellSnapshots(client, beachIds, since, SWELL_OUTLOOK_PULSE_DETECTOR_VERSION)
+    ),
+    loadStormSnapshots: (beachIds, since) => (
+      loadRecentSwellSnapshots(client, beachIds, since, SWELL_STORM_EVENT_DETECTOR_VERSION)
     ),
     writeSnapshots: (rows) => upsertSwellEventSnapshots(client, rows),
     resolveOutcomes: async (now: Date): Promise<number> => {
@@ -180,6 +188,7 @@ export async function runSwellEventSnapshotCron(args: {
     snapshotsWritten: 0,
     pulsesDetected: 0,
     pulseSnapshotsWritten: 0,
+    stormsDetected: 0,
     outcomesResolved: 0,
     durationMs: 0,
   };
@@ -204,19 +213,29 @@ export async function runSwellEventSnapshotCron(args: {
   const to = new Date(args.now.getTime() + (SWELL_EVENT_THRESHOLDS.maxHorizonDays + 1) * DAY_MS);
   const since = new Date(args.now.getTime() - SWELL_EVENT_KEY_REUSE_DAYS * DAY_MS);
   const pulseCandidates: PulseRegionCandidate[] = [];
+  const loadStormSnapshots = isSwellStormSnapshotsEnabled() ? deps.loadStormSnapshots : undefined;
 
   const processChunk = async (chunk: SnapshotBeach[]): Promise<void> => {
     const ids = chunk.map((beach) => beach.id);
     try {
       // Key reuse needs the earlier snapshots; without them, writing fresh
       // natural keys would fork an event's identity, so the chunk is skipped.
-      const [forecasts, snapshots, pulseSnapshots] = await Promise.all([
+      const [forecasts, snapshots, pulseSnapshots, stormSnapshots] = await Promise.all([
         deps.loadForecasts(ids, from, to),
         deps.loadSnapshots(ids, since),
         deps.loadPulseSnapshots ? deps.loadPulseSnapshots(ids, since).catch((error: unknown) => {
           // Missing pulse history must not fork pulse keys or stop notable snapshots.
           summary.chunksFailed += 1;
           console.warn("[swell-event-snapshots] pulse history failed", {
+            beachIds: ids,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return null;
+        }) : Promise.resolve(null),
+        loadStormSnapshots ? loadStormSnapshots(ids, since).catch((error: unknown) => {
+          // Missing storm history must not fork storm keys or stop swell snapshots.
+          summary.chunksFailed += 1;
+          console.warn("[swell-event-snapshots] storm history failed", {
             beachIds: ids,
             error: error instanceof Error ? error.message : String(error),
           });
@@ -234,12 +253,14 @@ export async function runSwellEventSnapshotCron(args: {
         try {
           const swellBeach = toSwellEventBeach(beach);
           const timezone = resolveBeachTimezone(beach.timezone);
-          const detected = detectBeachSwellEvents({
+          // The storm pass adds storm events and leaves the swell events as they are (detectBeachSwellEvents).
+          const all = detectBeachSwellEvents({
             beach: swellBeach,
             forecasts: beachForecasts,
             now: args.now,
             timezone,
-          });
+          }, { stormClass: stormSnapshots !== null });
+          const detected = all.filter((event) => event.kind !== "storm");
           const resolved = resolveEventKeys(
             detected,
             snapshots.filter((snapshot) => snapshot.beachId === beach.id),
@@ -251,6 +272,14 @@ export async function runSwellEventSnapshotCron(args: {
             args.now,
             detectSwellCrossing({ beach: swellBeach, forecasts: beachForecasts, main: event, timezone }),
           )));
+          if (stormSnapshots !== null) {
+            const storms = resolveEventKeys(
+              all.filter((event) => event.kind === "storm"),
+              stormSnapshots.filter((snapshot) => snapshot.beachId === beach.id),
+            ).filter((event) => isSwellEventCurrent(event, args.now));
+            summary.stormsDetected += storms.length;
+            rows.push(...storms.map((event) => toSwellEventSnapshotRow(event, args.now, null, SWELL_STORM_EVENT_DETECTOR_VERSION)));
+          }
           if (pulseSnapshots !== null) {
             const pulses = resolveEventKeys(
               detectBeachSwellPulses({ beach: swellBeach, forecasts: beachForecasts, now: args.now, timezone }),

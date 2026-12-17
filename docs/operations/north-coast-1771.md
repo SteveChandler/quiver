@@ -1,0 +1,27 @@
+# North Coast catalog release · #1771
+
+The migration adds six public beaches for search and logging. It updates only the name of Samoa Dunes Surf Area to **North Jetty (Samoa Dunes Surf Area)**. The ID, slug, ocean pin, access warning, session and forecast links remain in place. The [BLM warning](https://www.blm.gov/visit/samoa-dunes) applies to the structure. Clam Beach and College Cove remain outside this change.
+
+## Pin and forecast review on December 11, 2026
+
+The migration contains the field sources, map frames, coordinates, NOAA links, tide station candidates and NWS point URLs. Each pin represents a stretch of surf, not a fixed takeoff. Inspect the center of each Esri frame. The table lists the grid 5 km west of the pin and the tide station used by Quiver. Zone checks use a point 0.005° east of the surf pin because the pin returns a marine zone. All six use Pacific time.
+
+| Beach and locality | Section and access | NWS grid / land zone | CO-OPS | Exposure and limits |
+|---|---|---|---|---|
+| Virgin Creek Beach · Fort Bragg | [North of the creek rocks](https://visitfortbraggca.com/category/beaches/), marked trail | EKA 60,47 / CAZ109 | 9417426 | [West swell and ESE wind](https://www.surf-forecast.com/breaks/Virgin-Creek). Rip and rock exposure. |
+| Pudding Creek Beach · Fort Bragg | [Pocket west of the trestle](https://visitfortbraggca.com/pudding-creek-beach/) | EKA 59,46 / CAZ109 | 9417426 | Watch the creek mouth and rock edges. Skill and directional optimum unknown. |
+| Caspar Beach · Caspar | [Inside the cove](https://www.parks.ca.gov/?page_id=445), off the sand | EKA 58,42 / CAZ109 | 9417426 | The headlands block part of the swell. Hold terrain scoring. No validated skill floor. |
+| Ward Avenue Beach · Cleone | [West of Ward Avenue access](https://californiacoastaltrail.org/info-point/ward-ave-beach-access-at-mackerricher-state-park/) | EKA 60,48 / CAZ109 | 9417426 | [West swell and ESE wind](https://www.surf-forecast.com/breaks/Ward-Avenue). Exposed sand and rocks. |
+| Samoa Beach – Power Poles · Samoa Peninsula | [Ocean side of the Power Poles access](https://humboldtgov.org/DocumentCenter/View/71172/49-Land-Use-and-Planning-PDF#page=1) | EKA 60,109 / CAZ103 | 9418817 | The low barrier separates the surf from the bay. The DEM overstates easterly access. Hold terrain scoring. Skill and preferred window unknown. |
+| Mad River Beach · Arcata | [Off the county park path](https://humboldtgov.org/Facilities/Facility/Details/Mad-River-8), south of the river mouth | EKA 62,114 / CAZ103 | 9419059 | [NW swell, east wind, rising toward high](https://www.surf-forecast.com/breaks/Mad-River-Beach). Trinidad Harbor is an open-coast reference. |
+
+The three intermediate skill entries are provisional editorial assessments based on exposure and hazards. The swell widths and aspects are estimates from coastline geometry. No numeric tide range has been validated. The station predictions use MLLW. The stations provide regional context only. Check the deployed forecast source per beach. Verify the tide turns against NOAA and the first 48 hours of wave, period, wind and tide before promotion.
+
+All six Open-Meteo responses included 48 hourly wave heights, directions and periods. Adjacent beaches can share an offshore cell. The terrain calculation uses the repository's AWS Terrarium loader and 72 bearings for each array. It measures land blocking. It cannot resolve underwater sandbars or establish shoaling. Leave empirical shoaling null. No licensed hero or rights-cleared camera was verified. Use the existing fallback. Do not publish the map frames as beach photos. Keep recommendations and SEO disabled pending local guidance, forecast and media review.
+
+## Release and rollback
+
+1. Apply the exact reviewed migration only after a verified backup and plan approval. Check the six IDs, aliases, slugs, nearby coordinates including retired rows, and the migration ledger. Pause on any conflict. Run the file twice locally and verify that the second run inserts zero beaches and zero sources. The transaction asserts counts and the existing safety warning.
+2. Validate the production ledger entry and SQL hash. Join the six IDs to beach_sources, confirm open_meteo on all six, both 72-bin arrays per beach, four enabled terrain records, zero photos or cameras at seed time and both promotion flags off. Confirm the original Samoa ID and the two existing recommendation holds. Allow the normal refresh to populate each forecast. Release web and compatible native builds through their normal approvals.
+3. Search Fort Bragg, Eureka, Samoa, North Jetty and each qualified variation. Verify city labels and saved IDs. Bare North Jetty also returns Coronado and Venice. Reopen a logged session on a local test account. Check for observed zero-result searches during the first 14 days. An empty or unmeasurable sample has no verdict. Keep raw search text out of analytics.
+4. If a check fails before commit, roll back the transaction. After commit, revert the two search changes and use a separately reviewed corrective migration. Restore the previous Samoa name only on ID `cb488223-4397-415c-a4f4-cdf3845dc241` with the expected new label. Check all six IDs for references first. If needed, retire only the six new IDs with the existing soft-delete procedure. Preserve dependent records and migration history. Recheck search, logs and the warning. Do not delete user data.

@@ -121,7 +121,7 @@ const APP_SCREENS = [
   },
   {
     src: "/images/app-screenshots/native-features/explore-beaches.png",
-    alt: "Quiver explore screen showing 300 beaches and saved beach cards.",
+    alt: "Quiver explore screen with beach search, filter chips, and best-conditions beach cards.",
     label: "Explore",
   },
   {
@@ -170,6 +170,7 @@ export default function FeaturesPage(): ReactElement {
                   source="features-hero-android-waitlist"
                   surface="features-page"
                   placement="hero_secondary"
+                  publicPlayHandoff
                   className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-[#11100D] bg-[#FBF6E8] px-5 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5"
                 >
                   Get the Android beta
@@ -229,7 +230,7 @@ export default function FeaturesPage(): ReactElement {
                 id="loop-heading"
                 className="max-w-3xl font-display text-3xl font-black uppercase leading-none text-[#11100D] sm:text-4xl"
               >
-                Every session you log dials in the next call.
+                Log sessions free. Pro uses them to personalize your forecast.
               </h2>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#11100D]/74 sm:text-lg">
                 Every surf app can show the ocean model. Quiver closes the loop:
@@ -371,6 +372,7 @@ export default function FeaturesPage(): ReactElement {
                   source="features-final-android-waitlist"
                   surface="features-page"
                   placement="final_secondary"
+                  publicPlayHandoff
                   className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-[#11100D] bg-[#FBF6E8] px-5 py-2 font-semibold text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5"
                 >
                   Get the Android beta

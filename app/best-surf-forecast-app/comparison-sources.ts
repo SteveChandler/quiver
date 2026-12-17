@@ -1,4 +1,4 @@
-import { IOS_APP_STORE_WEB_REDIRECT_PATH } from "@/lib/constants/app-store";
+import { IOS_APP_STORE_URL } from "@/lib/constants/app-store";
 
 export interface ComparisonSourceLink {
   label: string;
@@ -9,7 +9,7 @@ export interface ComparisonSourceLink {
 }
 
 export const COMPARISON_SOURCE_REVIEW = {
-  lastVerified: "2026-10-11",
+  lastVerified: "2026-12-09",
   reviewedBy: "Quiver editorial team",
   // Pricing and product features change often enough to warrant review every two months.
   freshnessThresholdDays: 60,
@@ -20,12 +20,7 @@ export const COMPARISON_SOURCE_REVIEW = {
 export const COMPARISON_SOURCE_LINKS: readonly ComparisonSourceLink[] = [
   {
     label: "Quiver App Store listing",
-    href: `${IOS_APP_STORE_WEB_REDIRECT_PATH}&source=best_surf_forecast_app&surface=comparison&placement=source_link`,
-    installCta: {
-      source: "best_surf_forecast_app",
-      surface: "comparison",
-      placement: "source_link",
-    },
+    href: IOS_APP_STORE_URL,
     note:
       "Quiver iPhone listing: free download; Pro in-app purchases $4.99 monthly, $39.99 annual, and $119.99 lifetime. Pro features include similarity alerts, board recommendations, and offline mode.",
   },

@@ -39,10 +39,5 @@ export {
 } from './trend-detector';
 
 // Dominant partition picker (shared by forecast-builder + scoring snapshot)
-export type {
-  SwellPartition,
-  SwellPartitions,
-
-
-} from './dominant-swell';
-export { pickDominantSwell,  } from './dominant-swell';
+export type { SwellPartition, SwellPartitions } from './dominant-swell';
+export { pickDominantSwell, rowSwellPartitions } from './dominant-swell';

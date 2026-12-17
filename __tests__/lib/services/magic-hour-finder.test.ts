@@ -558,3 +558,176 @@ describe('Magic Hour unknown wind is neutral', () => {
     expect(onshore.confidence).toBeCloseTo(0.4 * 0.5 + 0.35 * 0.1 + 0.25, 10);
   });
 });
+
+// Public best-time pages (quiver#1590): the window must sit in usable light on
+// the beach-local day searched, and its labels must read in the beach zone.
+// Jest pins TZ=UTC, so a label built without the beach zone shows UTC hours.
+describe('findMagicHour with a usable-light rule', () => {
+  const PT = 'America/Los_Angeles';
+  const beach: BeachMetadata = {
+    id: 'westport',
+    name: 'Westport',
+    slug: 'westport',
+    skill_level: null,
+    swell_window_center_deg: 270,
+    swell_window_halfwidth_deg: 45,
+    wind_offshore_deg: 90,
+    wind_offshore_tol_deg: 20,
+    preferred_tide_ft_min: 2,
+    preferred_tide_ft_max: 4,
+    timezone: PT,
+  };
+  // Nov 30 2026 PST: sunrise 7:40 AM, sunset 4:30 PM -> usable light 7:10 AM-4:50 PM.
+  const sunTimes = {
+    sunrises: [new Date('2026-11-30T15:40:00Z'), new Date('2026-12-01T15:41:00Z')],
+    sunsets: [new Date('2026-12-01T00:30:00Z'), new Date('2026-12-02T00:30:00Z')],
+  };
+  // Rest of beach-local Nov 30.
+  const searchEnd = new Date('2026-12-01T08:00:00Z');
+  const row = (forecastAt: string, tide: string) => ({
+    id: forecastAt,
+    beach_id: beach.id,
+    forecast_at: forecastAt,
+    forecast_date: forecastAt.slice(0, 10),
+    forecast_time: forecastAt.slice(11, 19),
+    wave_height: '4',
+    wave_period: '12',
+    wave_direction: 'W',
+    wind_direction_deg: 90,
+    wind_speed: '10',
+    tide_height: tide,
+    created_at: forecastAt,
+    updated_at: forecastAt,
+  });
+
+  it('labels the window in the beach zone, not the process zone', () => {
+    const result = findMagicHour([row('2026-11-30T20:30:00Z', '3.0')], beach, {
+      targetDate: new Date('2026-11-30T16:00:00Z'),
+      searchEnd,
+      usableLight: { timezone: PT, sunTimes },
+    });
+
+    expect(result.found).toBe(true);
+    expect(result.windowStart).toBe('12:00 PM');
+    expect(result.windowEnd).toBe('1:00 PM');
+    expect(result.windowStartAt?.toISOString()).toBe('2026-11-30T20:00:00.000Z');
+    expect(result.windowEndAt?.toISOString()).toBe('2026-11-30T21:00:00.000Z');
+  });
+
+  it('picks a weaker lit slot over a stronger slot after last light', () => {
+    const result = findMagicHour(
+      [
+        row('2026-11-30T22:00:00Z', '1.5'), // 2 PM PST, weak tide
+        row('2026-12-01T02:00:00Z', '3.0'), // 6 PM PST, perfect but dark
+      ],
+      beach,
+      { targetDate: new Date('2026-11-30T16:00:00Z'), searchEnd, usableLight: { timezone: PT, sunTimes } },
+    );
+
+    expect(result.peakTime?.toISOString()).toBe('2026-11-30T22:00:00.000Z');
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('1:30 PM-2:30 PM');
+  });
+
+  it('clips a window that straddles last light to the cutoff', () => {
+    const result = findMagicHour([row('2026-12-01T00:30:00Z', '3.0')], beach, {
+      targetDate: new Date('2026-11-30T16:00:00Z'),
+      searchEnd,
+      usableLight: { timezone: PT, sunTimes },
+    });
+
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('4:00 PM-4:50 PM');
+    expect(result.windowEndAt?.toISOString()).toBe('2026-12-01T00:50:00.000Z');
+  });
+
+  it('keeps a stronger slot on the next local day out of today', () => {
+    const result = findMagicHour(
+      [
+        row('2026-11-30T21:00:00Z', '1.5'), // 1 PM PST today, weak
+        row('2026-12-01T18:00:00Z', '3.0'), // 10 AM PST tomorrow, perfect
+      ],
+      beach,
+      { targetDate: new Date('2026-11-30T17:00:00Z'), searchEnd, usableLight: { timezone: PT, sunTimes } },
+    );
+
+    expect(result.peakTime?.toISOString()).toBe('2026-11-30T21:00:00.000Z');
+  });
+
+  it('uses the 06:00-18:00 local fallback when sun data is missing', () => {
+    const result = findMagicHour(
+      [
+        row('2026-11-30T19:00:00Z', '1.5'), // 11 AM PST, weak
+        row('2026-12-01T01:45:00Z', '2.8'), // 5:45 PM PST, good
+        row('2026-12-01T02:30:00Z', '3.0'), // 6:30 PM PST, best but past 18:00
+      ],
+      beach,
+      { targetDate: new Date('2026-11-30T16:00:00Z'), searchEnd, usableLight: { timezone: PT } },
+    );
+
+    expect(result.peakTime?.toISOString()).toBe('2026-12-01T01:45:00.000Z');
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('5:15 PM-6:00 PM');
+  });
+
+  it('returns no window when every slot in the search is dark', () => {
+    const result = findMagicHour([row('2026-12-01T02:30:00Z', '3.0')], beach, {
+      targetDate: new Date('2026-11-30T16:00:00Z'),
+      searchEnd,
+      usableLight: { timezone: PT, sunTimes },
+    });
+
+    expect(result.found).toBe(false);
+    expect(result.windowStart).toBeNull();
+  });
+
+  it('applies the rule in Honolulu', () => {
+    const HST = 'Pacific/Honolulu';
+    const result = findMagicHour(
+      [
+        row('2026-12-01T03:00:00Z', '2.5'), // 5 PM HST Nov 30
+        row('2026-12-01T04:30:00Z', '3.0'), // 6:30 PM HST, dark
+      ],
+      { ...beach, timezone: HST },
+      {
+        targetDate: new Date('2026-11-30T20:00:00Z'),
+        searchEnd: new Date('2026-12-01T10:00:00Z'),
+        // Sunset 5:50 PM HST -> last light 6:10 PM.
+        usableLight: {
+          timezone: HST,
+          sunTimes: { sunrises: [new Date('2026-11-30T16:50:00Z')], sunsets: [new Date('2026-12-01T03:50:00Z')] },
+        },
+      },
+    );
+
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('4:30 PM-5:30 PM');
+  });
+
+  it('applies the rule in New York', () => {
+    const ET = 'America/New_York';
+    const result = findMagicHour(
+      [
+        row('2026-11-30T21:00:00Z', '2.5'), // 4 PM EST
+        row('2026-11-30T22:00:00Z', '3.0'), // 5 PM EST, dark
+      ],
+      { ...beach, timezone: ET },
+      {
+        targetDate: new Date('2026-11-30T14:00:00Z'),
+        searchEnd: new Date('2026-12-01T05:00:00Z'),
+        // Sunset 4:29 PM EST -> last light 4:49 PM.
+        usableLight: {
+          timezone: ET,
+          sunTimes: { sunrises: [new Date('2026-11-30T12:00:00Z')], sunsets: [new Date('2026-11-30T21:29:00Z')] },
+        },
+      },
+    );
+
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('3:30 PM-4:30 PM');
+  });
+
+  it('keeps the default labels and band when no light rule is given', () => {
+    const result = findMagicHour([row('2026-11-30T20:30:00Z', '3.0')], beach, {
+      targetDate: new Date('2026-11-30T16:00:00Z'),
+    });
+
+    expect(result.windowStart).toBe('8:00 PM');
+    expect(result).not.toHaveProperty('windowStartAt');
+  });
+});

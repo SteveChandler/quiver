@@ -92,6 +92,9 @@ export interface MagicHourResult {
   peakTime: Date | null;
   windowStart: string | null; // "8:30 AM"
   windowEnd: string | null; // "9:30 AM"
+  /** Window bounds as instants; set only when a usable-light rule clipped them. */
+  windowStartAt?: Date;
+  windowEndAt?: Date;
   /**
    * Condition match confidence (0-1 scale).
    * Measures how well conditions match beach preferences, NOT forecast data quality.

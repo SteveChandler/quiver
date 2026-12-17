@@ -37,6 +37,7 @@ jest.mock("next/server", () => ({ connection: () => mockConnection() }));
 
 const mockSelectBestWindow = jest.fn();
 jest.mock("@/lib/services/discovery/window-selector", () => ({
+  ...jest.requireActual("@/lib/services/discovery/window-selector"),
   selectBestWindow: (...args: unknown[]) => mockSelectBestWindow(...args),
 }));
 
@@ -417,6 +418,31 @@ describe("spot surf report service", () => {
     });
   });
 
+  it("checks the current conditions end while binding the public call to its raw window", async () => {
+    const start = "2024-01-15T18:00:00.000Z";
+    const end = "2024-01-15T20:00:00.000Z";
+    const displayEnd = "2024-01-15T21:00:00.000Z";
+    setupDatabase([start, displayEnd].map((forecast_at) => ({
+      ...forecast, id: forecast_at, forecast_at, forecast_time: forecast_at.slice(11, 16),
+      wind_speed: "4 mph", wind_direction: "E",
+    })));
+    mockSelectBestWindow.mockReturnValueOnce({
+      start: new Date(start), end: new Date(end), peakTime: new Date("2024-01-15T19:00:00Z"),
+      waveHeight: "4", score: 80, timezone: "America/Los_Angeles",
+    });
+    const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+    const result = await getSpotSurfReportPublic(beach);
+    expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith({
+      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: displayEnd }],
+      profileExperience: null,
+    });
+    expect(result?.report.bestWindowEnd).toBe(end);
+    // The ranked display keeps its band; the current conditions end is additive.
+    expect(result?.forecastContext).toMatchObject({
+      selectedWindowEnd: end, displayWindowEnd: end, currentConditionsEnd: displayEnd,
+    });
+  });
+
   it("blocks a matching event hold through the real evaluator and service adapter", async () => {
     setupDatabase();
     mockEvaluateMajorEventHoldCandidates.mockImplementationOnce(
@@ -488,6 +514,73 @@ describe("spot surf report service", () => {
       },
     });
     expect(result?.forecastContext).toBeNull();
+  });
+
+  it("builds the shared-cache report from the canonical beach, not the full row", async () => {
+    setupDatabase();
+    const { getSpotSurfReportPublicForSharedCache } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    await getSpotSurfReportPublicForSharedCache({ ...beach, description: "full row only" });
+
+    const selectedBeach = mockSelectBestWindow.mock.calls[0][0].beach;
+    expect(selectedBeach).not.toHaveProperty("description");
+    expect(selectedBeach).toHaveProperty("country", null);
+    expect(selectedBeach).toMatchObject({ id: beachId, max_wind_any_mph: 18 });
+  });
+
+  it("applies the major event hold to the shared-cache report", async () => {
+    setupDatabase();
+    mockEvaluateMajorEventHoldCandidates.mockImplementationOnce(
+      async ({ candidates }: { candidates: MajorEventHoldCandidate[] }) =>
+        candidates.map((candidate) => ({
+          candidateId: candidate.candidateId,
+          evaluation: evaluateMajorEventHold({
+            mode: "enforce",
+            resolutionState: "resolved",
+            cohort: "unknown",
+            candidate,
+            holdEpoch: "blocked-surf-call-test-epoch",
+            holds: [{
+              recordId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              holdId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              version: 1,
+              status: "active",
+              scopeBeachIds: [beachId],
+              validFrom: "2024-01-15T20:00:00.000Z",
+              validUntil: "2024-01-16T01:00:00.000Z",
+              affectedCohorts: ["unknown"],
+              action: "suppress_positive",
+              expiresAt: "2024-01-16T01:00:00.000Z",
+            }],
+          }),
+          recommendationAvailability: {
+            state: "none",
+            reasonCode: "major_event_hold",
+            expiresAt: "2024-01-16T01:00:00.000Z",
+            holdEpoch: "blocked-surf-call-test-epoch",
+          },
+        })),
+    );
+    const { getSpotSurfReportPublicForSharedCache } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    const result = await getSpotSurfReportPublicForSharedCache(beach);
+
+    expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledTimes(1);
+    expect(result.report).toMatchObject({
+      verdict: "NO",
+      bestWindowStart: null,
+      bestWindowEnd: null,
+      recommendationAvailability: {
+        state: "none",
+        reasonCode: "major_event_hold",
+        holdEpoch: "blocked-surf-call-test-epoch",
+      },
+    });
+    expect(result.forecastContext).toBeNull();
   });
 
   it("keeps today's physical hourly rows when the recommendation falls tomorrow", async () => {
@@ -631,6 +724,58 @@ describe("spot surf report service", () => {
       forecastContext: null,
       report: { recommendationAvailability: { state: "available" } },
     });
+  });
+
+  // Tomorrow row at 07:00 PST on 2024-01-16, beside today's 06:00 PST row.
+  const tomorrowRow: Partial<EnhancedForecastEntity> = {
+    ...forecast,
+    id: "forecast-2",
+    forecast_at: "2024-01-16T15:00Z",
+    forecast_date: "2024-01-16",
+    forecast_time: "15:00",
+  };
+
+  it("carries tomorrow's ask inputs from the same rows while the hero shows today", async () => {
+    setupDatabase([forecast, tomorrowRow]);
+    mockSelectBestWindow.mockImplementation(({ forecasts }: { forecasts: EnhancedForecastEntity[] }) => {
+      const first = forecasts[0];
+      return {
+        start: new Date(first.forecast_at),
+        end: new Date(new Date(first.forecast_at).getTime() + 2 * 3600_000),
+        score: 80,
+        waveHeight: first.wave_height,
+        peakTime: new Date(first.forecast_at),
+        sourceForecast: first,
+      };
+    });
+    const { getSpotSurfReportPublic } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    const result = await getSpotSurfReportPublic(beach);
+
+    expect(result?.isTomorrow).toBe(false);
+    expect(result?.tomorrowAsk?.context).toMatchObject({
+      localDate: "2024-01-16",
+      // The V5 display projection applies to tomorrow's rows too ("6 ft").
+      waveHeightRangeLabel: "5-6 ft",
+    });
+    expect(result?.tomorrowAsk?.tableLabel).toBe("5-6ft");
+    // One query for both days.
+    expect(mockApplyV51DisplayOverrideToForecasts).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops tomorrow's ask inputs when the hold hides the hero's context", async () => {
+    setupDatabase([forecast, tomorrowRow]);
+    mockEvaluateMajorEventHoldCandidates.mockResolvedValueOnce([]);
+    const { getSpotSurfReportPublic } = await import(
+      "@/lib/services/spot-surf-report-service"
+    );
+
+    const result = await getSpotSurfReportPublic(beach);
+
+    expect(result?.forecastContext).toBeNull();
+    expect(result?.tomorrowAsk).toBeNull();
   });
 
   it("returns a safe empty report when forecasts are absent", async () => {

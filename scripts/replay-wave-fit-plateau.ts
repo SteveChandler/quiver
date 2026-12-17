@@ -208,7 +208,7 @@ async function main(): Promise<void> {
     lines.push(`| ${pair.skill} | ${pair.beach.name} / ${pair.row.forecast_at} | ${pair.row.wave_height} | ${pair.before} ${scoreLabel(pair.before)} → ${pair.after} ${scoreLabel(pair.after)} |`);
     if (picked.size === 3) break;
   }
-  lines.push("", "Other scorer paths: `window-calculator` and displayed board overrides already call the native scorer and inherit the flag. Beach Detail runs the scorer in the browser; rollout must also set `NEXT_PUBLIC_WAVE_FIT_PLATEAU_ENABLED=true` at build time to match the server. The domain `base-conditions-scorer` uses a separate beach/composite ramp and is intentionally unchanged. Alert `best-hour` scores a user-defined swell-height range, not a skill ideal range; its matching is unchanged.");
+  lines.push("", "Displayed board overrides already call the native scorer and inherit the flag. Beach Detail runs the scorer in the browser; rollout must also set `NEXT_PUBLIC_WAVE_FIT_PLATEAU_ENABLED=true` at build time to match the server. The domain `base-conditions-scorer` uses a separate beach/composite ramp and is intentionally unchanged. Alert `best-hour` scores a user-defined swell-height range, not a skill ideal range; its matching is unchanged.");
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${lines.join("\n")}\n`);
   console.log(`Wrote ${out}: ${beaches.length} beaches, ${forecastRows} forecast rows, ${pairsBySkill.get("advanced")!.length} daylight windows per skill`);

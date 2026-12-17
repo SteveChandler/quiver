@@ -64,15 +64,13 @@ test.describe('Guest Landing Page', () => {
     // Landing page should have some content
     expect(hasHero || hasMain).toBe(true);
 
-    const walkthrough = page.getByTestId('field-guide-walkthrough');
-    await expect(walkthrough).toBeVisible({ timeout: 5000 });
+    const landing = page.getByTestId('landing-v2');
+    await expect(landing).toBeVisible({ timeout: 5000 });
     await expect(
-      walkthrough.getByRole('heading', { name: /turn a forecast into a surf plan/i }),
+      landing.getByRole('heading', { level: 1, name: 'Know where to paddle out.' }),
     ).toBeVisible();
-    await expect(walkthrough.getByRole('listitem')).toHaveCount(4);
-    await expect(
-      walkthrough.getByTestId('field-guide-walkthrough-video').locator('video'),
-    ).toBeVisible();
+    await expect(page.getByTestId('landing-v2-proof')).toContainText('14-day forecast.');
+    await expect(page.getByTestId('landing-v2-tour')).toBeVisible();
   });
 
   test('should open auth modal when clicking login', async ({ page }) => {
@@ -242,123 +240,63 @@ test.describe('Guest Landing Page', () => {
   });
 });
 
-test.describe('Guest Landing - Zine Field Guide', () => {
+test.describe('Guest Landing - Home page', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await waitForPageLoad(page);
   });
 
-  test('renders the zine field-guide landing for guests', async ({ page }) => {
+  test('renders the home page for guests', async ({ page }) => {
     const mainContent = page.locator('#main-content');
+    await expect(mainContent.getByTestId('landing-v2')).toBeVisible();
+    const hero = page.getByTestId('landing-v2-hero');
     await expect(
-      mainContent.getByTestId('quiver-field-guide-landing'),
+      hero.getByRole('heading', { level: 1, name: 'Know where to paddle out.' }),
     ).toBeVisible();
-    await expect(page.getByTestId('field-guide-hero')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: /know where to paddle out/i }),
-    ).toBeVisible();
-    const hero = page.getByTestId('field-guide-hero');
-    await expect(hero.getByRole('link', { name: 'Get the app' })).toBeVisible();
-    await expect(hero.getByRole('link', { name: 'Watch demo' })).toBeVisible();
+    await expect(hero.getByPlaceholder('Search a beach or city')).toBeVisible();
   });
 
-  test('shows defensible proof stats', async ({ page }) => {
-    const proofSection = page.getByTestId('field-guide-proof');
-    await expect(proofSection).toBeVisible({ timeout: 5000 });
-    await expect(proofSection.getByText('10-day')).toBeVisible();
-    await expect(proofSection.getByText('Every 3 hours')).toBeVisible();
-    await expect(proofSection.getByText('Sharper calls')).toBeVisible();
+  test('shows the proof line', async ({ page }) => {
+    const proof = page.getByTestId('landing-v2-proof');
+    await expect(proof).toBeVisible({ timeout: 5000 });
+    await expect(proof).toContainText('14-day forecast.');
+    await expect(proof).toContainText('Updated every 3 hours.');
   });
 
-  test('shows coverage and comparison context', async ({ page }) => {
-    const coverageSection = page.getByTestId('field-guide-coverage');
-    await expect(coverageSection).toBeVisible({ timeout: 5000 });
-    await expect(coverageSection.getByText('279+')).toBeVisible();
-    await expect(coverageSection.getByText(/US coasts, Hawaii/i)).toBeVisible();
-    await expect(
-      coverageSection.getByRole('link', { name: /vs surfline/i }),
-    ).toHaveAttribute('href', '/vs/surfline');
-  });
-
-  test('shows inside-the-app product context', async ({ page }) => {
-    const insideAppSection = page.getByTestId('field-guide-inside-app');
-    await expect(insideAppSection).toBeVisible({ timeout: 5000 });
-    await expect(
-      insideAppSection.getByRole('heading', {
-        name: /built for the board you paddle out on/i,
-      }),
-    ).toBeVisible();
-    await expect(
-      insideAppSection.getByAltText(/next 7 days of best windows/i),
-    ).toBeVisible();
-    await expect(insideAppSection.locator('video')).toHaveAttribute(
-      'src',
-      '/videos/whats-new/home.mp4',
-    );
-  });
-
-  test('links the hero to the newest release', async ({ page }) => {
-    const strip = page.getByTestId('field-guide-release-strip');
-    await expect(strip).toBeVisible({ timeout: 5000 });
-    await expect(strip).toHaveAttribute('href', '/whats-new');
-  });
-
-  test('shows audience and access context', async ({ page }) => {
-    const audienceAccessSection = page.getByTestId('field-guide-audience-access');
-    await expect(audienceAccessSection).toBeVisible({ timeout: 5000 });
-    await expect(
-      audienceAccessSection.getByText('Dawn patrol regulars'),
-    ).toBeVisible();
-    await expect(audienceAccessSection).toContainText(
-      'Public forecast data is free forever',
-    );
-    await expect(
-      audienceAccessSection.getByText(/no paywall for basic beach reads/i),
-    ).toBeVisible();
-    await expect(
-      audienceAccessSection.getByText(/14-day App Store trial for Pro/i),
-    ).toHaveCount(0);
-    await expect(
-      audienceAccessSection.getByRole('link', { name: /see plans/i }),
-    ).toHaveAttribute('href', '/plans');
-  });
-
-  test('field guide renders on mobile', async ({ page }) => {
+  test('home page renders on mobile', async ({ page }) => {
     await page.setViewportSize(VIEWPORTS.mobile);
     await page.goto('/');
     await waitForPageLoad(page);
 
     const mainContent = page.locator('#main-content');
-    await expect(
-      mainContent.getByTestId('quiver-field-guide-landing'),
-    ).toBeVisible({ timeout: 5000 });
-    await expect(mainContent.getByTestId('field-guide-final-cta')).toBeVisible();
+    await expect(mainContent.getByTestId('landing-v2')).toBeVisible({ timeout: 5000 });
+    await expect(mainContent.getByTestId('landing-v2-final')).toBeVisible();
   });
 
-  test('field guide renders on desktop', async ({ page }) => {
+  test('home page renders on desktop', async ({ page }) => {
     await page.setViewportSize(VIEWPORTS.desktop);
     await page.goto('/');
     await waitForPageLoad(page);
 
     const mainContent = page.locator('#main-content');
-    await expect(
-      mainContent.getByTestId('quiver-field-guide-landing'),
-    ).toBeVisible({ timeout: 5000 });
-    await expect(mainContent.getByTestId('field-guide-features')).toBeVisible();
+    await expect(mainContent.getByTestId('landing-v2')).toBeVisible({ timeout: 5000 });
+    await expect(mainContent.getByTestId('landing-v2-tour')).toBeVisible();
   });
 });
 
 test.describe('Guest Landing - Header', () => {
-  test('shows the simplified app-first header without beach search', async ({
+  test('shows the home page header without beach search', async ({
     page,
   }) => {
+    await page.setViewportSize(VIEWPORTS.desktop);
     await page.goto('/');
     await waitForPageLoad(page);
 
-    const header = page.locator('nav');
-    await expect(header.getByRole('link', { name: 'Features' })).toBeVisible();
+    const header = page.getByTestId('landing-v2-nav');
+    await expect(header.getByRole('link', { name: 'Forecasts' })).toBeVisible();
     await expect(header.getByRole('link', { name: 'Get the app' })).toBeVisible();
-    await expect(page.getByPlaceholder('Search by beach')).toHaveCount(0);
+    await expect(header.getByRole('button', { name: 'Log in' })).toBeVisible();
+    await expect(header.getByPlaceholder('Search a beach or city')).toHaveCount(0);
   });
 });
 

@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = buildPageMetadata({
   title: "Surf Beaches in Mexico",
   description:
-    "Browse surf beaches across Mexico, from Baja California points to mainland beachbreaks. Compare regions, then open a spot for forecasts, tides, and water temps.",
+    "Browse surf beaches in Baja California, Mexico. Compare regions, then open a spot for forecasts, tides, and water temps.",
   path: "/beaches/mexico",
 });
 

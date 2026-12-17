@@ -23,7 +23,7 @@ test.describe.configure({ mode: 'serial' });
  * ForecastTab - Tabbed Interface Tests
  *
  * Tests the restructured ForecastTab component with three sub-tabs:
- * 1. Today (default) - Current conditions, live cam, best surf window
+ * 1. Today (default) - Current conditions and the surf call when available
  * 2. Tides - Tide chart visualization
  * 3. Conditions - Detailed forecast table
  *
@@ -252,11 +252,33 @@ test.describe('ForecastTab - Tabbed Interface @requires-data', () => {
       await expect(swellHeight).toBeVisible({ timeout: TIMEOUTS.short });
     });
 
-    test('should display BestSurfWindow component', async ({ page }) => {
-      // Best Surf Window section should be visible
-      // The component may show "Best Surf Window" heading or related session-related content
-      const bestSurfSection = page.getByRole('heading', { name: /best|surf window|when to paddle/i }).first();
-      await expect(bestSurfSection.or(forecastConditionsHeading(page)).first()).toBeVisible();
+    test('omits the legacy window after the surf decision settles without a report', async ({ page }) => {
+      let settleDecision = (): void => {};
+      const pendingDecision = new Promise<void>((resolve) => { settleDecision = resolve; });
+      await page.route('**/api/surf/call?*', async (route) => {
+        await pendingDecision;
+        await route.fulfill({ json: { success: true, data: { report: null } } });
+      });
+
+      try {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const forecastTab = page.getByRole('tab', { name: /^forecast$/i });
+        await forecastTab.click();
+        await expect(forecastConditionsHeading(page)).toBeVisible({ timeout: TIMEOUTS.long });
+
+        const nowPanel = page.getByRole('tabpanel', { name: /^now$/i });
+        const skeleton = nowPanel.getByTestId('best-surf-window-skeleton');
+        await expect(skeleton).toBeVisible({ timeout: TIMEOUTS.medium });
+        settleDecision();
+        await expect(skeleton).toHaveCount(0, { timeout: TIMEOUTS.medium });
+
+        await expect(nowPanel.getByText(
+          /^(Best Surf Window Today|Most Favorable Window|Best Window|Magic Hour|Surf intel not available yet)$/i
+        )).toHaveCount(0);
+        await expect(page.getByTestId("public-forecast-answer")).toBeVisible();
+      } finally {
+        settleDecision();
+      }
     });
 
     test('keeps camera access discoverable in spot media', async ({ page }) => {

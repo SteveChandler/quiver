@@ -6,6 +6,7 @@
 //
 // Pure functions, no DB/IO. Safe to import from cron routes and the worker.
 
+import { localDate as getLocalDateStringForTimezone } from "@/lib/services/discovery/local-date";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
 import { localDateTimeToUTC } from "@/lib/utils/forecast-time-resolver";
 
@@ -31,22 +32,6 @@ export function resolveNotificationTimezone(timezone: string | null): string {
   } catch {
     return DEFAULT_TIMEZONE;
   }
-}
-
-function getLocalDateStringForTimezone(date: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
-  if (!year || !month || !day) {
-    throw new Error(`Could not resolve local date for timezone ${timezone}`);
-  }
-  return `${year}-${month}-${day}`;
 }
 
 function addDaysToDateString(dateStr: string, days: number): string {

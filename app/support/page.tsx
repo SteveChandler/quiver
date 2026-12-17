@@ -17,7 +17,7 @@ const FAQ_ITEMS = [
   {
     question: "How do I find nearby beaches?",
     answer:
-      "Tap Find Near Me on the Explore tab. Quiver shows beaches in CA, OR, WA, HI, Baja, and Puerto Rico.",
+      "Tap Find Near Me on the Explore tab. Quiver shows beaches across the US coasts, Hawaii, Puerto Rico, and Baja California.",
   },
   {
     question: "How accurate are the surf forecasts?",

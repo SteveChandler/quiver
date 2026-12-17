@@ -7,6 +7,7 @@ import type {
   DataForSeoSerpFeature,
   DataForSeoSerpRanking,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 export type DataForSeoAsoPlatform = "ios" | "android";
 export type DataForSeoWatchlistMode = "live" | "full";
@@ -343,8 +344,4 @@ function arrayOfStrings(value: unknown): string[] {
 
 function recordValue(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

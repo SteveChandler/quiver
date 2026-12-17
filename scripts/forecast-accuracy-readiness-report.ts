@@ -13,6 +13,7 @@ import {
   WAVE_HEIGHT_SOURCE_TAG_SET,
   type WaveHeightSourceTag,
 } from "../lib/utils/wave-height-source";
+import { isRecord } from "../lib/utils/guards";
 
 config({ path: ".env.local" });
 config({ path: ".env.production.local" });
@@ -2705,10 +2706,6 @@ function chunks<T>(values: T[], size: number): T[][] {
     output.push(values.slice(i, i + size));
   }
   return output;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isUuidLike(value: string): boolean {

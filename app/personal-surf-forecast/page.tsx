@@ -19,6 +19,7 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
@@ -69,14 +70,14 @@ const DECISION_ITEMS: DecisionItem[] = [
     label: "Use the free forecast",
     title: "You need the physical conditions",
     description:
-      "Check forecasts, conditions, and tides for 280+ breaks. Free access also includes one watched beach with up to three alert rules.",
+      `Check forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks. Free access also includes one watched beach with up to three alert rules.`,
     icon: <CloudSun className="h-5 w-5" aria-hidden />,
   },
   {
     label: "Log rated sessions",
     title: "You want to build useful history",
     description:
-      "A free account can capture and rate sessions. After five eligible rated sessions, Quiver matches the forecast to your own history. Before that, the match comes from your profile and the spot.",
+      "Log and rate sessions with a free account. With Pro, Quiver matches the forecast to your history after five rated sessions. Before that, the match comes from your profile and the spot.",
     icon: <ClipboardCheck className="h-5 w-5" aria-hidden />,
   },
   {
@@ -97,7 +98,7 @@ const CAPABILITY_ITEMS: CapabilityItem[] = [
   },
   {
     capability: "Break coverage",
-    details: "Forecasts, conditions, and tides for 280+ breaks",
+    details: `Forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks`,
     access: "Free",
   },
   {

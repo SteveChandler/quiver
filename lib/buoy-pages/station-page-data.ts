@@ -18,6 +18,7 @@ import {
   type ModelHour,
   type ModelSeries,
 } from "./model-at-buoy";
+import { countryName, countryPath, isCodeSlug, regionName, regionPath, stationPath } from "./geo-names";
 import { buildReadingSentence } from "./reading";
 import {
   buildTrendSeries,
@@ -27,7 +28,7 @@ import {
   type HourlyObservation,
   type TrendPoint,
 } from "./series";
-import { orEmptyWhenMissing, type BuoyPageSource } from "./source";
+import type { BuoyPageSource } from "./source";
 import { classifyStationStatus, evaluateStationIndexability, liveLimitMs, type StationIndexDecision, type StationStatus } from "./status";
 
 const HISTORY_DAYS = 30;
@@ -61,8 +62,21 @@ export interface ModelBlock {
   peaks: ModelDayPeak[];
 }
 
+interface Breadcrumb {
+  name: string;
+  path: string;
+}
+
+/** Which hub pages for the station's country and region would render (not 404). */
+interface HubLinks {
+  country: boolean;
+  region: boolean;
+}
+
 interface StationPageData {
   station: WaveStationRow;
+  /** Buoys, then country and region hubs that render, then the station. */
+  breadcrumbs: Breadcrumb[];
   timeZone: string;
   status: StationStatus;
   index: StationIndexDecision;
@@ -89,7 +103,7 @@ interface StationPageData {
 }
 
 type StationLookup =
-  | { kind: "found"; data: StationPageData }
+  | { kind: "found"; data: StationPageData; degraded: boolean }
   | { kind: "redirect"; slug: string }
   | { kind: "not-found" };
 
@@ -164,13 +178,48 @@ function buildModelBlock(
  * or an alternate id that matches exactly one station. Null otherwise.
  */
 export async function resolveStationSlug(source: BuoyPageSource, slugOrId: string): Promise<string | null> {
-  const station = await orEmptyWhenMissing(() => source.getStationBySlug(slugOrId), null);
+  const station = await source.getStationBySlug(slugOrId);
   if (station?.duplicate_of) {
-    return (await orEmptyWhenMissing(() => source.getStationSlugById(station.duplicate_of as string), null)) ?? station.slug;
+    return (await source.getStationSlugById(station.duplicate_of as string)) ?? station.slug;
   }
   if (station) return station.slug;
-  const matches = await orEmptyWhenMissing(() => source.findStationsByAlternateId(slugOrId), []);
+  const matches = await source.findStationsByAlternateId(slugOrId);
   return matches.length === 1 ? matches[0].slug : null;
+}
+
+type HubStation = Pick<WaveStationRow, "active" | "has_wave" | "duplicate_of" | "country_code" | "region">;
+
+/** Same guards as /buoys/[country] and /buoys/[country]/[region]: a code slug and at least one listed station. */
+async function loadHubLinks(source: BuoyPageSource, station: HubStation): Promise<HubLinks> {
+  const country = station.country_code;
+  if (!country || !isCodeSlug(country.toLowerCase())) return { country: false, region: false };
+  const regionPossible = Boolean(station.region && isCodeSlug(station.region.toLowerCase()));
+  // A listed station is on its own hubs, so no read is needed.
+  if (station.active && station.has_wave && !station.duplicate_of) return { country: true, region: regionPossible };
+  const listed = await source.listStations({ country });
+  return {
+    country: listed.length > 0,
+    region: regionPossible && listed.some((candidate) => candidate.region === station.region),
+  };
+}
+
+function buildStationBreadcrumbs(
+  station: Pick<WaveStationRow, "name" | "slug" | "country_code" | "region">,
+  hubs: HubLinks,
+): Breadcrumb[] {
+  const { country_code: country, region } = station;
+  return [
+    { name: "Buoys", path: "/buoys" },
+    ...(country && hubs.country ? [{ name: countryName(country), path: countryPath(country) }] : []),
+    ...(country && region && hubs.region ? [{ name: regionName(country, region), path: regionPath(country, region) }] : []),
+    { name: station.name, path: stationPath(station.slug) },
+  ];
+}
+
+function pageStatus(station: WaveStationRow, latestWaveAt: string | null | undefined, nowMs: number): StationStatus {
+  return station.has_wave
+    ? classifyStationStatus(station.last_wave_observed_at ?? latestWaveAt, nowMs, liveLimitMs(station))
+    : "offline";
 }
 
 /**
@@ -182,15 +231,15 @@ export async function loadStationPage(
   slugOrId: string,
   now: Date,
 ): Promise<StationLookup> {
-  const station = await orEmptyWhenMissing(() => source.getStationBySlug(slugOrId), null);
+  const station = await source.getStationBySlug(slugOrId);
   if (!station) {
-    const matches = await orEmptyWhenMissing(() => source.findStationsByAlternateId(slugOrId), []);
+    const matches = await source.findStationsByAlternateId(slugOrId);
     if (matches.length === 1 && matches[0].slug !== slugOrId) return { kind: "redirect", slug: matches[0].slug };
     return { kind: "not-found" };
   }
   // The same buoy from a second source: send readers to the primary station's page.
   if (station.duplicate_of) {
-    const primarySlug = await orEmptyWhenMissing(() => source.getStationSlugById(station.duplicate_of as string), null);
+    const primarySlug = await source.getStationSlugById(station.duplicate_of as string);
     if (primarySlug && primarySlug !== station.slug) return { kind: "redirect", slug: primarySlug };
   }
   // Met-only stations have nothing to show. A station that once reported waves
@@ -199,10 +248,27 @@ export async function loadStationPage(
 
   const nowMs = now.getTime();
   const timeZone = stationTimeZone(station);
-  const [latest, historyRaw, beachLinks, nearbyRaw, model] = await Promise.all([
-    source.getLatestObservation(station.id),
+  const latestRead = source.getLatestObservation(station.id);
+  // The status needs the latest reading only when the station row has no wave time.
+  const statusRead =
+    station.has_wave && !station.last_wave_observed_at
+      ? latestRead.then((latest) => pageStatus(station, latest.latestWave?.observed_at, nowMs))
+      : Promise.resolve(pageStatus(station, null, nowMs));
+  // Offline pages hide the model block; skipping the fetch also keeps its 3 h cache
+  // window from shortening the page's daily ISR window.
+  const modelRead = statusRead.then((status) =>
+    status === "offline" ? null : source.fetchModelAtBuoy(station.lat, station.lon),
+  );
+  const [latest, historyRaw, beachLinks, nearbyRaw, model, status, hubLinks] = await Promise.all([
+    latestRead,
     source.getObservationHistory(station.id, (HISTORY_DAYS + 1) * 24, {
       lastWaveObservedAt: station.last_wave_observed_at,
+    }).catch((error: unknown) => {
+      console.warn("[buoy-pages] observation history failed", {
+        station: station.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
     }),
     source.getBeachesForStation(station.id, station).catch((error: unknown) => {
       // Beach links are a side block; a failed read must not take the buoy page down.
@@ -212,14 +278,29 @@ export async function loadStationPage(
       });
       return { relation: "nearby", beaches: [] } as StationBeaches;
     }),
-    source.getNearbyStations(station.lat, station.lon, NEARBY_LIMIT + 1),
-    source.fetchModelAtBuoy(station.lat, station.lon),
+    source.getNearbyStations(station.lat, station.lon, NEARBY_LIMIT + 1).catch((error: unknown) => {
+      console.warn("[buoy-pages] nearby stations failed", {
+        station: station.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }),
+    modelRead,
+    statusRead,
+    loadHubLinks(source, station).catch((error: unknown) => {
+      // Without proof that a hub renders, the crumb could link a 404; drop it for this render.
+      console.warn("[buoy-pages] hub links failed", {
+        station: station.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }),
   ]);
 
   // Start the history at a UTC midnight so regenerations within a day keep the same window.
   const historyStart = Math.floor(nowMs / DAY_MS) * DAY_MS - HISTORY_DAYS * DAY_MS;
-  const history = historyRaw.filter((row) => Date.parse(row.observed_at) >= historyStart);
-  const nearbyStations = withinNearbyRadius(nearbyRaw.filter((candidate) => candidate.id !== station.id)).slice(0, NEARBY_LIMIT);
+  const history = (historyRaw ?? []).filter((row) => Date.parse(row.observed_at) >= historyStart);
+  const nearbyStations = withinNearbyRadius((nearbyRaw ?? []).filter((candidate) => candidate.id !== station.id)).slice(0, NEARBY_LIMIT);
   const listedBeaches = beachLinks.beaches.slice(0, BEACH_SUMMARY_LIMIT);
   const [nearbyLatest, beachSummaries] = await Promise.all([
     source.getLatestWaveObservations(nearbyStations),
@@ -232,15 +313,14 @@ export async function loadStationPage(
     }),
   ]);
 
-  const status = station.has_wave
-    ? classifyStationStatus(station.last_wave_observed_at ?? latest.latestWave?.observed_at, nowMs, liveLimitMs(station))
-    : "offline";
   const showNow = status !== "offline" ? selectNowObservation(station.has_swell_split, latest.latestWave, history) : null;
 
   return {
     kind: "found",
+    degraded: historyRaw === null || nearbyRaw === null || hubLinks === null,
     data: {
       station,
+      breadcrumbs: buildStationBreadcrumbs(station, hubLinks ?? { country: false, region: false }),
       timeZone,
       status,
       index: evaluateStationIndexability(station, nowMs),

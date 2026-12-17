@@ -60,7 +60,7 @@ describe("AndroidBetaPage", () => {
     expect(
       screen.getByText(/personalized surf decisions/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/279\+ beaches/i)).toBeInTheDocument();
+    expect(screen.getByText(/across 570\+ beaches/i)).toBeInTheDocument();
     expect(screen.getByText(/session logging/i)).toBeInTheDocument();
     expect(screen.getByText(/saved spots.*alerts/i)).toBeInTheDocument();
     expect(screen.getByText(/shape android quality/i)).toBeInTheDocument();
@@ -139,6 +139,34 @@ describe("AndroidBetaPage", () => {
         body: expect.stringContaining('"cta_family":"android_install"'),
       }),
     );
+  });
+
+  it("keeps a direct visit and the tester links unchanged with the public Play flag on", () => {
+    const flag = "NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED";
+    const original = process.env[flag];
+    process.env[flag] = "true";
+    try {
+      render(<AndroidBetaPage />);
+
+      expect(
+        screen.getByRole("heading", { name: /join the quiver android beta/i }),
+      ).toBeInTheDocument();
+      const optIn = screen.getByRole("link", {
+        name: /2 · opt in on google play/i,
+      });
+      const optInUrl = new URL(optIn.getAttribute("href") ?? "");
+      expect(optInUrl.host).toBe("play.google.com");
+      expect(optInUrl.pathname).toBe("/apps/testing/app.quiversurf.surf");
+      expect(
+        screen.getByRole("link", { name: /join the tester group/i }),
+      ).toHaveAttribute("href", ANDROID_BETA_GROUP_URL);
+      expect(
+        screen.getByRole("button", { name: /prepare play install link/i }),
+      ).toBeInTheDocument();
+    } finally {
+      if (original === undefined) delete process.env[flag];
+      else process.env[flag] = original;
+    }
   });
 
   it("keeps closed-beta handoff links and QR available while email capture remains optional", async () => {

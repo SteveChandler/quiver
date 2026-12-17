@@ -26,7 +26,7 @@ const OFFER_COPY = {
 };
 const FEEDBACK_COPY = { subject: "Why’d you cancel?", paragraphs: ["No hard feelings at all.", "I’m still building Quiver, and I’d like to know what didn’t work for you. It’s two quick questions."], cta: "Tell me how it went" };
 const FEEDBACK_VISUAL = { sticker: "singleFin" as const, eyebrow: "A note from Steve" };
-const POSTAL_ADDRESS = "Quiver Surf Technologies · 2261 Market Street STE 10852, San Francisco, CA 94114";
+export const POSTAL_ADDRESS = "Quiver Surf Technologies · 2261 Market Street STE 10852, San Francisco, CA 94114";
 const PERSONAL_COPY = {
   activation: "After you surf, tell Quiver how it went. Your ratings teach it what a good day looks like for you.",
   progress: "Keep rating your surfs. Your ratings teach Quiver what a good day looks like for you.",
@@ -40,8 +40,10 @@ const VISUALS: Record<Exclude<LifecycleJob, "trial_feedback">, { sticker: Quiver
   routine: { sticker: "singleFin", eyebrow: "A note from Steve" },
   offer_ready: { sticker: "breakingWave", eyebrow: "A note from Steve" },
 };
+// The shared template version; both the lifecycle and the Android launch hashes include it.
+export const LIFECYCLE_LAYOUT = "LifecycleEmail-v5-steve-signoff";
 // Variant copy participates in approval just like the base messages.
-export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: "LifecycleEmail-v5-steve-signoff", links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}) })).digest("hex");
+export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: LIFECYCLE_LAYOUT, links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}) })).digest("hex");
 
 // v4 activation content, or null when the email keeps the approved v1–v3 path.
 function activationV4Content(decision: LifecycleDecision, call: ActivationCall | undefined): ActivationContent | null {

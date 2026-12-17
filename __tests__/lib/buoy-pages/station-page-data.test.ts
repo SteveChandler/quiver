@@ -4,8 +4,10 @@
 
 import { createFixtureSource } from "@/lib/buoy-pages/dev-fixture-source";
 import { loadAreaHub, loadRootHub, mapPins } from "@/lib/buoy-pages/hub-data";
-import { isMissingCatalogueError, type BuoyPageSource } from "@/lib/buoy-pages/source";
+import type { BuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage, resolveStationSlug, withinNearbyRadius } from "@/lib/buoy-pages/station-page-data";
+import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
+import type { WaveStationRow } from "@/lib/services/wave-stations/types";
 
 // The newest capture in the fixtures is 2026-11-11T03:26Z (46225).
 const NOW = new Date("2026-11-11T03:46:00Z");
@@ -39,6 +41,7 @@ describe("loadStationPage", () => {
   it("loads a live station with swell split, trend, model block and beaches", async () => {
     const result = await loadStationPage(source(), "torrey-pines-outer-ca-46225", NOW);
     if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    expect(result.degraded).toBe(false);
     const { data } = result;
     expect(data.station.id).toBe("ndbc:46225");
     expect(data.timeZone).toBe("America/Los_Angeles");
@@ -54,6 +57,44 @@ describe("loadStationPage", () => {
     expect(data.beaches.relation).toBe("fed_by");
     // Halibut Bank (1,898 km) is past the 600 km cap.
     expect(data.nearby.map((item) => item.station.id)).toEqual(["ndbc:46086"]);
+  });
+
+  it("shows the latest reading with empty chart ranges when station history fails", async () => {
+    const result = await loadStationPage(
+      source({ getObservationHistory: jest.fn().mockRejectedValue(new Error("statement timeout")) }),
+      "torrey-pines-outer-ca-46225",
+      NOW,
+    );
+    expectConsoleWarnings([/\[buoy-pages\] observation history failed/]);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    expect(result.degraded).toBe(true);
+    expect(result.data.nowObservation).toMatchObject({
+      observed_at: "2026-11-11T03:26:00.000Z",
+      wave_height_m: 1.4,
+    });
+    expect(result.data.trend).toEqual([]);
+    expect(result.data.chartRanges).toEqual({});
+    expect(result.data.nearby.map((item) => item.station.id)).toEqual(["ndbc:46086"]);
+  });
+
+  it("keeps the chart and omits nearby buoys when the nearby read fails", async () => {
+    const result = await loadStationPage(
+      source({ getNearbyStations: jest.fn().mockRejectedValue(new Error("statement timeout")) }),
+      "torrey-pines-outer-ca-46225",
+      NOW,
+    );
+    expectConsoleWarnings([/\[buoy-pages\] nearby stations failed/]);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    expect(result.degraded).toBe(true);
+    expect(result.data.nowObservation?.wave_height_m).toBe(1.4);
+    expect(Object.keys(result.data.chartRanges).sort()).toEqual(["24h", "30d", "5d"]);
+    expect(result.data.nearby).toEqual([]);
+  });
+
+  it("still propagates a failed latest-observation read", async () => {
+    const error = new Error("latest observation statement timeout");
+    const broken = source({ getLatestObservation: jest.fn().mockRejectedValue(error) });
+    await expect(loadStationPage(broken, "torrey-pines-outer-ca-46225", NOW)).rejects.toBe(error);
   });
 
   it("shows a buoy that stopped sending waves as stale, without a 6-hour trend", async () => {
@@ -165,7 +206,7 @@ describe("loadStationPage", () => {
     await expect(loadStationPage(source(), "9414750-alameda-ca-aamc1", NOW)).resolves.toEqual({ kind: "not-found" });
   });
 
-  it("treats a catalogue that is not migrated yet as not found", async () => {
+  it("rethrows a missing catalogue table instead of answering 404", async () => {
     const missing = source({
       getStationBySlug: async () => {
         throw MISSING_TABLE;
@@ -174,7 +215,7 @@ describe("loadStationPage", () => {
         throw MISSING_TABLE;
       },
     });
-    await expect(loadStationPage(missing, "torrey-pines-outer-ca-46225", NOW)).resolves.toEqual({ kind: "not-found" });
+    await expect(loadStationPage(missing, "torrey-pines-outer-ca-46225", NOW)).rejects.toThrow(/Could not find the table/);
   });
 
   it("rethrows other read errors so ISR keeps the last good page", async () => {
@@ -186,10 +227,93 @@ describe("loadStationPage", () => {
     await expect(loadStationPage(broken, "torrey-pines-outer-ca-46225", NOW)).rejects.toThrow(/statement timeout/);
   });
 
+  it("fetches the model for a fresh or stale station and skips it for an offline one", async () => {
+    const base = source();
+    const station = await base.getStationBySlug("torrey-pines-outer-ca-46225");
+    if (!station) throw new Error("fixture missing");
+    const load = async (row: typeof station) => {
+      const fetchModelAtBuoy = jest.fn(base.fetchModelAtBuoy);
+      const result = await loadStationPage(
+        { ...base, getStationBySlug: async () => row, fetchModelAtBuoy },
+        "torrey-pines-outer-ca-46225",
+        NOW,
+      );
+      if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+      return { status: result.data.status, model: result.data.model, calls: fetchModelAtBuoy.mock.calls.length };
+    };
+    const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+
+    expect(await load(station)).toMatchObject({ status: "fresh", calls: 1 });
+    expect(await load({ ...station, last_wave_observed_at: daysAgo(5) })).toMatchObject({ status: "stale", calls: 1 });
+    expect(await load({ ...station, last_wave_observed_at: daysAgo(45) })).toEqual({ status: "offline", model: null, calls: 0 });
+    expect(await load({ ...station, has_wave: false })).toEqual({ status: "offline", model: null, calls: 0 });
+  });
+
   it("hides the model block when the model has no data at the buoy", async () => {
     const result = await loadStationPage(source({ fetchModelAtBuoy: async () => null }), "torrey-pines-outer-ca-46225", NOW);
     if (result.kind !== "found") throw new Error("expected found");
     expect(result.data.model).toBeNull();
+  });
+});
+
+describe("station breadcrumbs", () => {
+  const TORREY = "torrey-pines-outer-ca-46225";
+
+  async function unlistedStation(overrides: Partial<WaveStationRow>): Promise<WaveStationRow> {
+    const row = await source().getStationBySlug(TORREY);
+    if (!row) throw new Error("fixture station missing");
+    return { ...row, active: false, ...overrides };
+  }
+
+  async function crumbPaths(fixture: BuoyPageSource, slug: string): Promise<string[]> {
+    const result = await loadStationPage(fixture, slug, NOW);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    return result.data.breadcrumbs.map((crumb) => crumb.path);
+  }
+
+  it("keeps the country and region crumbs for a listed station without a hub read", async () => {
+    const fixture = source();
+    const listStations = jest.fn(fixture.listStations);
+    expect(await crumbPaths({ ...fixture, listStations }, TORREY)).toEqual([
+      "/buoys",
+      "/buoys/us",
+      "/buoys/us/ca",
+      `/buoys/station/${TORREY}`,
+    ]);
+    expect(listStations).not.toHaveBeenCalled();
+  });
+
+  it("drops the country crumb when the country has no listed station (its hub 404s)", async () => {
+    const station = await unlistedStation({ slug: "mayotte", name: "Mayotte", country_code: "YT", region: null });
+    const listStations = jest.fn().mockResolvedValue([]);
+    const paths = await crumbPaths(
+      source({ getStationBySlug: jest.fn().mockResolvedValue(station), listStations }),
+      "mayotte",
+    );
+    expect(paths).toEqual(["/buoys", "/buoys/station/mayotte"]);
+    expect(listStations).toHaveBeenCalledWith({ country: "YT" });
+  });
+
+  it("keeps the country crumb but drops the region crumb when only the region has no listed station", async () => {
+    const station = await unlistedStation({ region: "ZZ" });
+    const paths = await crumbPaths(source({ getStationBySlug: jest.fn().mockResolvedValue(station) }), TORREY);
+    expect(paths).toEqual(["/buoys", "/buoys/us", `/buoys/station/${TORREY}`]);
+  });
+
+  it("drops both hub crumbs and marks the render degraded when the hub read fails", async () => {
+    const station = await unlistedStation({});
+    const result = await loadStationPage(
+      source({
+        getStationBySlug: jest.fn().mockResolvedValue(station),
+        listStations: jest.fn().mockRejectedValue(new Error("statement timeout")),
+      }),
+      TORREY,
+      NOW,
+    );
+    expectConsoleWarnings([/\[buoy-pages\] hub links failed/]);
+    if (result.kind !== "found") throw new Error(`expected found, got ${result.kind}`);
+    expect(result.degraded).toBe(true);
+    expect(result.data.breadcrumbs.map((crumb) => crumb.path)).toEqual(["/buoys", `/buoys/station/${TORREY}`]);
   });
 });
 
@@ -234,13 +358,13 @@ describe("hubs", () => {
     await expect(loadAreaHub(source(), "us", "ak", NOW)).resolves.toBeNull();
   });
 
-  it("returns null for the root hub when the catalogue is missing", async () => {
+  it("rethrows a missing catalogue table for the root hub", async () => {
     const missing = source({
       listStations: async () => {
         throw new Error("listStations: relation \"public.wave_stations\" does not exist");
       },
     });
-    await expect(loadRootHub(missing, NOW)).resolves.toBeNull();
+    await expect(loadRootHub(missing, NOW)).rejects.toThrow(/does not exist/);
   });
 
   it("lists countries without assuming the US", async () => {
@@ -259,23 +383,3 @@ describe("hubs", () => {
   });
 });
 
-describe("isMissingCatalogueError", () => {
-  const withCode = (message: string, code: string) => Object.assign(new Error(message), { code });
-
-  it("matches a missing catalogue table or RPC only", () => {
-    expect(isMissingCatalogueError(MISSING_TABLE)).toBe(true);
-    expect(isMissingCatalogueError(withCode(MISSING_TABLE.message, "PGRST205"))).toBe(true);
-    expect(isMissingCatalogueError(new Error('relation "public.wave_stations" does not exist'))).toBe(true);
-    expect(
-      isMissingCatalogueError(withCode("getNearbyStations: Could not find the function public.get_nearby_wave_stations", "PGRST202")),
-    ).toBe(true);
-  });
-
-  it("does not hide a missing column, another table or a transient failure", () => {
-    const column = "listStations: Could not find the 'region' column of 'wave_stations' in the schema cache";
-    expect(isMissingCatalogueError(new Error(column))).toBe(false);
-    expect(isMissingCatalogueError(withCode(column, "PGRST204"))).toBe(false);
-    expect(isMissingCatalogueError(withCode("Could not find the table 'public.beaches' in the schema cache", "PGRST205"))).toBe(false);
-    expect(isMissingCatalogueError(new Error("fetch failed"))).toBe(false);
-  });
-});
