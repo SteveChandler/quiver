@@ -120,6 +120,8 @@ interface UnifiedSurfCardProps {
     trend: "improving" | "declining" | "stable";
     incomingSwell?: { date: string; description: string } | null;
   };
+  /** The call's display window. Printed instead of the raw selector bounds when both ends exist. */
+  displayWindow?: { start: string | null; end: string | null } | null;
 }
 
 export function UnifiedSurfCard({
@@ -132,6 +134,7 @@ export function UnifiedSurfCard({
   character,
   boardPick,
   relativeContext,
+  displayWindow,
 }: UnifiedSurfCardProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const cautions = surfCall.cautions ?? [];
@@ -270,11 +273,11 @@ export function UnifiedSurfCard({
   }
 
   // YES or MAYBE verdict with valid window
-  const windowStart = formatTimeInTimezone(
-    surfCall.bestWindowStart,
-    beachTimezone
-  );
-  const windowEnd = formatTimeInTimezone(surfCall.bestWindowEnd, beachTimezone);
+  const [shownStart, shownEnd] = displayWindow?.start && displayWindow.end
+    ? [displayWindow.start, displayWindow.end]
+    : [surfCall.bestWindowStart, surfCall.bestWindowEnd];
+  const windowStart = formatTimeInTimezone(shownStart, beachTimezone);
+  const windowEnd = formatTimeInTimezone(shownEnd, beachTimezone);
   const peakTimeCasual = formatTimeCasual(surfCall.peakTime, beachTimezone);
   const verdictCall = getSurfCallVerdictCall(surfCall.verdict, surfCall.score, "now", {
     beachId,

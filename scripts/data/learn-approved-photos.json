@@ -440,5 +440,44 @@
     "licenseStatus": "defensible",
     "usageNotes": "Turtle roll guide too-big section image: a surfer wading out with a short board into lines of whitewater as a larger wave breaks behind. Licence checked on the Wikimedia Commons file page on 2026-12-01; stored at the native 5750 px size, no crop, no upscale.",
     "runtimeAssetPath": "public/images/learn/learn-turtle-roll-whitewater-set.webp"
+  },
+  {
+    "slug": "beginner-breaks-los-angeles",
+    "name": "learn-santa-monica-learners",
+    "imageUrl": "https://live.staticflickr.com/8365/8361266070_6f5a1c45bd_b.jpg",
+    "sourceUrl": "https://www.flickr.com/photos/87690240@N03/8361266070",
+    "title": "Surfing in Santa Monica beach",
+    "creator": "Giuseppe Milo",
+    "licenseCode": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "LA beginner guide hero/thumbnail: surfers on a small Santa Monica wave with the Santa Monica Mountains behind. Verified the CC licence on the Flickr source page on 2026-12-08; stored at native resolution, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-santa-monica-learners.webp"
+  },
+  {
+    "slug": "beginner-breaks-los-angeles",
+    "name": "learn-malibu-first-point-longboard",
+    "imageUrl": "https://live.staticflickr.com/3884/15192443571_ede0713cff_b.jpg",
+    "sourceUrl": "https://www.flickr.com/photos/94299816@N00/15192443571",
+    "title": "Malibu Surfer",
+    "creator": "Steven Straiton",
+    "licenseCode": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "LA beginner guide Malibu section: a longboarder on a small Malibu wave with a crowded beach behind. Verified the CC licence on the Flickr source page on 2026-12-08; stored at native resolution, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-malibu-first-point-longboard.webp"
+  },
+  {
+    "slug": "beginner-breaks-los-angeles",
+    "name": "learn-santa-monica-whitewater",
+    "imageUrl": "https://live.staticflickr.com/5672/30805618141_99563368d7_b.jpg",
+    "sourceUrl": "https://www.flickr.com/photos/38315261@N00/30805618141",
+    "title": "Santa Monica Surf",
+    "creator": "Sharon Mollerus",
+    "licenseCode": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "licenseStatus": "defensible",
+    "usageNotes": "LA beginner guide sandy-beaches section: small white-water waves rolling onto Santa Monica sand. Verified the CC licence on the Flickr source page on 2026-12-08; stored at native resolution, no crop, no upscale.",
+    "runtimeAssetPath": "public/images/learn/learn-santa-monica-whitewater.webp"
   }
 ]

@@ -15,16 +15,25 @@ import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
 import { CARDINAL_TO_DEGREES } from "@/lib/domains/shared/angle-utils";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
-import type {
-  PublicForecastContextFacts,
-  PublicForecastReportFacts,
-  PublicGeneralCall,
+import {
+  selectPublicDecisionWindow,
+  selectPublicHeadlineWaveHeight,
+  type PublicForecastContextFacts,
+  type PublicForecastReportFacts,
+  type PublicGeneralCall,
 } from "@/lib/utils/public-forecast-facts";
 
 const DECK_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#8A5E00]";
 const DECK_VALUE =
   "mt-0.5 font-[family-name:var(--font-zine-display)] text-3xl leading-none text-[#11100D] sm:text-4xl";
+// Condition strip columns by cell count; a third cell spans the phone row.
+const STRIP_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-2 lg:grid-cols-3",
+  4: "grid-cols-2 lg:grid-cols-4",
+};
 const STRIP_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#11100D]";
 
@@ -72,6 +81,28 @@ function formatExpiredWindow({ start, end, timezone }: ExpiredForecastWindow): s
   const endTime = formatTimeInTimezone(end, timezone).replace(/:00(?= [AP]M$)/, "");
   const samePeriod = startTime.slice(-2) === endTime.slice(-2);
   return `${day} · ${samePeriod ? startTime.slice(0, -3) : startTime}–${endTime}`;
+}
+
+/** True when the link's instant is inside the raw window that the resolved call selected. */
+function namesLinkedWindow(
+  linkedStart: string,
+  report: { bestWindowStart?: string | null; bestWindowEnd?: string | null } | null,
+): boolean {
+  const at = Date.parse(linkedStart);
+  const from = Date.parse(report?.bestWindowStart ?? "");
+  const to = Date.parse(report?.bestWindowEnd ?? "");
+  return [at, from, to].every(Number.isFinite) && at >= from && at < to;
+}
+
+/** True when the link's span [start, end] holds the deck's whole pair [windowStart, windowEnd]. */
+function linkSpanHoldsWindow(
+  linkedStart: string,
+  linkedEnd: string,
+  windowStart: string,
+  windowEnd: string,
+): boolean {
+  const [from, to, start, end] = [linkedStart, linkedEnd, windowStart, windowEnd].map(Date.parse);
+  return [from, to, start, end].every(Number.isFinite) && to > from && from <= start && end <= to;
 }
 
 function joinParts(parts: Array<string | null | undefined>): string | null {
@@ -173,16 +204,24 @@ export function PublicForecastAnswer({
     context?.timezone ??
     "UTC";
   const forecastDate = formatForecastDate(context?.localDate, timezone);
-  const waveHeight = context?.waveHeightRangeLabel ?? context?.waveHeight ?? report?.waveHeight;
+  const waveHeight = selectPublicHeadlineWaveHeight(context, report);
   // Once the authenticated decision resolves, its selection owns the answer
   // deck. Before then, keep the crawlable public window as context only.
-  const [windowStart, windowEnd] = hasResolvedAuthenticatedDecision
-    ? [
-        decisionContext?.displayWindowStart ?? decisionReport.bestWindowStart,
-        decisionContext?.displayWindowEnd ?? decisionReport.bestWindowEnd,
-      ]
-    : [publicDecisionWindow?.start ?? null, publicDecisionWindow?.end ?? null];
+  const { start: windowStart, end: windowEnd } = hasResolvedAuthenticatedDecision
+    ? selectPublicDecisionWindow(decisionContext, decisionReport)
+    : { start: publicDecisionWindow?.start ?? null, end: publicDecisionWindow?.end ?? null };
   const hasDisplayedWindow = Boolean(windowStart && windowEnd);
+  // A link carries the raw selector window. The status line names the deck's
+  // pair, as the Best window row does, when the scoped call resolves to that
+  // window, or when the deck settles on the public call and the link span holds it.
+  const settledOnPublicCall = !hasResolvedAuthenticatedDecision && !authenticatedDecision.isLoading;
+  const [statusStart, statusEnd] =
+    (hasResolvedAuthenticatedDecision && selectedWindow && windowStart && windowEnd &&
+      namesLinkedWindow(selectedWindow, decisionReport)) ||
+    (settledOnPublicCall && selectedWindow && selectedEnd && windowStart && windowEnd &&
+      linkSpanHoldsWindow(selectedWindow, selectedEnd, windowStart, windowEnd))
+      ? [windowStart, windowEnd]
+      : [selectedWindow, selectedEnd];
   const decisionCall = decisionReport?.verdict
     ? getSurfCallVerdictCall(
         decisionReport.verdict,
@@ -274,6 +313,18 @@ export function PublicForecastAnswer({
       ? context.contributingSources.map(sourceLabel).join(", ")
       : null,
   ].filter(Boolean) as string[];
+  const conditionCells = [
+    { label: "Primary swell", value: primarySwell },
+    { label: "Wind", value: wind },
+    { label: "Tide", value: tide },
+    {
+      label: "Confidence",
+      value:
+        report?.forecastConfidence != null
+          ? `${report.forecastConfidence}/100`
+          : null,
+    },
+  ].filter((cell): cell is { label: string; value: string } => Boolean(cell.value));
 
   return (
     <section
@@ -291,10 +342,10 @@ export function PublicForecastAnswer({
         </p>
       ) : hasSelection ? (
         <p className="mt-3 text-base font-semibold" role="status">
-          {selectedWindow ? <>Selected comparison window: {formatBeachDateTime(selectedWindow, timezone, "EEE, MMM d")}{" · "}
-            {selectedEnd && Date.parse(selectedEnd) > Date.parse(selectedWindow)
-              ? formatTimeRangeInTimezone(selectedWindow, selectedEnd, timezone)
-              : formatBeachDateTime(selectedWindow, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
+          {statusStart ? <>Selected comparison window: {formatBeachDateTime(statusStart, timezone, "EEE, MMM d")}{" · "}
+            {statusEnd && Date.parse(statusEnd) > Date.parse(statusStart)
+              ? formatTimeRangeInTimezone(statusStart, statusEnd, timezone)
+              : formatBeachDateTime(statusStart, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
         </p>
       ) : null}
@@ -386,29 +437,23 @@ export function PublicForecastAnswer({
               rounded-[8px] + 2px ink border + hard offset shadow. The
               .condition-strip class draws a 1px inset instead, which read as a
               flat unoutlined panel next to them. */}
-          <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border-2 border-[#11100D] bg-[#11100D] shadow-[3px_3px_0_#11100D] lg:grid-cols-4">
-            {[
-              { label: "Primary swell", value: primarySwell },
-              { label: "Wind", value: wind },
-              { label: "Tide", value: tide },
-              {
-                label: "Confidence",
-                value:
-                  report?.forecastConfidence != null
-                    ? `${report.forecastConfidence}/100`
-                    : null,
-              },
-            ]
-              .filter((cell) => cell.value)
-              .map((cell) => (
-                <div key={cell.label} className="min-w-0 bg-[#EFE5CF] px-4 py-3">
-                  <dt className={STRIP_LABEL}>{cell.label}</dt>
-                  <dd className="mt-1 font-[family-name:var(--font-zine-display)] text-xl leading-tight text-[#11100D] sm:text-2xl">
-                    {cell.value}
-                  </dd>
-                </div>
-              ))}
+          {conditionCells.length > 0 && (
+          // The ink ground shows through every empty grid slot, so the
+          // columns follow the cell count.
+          <dl className={`mt-6 grid gap-px overflow-hidden rounded-[8px] border-2 border-[#11100D] bg-[#11100D] shadow-[3px_3px_0_#11100D] ${STRIP_COLUMNS[conditionCells.length]}`}>
+            {conditionCells.map((cell, index) => (
+              <div
+                key={cell.label}
+                className={`min-w-0 bg-[#EFE5CF] px-4 py-3${conditionCells.length === 3 && index === 2 ? " col-span-2 lg:col-span-1" : ""}`}
+              >
+                <dt className={STRIP_LABEL}>{cell.label}</dt>
+                <dd className="mt-1 font-[family-name:var(--font-zine-display)] text-xl leading-tight text-[#11100D] sm:text-2xl">
+                  {cell.value}
+                </dd>
+              </div>
+            ))}
           </dl>
+          )}
 
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer font-bold focus-visible:outline focus-visible:outline-2">Sources &amp; forecast details</summary>

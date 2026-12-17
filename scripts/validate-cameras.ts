@@ -12,6 +12,7 @@
  */
 
 import { isBlockedCameraUrl } from "../lib/media/camera-provider-policy";
+import { CAM_MEDIA_HEADERS } from "../lib/media/cam-browser-identity";
 import { config } from "./load-env.mjs";
 import { createClient } from "@supabase/supabase-js";
 import pLimit from "p-limit";
@@ -179,8 +180,7 @@ async function validateHlsManifest(
 ): Promise<{ live: boolean; detail: string }> {
   const response = await fetchWithTimeout(url, {
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; QuiverBot/1.0; +https://quiversurf.app)",
+      ...CAM_MEDIA_HEADERS,
       ...extraHeaders,
     },
   });
@@ -208,11 +208,7 @@ async function validateHead(
 ): Promise<{ live: boolean; detail: string }> {
   const response = await fetchWithTimeout(url, {
     method: "HEAD",
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; QuiverBot/1.0; +https://quiversurf.app)",
-    },
-    redirect: "follow",
+    headers: CAM_MEDIA_HEADERS,
   });
 
   if (!response.ok) {
@@ -227,11 +223,7 @@ async function validateDirectVideo(
 ): Promise<{ live: boolean; detail: string }> {
   const response = await fetchWithTimeout(url, {
     method: "HEAD",
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; QuiverBot/1.0; +https://quiversurf.app)",
-    },
-    redirect: "follow",
+    headers: CAM_MEDIA_HEADERS,
   });
 
   if (!response.ok) {
@@ -254,11 +246,7 @@ async function validateGenericIframe(
 ): Promise<{ live: boolean; detail: string }> {
   const response = await fetchWithTimeout(url, {
     method: "HEAD",
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; QuiverBot/1.0; +https://quiversurf.app)",
-    },
-    redirect: "follow",
+    headers: CAM_MEDIA_HEADERS,
   });
 
   if (!response.ok) {

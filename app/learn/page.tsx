@@ -129,6 +129,7 @@ const CATEGORIES: {
       "beginner-breaks-san-diego",
       "beginner-breaks-carlsbad",
       "beginner-breaks-orange-county",
+      "beginner-breaks-los-angeles",
       "beginner-breaks-santa-cruz",
       "can-you-surf-in-new-jersey",
       "can-you-surf-in-south-carolina",

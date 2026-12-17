@@ -35,8 +35,21 @@ describe("CamsSection", () => {
     const { container } = render(
       <CamsSection sources={{ camera_url: cameraUrl, embed_allowed: false }} beachName={beachName} />
     );
-    expect(screen.getByRole("link", { name: /open live cam on/i })).toHaveAttribute("href", cameraUrl);
+    expect(screen.getByRole("link", { name: /open camera on/i })).toHaveAttribute("href", cameraUrl);
     expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("ties the viewing angle to the current source only", () => {
+    const { rerender } = render(
+      <CamsSection
+        sources={{ camera_url: "https://www.youtube.com/watch?v=HKIc6CYlMzI" }}
+        variant="hero"
+        beachName="Pensacola Pier"
+      />,
+    );
+    expect(screen.getByText("Pensacola Beach west view")).toBeInTheDocument();
+    rerender(<CamsSection sources={{ camera_url: "https://youtu.be/anotherFeed" }} beachName="Pensacola Pier" />);
+    expect(screen.queryByText("Pensacola Beach west view")).not.toBeInTheDocument();
   });
 
   it("renders YouTube cams as a click-out fallback instead of an iframe", () => {
@@ -48,7 +61,7 @@ describe("CamsSection", () => {
     render(<CamsSection sources={sources} variant="hero" beachName="Higgins Beach" />);
 
     const link = screen.getByRole("link", {
-      name: /live cam of higgins beach: open live cam on youtube/i,
+      name: /camera at higgins beach: open camera on youtube/i,
     });
     expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc123");
     expect(screen.queryByTitle("Live Cam")).not.toBeInTheDocument();
@@ -64,7 +77,7 @@ describe("CamsSection", () => {
 
     expect(
       screen.getByRole("link", {
-        name: /live cam of higgins beach: open live cam on youtube/i,
+        name: /camera at higgins beach: open camera on youtube/i,
       })
     ).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc123");
     expect(screen.queryByText(/refresh for the latest frame/i)).not.toBeInTheDocument();
@@ -83,7 +96,7 @@ describe("CamsSection", () => {
 
     expect(
       screen.getByRole("link", {
-        name: /live cam of belmar: open live cam on the surfers view/i,
+        name: /camera at belmar: open camera on the surfers view/i,
       })
     ).toHaveAttribute(
       "href",
@@ -104,7 +117,7 @@ describe("CamsSection", () => {
 
     expect(
       screen.getByRole("link", {
-        name: /live cam of inches: open live cam on surfline/i,
+        name: /camera at inches: open camera on surfline/i,
       })
     ).toHaveAttribute(
       "href",
@@ -124,7 +137,7 @@ describe("CamsSection", () => {
 
     render(<CamsSection sources={sources} beachName="Inches" />);
 
-    expect(screen.getByAltText("Live cam of Inches still frame")).toHaveAttribute(
+    expect(screen.getByAltText("Camera at Inches still frame")).toHaveAttribute(
       "src",
       "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
     );
@@ -157,7 +170,7 @@ describe("CamsSection", () => {
       "/api/cam-resolve?url=https%3A%2F%2Fwww.obhotel.com%2FWebcam-Oceanbeach.php",
       { cache: "no-store" }
     );
-    expect(screen.queryByRole("link", { name: /open live cam/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /open camera/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /open cam/i })).not.toBeInTheDocument();
   });
 
@@ -189,7 +202,7 @@ describe("CamsSection", () => {
     );
     expect(
       screen.queryByRole("link", {
-        name: /open live cam on the surfers view/i,
+        name: /open camera on the surfers view/i,
       })
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /open cam/i })).not.toBeInTheDocument();

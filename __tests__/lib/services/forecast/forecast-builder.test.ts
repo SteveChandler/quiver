@@ -572,6 +572,73 @@ describe("ForecastBuilder", () => {
     expect(forecasts[0].wave_direction).not.toBe("W");
   });
 
+  describe("dominant part with a period the display rejects", () => {
+    const cardinalBuilder = () => new ForecastBuilder({
+      getWaveDirectionText: (deg: number) => {
+        if (deg >= 56.25 && deg < 78.75) return "ENE";
+        if (deg >= 123.75 && deg < 146.25) return "SE";
+        if (deg >= 337.5 || deg < 11.25) return "N";
+        return `${deg} degrees`;
+      },
+      getTideStatusAtTime: () => "Rising",
+      getTideHeightAtTime: () => 3.5,
+      getNextTideFromTime: () => ({ time: Math.floor(Date.now() / 1000) + 7200, height: 5.2, type: "high", name: "High" }),
+      getDataQualityScore: () => 85,
+    });
+
+    // 1st Street Jetty (Ocean City, NJ), 2026-12-11 12:00 UTC: the tallest part is a 3.5 s
+    // sea, which formatPeriodSeconds rejects; a 6 s SE swell sits under it.
+    const shortSeaPoint = {
+      timestamp: new Date().toISOString(),
+      significant_wave_height: 0.72,
+      peak_wave_period: 5.7,
+      peak_wave_direction: 70,
+      swell_1_height: 0.55,
+      swell_1_period: 3.5,
+      swell_1_direction: 68,
+      swell_2_height: 0.37,
+      swell_2_period: 6,
+      swell_2_direction: 135,
+      wind_wave_height: 0.09,
+      wind_wave_period: 1.5,
+      wind_wave_direction: 0,
+      data_source: "OPEN_METEO" as const,
+    };
+
+    const build = (point: typeof shortSeaPoint) => cardinalBuilder().buildForecasts({
+      beach: mockBeach,
+      waveData: { ...mockOpenMeteoWaveData, forecast: [point] },
+      tideData: mockTideData, weatherData: [], buoyData: null, cdipData: null,
+      ioosWaterTempC: null, coopsWaterTempC: null,
+    });
+
+    it("names the tallest part that has a displayable period, period and direction together", async () => {
+      const [row] = await build(shortSeaPoint);
+
+      expect(row.wave_period).toBe("6s");
+      expect(row.wave_direction).toBe("SE");
+    });
+
+    it("writes neither period nor direction when no part has a displayable period", async () => {
+      const [row] = await build({ ...shortSeaPoint, swell_2_period: 3.8 });
+
+      // Not the whole-sea peak period (5.7 s) or its direction: the scorer reads
+      // these columns when no part qualifies, and the peak is not a swell.
+      expect(row.wave_period).toBeNull();
+      expect(row.wave_direction).toBeNull();
+    });
+
+    it("keeps the peak fallback when no part has a positive period at all", async () => {
+      const [row] = await build({
+        ...shortSeaPoint,
+        swell_1_period: 0, swell_2_period: 0, wind_wave_period: 0,
+      });
+
+      expect(row.wave_period).toBe("6s");
+      expect(row.wave_direction).toBe("ENE");
+    });
+  });
+
   it.each([
     { height: null, period: 13, direction: 180, dominant: false },
     { height: 2, period: null, direction: 180, dominant: false },

@@ -44,6 +44,7 @@ jest.mock("hls.js", () => ({
 // =============================================================================
 
 let canPlayTypeMock: jest.Mock;
+const hdRelayProxyUrl = "/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8?quality=high";
 
 function setupSafariBehavior() {
   canPlayTypeMock.mockImplementation((type: string) => {
@@ -105,9 +106,8 @@ describe("HLSVideoPlayer Component", () => {
       );
 
       const video = container.querySelector("video");
-      expect(video).toBeTruthy();
-      expect(video?.getAttribute("title")).toBe("Live Cam");
-      expect(video?.hasAttribute("controls")).toBe(true);
+      expect(video).toHaveAttribute("title", "Live Cam");
+      expect(video).toHaveAttribute("controls");
       // React sets muted as a DOM property, not an HTML attribute
       expect(video?.muted).toBe(true);
     });
@@ -162,15 +162,12 @@ describe("HLSVideoPlayer Component", () => {
 
       const { container } = await act(async () => {
         return render(
-          <HLSVideoPlayer src="https://example.com/stream.m3u8" />
+          <HLSVideoPlayer src={hdRelayProxyUrl} />
         );
       });
 
-      // hls.js constructor should NOT be called (isSupported is false)
       expect(MockHls).not.toHaveBeenCalled();
-      // But component should still render (native fallback, not error)
-      const video = container.querySelector("video") as HTMLVideoElement;
-      expect(video).toBeTruthy();
+      expect(container.querySelector("video")).toHaveAttribute("src", hdRelayProxyUrl);
     });
   });
 
@@ -194,7 +191,21 @@ describe("HLSVideoPlayer Component", () => {
       });
     });
 
-    it("should call loadSource and attachMedia on Hls instance", async () => {
+    it.each([
+      [hdRelayProxyUrl, "https://watch.hdrelay.io/live/cam/index.m3u8?quality=high"],
+      [
+        `${new URL(document.baseURI).origin}/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8`,
+        "https://watch.hdrelay.io/live/cam/index.m3u8",
+      ],
+      [
+        "https://evil.example/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8",
+        "https://evil.example/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8",
+      ],
+      [
+        "/api/hls-proxy/hls.cdn-surfline.com/cam/index.m3u8",
+        "/api/hls-proxy/hls.cdn-surfline.com/cam/index.m3u8",
+      ],
+    ])("loads %s through the correct hls.js source", async (src, expectedSrc) => {
       const { default: HLSVideoPlayer } = await import(
         "@/components/beach-detail/hls-video-player"
       );
@@ -202,14 +213,10 @@ describe("HLSVideoPlayer Component", () => {
       setupNonSafariBehavior();
 
       await act(async () => {
-        render(
-          <HLSVideoPlayer src="https://example.com/stream.m3u8" />
-        );
+        render(<HLSVideoPlayer src={src} />);
       });
 
-      expect(mockHlsInstance.loadSource).toHaveBeenCalledWith(
-        "https://example.com/stream.m3u8"
-      );
+      expect(mockHlsInstance.loadSource).toHaveBeenCalledWith(expectedSrc);
       expect(mockHlsInstance.attachMedia).toHaveBeenCalled();
     });
 
@@ -291,7 +298,7 @@ describe("HLSVideoPlayer Component", () => {
         (call: any[]) => call[0] === "hlsError"
       )?.[1];
 
-      expect(errorHandler).toBeDefined();
+      expect(errorHandler).toEqual(expect.any(Function));
 
       // Simulate 3 fatal network errors - should retry each time
       for (let i = 0; i < 3; i++) {

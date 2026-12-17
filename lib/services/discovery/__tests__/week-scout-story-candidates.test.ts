@@ -82,8 +82,8 @@ describe("surfer voice", () => {
   });
 
   it.each([
-    [0, 1, "knee-high"], [2, 2, "waist-high"], [3, 4, "chest-high"], [4, 5, "chest-high"],
-    [5, 6, "head-high"], [7, 11, "overhead"], [12, 14, "double overhead"],
+    [0, 1, "ankle-high"], [2, 2, "knee-high"], [3, 4, "chest-high"], [4, 5, "shoulder-high"],
+    [5, 6, "head-high"], [7, 11, "overhead to double overhead"], [12, 14, "double overhead"],
     [2, 4, "waist-to-chest"], [3, 6, "chest-to-head-high"], [5, 8, "head-high to overhead"],
   ])("formats %s–%s feet as %s", (min, max, expected) => {
     expect(sizePhrase({ min, max }, sizeWordsFor({ min, max }))).toBe(expected);

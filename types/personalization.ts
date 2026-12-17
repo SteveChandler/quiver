@@ -124,6 +124,11 @@ export interface PersonalizedForecastWindow {
   /** Additive user-facing display band; serialized as ISO strings in API responses. */
   displayWindowStart?: Date;
   displayWindowEnd?: Date;
+  /**
+   * Additive: where the conditions at the request instant end, capped at last
+   * light. Set only for the window those conditions cover; ISO string in API responses.
+   */
+  currentConditionsEnd?: Date;
   /** Original forecast entity this window was derived from (used for scoring, not serialized) */
   sourceForecast?: EnhancedForecastEntity;
 }

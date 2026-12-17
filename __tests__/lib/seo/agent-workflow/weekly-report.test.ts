@@ -1005,7 +1005,7 @@ describe("SEO workflow weekly report", () => {
         listings: [{
           app: "Quiver",
           platform: "ios",
-          url: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+          url: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
           title: "Surf Forecast: Quiver",
           version: "1.0.1",
           priceEvidence: ["Free"],

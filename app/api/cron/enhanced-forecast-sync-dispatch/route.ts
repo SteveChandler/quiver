@@ -1,19 +1,16 @@
 /**
- * Enhanced Forecast Sync — consolidated dispatch entrypoint.
+ * Enhanced Forecast Sync — cron entrypoint.
  *
- * Single Vercel cron (`0,30 * * * *`) that picks one of the 4 shards
- * based on current UTC hour/minute. Collapses four vercel.json entries
- * into one, freeing slots below the 40/40 Pro cron cap.
+ * vercel.json has one entry per shard, each with `?shard=N&shardCount=4`
+ * and the schedule in ENHANCED_SHARD_SCHEDULES (lib/monitoring/sentry-cron.ts):
+ *   shard 0: even UTC hours at :00
+ *   shard 1: even UTC hours at :30
+ *   shard 2: odd UTC hours at :00
+ *   shard 3: odd UTC hours at :30
  *
- * Shard mapping (matches the previous fixed-offset schedules):
- *   UTC hour even, minute  0 → shard 0
- *   UTC hour even, minute 30 → shard 1
- *   UTC hour odd,  minute  0 → shard 2
- *   UTC hour odd,  minute 30 → shard 3
- *
- * Manual overrides still work via the original URL-parameterised route
- * `/api/cron/enhanced-forecast-sync?shard=N&shardCount=M` — this route
- * only exists as the cron-scheduled entry point.
+ * The shard comes from the URL, so a late run still does its own shard.
+ * A call with no shard params (manual) falls back to the shard that the
+ * current UTC hour and minute give (resolveShardFromTime).
  */
 
 import { NextRequest } from "next/server";

@@ -5,8 +5,6 @@ import { GuestHomeFooterGate } from "@/components/landing-page/v2/guest-home-foo
 
 jest.mock("next/navigation", () => ({ usePathname: jest.fn() }));
 
-const FLAG = "NEXT_PUBLIC_LANDING_REFRESH_V2_ENABLED";
-
 function renderGate(): void {
   render(
     <GuestHomeFooterGate>
@@ -16,36 +14,13 @@ function renderGate(): void {
 }
 
 describe("GuestHomeFooterGate", () => {
-  const original = process.env[FLAG];
-  afterEach(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
-  });
-
-  it("hides the footer on / when the flag is off, as today", () => {
-    delete process.env[FLAG];
-    (usePathname as jest.Mock).mockReturnValue("/");
-    renderGate();
-    expect(screen.queryByTestId("site-footer")).toBeNull();
-  });
-
-  it("hides the footer on the ISR '/index' path when the flag is off", () => {
-    delete process.env[FLAG];
-    (usePathname as jest.Mock).mockReturnValue("/index");
-    renderGate();
-    expect(screen.queryByTestId("site-footer")).toBeNull();
-  });
-
-  it("shows the footer on / in the guest-only wrapper when the flag is on", () => {
-    process.env[FLAG] = "true";
-    (usePathname as jest.Mock).mockReturnValue("/");
+  it.each(["/", "/index"])("shows the footer on %s in the guest-only wrapper", (pathname) => {
+    (usePathname as jest.Mock).mockReturnValue(pathname);
     renderGate();
     expect(screen.getByTestId("site-footer").parentElement).toHaveClass("guest-home-footer");
   });
 
-  it.each([undefined, "true"])("leaves other pages unchanged (flag %s)", (value) => {
-    if (value === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = value;
+  it("leaves other pages unchanged", () => {
     (usePathname as jest.Mock).mockReturnValue("/forecast");
     const { container } = render(
       <GuestHomeFooterGate>

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { BeginnerConditionsBadge, BeginnerCityEditorial } from "@/types/beginner";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 
 // Paper-safe status tints; hex text colours so the retro-dark utility overrides don't wash them out.
 const STATUS_COLORS = {
@@ -87,6 +88,7 @@ export function BeginnerHero({
                   <Link
                     key={link.href}
                     href={link.href}
+                    rel={getMapLinkRel(link.href)}
                     className="rounded-full border border-[#11100D]/25 bg-[#F4EBD8] px-3 py-1.5 text-sm font-medium text-[#AA4918] transition hover:border-[#AA4918]/60"
                   >
                     {link.label}

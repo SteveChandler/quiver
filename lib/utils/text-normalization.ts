@@ -32,7 +32,24 @@ export function normalizeSearchText(text: string): string {
  * Common beach name aliases (after normalizeSearchText is applied)
  * Maps abbreviated or common searches to their full forms
  */
+const SAMOA_DUNES = "north jetty samoa dunes surf area";
+const POWER_POLES = "samoa beach – power poles";
+
+export const NORTH_COAST_ALIASES: Record<string, string> = {
+  "humboldt bay north jetty": SAMOA_DUNES,
+  "north jetty eureka": SAMOA_DUNES,
+  "north jetty samoa": SAMOA_DUNES,
+  "caspar headlands state beach": "caspar beach",
+  "caspar creek": "caspar beach",
+  "caspar cove": "caspar beach",
+  "ward ave": "ward avenue beach",
+  "mad river beach county park": "mad river beach",
+  "power pole": POWER_POLES,
+  "samoa beach power poles": POWER_POLES,
+};
+
 export const BEACH_ALIASES: Record<string, string> = {
+  ...NORTH_COAST_ALIASES,
   'blacks': 'blacks beach',
   'pb': 'pacific beach',
   'ob': 'ocean beach',
@@ -46,20 +63,3 @@ export const BEACH_ALIASES: Record<string, string> = {
   'jacks': '38th avenue santa cruz',
   'jacks santa cruz': '38th avenue santa cruz',
 };
-
-/**
- * Expand search query with common aliases
- * 
- * Examples:
- *   "blacks" → ["blacks", "blacks beach"]
- *   "pb" → ["pb", "pacific beach"]
- *   "ocean beach" → ["ocean beach"]
- * 
- * @param query - Search query to expand
- * @returns Array of search variants (original + alias if exists)
- */
-export function expandSearchWithAliases(query: string): string[] {
-  const normalized = normalizeSearchText(query);
-  const expansion = BEACH_ALIASES[normalized];
-  return expansion ? [normalized, expansion] : [normalized];
-}

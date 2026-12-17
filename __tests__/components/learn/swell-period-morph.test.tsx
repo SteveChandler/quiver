@@ -20,4 +20,11 @@ describe("SwellPeriodMorph", () => {
     expect(screen.getByText("GROUNDSWELL")).toBeInTheDocument();
     expect(screen.getByText("Powerful & lined-up")).toBeInTheDocument();
   });
+
+  it("marks its parameterised map link nofollow", () => {
+    render(<SwellPeriodMorph />);
+    const link = screen.getByRole("link", { name: /See it on your beach/ });
+    expect(link).toHaveAttribute("href", "/map?source=learn_groundswell_figure");
+    expect(link).toHaveAttribute("rel", "nofollow");
+  });
 });

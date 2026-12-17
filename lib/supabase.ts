@@ -174,6 +174,65 @@ export function publicReadClientRole(client: object): "anon" | "service_role" | 
   return publicReadClients.get(client);
 }
 
+const PUBLIC_READ_RETRY_DELAY_MS = 100;
+const SERVICE_ROLE_READ_RETRY_DELAY_MS = 200;
+const RETRYABLE_NETWORK_CODES = new Set([
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "ECONNRESET",
+  "ETIMEDOUT",
+]);
+
+function isTransientFetchError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+
+  const cause = error.cause ?? error;
+  if (cause instanceof Error && "code" in cause && typeof cause.code === "string") {
+    return RETRYABLE_NETWORK_CODES.has(cause.code);
+  }
+  return error.cause === undefined && error instanceof TypeError && error.message === "fetch failed";
+}
+
+function isTransientServiceRoleReadError(error: unknown, input: Parameters<typeof fetch>[0]): boolean {
+  if (!(error instanceof TypeError) || error.message !== "fetch failed") return false;
+
+  const cause: unknown = error.cause;
+  if (typeof cause !== "object" || cause === null || !("code" in cause) ||
+      typeof cause.code !== "string" || !RETRYABLE_NETWORK_CODES.has(cause.code)) {
+    return false;
+  }
+
+  // PostgREST can send RPCs as GET or HEAD when callers opt in.
+  // URL.canParse works on every Node 22 release; URL.parse needs 22.1.
+  const href = input instanceof Request ? input.url : input.toString();
+  return URL.canParse(href) && !new URL(href).pathname.includes("/rest/v1/rpc/");
+}
+
+async function fetchReadWithRetry(
+  baseFetch: typeof fetch,
+  delayMs: number,
+  shouldRetry: (error: unknown, input: Parameters<typeof fetch>[0]) => boolean,
+  input: Parameters<typeof fetch>[0],
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await baseFetch(input, init);
+  } catch (error) {
+    const request = input instanceof Request ? input : undefined;
+    const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
+    const signal = init?.signal === undefined ? request?.signal : init.signal;
+
+    if ((method !== "GET" && method !== "HEAD") || signal?.aborted || !shouldRetry(error, input)) {
+      throw error;
+    }
+
+    await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    signal?.throwIfAborted();
+    // Next.js memoizes rejected reads within a render unless fetch receives a signal.
+    return baseFetch(input, { ...init, signal: signal ?? new AbortController().signal });
+  }
+}
+
 /**
  * Create a cookie-free public read client using the anon key.
  *
@@ -183,11 +242,12 @@ export function publicReadClientRole(client: object): "anon" | "service_role" | 
  *
  * Important:
  * - Use only for public read-only queries (no authenticated operations).
- * - Its fetch is cache: "no-store". A route that uses it without
+ * - Its fetch is uncached. A route that uses it without
  *   `dynamic = "force-static"` is opted into dynamic rendering by that one
  *   uncached fetch: on 2026-09-01 /surf-report/*, /surf-cams/*, the US Open
  *   page, and the city hub all answered private/no-store on every request
  *   (x-vercel-cache MISS, TTFB 1.2-4.9s) until force-static was added.
+ * - Its fetch retries transient GET/HEAD failures once; writes and RPCs (POST) get one attempt.
  * - A fresh client is created per call (no singleton) — anon key clients are stateless.
  */
 export const createPublicReadClient = () => {
@@ -202,6 +262,10 @@ export const createPublicReadClient = () => {
 
   const client = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: {
+      fetch: (input, init) =>
+        fetchReadWithRetry(globalThis.fetch, PUBLIC_READ_RETRY_DELAY_MS, isTransientFetchError, input, init),
+    },
   });
   publicReadClients.set(client, "anon");
   return client;
@@ -235,7 +299,8 @@ export const createServiceRoleClient = () => {
       detectSessionInUrl: false,
     },
     global: {
-      fetch: noStoreFetch as any,
+      fetch: (input, init) =>
+        fetchReadWithRetry(noStoreFetch, SERVICE_ROLE_READ_RETRY_DELAY_MS, isTransientServiceRoleReadError, input, init),
     },
   });
 

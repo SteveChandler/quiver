@@ -243,6 +243,8 @@ jest.mock("@/lib/services/forecast/today-headline", () => ({
       window: {
         start: new Date(forecast.forecast_at),
         end: new Date(new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000),
+        displayWindowStart: new Date(forecast.forecast_at),
+        displayWindowEnd: new Date(Date.parse(forecast.forecast_at) + 60 * 60 * 1000),
         waveHeight: forecast.wave_height,
         sourceForecast: forecast,
       },
@@ -542,6 +544,8 @@ describe("GET /api/forecasts/bulk", () => {
       window: {
         start: new Date(headlineRow.forecast_at),
         end: new Date(Date.parse(headlineRow.forecast_at) + 60 * 60 * 1000),
+        displayWindowStart: new Date(headlineRow.forecast_at),
+        displayWindowEnd: new Date(Date.parse(headlineRow.forecast_at) + 45 * 60 * 1000),
         waveHeight: headlineRow.wave_height,
         sourceForecast: headlineRow,
       },
@@ -566,6 +570,9 @@ describe("GET /api/forecasts/bulk", () => {
     expect(result.data.todayHeadlines[BEACH_ONE_ID]).toMatchObject({
       forecastAt: headlineRow.forecast_at,
       windowStart: headlineRow.forecast_at,
+      windowEnd: new Date(Date.parse(headlineRow.forecast_at) + 60 * 60 * 1000).toISOString(),
+      displayWindowStart: headlineRow.forecast_at,
+      displayWindowEnd: new Date(Date.parse(headlineRow.forecast_at) + 45 * 60 * 1000).toISOString(),
     });
     expect(result.data.conditionScores).toEqual({ [BEACH_ONE_ID]: 72 });
     expect(result.data.recommendationLabels[BEACH_ONE_ID]).toBe(

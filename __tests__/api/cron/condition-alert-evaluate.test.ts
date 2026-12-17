@@ -82,9 +82,13 @@ jest.mock("@/lib/alerts/entitlements", () => ({
     premium: { beaches: 10, rulesPerBeach: 5, totalRules: 50 },
   },
 }));
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockGetFoundingAccessSettings = jest.fn<
+  Promise<{ enabled: boolean; accountsCreatedBefore: Date | null }>,
+  []
+>();
 jest.mock("@/lib/flags/founding-access", () => ({
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  getFoundingAccessSettings: () => mockGetFoundingAccessSettings(),
+  foundingAccessAppliesTo: jest.requireActual("@/lib/flags/founding-access").foundingAccessAppliesTo,
 }));
 jest.mock("@/lib/alerts/actionable-window-selector", () => ({
   selectActionableAlertWindow: (...args: any[]) =>
@@ -398,8 +402,8 @@ beforeEach(() => {
     end: "2026-04-27T00:00:00.000Z",
   });
   mockResolveEntitlement.mockReturnValue("free");
-  mockIsFoundingAccessEnabled.mockReset();
-  mockIsFoundingAccessEnabled.mockResolvedValue(false);
+  mockGetFoundingAccessSettings.mockReset();
+  mockGetFoundingAccessSettings.mockResolvedValue({ enabled: false, accountsCreatedBefore: null });
   mockResolveNotificationMajorEventHold.mockResolvedValue({
     status: "allowed",
     candidate: null,
@@ -789,7 +793,7 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     ["ON", true, 5],
     ["OFF", false, 3],
   ])("founding access %s sets a free user's delivery cap", async (_name, switchOn, evaluated) => {
-    mockIsFoundingAccessEnabled.mockResolvedValue(switchOn);
+    mockGetFoundingAccessSettings.mockResolvedValue({ enabled: switchOn, accountsCreatedBefore: null });
     mockResolveEntitlement.mockImplementation(
       (_userId: string, _row: unknown, foundingAccess: boolean) => (foundingAccess ? "premium" : "free"),
     );
@@ -804,11 +808,49 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     const body = await res.json();
 
     expect(body.evaluated).toBe(evaluated);
-    expect(mockIsFoundingAccessEnabled).toHaveBeenCalledTimes(1);
+    expect(mockGetFoundingAccessSettings).toHaveBeenCalledTimes(1);
     expect(mockResolveEntitlement).toHaveBeenCalledWith(USER_A, null, switchOn);
     // Delivery caps the rule count only. Presets are gated at creation, so the
     // premium glass_off preset still delivers on the free tier, as for a lapsed Pro user today.
     expect(store.rules.every((rule) => rule.preset_type === "glass_off")).toBe(true);
+  });
+
+  it.each([
+    ["before", "2026-11-20T10:00:00Z", true, 5],
+    ["after", "2026-12-09T05:00:00Z", false, 3],
+  ])("signup cutoff: an account made %s the cutoff (%s) gets founding caps = %s", async (_when, createdAt, founding, evaluated) => {
+    const profileSelects: string[] = [];
+    mockSupabase.from.mockImplementation((table: string) => {
+      const chain = mockFrom(table);
+      if (table === "profiles") {
+        chain.select.mockImplementation((columns: string) => {
+          profileSelects.push(columns);
+          return chain;
+        });
+      }
+      return chain;
+    });
+    mockGetFoundingAccessSettings.mockResolvedValue({
+      enabled: true,
+      accountsCreatedBefore: new Date("2026-12-09T02:00:00Z"),
+    });
+    mockResolveEntitlement.mockImplementation(
+      (_userId: string, _row: unknown, foundingAccess: boolean) => (foundingAccess ? "premium" : "free"),
+    );
+    for (let i = 1; i <= 5; i++) {
+      seedRule({ id: `00000000-0000-0000-0000-0000000000c${i}`, created_at: `2026-04-0${i}T00:00:00Z` });
+    }
+    seedProfile({ created_at: createdAt });
+    seedBeach();
+    seedForecast();
+
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(body.evaluated).toBe(evaluated);
+    // A real select returns only the named columns, so the cutoff needs created_at named.
+    expect(profileSelects.some((columns) => columns.split(/,\s*/).includes("created_at"))).toBe(true);
+    expect(mockResolveEntitlement).toHaveBeenCalledWith(USER_A, null, founding);
   });
 
   it("2b. excludes similarity_match rules from the generic condition evaluator", async () => {

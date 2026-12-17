@@ -39,6 +39,17 @@ describe("recommendation session context migrations", () => {
     expect(sql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 
+  it("lets personal_match_score hold NULL for no score and keeps its range check", () => {
+    const sql = readMigration("_recommendation_context_null_match_score.sql");
+
+    expect(sql).toContain("BEGIN;");
+    expect(sql.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(sql).toContain("ALTER COLUMN personal_match_score DROP NOT NULL");
+    // The 0-10 CHECK passes NULL, so the migration must not touch it.
+    expect(sql).not.toMatch(/DROP CONSTRAINT/i);
+    expect(sql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
   it("keeps strict snapshot repair same-beach and preview-first", () => {
     const sql = readMigration("_strict_session_snapshot_repair.sql");
 

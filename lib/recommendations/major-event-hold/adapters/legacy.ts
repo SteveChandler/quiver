@@ -10,7 +10,7 @@ import {
   resolveMajorEventHoldBoundary,
   type MajorEventHoldBoundaryDecision,
 } from "./shared";
-import { isRecord } from "@/lib/utils/guards";
+import { isFiniteNumber, isRecord } from "@/lib/utils/guards";
 
 const CIVIL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const POSTGRES_TIME_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
@@ -254,10 +254,6 @@ function exactCandidateList(
     seen.add(candidateId);
   }
   return seen.size === expectedCandidates.length;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function copyString(

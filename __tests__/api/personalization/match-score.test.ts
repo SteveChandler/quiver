@@ -12,10 +12,10 @@ const mockFetchUserBoardContext = jest.fn();
 const mockGetProfileExperienceLevel = jest.fn();
 const mockRecommendBoard = jest.fn();
 let entitlementRow: Record<string, unknown> | null = { is_pro: true };
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, [string]>();
 
 jest.mock("@/lib/flags/founding-access", () => ({
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  isFoundingAccessEnabled: (userId: string) => mockIsFoundingAccessEnabled(userId),
 }));
 
 jest.mock("@/lib/services/discovery/surf-discovery-orchestrator", () => ({

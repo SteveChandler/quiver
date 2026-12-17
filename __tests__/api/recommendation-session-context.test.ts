@@ -239,6 +239,34 @@ describe('/api/recommendations/session-context', () => {
     expect(sessionUpdateSpy).not.toHaveBeenCalled();
   });
 
+  it('stores a null personalMatchScore as null, not as 0', async () => {
+    const response = await POST(request({ ...payload, personalMatchScore: null }));
+
+    expect(response.status).toBe(200);
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(upsertSpy.mock.calls[0][0]).toHaveProperty('personal_match_score', null);
+  });
+
+  it('keeps a real 0 personalMatchScore as 0', async () => {
+    const response = await POST(request({ ...payload, personalMatchScore: 0 }));
+
+    expect(response.status).toBe(200);
+    expect(upsertSpy.mock.calls[0][0]).toHaveProperty('personal_match_score', 0);
+  });
+
+  it.each([
+    ['absent', (() => {
+      const { personalMatchScore: _omitted, ...rest } = payload;
+      return rest;
+    })()],
+    ['out of range', { ...payload, personalMatchScore: 11 }],
+  ])('rejects a personalMatchScore that is %s', async (_label, body) => {
+    const response = await POST(request(body));
+
+    expect(response.status).toBe(400);
+    expect(upsertSpy).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed attribution payloads', async () => {
     const response = await POST(request({ ...payload, recommendationId: '' }));
 

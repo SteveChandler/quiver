@@ -155,7 +155,7 @@ const SURF_APP_NEEDS: SurfAppNeedRow[] = [
   {
     need: "Pay little or nothing",
     lookFor:
-      "A free tier that covers your daily check and clear pricing. Most surf apps are free to download, with paid plans from about $3 to $150 a year.",
+      "A free tier that covers your daily check and clear pricing. Most surf apps are free to download, with paid plans from about $20 to $150 a year.",
     quiver: "Free tier above. Pro is $4.99/mo, $39.99/yr, or $119.99 lifetime.",
   },
   {

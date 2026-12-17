@@ -7,17 +7,13 @@ import { cardinalToDegrees } from "./forecast-transformer";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import type { EnhancedForecastEntity } from "@/types/forecast";
-
-function toFiniteNumber(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return value;
-}
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 function primaryDirectionDeg(forecast: EnhancedForecastEntity): number | null {
   return (
     cardinalToDegrees(forecast.swell_1_direction) ??
-    toFiniteNumber(forecast.wave_direction_om) ??
-    toFiniteNumber(forecast.swell_direction_om) ??
+    finiteNumberOrNull(forecast.wave_direction_om) ??
+    finiteNumberOrNull(forecast.swell_direction_om) ??
     null
   );
 }

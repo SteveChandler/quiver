@@ -57,6 +57,7 @@ import {
   type MajorEventHoldWeekScoutResponse,
 } from '@/lib/recommendations/major-event-hold/adapters/week-scout';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
+import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import { rankBeaches } from '@/lib/recommendations/selection';
 import type { WaterQualityHoldResolution } from '@/lib/recommendations/major-event-hold/water-quality';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
@@ -70,9 +71,9 @@ import { calculateDistanceInMiles } from '@/lib/utils/distance-utils';
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
 import { pickDominantSwell } from '@/lib/domains/conditions';
 import {
+  beachDisplaySwellWindow,
   formatDisplaySwellPeriod,
   resolveDisplaySwell,
-  type DisplaySwellWindow,
 } from '@/lib/domains/conditions/display-swell';
 import { degreeToCardinal } from '@/lib/utils/geo-utils';
 import type { Coordinates } from '@/lib/types/coordinates';
@@ -235,6 +236,8 @@ export interface WeekScoutWindowResponse extends WeekScoutPersonalCall {
   end: string;
   displayWindowStart: string;
   displayWindowEnd: string;
+  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  currentConditionsEnd?: string;
   peakTime: string;
   beachId: string;
   isBeachDayBest: boolean;
@@ -273,6 +276,13 @@ export interface WeekScoutDayResponse {
   bestWindowId: string | null;
   bestDayWindow: WeekScoutWindowResponse | null;
   exclusionReasons: WeekScoutDayExclusionReason[];
+  /**
+   * Additive, for diagnostics (quiver#1741): the day's best window before the week's session
+   * pick replaced it, equal to `bestWindowId` when nothing replaced it. It is taken after the
+   * preferred-session-time choice, so it is not always the day rank's own pick. No client reads
+   * it, and the window itself can be compacted out of `windows`.
+   */
+  preSessionBestWindowId?: string | null;
   /**
    * Additive, opt-in (`?fartherOut=1`): a beach past the drive range, at most
    * 45 drive minutes out, whose best window is at least one label above this
@@ -561,15 +571,6 @@ function forecastComponents(forecast: EnhancedForecastEntity): WeekScoutForecast
     .map((partition) => ({ ...partition, heightUnit: 'ft', periodUnit: 's', directionUnit: null, validAt, source }));
 }
 
-function beachDisplaySwellWindow(beach: Beach): DisplaySwellWindow | null {
-  const centerDeg = beach.swell_window_center_deg;
-  const halfwidthDeg = beach.swell_window_halfwidth_deg;
-  return typeof centerDeg === 'number' && Number.isFinite(centerDeg)
-    && typeof halfwidthDeg === 'number' && Number.isFinite(halfwidthDeg)
-    ? { centerDeg, halfwidthDeg }
-    : null;
-}
-
 /**
  * The swell Beach Detail's NOW shows for this row (`/api/surf/call` resolves it
  * the same way), not the raw peak columns, so one beach never reads 17s in
@@ -850,6 +851,7 @@ function buildDraftWindow(args: {
       end: window.end.toISOString(),
       displayWindowStart: window.displayWindowStart.toISOString(),
       displayWindowEnd: window.displayWindowEnd.toISOString(),
+      ...(window.currentConditionsEnd ? { currentConditionsEnd: window.currentConditionsEnd.toISOString() } : {}),
       peakTime: window.peakTime.toISOString(),
       beachId: args.beach.id,
       isBeachDayBest: args.isBeachDayBest,
@@ -969,7 +971,7 @@ function rankDrafts(
   return responses.map((window) => ({ ...window, rankedSpots }));
 }
 
-function compareWeekScoutWindows(
+export function compareWeekScoutWindows(
   left: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   right: Pick<WeekScoutWindowResponse, 'conditionScore' | 'rankingScore'>,
   leftDistance: number | undefined,
@@ -1099,6 +1101,14 @@ export function alignDayBestWithSessionPick<T extends MajorEventHoldWeekScoutRes
       };
     }),
   };
+}
+
+/** Keeps each day's own best, which alignDayBestWithSessionPick can replace, so a replay can tell the two rules apart. */
+function recordPreSessionBest<T extends MajorEventHoldWeekScoutResponse>(response: T): T {
+  return {
+    ...response,
+    days: response.days.map((day) => ({ ...day, preSessionBestWindowId: day.bestWindowId })),
+  } as T;
 }
 
 function applyCanonicalDecisionToWeekScout(
@@ -1274,14 +1284,13 @@ async function finalizeWeekScoutDays(
   if (safeWindowIds.size === 0 && unfilteredResponse.days.some((day) => day.windows.length > 0)) {
     response = unfilteredResponse;
   }
-  const candidates: MajorEventHoldCandidate[] = response.days.flatMap((day) =>
-    day.windows.map((window) => ({
-      candidateId: window.id,
-      beachId: window.beachId,
-      startsAt: window.start,
-      endsAt: window.end,
-    })),
-  );
+  const windows = response.days.flatMap((day) => day.windows);
+  const candidates: MajorEventHoldCandidate[] = windows.map((window) => ({
+    candidateId: window.id,
+    beachId: window.beachId,
+    startsAt: window.start,
+    endsAt: window.end,
+  }));
   // The hold boundary fails closed on an empty list, which read as "can't
   // confirm beach safety" for a surfer with no beach in range.
   let heldResponse: MajorEventHoldWeekScoutResponse = noBeachesInScope
@@ -1290,7 +1299,12 @@ async function finalizeWeekScoutDays(
       response,
       candidates,
       await evaluateMajorEventHoldCandidates({
-        candidates,
+        candidates: candidates.map((candidate, index) =>
+          withDisplayHoldCoverage(candidate, {
+            start: windows[index].displayWindowStart,
+            end: windows[index].displayWindowEnd,
+            currentConditionsEnd: windows[index].currentConditionsEnd,
+          })),
         profileExperience: ratingSkillLevel,
         applyWaterQualityHolds: true,
       }, waterQualityResolution ? {
@@ -1474,6 +1488,7 @@ async function generateWeekScoutForecastScoped(
       candidate.id,
       selectBeachDayWindows({
         forecasts: forecastsByBeach.get(candidate.id) ?? [],
+        storedForecasts: bridgeHourly ? fetchedForecastsByBeach.get(candidate.id) : undefined,
         beach: candidate,
         userPrefs,
         sunTimesCache: sunTimes,
@@ -1758,7 +1773,7 @@ function buildCanonicalWeekScoutResponse(
     : context.heldResponse;
   const compacted = compactHeldResponse(
     {
-      ...applyCanonicalDecisionToWeekScout(dayBestResponse, sessionDecision),
+      ...applyCanonicalDecisionToWeekScout(recordPreSessionBest(dayBestResponse), sessionDecision),
       coverage: context.coverage,
     },
     sessionDecision.selection?.candidateId,
