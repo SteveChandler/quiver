@@ -575,6 +575,31 @@ describe("releaseRedundantSwellAlerts", () => {
     expect(tables.swell_event_alerts).toEqual([]);
   });
 
+  it("keeps a redundant alert whose event already reached a channel: a resend would tell the user twice", async () => {
+    const reached = alert("reached", "cancelled", "skipped_redundant");
+    reached.notification_events = {
+      status: "cancelled",
+      cancel_reason: "skipped_redundant",
+      notification_delivery_attempts: [{ status: "failed_provider" }, { status: "sent" }],
+    };
+    const missed = alert("missed", "cancelled", "skipped_redundant");
+    missed.notification_events = {
+      status: "cancelled",
+      cancel_reason: "skipped_redundant",
+      notification_delivery_attempts: [{ status: "skipped_dedup" }],
+    };
+    const tables: Record<string, Row[]> = {
+      swell_event_alerts: [reached, missed],
+      swell_event_user_state: [pin("reached", null), pin("missed", null)],
+    };
+    const { client } = memoryClient(tables);
+
+    await expect(releaseRedundantSwellAlerts(client, NOW)).resolves.toBe(1);
+
+    expect(tables.swell_event_alerts.map(({ id }) => id)).toEqual(["reached"]);
+    expect(tables.swell_event_user_state.map(({ event_key: key }) => key)).toEqual([`${BEACH_ID}:reached`]);
+  });
+
   it("throws when the read fails", async () => {
     const failing = {
       from: () => ({

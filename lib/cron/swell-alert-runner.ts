@@ -676,12 +676,13 @@ export async function readSurfSlotTaken(client: ServiceClient, userId: string, a
 /**
  * The runner records a first alert when it enqueues it. When the worker then cancels that push as
  * `skipped_redundant` (another surf push won the day), the alert row and its unused pin are deleted,
- * so a later run can send the swell. A pin that a follow-up has used stays, with its alert row.
+ * so a later run can send the swell. A pin that a follow-up has used stays, with its alert row. So does an
+ * event with a sent attempt: the SQL slot claim can cancel a pending retry whose in-app copy already went out.
  */
 export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Date): Promise<number> {
   const { data, error } = await client
     .from("swell_event_alerts")
-    .select("id, user_id, payload, notification_events!inner(status, cancel_reason)")
+    .select("id, user_id, payload, notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
     .eq("notification_events.status", "cancelled")
     .eq("notification_events.cancel_reason", "skipped_redundant")
     .gte("created_at", new Date(now.getTime() - REDUNDANT_RELEASE_LOOKBACK_DAYS * DAY_MS).toISOString());
@@ -689,6 +690,9 @@ export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Da
 
   let released = 0;
   for (const row of data ?? []) {
+    const attempts = (row.notification_events as { notification_delivery_attempts?: Array<{ status?: unknown }> | null } | null)
+      ?.notification_delivery_attempts ?? [];
+    if (attempts.some((attempt) => attempt.status === "sent")) continue;
     const pinKey = (row.payload as { event_key?: unknown } | null)?.event_key;
     if (typeof pinKey === "string" && !(await releaseSwellFirstTold(client, { userId: row.user_id, eventKey: pinKey }))) {
       continue;

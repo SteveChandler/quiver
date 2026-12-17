@@ -548,8 +548,11 @@ describe("surf push budget integration", () => {
     await deliver(fridayEvening);
 
     expect(sent.sent).toBe(1);
-    expect(state.events.find(({ type }) => type === "swell_watch")?.payload.alert_date).toBe("2026-09-18");
+    const swell = state.events.find(({ type }) => type === "swell_watch");
+    expect(swell?.payload.alert_date).toBe("2026-09-18");
     expect(state.pushes.map(({ data }) => data?.type)).toEqual(["forecast_alert", "swell_watch"]);
+    // The delivered swell owns Friday's slot, so a later surf push that day loses its claim.
+    expect(state.surfSlots.get(`${USER_ID}:2026-09-18`)?.eventId).toBe(swell?.id);
   });
 
   it("delivers one evening swell push and lets the manual rule win the morning", async () => {
