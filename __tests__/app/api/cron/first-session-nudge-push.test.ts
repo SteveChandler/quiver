@@ -588,6 +588,30 @@ describe("First-Session-Nudge Push Cron", () => {
       expect(call.payload.body).toBe("Log your next session at Swami's when you paddle out.");
     });
 
+    // 73 fixed characters plus the name: a 77-character name gives exactly 150.
+    it.each([
+      [77, "2026-07-24T17:00:00.000Z", `Log your next session at ${"B".repeat(77)} when you paddle out — 7 days left in your trial`],
+      [78, "2026-07-24T17:00:00.000Z", "Log your next session at your home break when you paddle out — 7 days left in your trial"],
+      // Without the trial clause the same name fits, so it stays.
+      [78, "2026-07-29T17:00:00.000Z", `Log your next session at ${"B".repeat(78)} when you paddle out.`],
+    ])("trialing_home body with a %i-character beach name stays inside 150 characters (trial ends %s)", async (nameLength, trialEndsAt, body) => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      const beachName = "B".repeat(nameLength);
+      setupBase("u-th-long", {
+        home_beach_id: "beach-1",
+        entitlement: { is_pro: true, is_trialing: true, trial_ends_at: trialEndsAt },
+        beachName,
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const { payload } = mockEnqueueNotification.mock.calls[0][0];
+      expect(payload.body).toBe(body);
+      expect([...payload.body].length).toBeLessThanOrEqual(150);
+      // The tap still opens the log form on the full beach name.
+      expect(payload.beach_name).toBe(beachName);
+    });
+
     it("trialing_home keeps the beach id and name in the push data and the nudge log", async () => {
       jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
       setupBase("u-th-data", {

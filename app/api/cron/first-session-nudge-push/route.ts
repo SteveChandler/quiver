@@ -308,6 +308,19 @@ function headingToTitle(beachName: string): string {
   return [...named].length <= TITLE_MAX_CHARS ? named : "Heading to your home break?";
 }
 
+// Past this the lock screen cuts the body, and the trial clause at its end is lost.
+const BODY_MAX_CHARS = 150;
+
+function trialingHomeBody(beachName: string, daysLeft: number | null): string {
+  const build = (place: string): string => {
+    const logNext = `Log your next session at ${place} when you paddle out`;
+    // The trial clause names a fixed 7 days; state it only when that is the real count.
+    return daysLeft === 7 ? `${logNext} — 7 days left in your trial` : `${logNext}.`;
+  };
+  const named = build(beachName);
+  return [...named].length <= BODY_MAX_CHARS ? named : build("your home break");
+}
+
 async function resolveCohort(
   supabase: ReturnType<typeof createSupabaseServiceRoleClient>,
   candidate: Candidate,
@@ -323,14 +336,10 @@ async function resolveCohort(
     if (candidate.home_beach_id && beachName) {
       // A trial has Pro, and personal match leaves its starter state at 5 rated sessions
       // (compute_user_match_scores); the native log form requires a rating.
-      // The trial clause names a fixed 7 days; state it only when that is the real count.
-      const logNext = `Log your next session at ${beachName} when you paddle out`;
       return {
         cohort: "trialing_home",
         title: "5 rated sessions unlock personal match",
-        body: trialDaysLeft(candidate.trial_ends_at, now) === 7
-          ? `${logNext} — 7 days left in your trial`
-          : `${logNext}.`,
+        body: trialingHomeBody(beachName, trialDaysLeft(candidate.trial_ends_at, now)),
         beach_id: candidate.home_beach_id,
         beach_name: beachName,
         confidence_score: null,
