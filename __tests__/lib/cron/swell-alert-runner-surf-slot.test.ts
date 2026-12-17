@@ -641,6 +641,21 @@ describe("releaseRedundantSwellAlerts", () => {
     ]);
   });
 
+  it("finds the pin by the row's event_key when the payload has none", async () => {
+    const released = { ...alert("bare", "cancelled", "skipped_redundant"), event_key: `${BEACH_ID}:bare`, payload: {} };
+    const followedUp = { ...alert("told", "cancelled", "skipped_redundant"), event_key: `${BEACH_ID}:told`, payload: {} };
+    const tables: Record<string, Row[]> = {
+      swell_event_alerts: [released, followedUp],
+      swell_event_user_state: [pin("bare", null), pin("told", "2026-09-17T18:00:00.000Z")],
+    };
+    const { client } = memoryClient(tables);
+
+    await expect(releaseRedundantSwellAlerts(client, NOW)).resolves.toBe(1);
+
+    expect(tables.swell_event_alerts.map(({ id }) => id)).toEqual(["told"]);
+    expect(tables.swell_event_user_state.map(({ event_key: key }) => key)).toEqual([`${BEACH_ID}:told`]);
+  });
+
   it("throws when the read fails", async () => {
     const failing = {
       from: () => ({

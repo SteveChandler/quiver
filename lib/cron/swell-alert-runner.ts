@@ -688,7 +688,7 @@ export async function readSurfSlotTaken(client: ServiceClient, userId: string, a
 export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Date): Promise<number> {
   const { data, error } = await client
     .from("swell_event_alerts")
-    .select("id, user_id, peak_date, payload, profiles(timezone), beaches(timezone), notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
+    .select("id, user_id, event_key, peak_date, payload, profiles(timezone), beaches(timezone), notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
     .eq("notification_events.status", "cancelled")
     .eq("notification_events.cancel_reason", "skipped_redundant")
     .gte("created_at", new Date(now.getTime() - REDUNDANT_RELEASE_LOOKBACK_DAYS * DAY_MS).toISOString());
@@ -704,10 +704,9 @@ export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Da
       ?? (row.beaches as { timezone?: string | null } | null)?.timezone
       ?? "America/Los_Angeles";
     if (row.peak_date < getLocalDateString(now, zone)) continue;
-    const pinKey = (row.payload as { event_key?: unknown } | null)?.event_key;
-    if (typeof pinKey === "string" && !(await releaseSwellFirstTold(client, { userId: row.user_id, eventKey: pinKey }))) {
-      continue;
-    }
+    const payloadKey = (row.payload as { event_key?: unknown } | null)?.event_key;
+    const pinKey = typeof payloadKey === "string" ? payloadKey : row.event_key;
+    if (!(await releaseSwellFirstTold(client, { userId: row.user_id, eventKey: pinKey }))) continue;
     const { error: deleteError } = await client.from("swell_event_alerts").delete().eq("id", row.id);
     if (deleteError) throw new Error(`Failed to release swell alert: ${deleteError.message}`);
     released += 1;
