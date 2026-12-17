@@ -612,6 +612,7 @@ async function _GET(request: Request): Promise<Response> {
                   lon: b.lon,
                   start: windowStart,
                   end: windowEnd,
+                  msRemaining,
                 }, nwsForecasts);
 
                 if (windPoints.length) {
