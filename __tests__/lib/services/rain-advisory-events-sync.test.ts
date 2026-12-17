@@ -128,23 +128,45 @@ describe("a San Diego County event at its 72 hour end", () => {
     ]));
   });
 
-  it.each([
+  it("ends on the timer when a current County run lists under 30 sites", async () => {
+    const lifted = tableClient({ event: countyEvent, countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 12 }] });
+    await expect(syncMetarRainAdvisories(lifted.client, [dry], now)).resolves.toMatchObject({
+      status: "ok", ended: [{ id: countyEvent.id, region: "san_diego" }],
+    });
+    expect(lifted.writes[0]).toMatchObject({ status: "ended", end_reason: "dry_72h" });
+  });
+
+  const unknownCounty: Array<[string, { countyRuns?: Array<{ fetched_at: string; advisory_count: number }>; countyError?: unknown }]> = [
     ["the latest completed run is over 2 hours old", { countyRuns: [{ fetched_at: minutesAgo(125), advisory_count: 41 }] }],
     ["the County has no completed run", { countyRuns: [] }],
-    ["the latest completed run lists under 30 sites", { countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 12 }] }],
     ["the County run read fails", { countyError: { code: "PGRST000", message: "County read failed" } }],
-  ])("ends on the timer when %s", async (_case, county) => {
+  ];
+
+  it.each(unknownCounty)("holds the event at its due run when %s", async (_case, county) => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-    const timer = tableClient({ event: countyEvent, ...county });
+    const held = tableClient({ event: countyEvent, ...county });
+    await expect(syncMetarRainAdvisories(held.client, [dry], now)).resolves.toEqual({
+      status: "ok", opened: [], extended: [], ended: [],
+    });
+    expect(held.writes).toEqual([]);
+    expect(held.tables).toContain("county_beach_advisory_runs");
+    warn.mockRestore();
+  });
+
+  it.each(unknownCounty)("ends with dry_72h 24 hours past the timer when %s", async (_case, county) => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const overdue = { ...countyEvent, expires_at: new Date(now.getTime() - 24 * 60 * 60_000).toISOString() };
+    const timer = tableClient({ event: overdue, ...county });
     await expect(syncMetarRainAdvisories(timer.client, [dry], now)).resolves.toMatchObject({
       status: "ok", ended: [{ id: countyEvent.id, region: "san_diego" }],
     });
-    expect(timer.writes[0]).toMatchObject({ status: "ended", end_reason: "dry_72h" });
+    expect(timer.writes[0]).toMatchObject({ status: "ended", ended_at: now.toISOString(), end_reason: "dry_72h" });
     warn.mockRestore();
   });
 
   it("still reports an event write failure as an error", async () => {
-    const failing = tableClient({ event: countyEvent, countyRuns: [], updateError: { code: "PGRST000", message: "update failed" } });
+    const failing = tableClient({ event: countyEvent, countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 12 }],
+      updateError: { code: "PGRST000", message: "update failed" } });
     await expect(syncMetarRainAdvisories(failing.client, [dry], now)).resolves.toEqual({
       status: "error", error: { code: "PGRST000", message: "update failed" },
     });

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import {
-  countyKeepsGeneralAdvisory, countyTransitions, formatRainAdvisoryTime, metarTransitions, rainEventRegion,
+  countyGeneralSignal, countyTransitions, formatRainAdvisoryTime, metarTransitions, rainEventRegion,
   rainAdvisoryEndsLabel, rainAdvisoryExpiresAt,
   type RainAdvisoryEvent,
 } from "@/lib/services/water-quality/rain-advisory-events";
@@ -63,34 +63,50 @@ it("ends a County event on the 72 hour timer only when the County no longer keep
   const county = active({ region: "san_diego", source: "county_general", last_rain_at: null });
   const due = { region: "san_diego", windowEnd: county.expires_at, totalIn: 0, lastRainAt: null,
     dryConfirmed: true, stations: ["KSAN"] };
-  expect(metarTransitions(due, county, true)).toEqual([]);
-  expect(metarTransitions(due, county, false)).toEqual([
+  expect(metarTransitions(due, county, "keeps")).toEqual([]);
+  expect(metarTransitions(due, county, "lifted")).toEqual([
     { kind: "end", id, ended_at: county.expires_at, end_reason: "dry_72h" },
   ]);
   // New rain still extends a held event.
-  expect(metarTransitions({ ...due, totalIn: 0.1, lastRainAt: day2, dryConfirmed: false }, county, true))
+  expect(metarTransitions({ ...due, totalIn: 0.1, lastRainAt: day2, dryConfirmed: false }, county, "keeps"))
     .toEqual([{ kind: "extend", id, last_rain_at: day2, expires_at: "2026-10-17T18:00:00.000Z" }]);
   // Every other region ends on the timer, whatever the County says.
   const metar = active();
-  expect(metarTransitions({ ...due, region: metar.region, windowEnd: metar.expires_at }, metar, true)).toEqual([
+  expect(metarTransitions({ ...due, region: metar.region, windowEnd: metar.expires_at }, metar, "keeps")).toEqual([
     { kind: "end", id, ended_at: metar.expires_at, end_reason: "dry_72h" },
   ]);
 });
 
-it("keeps the County advisory only on a current run that still lists the general advisory", () => {
+it("holds a County event on an unknown County signal for 24 hours past its timer, then ends it", () => {
+  const county = active({ region: "san_diego", source: "county_general", last_rain_at: null });
+  const hoursPast = (hours: number): string =>
+    new Date(Date.parse(county.expires_at) + hours * 60 * 60_000).toISOString();
+  const dryAt = (windowEnd: string) => ({ region: "san_diego", windowEnd, totalIn: 0, lastRainAt: null,
+    dryConfirmed: true, stations: ["KSAN"] });
+  expect(metarTransitions(dryAt(hoursPast(0)), county, "unknown")).toEqual([]);
+  expect(metarTransitions(dryAt(hoursPast(23.9)), county, "unknown")).toEqual([]);
+  expect(metarTransitions(dryAt(hoursPast(24)), county, "unknown")).toEqual([
+    { kind: "end", id, ended_at: hoursPast(24), end_reason: "dry_72h" },
+  ]);
+  // A current run that keeps the advisory has no such bound: the County ends it.
+  expect(metarTransitions(dryAt(hoursPast(48)), county, "keeps")).toEqual([]);
+});
+
+it("reads the County signal as keeps or lifted only from a current run", () => {
   const now = new Date("2026-10-15T18:00:00.000Z");
   const run = (minutesAgo: number, advisoryCount = 40) => ({
     fetched_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(), advisory_count: advisoryCount,
   });
-  expect(countyKeepsGeneralAdvisory(run(30), now)).toBe(true);
-  expect(countyKeepsGeneralAdvisory(run(119), now)).toBe(true);
-  expect(countyKeepsGeneralAdvisory(run(120), now)).toBe(false);
-  expect(countyKeepsGeneralAdvisory(run(-4), now)).toBe(true);
-  expect(countyKeepsGeneralAdvisory(run(-6), now)).toBe(false);
-  expect(countyKeepsGeneralAdvisory(run(30, 30), now)).toBe(true);
-  expect(countyKeepsGeneralAdvisory(run(30, 29), now)).toBe(false);
-  expect(countyKeepsGeneralAdvisory({ fetched_at: "not a time", advisory_count: 40 }, now)).toBe(false);
-  expect(countyKeepsGeneralAdvisory(null, now)).toBe(false);
+  expect(countyGeneralSignal(run(30), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(119), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(120), now)).toBe("unknown");
+  expect(countyGeneralSignal(run(-4), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(-6), now)).toBe("unknown");
+  expect(countyGeneralSignal(run(30, 30), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(30, 29), now)).toBe("lifted");
+  expect(countyGeneralSignal(run(120, 29), now)).toBe("unknown");
+  expect(countyGeneralSignal({ fetched_at: "not a time", advisory_count: 40 }, now)).toBe("unknown");
+  expect(countyGeneralSignal(null, now)).toBe("unknown");
 });
 
 it("formats advisory times in California time", () => {
