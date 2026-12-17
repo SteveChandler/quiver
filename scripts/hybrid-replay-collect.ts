@@ -29,6 +29,7 @@ import {
   type ShoalingFactors,
 } from "../lib/utils/wave-height-transformer";
 import { MODEL_SWELL_CALIBRATION_FACTORS } from "../lib/utils/model-swell-calibration-factors";
+import { haversineDistance } from "../lib/utils/geo-utils";
 
 process.loadEnvFile(process.argv[2] ?? ".env.local");
 const DAYS = Number(process.argv[3] ?? 30);
@@ -64,13 +65,6 @@ interface Beach {
   terrain_enabled: boolean | null;
 }
 interface Obs { t: number; hs: number; tp: number | null; dp: number | null }
-
-function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const rad = Math.PI / 180;
-  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(a));
-}
 
 async function cached<T>(name: string, load: () => Promise<T>): Promise<T> {
   const file = `${CACHE}/${name}.json`;
@@ -225,7 +219,7 @@ async function main(): Promise<void> {
       continue;
     }
     const { obs, pos } = truthData;
-    const buoyKm = pos ? distanceKm(beach.lat, beach.lon, pos.lat, pos.lon) : null;
+    const buoyKm = pos ? haversineDistance(beach.lat, beach.lon, pos.lat, pos.lon) : null;
     if (obs.length === 0 || (buoyKm != null && buoyKm > MAX_BUOY_DISTANCE_KM)) {
       meta.push({ id: beach.id, name: beach.name, stn: beach.cdip_station, skipped: obs.length === 0 ? "no-truth" : "far-buoy", buoyKm });
       continue;
@@ -307,7 +301,7 @@ async function main(): Promise<void> {
     }
     meta.push({
       id: beach.id, name: beach.name, stn: beach.cdip_station, lat: beach.lat, lon: beach.lon,
-      cellLat: ecmwf.lat, cellLon: ecmwf.lon, cellKm: distanceKm(beach.lat, beach.lon, ecmwf.lat, ecmwf.lon),
+      cellLat: ecmwf.lat, cellLon: ecmwf.lon, cellKm: haversineDistance(beach.lat, beach.lon, ecmwf.lat, ecmwf.lon),
       buoyKm, rows: rows.length, scored: n, shoaling_factors: beach.shoaling_factors,
     });
     console.log(`${beach.name}: rows ${rows.length} scored ${n} cell ${ecmwf.lat},${ecmwf.lon}`);

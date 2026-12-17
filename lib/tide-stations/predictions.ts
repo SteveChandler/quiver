@@ -235,6 +235,22 @@ async function readCoveringSnapshot(
   return null;
 }
 
+/**
+ * The highs and lows getStationSeries would serve from the database alone: the harmonic table for a
+ * TICON station, or the stored table when it covers the series window. Null instead of a NOAA read.
+ */
+export async function getStoredStationExtremes(
+  station: TideStationRow, nowMs: number,
+): Promise<TideExtremePoint[] | null> {
+  if (station.source === "ticon") {
+    const series = computeHarmonicSeries(station, nowMs);
+    return series.status === "ok" ? series.extremes : null;
+  }
+  const { start, end } = stationSeriesWindow(nowMs);
+  const stored = await readStoredSeries(station, nowMs);
+  return stored && coversWindow(stored, start, end) ? trimToWindow(stored, start, end).extremes : null;
+}
+
 export async function getStationSeries(
   station: TideStationRow, nowMs: number, purpose?: "beach-page"
 ): Promise<StationSeries> {

@@ -203,6 +203,16 @@ describe("resolve cam thumbnails cron route", () => {
     }
   });
 
+  it("never rewrites posters on superseded or withdrawn camera rows", async () => {
+    beachSourcesQuery = createEmptyBeachSourcesQuery([
+      { beach_id: "f2cc331f-6569-40d9-a98b-9f50fb3da67f", camera_url: "https://www.youtube.com/watch?v=16hHfZzf8-I", thumbnail_url: null },
+      { beach_id: "49739de1-95fb-4e26-b890-56fafd8d2622", camera_url: "https://www.youtube.com/watch?v=UYu-TjvAVFs", thumbnail_url: null },
+    ]);
+    const response = await GET(new NextRequest("http://localhost/api/cron/resolve-cam-thumbnails?force=true"));
+    expect((await response.json()).data).toMatchObject({ total: 2, updated: 0, skipped: 2 });
+    expect(beachSourcesQuery.update).not.toHaveBeenCalled();
+  });
+
   it("does not filter missing thumbnails when force mode is enabled", async () => {
     const response = await POST(
       new NextRequest(

@@ -85,6 +85,7 @@ function mockActivationDb({ row = null, switchOn = false, hasDevice = true, devi
     beaches: beachRow(VIEWED, "Capitola"),
     profiles: { preferred_session_time: null },
     user_entitlements: row,
+    app_runtime_flags: { key: "founding_access", enabled: switchOn, accounts_created_before: null },
   };
   mockCreateServiceClient.mockImplementation(() => ({
     from: (table: string) => ({
@@ -99,7 +100,6 @@ function mockActivationDb({ row = null, switchOn = false, hasDevice = true, devi
         : { data: [{ beach_id: VIEWED }], error: null },
       maybeSingle: async () => ({ data: rows[table], error: null }),
     }),
-    rpc: async () => ({ data: switchOn, error: null }),
   }));
 }
 

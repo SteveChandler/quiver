@@ -1,6 +1,7 @@
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
 import { angleDifference } from "@/lib/domains/shared";
 import { cardinalToDegrees } from "@/lib/services/forecast/forecast-transformer";
+import { pickDominantSwell, rowSwellPartitions } from "./dominant-swell";
 
 
 export type DisplaySwellRow = {
@@ -12,6 +13,12 @@ export type DisplaySwellRow = {
   swell_1_height?: string | null;
   swell_1_period?: string | null;
   swell_1_direction?: string | null;
+  swell_2_height?: string | null;
+  swell_2_period?: string | null;
+  swell_2_direction?: string | null;
+  wind_wave_height?: string | null;
+  wind_wave_period?: string | null;
+  wind_wave_direction?: string | null;
   swell_height_om?: number | null;
   swell_period_om?: number | null;
   swell_direction_om?: number | null;
@@ -41,6 +48,32 @@ function isInWindow(directionDeg: number | null, window: DisplaySwellWindow): bo
     && angleDifference(directionDeg, window.centerDeg) <= window.halfwidthDeg;
 }
 
+/** The beach fields that hold its swell window. */
+export interface DisplaySwellBeach {
+  swell_window_center_deg?: number | null;
+  swell_window_halfwidth_deg?: number | null;
+}
+
+/** The beach's swell window, or null when either field is not a finite number. */
+export function beachDisplaySwellWindow(beach: DisplaySwellBeach): DisplaySwellWindow | null {
+  const centerDeg = beach.swell_window_center_deg;
+  const halfwidthDeg = beach.swell_window_halfwidth_deg;
+  return typeof centerDeg === "number" && Number.isFinite(centerDeg)
+    && typeof halfwidthDeg === "number" && Number.isFinite(halfwidthDeg)
+    ? { centerDeg, halfwidthDeg }
+    : null;
+}
+
+/**
+ * The swell period (seconds) the app shows for a row at a beach: the display swell's period, or the
+ * raw wave_period when that resolution has no period (the same fallback as Week Scout's swell fields).
+ */
+export function displaySwellPeriodSeconds(row: DisplaySwellRow, beach: DisplaySwellBeach): number | null {
+  const display = resolveDisplaySwell(row, beachDisplaySwellWindow(beach));
+  if (formatDisplaySwellPeriod(display.periodSeconds) !== null) return display.periodSeconds;
+  return parseNumber(row.wave_period);
+}
+
 export function formatDisplaySwellPeriod(periodSeconds: number | null): string | null {
   if (periodSeconds === null || !Number.isFinite(periodSeconds) || periodSeconds <= 0) return null;
   return `${Math.round(periodSeconds * 10) / 10}s`;
@@ -50,11 +83,16 @@ export function resolveDisplaySwell(
   row: DisplaySwellRow | null,
   window: DisplaySwellWindow | null,
 ): DisplaySwell {
-  const namedPeriod = parseNumber(row?.swell_1_period ?? row?.wave_period);
-  const namedDirection = cardinalToDegrees(
+  // The named swell is the dominant partition, the one the score reads
+  // (forecastToSnapshot). NOAA orders partitions by period, not energy, so
+  // swell_1 can be a small groundswell under a bigger windswell (quiver#644).
+  // Period, direction and height come from that one partition.
+  const dominant = pickDominantSwell(rowSwellPartitions(row));
+  const namedPeriod = dominant?.period ?? parseNumber(row?.swell_1_period ?? row?.wave_period);
+  const namedDirection = dominant?.direction ?? cardinalToDegrees(
     row?.swell_1_direction ?? row?.wave_direction,
   );
-  const namedHeight = parseNumber(row?.swell_1_height ?? row?.wave_height);
+  const namedHeight = dominant?.height ?? parseNumber(row?.swell_1_height ?? row?.wave_height);
   const waveDirectionOm = cardinalToDegrees(row?.wave_direction_om);
   const offshoreDirection = parseNumber(row?.swell_direction_om);
   const offshorePeriod = parseNumber(row?.swell_period_om);

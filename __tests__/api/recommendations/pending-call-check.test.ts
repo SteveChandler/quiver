@@ -2,71 +2,77 @@
 
 import { NextRequest } from "next/server";
 
-const results: Record<string, { data: unknown; error: null }> = {
-  user_events: { data: [], error: null },
+// The real withAuth runs, so the 401 comes from the wrapper and not from a mock.
+jest.mock("@/lib/middleware/api-wrappers", () => {
+  const actual = jest.requireActual("@/lib/middleware/api-wrappers");
+  return { ...actual, withRateLimit: (handler: unknown) => handler };
+});
+
+const mockGetUser = jest.fn();
+const mockAuthClient = { auth: { getUser: mockGetUser } };
+
+jest.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: jest.fn(async () => mockAuthClient),
+}));
+jest.mock("@/lib/supabase/bearer-client", () => ({
+  createBearerTokenClient: jest.fn(() => mockAuthClient),
+}));
+
+const beachId = "11111111-1111-4111-8111-111111111111";
+
+// One open call: a personal exposure for a forecast slot that ended. The route
+// returned it while the card existed and CALL_FEEDBACK_ENABLED was "true".
+const mockTables: Record<string, { data: unknown; error: null }> = {
+  user_events: {
+    data: [
+      {
+        beach_id: beachId,
+        created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        metadata: {
+          call_id: "open-call",
+          forecast_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+          surface: "home",
+          label: "EPIC",
+          is_any_board: true,
+          is_personal: true,
+        },
+      },
+    ],
+    error: null,
+  },
   forecast_feedback_contexts: { data: [], error: null },
   sessions: { data: [], error: null },
-  boards: { data: null, error: null },
 };
-const originalEnv = process.env;
 
-function queryFor(table: string): Record<string, unknown> {
+const mockFrom = jest.fn((table: string) => {
   const query: Record<string, unknown> = {};
   for (const method of ["select", "eq", "gte", "order", "in"]) {
     query[method] = jest.fn(() => query);
   }
-  query.then = (resolve: (result: unknown) => unknown) =>
-    Promise.resolve(resolve(results[table]));
-  query.maybeSingle = jest.fn(() => Promise.resolve(results[table]));
+  query.then = (resolve: (result: unknown) => unknown) => Promise.resolve(resolve(mockTables[table]));
   return query;
-}
-
-const fromSpy = jest.fn((table: string) => queryFor(table));
+});
 
 jest.mock("@/lib/supabase", () => ({
-  createServiceRoleClient: () => ({ from: fromSpy }),
-}));
-
-jest.mock("@/lib/middleware/api-wrappers", () => ({
-  isValidUuid: () => true,
-  withAuth: (handler: (request: NextRequest, context: unknown) => unknown) =>
-    (request: NextRequest) => handler(request, { user: { id: "user-1" } }),
-  withNoStore: (handler: unknown) => handler,
-  withRateLimit: (handler: unknown) => handler,
+  ...jest.requireActual("@/lib/supabase"),
+  createServiceRoleClient: () => ({ from: mockFrom }),
 }));
 
 import { GET } from "@/app/api/recommendations/pending-call-check/route";
 
-const beachId = "11111111-1111-4111-8111-111111111111";
-const now = Date.now();
+const originalEnv = process.env;
 
-function exposure(callId: string, forecastAt: string, createdAt = new Date(now - 60 * 60 * 1000).toISOString()) {
-  return {
-    beach_id: beachId,
-    created_at: createdAt,
-    metadata: {
-      call_id: callId,
-      forecast_at: forecastAt,
-      surface: "home",
-      label: "EPIC",
-      board_id: "22222222-2222-4222-8222-222222222222",
-      is_any_board: false,
-      is_personal: true,
-    },
-  };
-}
-
-function request(): NextRequest {
-  return new NextRequest(`http://localhost/api/recommendations/pending-call-check?beachId=${beachId}`);
+function request(query: string): NextRequest {
+  return new NextRequest(`http://localhost/api/recommendations/pending-call-check${query}`, {
+    headers: { authorization: "Bearer test-token" },
+  });
 }
 
 beforeEach(() => {
-  results.user_events = { data: [], error: null };
-  results.forecast_feedback_contexts = { data: [], error: null };
-  results.sessions = { data: [], error: null };
-  results.boards = { data: { name: "Mid", board_type: "midlength" }, error: null };
+  // The removed flag must not bring the card back for installed app versions.
   process.env = { ...originalEnv, CALL_FEEDBACK_ENABLED: "true" };
-  fromSpy.mockClear();
+  mockFrom.mockClear();
+  mockGetUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
 });
 
 afterAll(() => {
@@ -74,56 +80,25 @@ afterAll(() => {
 });
 
 describe("GET /api/recommendations/pending-call-check", () => {
-  it("returns the most recent ended un answered call and owned board details", async () => {
-    results.user_events.data = [
-      exposure("newer", new Date(now - 5 * 60 * 60 * 1000).toISOString(), new Date(now - 10 * 60 * 1000).toISOString()),
-      exposure("older", new Date(now - 8 * 60 * 60 * 1000).toISOString(), new Date(now - 50 * 60 * 1000).toISOString()),
-    ];
+  it("returns 401 for a request with no session", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: { message: "Not authenticated" } });
 
-    const response = await GET(request());
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      success: true,
-      data: {
-        call: expect.objectContaining({ callId: "newer", boardName: "Mid", boardType: "midlength", isPersonal: true }),
-      },
-    });
+    const response = await GET(request(`?beachId=${beachId}`));
+
+    expect(response.status).toBe(401);
+    expect((await response.json()).success).toBe(false);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["answered", "forecast_feedback_contexts"],
-    ["logged", "sessions"],
-  ])("excludes a call that is already %s", async (_label, table) => {
-    results.user_events.data = [exposure("call-1", new Date(now - 5 * 60 * 60 * 1000).toISOString())];
-    results[table].data = [{ call_id: "call-1" }];
+    ["a beach that has an open call", `?beachId=${beachId}`],
+    ["no beachId", ""],
+    ["a beachId that is not a UUID", "?beachId=not-a-uuid"],
+  ])("returns no call and reads no table for %s", async (_label, query) => {
+    const response = await GET(request(query));
 
-    const response = await GET(request());
-    expect((await response.json()).data.call).toBeNull();
-  });
-
-  it("excludes a call whose forecast slot has not ended", async () => {
-    results.user_events.data = [exposure("call-1", new Date(now - 2 * 60 * 60 * 1000).toISOString())];
-
-    const response = await GET(request());
-    expect((await response.json()).data.call).toBeNull();
-  });
-
-  it("returns null without database calls when feedback is disabled", async () => {
-    process.env.CALL_FEEDBACK_ENABLED = "false";
-    results.user_events.data = [exposure("call-1", new Date(now - 5 * 60 * 60 * 1000).toISOString())];
-
-    const response = await GET(request());
     expect(response.status).toBe(200);
-    expect((await response.json()).data.call).toBeNull();
-    expect(fromSpy).not.toHaveBeenCalled();
-  });
-
-  it("skips general calls", async () => {
-    const general = exposure("general-call", new Date(now - 5 * 60 * 60 * 1000).toISOString());
-    general.metadata.is_personal = false;
-    results.user_events.data = [general];
-
-    const response = await GET(request());
-    expect((await response.json()).data.call).toBeNull();
+    expect(await response.json()).toEqual({ success: true, data: { call: null } });
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 });

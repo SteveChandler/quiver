@@ -27,12 +27,14 @@ jest.mock("@/components/pricing/android-waitlist-cta", () => ({
     surface,
     placement,
     className,
+    publicPlayHandoff,
   }: {
     children: ReactNode;
     source: string;
     surface: string;
     placement: string;
     className?: string;
+    publicPlayHandoff?: boolean;
   }) => (
     <button
       type="button"
@@ -41,6 +43,7 @@ jest.mock("@/components/pricing/android-waitlist-cta", () => ({
       data-source={source}
       data-surface={surface}
       data-placement={placement}
+      data-public-play-handoff={String(Boolean(publicPlayHandoff))}
     >
       {children}
     </button>
@@ -67,7 +70,7 @@ describe("FeaturesPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: /every session you log dials in the next call/i,
+        name: /log sessions free\. pro uses them to personalize your forecast/i,
       }),
     ).toBeInTheDocument();
     expect(
@@ -110,6 +113,8 @@ describe("FeaturesPage", () => {
     androidWaitlistButtons.forEach((button) => {
       expect(button).toHaveTextContent(/get the android beta/i);
       expect(button).not.toHaveTextContent(/waitlist/i);
+      // Public page: the Play flag picks the target and swaps the label.
+      expect(button).toHaveAttribute("data-public-play-handoff", "true");
     });
     expect(androidWaitlistButtons[0]).toHaveAttribute(
       "data-source",

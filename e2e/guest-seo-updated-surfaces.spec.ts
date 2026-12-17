@@ -118,7 +118,7 @@ test.describe("Updated SEO public surfaces", () => {
       page.getByRole("heading", { name: "Free Surf Reports", level: 1 }),
     ).toBeVisible();
     await expect(page.getByTestId("free-surf-reports-zine-surface")).toBeVisible();
-    await expect(page.getByText("279+ beaches").first()).toBeVisible();
+    await expect(page.getByText("570+ beaches").first()).toBeVisible();
     await expect(
       page.getByRole("link", { name: /Check the forecast/i }),
     ).toHaveAttribute("href", "/forecast");

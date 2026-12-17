@@ -7,7 +7,7 @@ describe("Free surf reports SEO metadata", () => {
   it("targets free surf report intent with a concise SERP description", () => {
     expect(metadata.title).toBe("Free Surf Reports, Forecasts & Conditions");
     expect(metadata.description).toBe(
-      "Free surf reports for 279+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows.",
+      "Free surf reports for 570+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows.",
     );
     expect(String(metadata.description).length).toBeLessThanOrEqual(155);
 
@@ -25,7 +25,7 @@ describe("Free surf reports SEO metadata", () => {
     );
 
     expect(source).toContain("Free Surf Reports");
-    expect(source).toContain("279+ beaches");
+    expect(source).toContain("570+ beaches");
     expect(source).toContain("$0 forecast paywall");
     expect(source).toContain("without a forecast paywall");
     expect(source).toContain(

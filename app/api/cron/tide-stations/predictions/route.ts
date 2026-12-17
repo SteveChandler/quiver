@@ -18,6 +18,14 @@ const DAY_MS = 86_400_000;
 const DEADLINE_MS = 75_000;
 const PAUSE_MS = 250;
 const BATCH_SIZE = 2;
+// The v2 view reads coverage_end from tide_station_prediction_coverage_ends instead of
+// probing each station's predictions (#1623). The legacy view is the fallback only
+// while the v2 migration is not applied.
+const COVERAGE_VIEW = "tide_station_prediction_coverage_v2";
+const LEGACY_COVERAGE_VIEW = "tide_station_prediction_coverage";
+const MISSING_RELATION_CODES = new Set(["PGRST205", "42P01"]);
+
+type CoverageView = typeof COVERAGE_VIEW | typeof LEGACY_COVERAGE_VIEW;
 
 interface Candidate {
   id: string;
@@ -85,8 +93,16 @@ async function fetchStation(station: Candidate, startIso: string, endIso: string
   return { station, rows };
 }
 
-async function readCoverageGap(db: SupabaseClient): Promise<Summary["coverageGap"]> {
-  const { data, count, error } = await db.from("tide_station_prediction_coverage")
+function isMissingRelation(error: { code?: string } | null): boolean {
+  return Boolean(error?.code && MISSING_RELATION_CODES.has(error.code));
+}
+
+function latestTs(rows: TideStationPredictionRow[]): string {
+  return rows.reduce((latest, row) => Date.parse(row.ts) > Date.parse(latest) ? row.ts : latest, rows[0].ts);
+}
+
+async function readCoverageGap(db: SupabaseClient, view: CoverageView): Promise<Summary["coverageGap"]> {
+  const { data, count, error } = await db.from(view)
     .select("coverage_end", { count: "exact" })
     .not("coverage_end", "is", null)
     .lt("coverage_end", new Date(Date.now() + 7 * DAY_MS).toISOString())
@@ -106,7 +122,7 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
   const cutoff = new Date(dayStartMs - 3 * DAY_MS).toISOString();
   const refreshBefore = new Date(startedAt + 20 * DAY_MS).toISOString();
   const retryBefore = new Date(startedAt - DAY_MS).toISOString();
-  const { data, error } = await db.from("tide_station_prediction_coverage")
+  const selectCandidates = (view: CoverageView) => db.from(view)
     .select("id, source_station_id, station_kind, coverage_end")
     .or(`coverage_end.is.null,coverage_end.lt.${refreshBefore}`)
     .or(`attempted_at.is.null,outcome.eq.written,attempted_at.lte.${retryBefore}`)
@@ -114,6 +130,14 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
     .order("coverage_end", { ascending: true, nullsFirst: true })
     .order("id", { ascending: true })
     .limit(maxStations);
+  let view: CoverageView = COVERAGE_VIEW;
+  let { data, error } = await selectCandidates(view);
+  if (isMissingRelation(error)) {
+    // Migration 20261203160000 not applied yet: keep the pre-#1623 behaviour.
+    console.warn("Tide coverage v2 view missing; using the legacy coverage view", { code: error?.code });
+    view = LEGACY_COVERAGE_VIEW;
+    ({ data, error } = await selectCandidates(view));
+  }
   if (error) throw new Error(`Failed to select tide stations: ${error.message}`);
   const candidates = (data ?? []) as Candidate[];
   const summary: Summary = {
@@ -171,6 +195,12 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
           if (writeError) throw new Error(`Failed to upsert ${station.id}: ${writeError.message}`);
           summary.rowsUpserted += Math.min(1000, value.rows.length - offset);
         }
+        if (view === COVERAGE_VIEW) {
+          // Before the prune, so a prune failure cannot leave coverage stale. A trigger keeps the later value.
+          const { error: coverageError } = await db.from("tide_station_prediction_coverage_ends")
+            .upsert({ station_id: station.id, coverage_end: latestTs(value.rows) }, { onConflict: "station_id" });
+          if (coverageError) throw new Error(`Failed to record coverage for ${station.id}: ${coverageError.message}`);
+        }
         const { count, error: deleteError } = await db.from("tide_station_predictions")
           .delete({ count: "exact" }).eq("station_id", station.id).lt("ts", cutoff);
         if (deleteError) throw new Error(`Failed to prune ${station.id}: ${deleteError.message}`);
@@ -205,7 +235,7 @@ async function ingest(db: SupabaseClient, maxStations: number): Promise<Summary>
     index += batch.length;
     if (index < candidates.length) await sleep(PAUSE_MS);
   }
-  summary.coverageGap = await readCoverageGap(db);
+  summary.coverageGap = await readCoverageGap(db, view);
   if (summary.stoppedReason || Object.keys(summary.upstreamSkipped).length || summary.coverageGap.count) summary.outcome = "degraded";
   console.log("Tide station predictions ingest", { ...summary, at: now.toISOString() });
   return summary;

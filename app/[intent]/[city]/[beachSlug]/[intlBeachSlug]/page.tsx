@@ -1,10 +1,13 @@
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
+import { cache } from "react";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import type { Metadata } from "next";
 import { buildDynamicBeachMetadata, buildPageMetadata } from "@/lib/seo/meta";
@@ -28,6 +31,7 @@ import {
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 
 // Forecast revisions and selected windows must reflect this request.
@@ -37,6 +41,7 @@ const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 interface PageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     intent: string; // In this 4-segment context, this represents a country slug (e.g., "mexico")
     city: string; // In this 4-segment context, this represents a region/state slug (e.g., "baja-california")
@@ -46,6 +51,15 @@ interface PageProps {
 }
 
 const RESERVED_NON_COUNTRY_SEGMENTS = new Set(["api", "_next", "ingest"]);
+
+const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> => {
+  const { getBeachesBySlug } = await import("@/actions/beach/beach-query-actions");
+  const result = await getBeachesBySlug(slug);
+  if (!result.success) {
+    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+  }
+  return result.data ?? [];
+});
 
 function pickBestInternationalBeachMatch(params: {
   countryParam: string;
@@ -121,16 +135,13 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
   // An unmatched /api/** request lands on this catch-all; it is never a beach.
   if (RESERVED_NON_COUNTRY_SEGMENTS.has(countryParam.toLowerCase())) notFound();
 
+  const candidates = await getCachedBeachCandidates(intlBeachSlug);
   try {
-    const { getBeachesBySlug } = await import(
-      "@/actions/beach/beach-query-actions"
-    );
-    const candidatesResult = await getBeachesBySlug(intlBeachSlug);
     const beach = pickBestInternationalBeachMatch({
       countryParam,
       regionParam,
       cityParam,
-      beaches: candidatesResult.success ? candidatesResult.data ?? [] : [],
+      beaches: candidates,
     });
 
     if (!beach) notFound();
@@ -193,6 +204,11 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
       selectPublicForecastContextFacts(forecastContext);
     // getSpotSurfReportPublic computes without a user: the general call.
     const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+    const expiredWindow = getExpiredForecastWindow(
+      (await props.searchParams) ?? {},
+      publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+      Date.now(),
+    );
 
     return (
       <>
@@ -226,7 +242,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
           dateModified={forecastContext?.sourceDataUpdatedAt ?? undefined}
         />
 
-        <AuthenticatedForecastDecisionProvider beachId={publicBeach.id}>
+        <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
           <BeachDetailClient
             beach={publicBeach}
             slug={intlBeachSlug}
@@ -256,6 +272,10 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
             }
           />
         </AuthenticatedForecastDecisionProvider>
+        {/* No vertical padding: the wrapper has no height when the card is off. */}
+        <div className="container mx-auto px-4">
+          <BeachStay22Link beach={beach} />
+        </div>
       </>
     );
   } catch (error) {
@@ -275,8 +295,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const params = await props.params;
   const { intlBeachSlug } = params;
 
-  // Skip metadata generation for any state-slug first segment (not international)
-  if (isValidStateSlug(params.intent)) {
+  if (isValidStateSlug(params.intent) || RESERVED_NON_COUNTRY_SEGMENTS.has(params.intent.toLowerCase())) {
     return buildPageMetadata({
       title: "Page Not Found",
       description: "This page could not be found.",
@@ -284,16 +303,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     });
   }
 
+  const candidates = await getCachedBeachCandidates(intlBeachSlug);
   try {
-    const { getBeachesBySlug } = await import(
-      "@/actions/beach/beach-query-actions"
-    );
-    const candidatesResult = await getBeachesBySlug(intlBeachSlug);
     const beach = pickBestInternationalBeachMatch({
       countryParam: params.intent,
       regionParam: params.city,
       cityParam: params.beachSlug,
-      beaches: candidatesResult.success ? candidatesResult.data ?? [] : [],
+      beaches: candidates,
     });
 
     if (beach) {
@@ -311,6 +327,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       const { title, description } = buildDynamicBeachMetadata({
         beach: {
           name: beach.name,
+          slug: beach.slug,
           city: beach.city,
           state: beach.state,
           break_type: beach.break_type,
@@ -323,13 +340,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
           average_rating: beach.average_rating,
           review_count: beach.review_count,
         },
-        forecast: forecastContext
-          ? {
-              wave_height:
-                forecastContext.waveHeightRangeLabel ?? forecastContext.waveHeight,
-              dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
-            }
-          : null,
+        forecast: {
+          wave_height: selectPublicHeadlineWaveHeight(
+            forecastContext,
+            surfReportResult?.report,
+          ),
+          dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
+        },
       });
 
       const metadata = buildPageMetadata({

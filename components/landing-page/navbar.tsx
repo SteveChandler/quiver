@@ -82,20 +82,25 @@ const NAVBAR_MOBILE_CTA_CLASS =
   "inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#F78E42] px-4 text-base font-bold text-[#11100D] transition hover:bg-[#FDB84B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11100D]";
 const NAVBAR_APP_CTA_LABEL = "Get the app";
 
-function NavbarNativeCta({
+export function NavbarNativeCta({
   platform,
   placement,
   className,
+  source,
+  surface = "landing-page",
 }: {
   platform: FirstTouchPlatform;
   placement: NavbarNativeCtaPlacement;
   className: string;
+  /** Attribution for a header other than the landing page's; the destination is the same. */
+  source?: string;
+  surface?: string;
 }): ReactElement {
   if (platform === "desktop") {
     return (
       <IosAppStoreCta
-        source="landing-navbar-app-store"
-        surface="landing-page"
+        source={source ?? "landing-navbar-app-store"}
+        surface={surface}
         placement={placement}
         className={className}
       >
@@ -107,8 +112,8 @@ function NavbarNativeCta({
   return (
     <NativeAppFunnelCta
       platform={platform}
-      source="landing-navbar"
-      surface="landing-page"
+      source={source ?? "landing-navbar"}
+      surface={surface}
       placement={placement}
       className={className}
       iosLabel={NAVBAR_APP_CTA_LABEL}
@@ -475,7 +480,7 @@ export function Navbar({
         mode={authMode}
         source="landing-navbar"
         returnTo="/"
-        contextMessage={authMode === "signup" ? { title: "Get Free Alerts", description: "Know when conditions match your level and spots." } : undefined}
+        contextMessage={authMode === "signup" ? { title: "Get Free Alerts", description: "Watch one beach and get alerts when it turns on." } : undefined}
       />
     </nav>
   );

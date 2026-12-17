@@ -74,7 +74,7 @@ describe("GET /api/beaches/[id]/buoy", () => {
     expect(await call(BEACH_ID)).toMatchObject({ status: 404, body: { error: "No buoy near this beach" } });
   });
 
-  it("answers 404, not 500, while the catalogue migration is not applied", async () => {
+  it("answers 500 when a catalogue table is missing", async () => {
     mockSource = fixtureSource({
       getStationForBeach: async () => {
         throw Object.assign(
@@ -83,7 +83,7 @@ describe("GET /api/beaches/[id]/buoy", () => {
         );
       },
     });
-    expect(await call(BEACH_ID)).toMatchObject({ status: 404, cdn: null });
+    expect(await call(BEACH_ID)).toMatchObject({ status: 500, cdn: null });
   });
 
   it("answers 500 for any other read failure", async () => {

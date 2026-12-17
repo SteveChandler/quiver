@@ -267,11 +267,11 @@ function StoreButtons({ compact = false }: StoreButtonsProps): ReactElement {
   const buttons = compact
     ? [
         { icon: "●", label: "App Store" },
-        { icon: "▶", label: "Android beta" },
+        { icon: "▶", label: "Android" },
       ]
     : [
         { icon: "●", label: "Download on the App Store" },
-        { icon: "▶", label: "Get Android access" },
+        { icon: "▶", label: "Get it on Google Play" },
       ];
 
   return (

@@ -9,6 +9,7 @@ import type {
   GscQueryRow,
   GscRefreshInput,
 } from "./types";
+import { isRecord } from "../../utils/guards";
 
 export function parseGscExport(raw: unknown): GscExportInput {
   if (!isRecord(raw)) throw new Error("GSC export must be an object");
@@ -165,8 +166,4 @@ function optionalString(raw: unknown, field: string): string | undefined {
 function optionalStringArray(raw: unknown, field: string): string[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   return arrayValue(raw, field).map((value) => stringFromUnknown(value, `${field}[]`));
-}
-
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }

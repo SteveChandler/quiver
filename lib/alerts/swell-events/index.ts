@@ -1,6 +1,7 @@
 export {
   SWELL_EVENT_DETECTOR_VERSION,
   SWELL_EVENT_THRESHOLDS,
+  SWELL_STORM_EVENT_DETECTOR_VERSION,
   exposureFactor,
   exposureLabel,
   swellWindowForBeach,

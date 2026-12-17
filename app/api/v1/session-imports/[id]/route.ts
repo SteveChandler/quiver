@@ -19,7 +19,8 @@ function summaryData(summary: unknown): { startedAt: string | null; headerStarte
   const startedAt = importStartedAt(summary);
   const headerStartedAt = typeof value.startedAt === "string" ? value.startedAt : null;
   const endedAt = typeof value.endedAt === "string" ? value.endedAt
-    : typeof value.inWaterEnd === "string" ? value.inWaterEnd : null;
+    : typeof value.sessionEnd === "string" ? value.sessionEnd
+      : typeof value.inWaterEnd === "string" ? value.inWaterEnd : null;
   const point = value.centroid;
   if (!point || typeof point !== "object" || Array.isArray(point)) {
     return { startedAt, headerStartedAt, endedAt, centroid: null };

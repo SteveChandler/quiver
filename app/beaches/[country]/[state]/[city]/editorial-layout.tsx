@@ -19,6 +19,7 @@ import { PlanningChecklist } from "@/components/city/planning-checklist";
 import { FAQSection } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { SanDiegoStaysLink } from "@/components/affiliates/stay22-lodging";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { SiblingCitiesSection } from "@/components/shared/sibling-cities-section";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
@@ -39,6 +40,7 @@ import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { ReviewedCityEditorialSection } from "@/components/seo/reviewed-city-editorial-section";
 import type { CityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { pluralize } from "@/lib/seo/content-helpers";
 
 interface EditorialLayoutProps {
   params: LocationPageParams;
@@ -174,7 +176,7 @@ export function EditorialLayout({
             )}
             <div className="flex items-center gap-1">
               <MapPin className="h-5 w-5" />
-              <span>{stats.totalBeaches} beaches</span>
+              <span>{stats.totalBeaches} {pluralize("beach", stats.totalBeaches)}</span>
             </div>
             {stats.topBeaches > 0 && (
               <div className="inline-flex items-center gap-1 px-3 py-1 bg-ocean-blue/10 text-ocean-blue rounded-full text-sm font-medium">
@@ -237,6 +239,7 @@ export function EditorialLayout({
           ]}
           className="mb-8"
         />
+        <SanDiegoStaysLink params={params} />
 
         {/* Full-width Interactive Map with Beach List */}
         <CityMapView

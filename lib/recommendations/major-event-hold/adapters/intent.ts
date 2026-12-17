@@ -7,6 +7,7 @@ import {
   resolveMajorEventHoldBoundary,
   type MajorEventHoldBoundaryDecision,
 } from "./shared";
+import { isRecord } from "../../../utils/guards";
 
 const INTENT_WINDOW_HALF_WIDTH_MS = 30 * 60 * 1000;
 
@@ -58,10 +59,6 @@ interface SanitizedIntentForecastResponse<
 interface ValidatedIntentInput<TTopPick extends IntentForecastTopPickIdentity> {
   items: IntentForecastRankedItem<TTopPick>[];
   serializedCandidates: MajorEventHoldCandidate[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {

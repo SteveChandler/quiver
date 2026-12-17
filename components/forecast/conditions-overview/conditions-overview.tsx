@@ -19,6 +19,7 @@ import type { Beach } from "@/types/database";
 import { enrichDaySummaries } from "@/lib/utils/enriched-day-summary";
 import { CONDITION_TIER_THRESHOLDS } from "@/lib/utils/condition-tier-utils";
 import { ErrorBoundary } from "@/components/error-boundaries";
+import { ForecastNoData } from "./forecast-no-data";
 import { BestDayHero } from "./best-day-hero";
 import { ExploreMoreLinks } from "./explore-more-links";
 import { DetailedForecastTable } from "./detailed-forecast-table";
@@ -62,11 +63,7 @@ export function ConditionsOverview({
 
   // No data available
   if (enrichedDays.length === 0) {
-    return (
-      <div className="rounded-2xl border border-slate-100 bg-white/95 p-6 text-center shadow-sm">
-        <p className="text-sm text-slate-500">no data</p>
-      </div>
-    );
+    return <ForecastNoData />;
   }
 
   const overallBest = enrichedDays.reduce((prev, curr) =>

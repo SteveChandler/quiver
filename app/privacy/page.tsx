@@ -122,6 +122,9 @@ export default function PrivacyPage() {
               <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
                 {importantInfo.thirdPartyLinks}
               </p>
+              <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
+                If you choose a Stay22 lodging link, the link sends Stay22 a public destination: the city, state and country, and on a beach page the map coordinates and a short label for that public beach. The link also carries Quiver&apos;s partner ID, so Stay22 knows the visit came from Quiver. It does not send your location, your Quiver account, your private surf spots or the page you came from. Stay22 and the booking provider handle your visit, including their cookies, under their own policies. Quiver may earn a commission if you book through the link.
+              </p>
             </div>
           </div>
         </section>
@@ -219,6 +222,16 @@ export default function PrivacyPage() {
                     <p className="mt-2 text-sm leading-relaxed text-[#11100D]/72 sm:text-base">
                       {item.details}
                     </p>
+                    {item.subtitle === "Exercising Your Rights" && (
+                      <p className="mt-2 text-sm leading-relaxed sm:text-base">
+                        <Link
+                          href="/data-deletion"
+                          className="text-[#11100D] underline underline-offset-2 hover:text-[#B56A2B]"
+                        >
+                          Delete your data
+                        </Link>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>

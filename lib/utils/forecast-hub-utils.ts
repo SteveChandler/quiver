@@ -24,6 +24,9 @@ import {
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
 import { getBeachesFromDb } from "@/lib/services/beach-query-service";
+import { readBeachPageHeadline } from "@/lib/services/beach-page-headline-service";
+import { compareBeachPageCalls, type BeachPageHeadline } from "@/lib/utils/beach-page-headline";
+import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -548,8 +551,12 @@ export function getClosestRegion(
 export interface TopBeachEntry {
   beachId: string;
   beachName: string;
-  score: number;
-  waveHeight: number;
+  /** The beach page's general call word; null when the page shows none. */
+  callLabel: ScoreLabel | null;
+  /** The beach page's headline height, e.g. "2-3 ft". */
+  waveHeight: string;
+  /** When that height applies, as the beach page prints it. */
+  timeLabel: string | null;
   regionName: string;
   href: string | null;
   slug: string | null;
@@ -560,8 +567,15 @@ export interface TopBeachEntry {
   skillLevel: string | null;
 }
 
+/** Page reads per batch; a cold region must not open a report read per beach at once. */
+const BEACH_PAGE_READ_CONCURRENCY = 6;
+
 /**
- * Get the top beaches by current score.
+ * Get the top beaches by their beach page's call.
+ *
+ * Candidates are the region's beaches that pass the viewer's holds. Each row
+ * shows its beach page's call word, headline height and time, and the list
+ * ranks by that call, so no row contradicts the page it links to.
  *
  * When userCoords are provided, filters to beaches from the closest region only.
  * Otherwise, returns top beaches across all regions.
@@ -636,9 +650,27 @@ export async function getTopBeachesRightNow(
     return [];
   }
 
-  // Sort by current score descending and take top N
-  const sorted = beachConditions
-    .sort((a, b) => b.currentScore - a.currentScore)
+  // A parent region shares beaches with its sub-regions; read and list each beach once.
+  const seenBeachIds = new Set<string>();
+  const candidates = beachConditions.filter((bc) => {
+    if (seenBeachIds.has(bc.beachId)) return false;
+    seenBeachIds.add(bc.beachId);
+    return true;
+  });
+  const resolved: Array<{ beachId: string; beachName: string; headline: BeachPageHeadline }> = [];
+  for (let start = 0; start < candidates.length; start += BEACH_PAGE_READ_CONCURRENCY) {
+    const batch = candidates.slice(start, start + BEACH_PAGE_READ_CONCURRENCY);
+    const headlines = await Promise.all(batch.map((bc) => readBeachPageHeadline(bc.beachId)));
+    batch.forEach((bc, index) => {
+      const headline = headlines[index];
+      // A row never shows a height without its time.
+      if (headline?.timeLabel) resolved.push({ beachId: bc.beachId, beachName: bc.beachName, headline });
+    });
+  }
+
+  // Array sort is stable, so beaches with the same page call keep the region's order.
+  const sorted = resolved
+    .sort((a, b) => compareBeachPageCalls(a.headline, b.headline))
     .slice(0, limit);
 
   // Batch fetch approved photos for the top beaches
@@ -664,7 +696,7 @@ export async function getTopBeachesRightNow(
     console.error("Failed to fetch beach photos for top beaches:", err);
   }
 
-  return sorted.map((bc) => {
+  return sorted.map(({ headline, ...bc }) => {
     const beach = beachMap.get(bc.beachId);
     const href = beach
       ? getBeachHrefSafe({
@@ -679,8 +711,9 @@ export async function getTopBeachesRightNow(
     return {
       beachId: bc.beachId,
       beachName: bc.beachName,
-      score: bc.currentScore,
-      waveHeight: bc.currentWaveHeight,
+      callLabel: headline.callLabel,
+      waveHeight: headline.waveHeight,
+      timeLabel: headline.timeLabel,
       regionName: beachRegionMap.get(bc.beachId) || "Unknown",
       href,
       slug: beach?.slug || null,

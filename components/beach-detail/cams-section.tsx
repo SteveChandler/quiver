@@ -1,5 +1,6 @@
 "use client";
 
+import { getCameraViewLabel } from "@/lib/media/cam-directory";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -19,6 +20,7 @@ import {
   isYouTubeCameraUrl,
 } from "@/lib/media/cam-thumbnail";
 import type { BeachSources } from "@/hooks/use-beach-detail-data";
+import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
 
 const HLSVideoPlayer = dynamic(() => import("./hls-video-player"), {
   ssr: false,
@@ -27,7 +29,7 @@ const HLSVideoPlayer = dynamic(() => import("./hls-video-player"), {
 interface CamsSectionProps {
   sources?: BeachSources | null;
   variant?: "default" | "hero";
-  /** Beach name used for accessible video labels, e.g. "Live cam of Malibu Surfrider" */
+  /** Beach name used for accessible video labels, e.g. "Camera at Malibu Surfrider" */
   beachName?: string;
 }
 
@@ -37,6 +39,7 @@ export function CamsSection({
   beachName,
 }: CamsSectionProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const directVideoRef = useRef<HTMLVideoElement>(null);
   const [iframeBlocked, setIframeBlocked] = useState(false);
   const [hlsError, setHlsError] = useState(false);
   const [resolvedHlsUrl, setResolvedHlsUrl] = useState<string | null>(null);
@@ -53,6 +56,8 @@ export function CamsSection({
   }, [cameraUrl]);
 
   const intent = cameraUrl ? buildCamEmbed(cameraUrl) : null;
+  // Direct video cams feed the cam install sheet's playback clock.
+  useCamPlaybackReport(directVideoRef, `${intent?.kind === "video" ? intent.src : ""}:${playerKey}`);
   const viewableUrl = useMemo(() => getViewableUrl(cameraUrl), [cameraUrl]);
   const youtubeThumbnailUrl = useMemo(() => getCamThumbnailUrl(cameraUrl), [cameraUrl]);
   const youtubeClickoutUrl = useMemo(() => {
@@ -147,7 +152,8 @@ export function CamsSection({
   // Shared accessible label used across iframe / hdontap / hls / video branches
   // so screen readers hear the spot name instead of a generic "Live Cam" for
   // every beach.
-  const camLabel = beachName ? `Live cam of ${beachName}` : "Live Cam";
+  const camLabel = beachName ? `Camera at ${beachName}` : "Surf camera";
+  const viewLabel = getCameraViewLabel(cameraUrl);
   const storedStillVisual = storedThumbnailUrl ? (
     <StaticCamStill
       thumbnailUrl={storedThumbnailUrl}
@@ -206,6 +212,7 @@ export function CamsSection({
     visual = (
       <div key={playerKey} className="relative aspect-video w-full overflow-hidden bg-black">
         <video
+          ref={directVideoRef}
           src={intent.src}
           controls
           autoPlay
@@ -232,6 +239,9 @@ export function CamsSection({
     return (
       <div className="relative aspect-[4/5] w-full overflow-hidden sm:aspect-video [&>div]:h-full [&>div]:!aspect-auto">
         {visual}
+        {viewLabel && (
+          <span className="pointer-events-none absolute left-2 top-2 bg-black/75 px-2 py-1 text-xs text-white">{viewLabel}</span>
+        )}
       </div>
     );
   }
@@ -239,6 +249,7 @@ export function CamsSection({
   return (
     <div className="overflow-hidden rounded-3xl border border-blue-100/60 bg-white/95 shadow-lg">
       {visual}
+      {viewLabel && <p className="px-4 py-2 text-sm text-muted-foreground">{viewLabel}</p>}
       {!youtubeClickoutUrl && !externalClickoutIntent && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100/60 bg-blue-50/70 px-4 py-3 text-sm">
           <span className="text-muted-foreground">
@@ -338,9 +349,9 @@ function ExternalCamClickout({
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${camLabel}: open live cam on ${provider}`}
+            aria-label={`${camLabel}: open camera on ${provider}`}
           >
-            Open live cam on {provider}
+            Open camera on {provider}
             <ExternalLink className="ml-1 h-4 w-4" aria-hidden />
           </a>
         </Button>
@@ -382,9 +393,9 @@ function YouTubeCamClickout({
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${camLabel}: open live cam on YouTube`}
+            aria-label={`${camLabel}: open camera on YouTube`}
           >
-            Open live cam on YouTube
+            Open camera on YouTube
             <ExternalLink className="ml-1 h-4 w-4" aria-hidden />
           </a>
         </Button>

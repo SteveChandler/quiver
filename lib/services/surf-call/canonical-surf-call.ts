@@ -21,7 +21,8 @@ import { isFutureDayInTimezone } from '@/lib/utils/condition-tier-utils';
 import { checkBoardFit } from '@/lib/domains/scoring/discovery-adapter';
 import type { BoardClass, SkillLevel } from '@/lib/domains/user-preferences';
 import type { RecommendationAvailability } from '@/lib/recommendations/major-event-hold/types';
-import { resolveWaterQualityHolds, type WaterQualityHoldResolution } from '@/lib/recommendations/major-event-hold/water-quality';
+import { resolveWaterQualityHolds } from '@/lib/recommendations/major-event-hold/water-quality';
+import { surfCallWaterQuality, type SurfCallWaterQuality } from '@/lib/services/surf-call/water-quality-notice';
 import { resolveScopedRecommendationAvailability } from '@/lib/services/discovery/discovery-availability';
 import { loadNowRecommendation } from '@/lib/services/discovery/now-recommendation';
 import {
@@ -64,39 +65,6 @@ type CanonicalSurfCallResponse = SpotSurfReportResult & {
 };
 
 
-type SurfCallWaterQuality = {
-  status: 'advisory' | 'closure' | 'hold';
-  source: 'county' | 'sample' | 'hold' | 'rain';
-  countyKind?: 'general' | 'site';
-  checkedAt?: string;
-  sampleDate?: string;
-  rainAdvisory?: { startedAt: string; lastRainAt: string | null; expiresAt: string };
-} | null;
-
-function surfCallWaterQuality(
-  resolution: WaterQualityHoldResolution,
-  beachId: string,
-): SurfCallWaterQuality {
-  beachId = beachId.toLowerCase();
-  // An unresolved read lists only the holds it already knows (owner holds). The call is
-  // never withheld for water quality, so those still show as the notice.
-  const held = resolution.heldBeachIds.includes(beachId);
-  const notice = resolution.heldBeachIds.includes(beachId) ? undefined : resolution.waterQualityNoticeByBeachId?.[beachId];
-  if (!held && !notice) return null;
-  const evidence = notice ?? resolution.waterQualityEvidenceByBeachId?.[beachId];
-  const status = notice ? 'advisory' : resolution.waterQualityStatusByBeachId[beachId] ?? 'hold';
-  if (evidence?.source === 'county') return { status, source: 'county',
-    ...(evidence.countyKind ? { countyKind: evidence.countyKind } : {}),
-    ...(evidence.countyKind === 'general' && evidence.rainAdvisory ? { rainAdvisory: evidence.rainAdvisory } : {}),
-    ...(evidence.checkedAt ? { checkedAt: evidence.checkedAt } : {}) };
-  if (evidence?.source === 'rain' && evidence.rainAdvisory) return { status, source: 'rain',
-    rainAdvisory: evidence.rainAdvisory };
-  if (evidence?.source === 'sample') return { status, source: 'sample',
-    ...(evidence.sampleDate ? { sampleDate: evidence.sampleDate } : {}) };
-  return { status, source: 'hold' };
-}
-
-
 type RecommendationGateBeach = Beach & {
   recommendation_eligible?: boolean;
   preference_model?: unknown;
@@ -125,6 +93,8 @@ function applyRecommendationEligibilityGate(
   };
   // The label follows the forced verdict, so no field reads GOOD beside a NO.
   const conditionLabel = conditionLabelForVerdict('no', 0);
+  // The eligibility reason replaces any size reason, so the size mark goes too.
+  const { waveHeightExceedsSkill: _sizeMark, ...report } = result.report;
 
   return {
     ...result,
@@ -134,7 +104,7 @@ function applyRecommendationEligibilityGate(
     forecastContext: null,
     ...(result.nowRecommendation !== undefined ? { nowRecommendation: null } : {}),
     report: {
-      ...result.report,
+      ...report,
       verdict: 'NO',
       bestWindowStart: null,
       bestWindowEnd: null,
@@ -268,7 +238,7 @@ function safetyReason(
         const range = `${rejection.allowed.minimumWaveHeightFt}-${rejection.allowed.maximumWaveHeightFt} ft`;
         const appliedSkill = rejection.allowed.skill ?? 'profile';
         return decision.skillEligibility?.skill === 'unknown' || skillDefaulted
-          ? `Forecast ${observed} exceeds the ${appliedSkill} safety range of ${range} applied when skill is unknown.`
+          ? `Above the ${appliedSkill} limit.`
           : `Forecast ${observed} exceeds the ${appliedSkill} safety range of ${range}.`;
       }
       return 'Forecast wave height exceeds your profile range.';
@@ -385,6 +355,10 @@ function buildCanonicalSurfCall(
     userTier: profileExperience,
     skillSource: profileExperience ? 'profile' as const : null,
     ...(skillDefaultApplied ? { skillDefaultApplied: true as const } : {}),
+    // Same condition that makes safetyReason write the size sentence.
+    ...(decision.decisionBasis === 'safety_override' && decision.reasonCode === 'wave_height_exceeds_skill'
+      ? { waveHeightExceedsSkill: true as const }
+      : {}),
     recommendationAvailability,
   };
 

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   ...buildPageMetadata({
     title: "Get the Quiver Surf App | Welcome",
     description:
-      "You found the flyer. Get the surf app that matches today's forecast against the sessions you loved.",
+      "You found the flyer. Get the surf app that, with Pro, matches today's forecast to the sessions you loved.",
     path: "/pbsc",
     keywords: [
       "Quiver app",

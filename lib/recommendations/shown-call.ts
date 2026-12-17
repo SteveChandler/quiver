@@ -1,4 +1,4 @@
-export type ShownCall = {
+type ShownCall = {
   callId: string;
   beachId: string;
   forecastAt: string;

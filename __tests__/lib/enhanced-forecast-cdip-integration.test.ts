@@ -38,6 +38,11 @@ jest.mock("@/lib/supabase/server", () => ({
 }));
 
 const mockFetchStoredCDIPBuoyData = jest.fn();
+// The suite stubs global fetch for NOAA/CDIP; the cloud-cover feed is not under test here.
+jest.mock("@/lib/services/open-meteo-cloud-service", () => ({
+  ...jest.requireActual("@/lib/services/open-meteo-cloud-service"),
+  fetchHourlyCloudCover: jest.fn().mockResolvedValue([]),
+}));
 jest.mock("@/lib/services/cdip/stored-readings", () => ({
   ...jest.requireActual("@/lib/services/cdip/stored-readings"),
   fetchStoredCDIPBuoyData: (...args: unknown[]) => mockFetchStoredCDIPBuoyData(...args),

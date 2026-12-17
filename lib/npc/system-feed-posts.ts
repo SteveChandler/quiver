@@ -1,5 +1,6 @@
 import type { Json } from "@/types/database";
 import type { SupabaseServiceClient } from "@/types/supabase";
+import { isRecord } from "../utils/guards";
 
 const SYSTEM_FEED_INSERT_FUNCTION = "try_insert_system_feed_post";
 
@@ -85,8 +86,4 @@ function isSystemFeedPostStatus(value: string): value is SystemFeedPostStatus {
     "beach_daily_cap",
     "beach_weekly_cap",
   ].includes(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

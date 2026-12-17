@@ -1,13 +1,13 @@
-import { getWaterTempSourceDescription } from "@/components/intent/water-temp-page-content";
+import { getWaterTempSourceLabel } from "@/lib/utils/water-temp-source";
 
 describe("water temperature source copy", () => {
   it.each([
-    ["ndbc", "Water temperature refreshed hourly from a NOAA buoy reading."],
-    ["ioos", "Water temperature refreshed hourly from an observed station reading."],
-    ["coops", "Water temperature refreshed hourly from an observed station reading."],
-    ["latitude", "Water temperature refreshed hourly from a latitude-based estimate."],
-    [null, "Water temperature refreshed hourly."],
+    ["ndbc", "From a NOAA buoy near San Diego"],
+    ["ioos", "From a water sensor near Big Jetty"],
+    ["coops", "From a NOAA station near San Diego"],
+    ["latitude", "Seasonal estimate, no sensor nearby"],
+    [null, "Source not on record"],
   ] as const)("describes %s accurately", (source, expected) => {
-    expect(getWaterTempSourceDescription(source)).toBe(expected);
+    expect(getWaterTempSourceLabel({ source, cityName: "San Diego", beachName: "Big Jetty" }).line).toBe(expected);
   });
 });

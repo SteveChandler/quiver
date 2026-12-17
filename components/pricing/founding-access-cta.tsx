@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth-context";
 import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import { ANDROID_WAITLIST_CTA } from "@/lib/constants/android-waitlist";
+import { ANDROID_APP_CTA } from "@/lib/constants/app-store";
+import { isAndroidPlayHandoffEnabled } from "@/lib/flags/android-play-handoff";
 import { cn } from "@/lib/utils";
 
 interface FoundingAccessCtaProps {
@@ -47,11 +49,22 @@ export function FoundingAccessCta({
     skip: isLoading || !user,
     initialData: false,
   });
+  // Flag on: /plans is a public Play journey, so only a recorded beta signup
+  // still names the beta. Flag off keeps the beta copy as the fallback.
+  const playHandoff = isAndroidPlayHandoffEnabled();
   const signedInStatusCopy = isWaitlistStatusLoading
-    ? "Checking your Android beta signup…"
+    ? playHandoff
+      ? "Checking your Android signup…"
+      : "Checking your Android beta signup…"
     : hasJoinedAndroidWaitlist
       ? "Your earlier Android beta signup is recorded."
-      : "Open the Android beta instructions to get started.";
+      : playHandoff
+        ? "Quiver for Android is on Google Play."
+        : "Open the Android beta instructions to get started.";
+  const signedInCtaLabel = playHandoff
+    ? ANDROID_APP_CTA
+    : "View Android beta steps";
+  const anonymousCtaLabel = playHandoff ? ANDROID_APP_CTA : ANDROID_WAITLIST_CTA;
 
   if (!isLoading && user) {
     if (isCompact) {
@@ -75,9 +88,10 @@ export function FoundingAccessCta({
               source={source}
               surface={surface}
               placement="plans_compact_signed_in"
+              publicPlayHandoff
               className="mt-3 inline-flex min-h-10 items-center justify-center rounded-full bg-[#F78E42] px-4 text-sm font-semibold text-[#11100D] hover:bg-[#ff9f55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4EBD8]"
             >
-              View Android beta steps
+              {signedInCtaLabel}
             </AndroidWaitlistCta>
           </div>
         </div>
@@ -105,9 +119,10 @@ export function FoundingAccessCta({
           source={source}
           surface={surface}
           placement="plans_signed_in"
+          publicPlayHandoff
           className="inline-flex min-h-10 self-start items-center justify-center rounded-full bg-[#F78E42] px-5 text-sm font-semibold text-[#11100D] hover:bg-[#ff9f55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1020]"
         >
-          View Android beta steps
+          {signedInCtaLabel}
         </AndroidWaitlistCta>
         <Button
           asChild
@@ -132,6 +147,7 @@ export function FoundingAccessCta({
         source={source}
         surface={surface}
         placement={isCompact ? "plans_compact" : "plans_primary"}
+        publicPlayHandoff
         className={cn(
           "inline-flex items-center justify-center gap-2 rounded-full bg-[#F78E42] font-semibold text-[#11100D] hover:bg-[#ff9f55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]",
           isCompact
@@ -139,7 +155,7 @@ export function FoundingAccessCta({
             : "min-h-11 px-6 text-sm focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1020]",
         )}
       >
-        {ANDROID_WAITLIST_CTA}
+        {anonymousCtaLabel}
         <ArrowRight className="h-4 w-4" />
       </AndroidWaitlistCta>
       <p

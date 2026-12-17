@@ -14,6 +14,7 @@ import {
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/types/database";
+import type { ProfileDTO } from "@/types/profile";
 import { EditProfileForm } from "./edit-profile-form";
 
 interface EditProfileModalProps {
@@ -22,6 +23,12 @@ interface EditProfileModalProps {
   profile: Profile | null;
   onProfileUpdated: () => void;
   scrollToNotifications?: boolean;
+}
+
+/** The saved home beach's name: without it the picker opens empty on a profile that has a home beach. */
+function savedHomeBeachName(profile: Profile): string | undefined {
+  const named = profile as Profile & Partial<Pick<ProfileDTO, "homeBeachName" | "home_beach">>;
+  return named.homeBeachName ?? named.home_beach?.name ?? undefined;
 }
 
 export function EditProfileModal({
@@ -40,6 +47,7 @@ export function EditProfileModal({
         instagram: profile.instagram ?? undefined,
         avatar_url: profile.avatar_url ?? undefined,
         home_beach_id: profile.home_beach_id ?? undefined,
+        homeBeachName: savedHomeBeachName(profile),
         surf_styles: profile.surf_styles ?? undefined,
         notif_push_enabled: profile.notif_push_enabled,
         notif_email_enabled: profile.notif_email_enabled,

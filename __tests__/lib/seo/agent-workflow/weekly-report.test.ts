@@ -128,6 +128,50 @@ describe("SEO workflow weekly report", () => {
     ]));
   });
 
+  it("compares ASO top-100 counts for each store, and only for a store that both reports have", () => {
+    const asoRow = (platform: "ios" | "android", keyword: string, quiverRank: number | null) => ({
+      keyword,
+      platform,
+      location: "United States",
+      depth: 100,
+      quiverRank,
+      topCompetitors: [],
+    });
+    const report = (generatedAt: string, asoRankings: Array<ReturnType<typeof asoRow>>) => ({
+      generatedAt,
+      recommendations: [],
+      missing: [],
+      dataforseo: { generatedAt, googleRankings: [], asoRankings, competitorKeywords: [], missing: [] },
+    });
+    const iosOnly = report("2026-12-02T12:00:00Z", [asoRow("ios", "surf forecast", 5), asoRow("ios", "surf report", null)]);
+    const firstAndroidWeek = report("2026-12-09T12:00:00Z", [
+      asoRow("ios", "surf forecast", 5),
+      asoRow("ios", "surf report", null),
+      asoRow("android", "surf forecast", 9),
+      asoRow("android", "surf report", 30),
+    ]);
+    const secondAndroidWeek = report("2026-12-16T12:00:00Z", [
+      asoRow("ios", "surf forecast", 5),
+      asoRow("ios", "surf report", 40),
+      asoRow("android", "surf forecast", 9),
+      asoRow("android", "surf report", null),
+    ]);
+
+    // The first week with Android rows has no Android baseline. The count for
+    // iOS did not change, so the report must not show a rise from 1 to 3.
+    expect(buildWeeklySeoComparison(firstAndroidWeek, iosOnly)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 1, previous: 1, unit: "checks" },
+    ]);
+    expect(buildWeeklySeoComparison(secondAndroidWeek, firstAndroidWeek)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 2, previous: 1, unit: "checks" },
+      { label: "DataForSEO ASO top-100 checks (android)", current: 1, previous: 2, unit: "checks" },
+    ]);
+    // A week in which the Android pull failed is not a fall to zero.
+    expect(buildWeeklySeoComparison(iosOnly, firstAndroidWeek)?.metrics).toEqual([
+      { label: "DataForSEO ASO top-100 checks (ios)", current: 1, previous: 1, unit: "checks" },
+    ]);
+  });
+
   it("renders required sections and free-data limitations with partial inputs", () => {
     const report = renderWeeklySeoReport({
       generatedAt: "2026-05-20T12:00:00Z",
@@ -825,6 +869,42 @@ describe("SEO workflow weekly report", () => {
     expect(report).toContain('DataForSEO ios: "quiver surf app" - Quiver rank 2');
   });
 
+  it("reports ASO ranks for each store, so a low-ranked Android row is not cut by iOS rows", () => {
+    const iosRanks = Array.from({ length: 9 }, (_, index) => ({
+      keyword: `surf keyword ${index + 1}`,
+      platform: "ios" as const,
+      location: "United States",
+      depth: 100,
+      quiverRank: index + 1,
+      topCompetitors: [],
+    }));
+    const report = renderWeeklySeoReport({
+      generatedAt: "2026-12-09T12:00:00Z",
+      recommendations: [],
+      missing: [],
+      dataforseo: {
+        generatedAt: "2026-12-09T12:00:00Z",
+        googleRankings: [],
+        asoRankings: [...iosRanks, {
+          keyword: "surf forecast",
+          platform: "android",
+          location: "United States",
+          depth: 100,
+          quiverRank: null,
+          topCompetitors: [],
+        }],
+        competitorKeywords: [],
+        missing: [],
+      },
+    });
+
+    expect(report).toContain("DataForSEO ASO rank checks: 9/9 clean tracked store searches found Quiver in the top 100 (ios).");
+    expect(report).toContain("DataForSEO ASO rank checks: 0/1 clean tracked store searches found Quiver in the top 100 (android).");
+    expect(report).toContain('DataForSEO android: "surf forecast" - Quiver not top 100.');
+    expect(report).toContain('DataForSEO ios: "surf keyword 8" - Quiver rank 8.');
+    expect(report).not.toContain('DataForSEO ios: "surf keyword 9"');
+  });
+
   it("does not label low-fit-only competitor keywords as product-fit", () => {
     const report = renderWeeklySeoReport({
       generatedAt: "2026-05-20T12:00:00Z",
@@ -925,7 +1005,7 @@ describe("SEO workflow weekly report", () => {
         listings: [{
           app: "Quiver",
           platform: "ios",
-          url: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+          url: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
           title: "Surf Forecast: Quiver",
           version: "1.0.1",
           priceEvidence: ["Free"],
@@ -998,5 +1078,56 @@ describe("SEO workflow weekly report", () => {
     expect(report).toContain(
       "rawPaths=/beach/c-street-ventura-ca -> /ca/ventura/c-street-ventura-ca",
     );
+  });
+  describe("Vercel burst-filtered pageviews", () => {
+    const vercelBase = {
+      generatedAt: "2026-12-02T09:08:52Z",
+      dateRange: { from: "2026-11-25T09:08:52", to: "2026-12-02T09:08:52" },
+      rawPageViews: 6757,
+      adjustedPageViews: 6405,
+      botPageViews: 352,
+      pages: [],
+      referrers: [],
+      countries: [],
+      devices: [],
+    };
+
+    function webSeoSection(vercel: typeof vercelBase & Record<string, unknown>): string {
+      const report = renderWeeklySeoReport({
+        generatedAt: "2026-12-02T12:00:00Z",
+        recommendations: [],
+        missing: [],
+        vercel,
+      });
+      return report.split("\n").find((line) => line.startsWith("- Vercel raw pageviews")) ?? "";
+    }
+
+    it("shows the burst-filtered total beside the raw total and names each excluded country", () => {
+      const line = webSeoSection({
+        ...vercelBase,
+        burstFilteredPageViews: 6757 - 196 - 169,
+        bursts: [
+          { country: "PK", pageViews: 196, baselinePageViews: 0, reason: "196 pageviews vs 0 in the prior 7 days" },
+          { country: "AR", pageViews: 169, baselinePageViews: 8, reason: "169 pageviews vs 8 in the prior 7 days" },
+        ],
+      });
+
+      expect(line).toBe(
+        "- Vercel raw pageviews: 6757; adjusted pageviews: 6405; bot-path views removed: 352; " +
+          "burst-filtered pageviews: 6392 (excluded country bursts: PK 196 vs 0 prior week, AR 169 vs 8 prior week).",
+      );
+    });
+
+    it("says no bursts were excluded when the filter ran and found none", () => {
+      const line = webSeoSection({ ...vercelBase, burstFilteredPageViews: 6757, bursts: [] });
+
+      expect(line).toContain("; burst-filtered pageviews: 6757 (no country bursts excluded).");
+    });
+
+    it("keeps the old line unchanged for exports without burst fields", () => {
+      expect(webSeoSection(vercelBase)).toBe(
+        "- Vercel raw pageviews: 6757; adjusted pageviews: 6405; bot-path views removed: 352.",
+      );
+    });
   });
 });

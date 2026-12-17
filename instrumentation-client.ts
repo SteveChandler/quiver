@@ -12,6 +12,9 @@ import {
   shouldDropSentryEnvironment,
 } from "@/lib/monitoring/sentry-config";
 
+// Next.js inlines the public value when it builds the browser bundle.
+const clientRuntimeEnv = { VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV };
+
 /**
  * Next.js will call this hook (when present) to instrument router
  * transitions. We simply forward to Sentry's helper so the existing
@@ -26,11 +29,11 @@ export const onRouterTransitionStart = captureRouterTransitionStart;
  */
 function detectEnvironment() {
   if (typeof window === "undefined") {
-    return getSentryRuntimeEnvironment();
+    return getSentryRuntimeEnvironment(clientRuntimeEnv);
   }
 
   // eslint-disable-next-line no-restricted-properties -- Reading hostname for environment detection, not navigation
-  return detectSentryEnvironmentFromHostname(window.location.hostname);
+  return detectSentryEnvironmentFromHostname(window.location.hostname, clientRuntimeEnv);
 }
 
 initPostHog();
@@ -44,7 +47,7 @@ initPostHog();
 export async function register(): Promise<void> {
   init({
     dsn: getSentryClientDsn(),
-    environment: getSentryRuntimeEnvironment(),
+    environment: getSentryRuntimeEnvironment(clientRuntimeEnv),
     release: getSentryRelease(),
     dist: getSentryDist(),
 
@@ -53,7 +56,7 @@ export async function register(): Promise<void> {
 
     tracesSampler: getQuiverTraceSampleRate,
 
-    enabled: isSentryRuntimeEnabled(),
+    enabled: isSentryRuntimeEnabled(clientRuntimeEnv),
 
     // Override environment based on actual hostname, not just NODE_ENV
     // This prevents localhost errors from polluting production error tracking

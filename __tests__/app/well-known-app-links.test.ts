@@ -57,8 +57,7 @@ describe('.well-known app-link manifests', () => {
           '/sessions/*',
           '/profile',
           '/profile/*',
-          // Regression: partner QR URLs need prefix coverage.
-          '/p',
+          // Partner QR URLs require a code; the bare /p page is a 404.
           '/p/*',
           '/auth',
           '/auth/*',
@@ -74,6 +73,8 @@ describe('.well-known app-link manifests', () => {
         ],
       },
     ]);
+    expect(body.applinks.details[0].paths).not.toContain('/p');
+    expect(body.applinks.details[0].paths).toContain('/p/*');
   });
 
   it("declares the dedicated go handoff host without changing the rule shape", () => {

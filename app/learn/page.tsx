@@ -99,6 +99,7 @@ const CATEGORIES: {
     slugs: [
       "best-surf-conditions-for-beginners",
       "surf-paddling-for-beginners",
+      "how-to-turtle-roll-a-surfboard",
       "what-size-surfboard-should-i-get",
       "how-long-to-learn-to-surf",
       "surf-etiquette-rules",
@@ -128,6 +129,7 @@ const CATEGORIES: {
       "beginner-breaks-san-diego",
       "beginner-breaks-carlsbad",
       "beginner-breaks-orange-county",
+      "beginner-breaks-los-angeles",
       "beginner-breaks-santa-cruz",
       "can-you-surf-in-new-jersey",
       "can-you-surf-in-south-carolina",

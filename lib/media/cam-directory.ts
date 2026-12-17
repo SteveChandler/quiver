@@ -1,8 +1,27 @@
 import type { CamPlaybackState } from "@/lib/media/cam-embed";
 
-/** A cam the directory may count and badge as live: the beach page plays it or links to its provider. */
+/** The beach page plays this camera or links to its provider. This alone does not verify a live broadcast. */
 export function isLiveCamBeach(beach: { playback: CamPlaybackState }): boolean {
   return beach.playback.kind !== "none";
+}
+
+export function isVerifiedLivePlayback(playback: CamPlaybackState): boolean {
+  return playback.kind === "inline" && playback.verifiedLive === true;
+}
+
+// The forecast spot and the operator's camera angle can differ.
+// Match a specific source so a new player never inherits the old label.
+const cameraViews = new Map<string, string>([
+  ["https://www.youtube.com/watch?v=2c7NV66YzKA", "San Clemente area view"],
+  ["https://www.youtube.com/watch?v=lq15dNFXISw", "Boardwalk Plaza Hotel view"],
+  ["https://www.youtube.com/watch?v=HKIc6CYlMzI", "Pensacola Beach west view"],
+  ["https://www.youtube.com/watch?v=vVyBOU9Huvo", "Resorts Casino boardwalk view"],
+  ["https://live5.brownrice.com:444/pawleys1/pawleys1.stream/playlist.m3u8", "Pawleys Island shoreline"],
+  ["https://relay.ozolio.com/pub.cgi?cmd=iframe&oid=CID_XCLW000002D1&app_mode=view&disp_name=Whitecap+Beach&disp_desc=Whitecap+beach+towards+Bob+Hall+pier", "View from Whitecap Beach Access"],
+]);
+
+export function getCameraViewLabel(url: string | undefined): string | undefined {
+  return url ? cameraViews.get(url) : undefined;
 }
 
 export interface CamDirectoryBeach {

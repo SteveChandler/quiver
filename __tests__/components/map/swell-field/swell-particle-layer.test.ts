@@ -48,7 +48,11 @@ import type {
   FlowField,
 } from "@/components/map/swell-field/field-sampler";
 import type { MercatorBox } from "@/components/map/swell-field/swell-particle-layer";
-import { CREST_REFERENCE_WIDTH_PX, crestSizeScale } from "@/components/map/swell-field/particle-style";
+import {
+  CREST_REFERENCE_WIDTH_PX,
+  crestSizeScale,
+  swellFieldZoomOpacity,
+} from "@/components/map/swell-field/particle-style";
 
 describe("swell particle layer — pure exports", () => {
   it("exposes GLSL sources referencing the declared uniforms", () => {
@@ -76,6 +80,14 @@ describe("swell particle layer — pure exports", () => {
     expect(crestSizeScale(0)).toBe(1);
     expect(crestSizeScale(390)).toBe(1);
     expect(crestSizeScale(1280) * 1280).toBeCloseTo(390, 9);
+  });
+
+  it("hides the field at region zoom and shows it fully at coast zoom", () => {
+    expect(swellFieldZoomOpacity(5.5)).toBe(0);
+    expect(swellFieldZoomOpacity(7.5)).toBe(0);
+    expect(swellFieldZoomOpacity(8)).toBeCloseTo(0.5, 9);
+    expect(swellFieldZoomOpacity(8.5)).toBe(1);
+    expect(swellFieldZoomOpacity(13)).toBe(1);
   });
 
   it("scales particle count down on small screens", () => {
@@ -193,6 +205,7 @@ describe("createSwellParticleLayer — particle count", () => {
     timestamps?: number[];
     bounds?: { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
     beforeRender?: (map: import("mapbox-gl").Map, index: number) => void;
+    zoom?: number;
   }): {
     mode: number;
     vertexCount: number;
@@ -201,6 +214,7 @@ describe("createSwellParticleLayer — particle count", () => {
     matrix: number[];
     repaintCalls: number;
     activeCount: number;
+    alpha: number | undefined;
     LINES: number;
     POINTS: number;
     TRIANGLES: number;
@@ -259,6 +273,7 @@ describe("createSwellParticleLayer — particle count", () => {
     const triggerRepaint = jest.fn();
     const map = {
       getBounds: () => opts?.bounds ?? null,
+      getZoom: () => opts?.zoom ?? 13,
       getCanvas: () => ({
         width: 1440,
         getBoundingClientRect: () => ({
@@ -310,13 +325,15 @@ describe("createSwellParticleLayer — particle count", () => {
       vertexCount: c[2] as number,
     }));
     return {
-      mode: draws[0].mode,
-      vertexCount: draws[0].vertexCount,
+      mode: draws[0]?.mode ?? -1,
+      vertexCount: draws[0]?.vertexCount ?? 0,
       draws,
       uploads,
-      matrix: Array.from((gl.uniformMatrix4fv as jest.Mock).mock.calls.at(-1)[2] as Float32Array),
+      matrix: Array.from(((gl.uniformMatrix4fv as jest.Mock).mock.calls.at(-1)?.[2] ?? []) as Float32Array),
       repaintCalls: triggerRepaint.mock.calls.length,
       activeCount: layer.getActiveParticleCount(),
+      // The first uniform1f per render is u_alpha; the second is the point size.
+      alpha: (gl.uniform1f as jest.Mock).mock.calls.at(0)?.[1] as number | undefined,
       LINES,
       POINTS,
       TRIANGLES,
@@ -488,7 +505,7 @@ describe("createSwellParticleLayer — particle count", () => {
     }
   });
 
-  it("draws native's crest chip: depth = length / 1.6, solid crest leading, wake fading behind", () => {
+  it("draws a thin crest chip: depth = length / 3.2, solid crest leading, wake fading behind", () => {
     const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0.25);
     const eastField: FlowField = {
       cols: 1,
@@ -504,7 +521,7 @@ describe("createSwellParticleLayer — particle count", () => {
       const ys = pos.filter((_, i) => i % 2 === 1);
       const length = Math.max(...ys) - Math.min(...ys);
       const depth = Math.max(...xs) - Math.min(...xs);
-      expect(length / depth).toBeCloseTo(1.6, 3);
+      expect(length / depth).toBeCloseTo(3.2, 3);
       // East travel: the solid crest quad (first six vertices) is the leading (east) band.
       const crestXs = xs.slice(0, 6);
       const wakeXs = xs.slice(6);
@@ -669,6 +686,38 @@ describe("createSwellParticleLayer — particle count", () => {
     } finally {
       randomSpy.mockRestore();
     }
+  });
+
+  it("does not draw or repaint the field at region zoom", () => {
+    const movingField: FlowField = {
+      cols: 1,
+      rows: 1,
+      cells: [{ lon: 0, lat: 0, vx: 1, vy: 0, speed: 1, alpha: 1 }],
+    };
+    for (const reducedMotion of [false, true]) {
+      const { draws, repaintCalls } = renderedDraw({ count: 2, field: movingField, reducedMotion, zoom: 6.5 });
+      expect(draws).toHaveLength(0);
+      expect(repaintCalls).toBe(0);
+    }
+  });
+
+  it("fades the field in by zoom and draws at full alpha at coast zoom", () => {
+    const movingField: FlowField = {
+      cols: 1,
+      rows: 1,
+      cells: [{ lon: 0, lat: 0, vx: 1, vy: 0, speed: 1, alpha: 1 }],
+    };
+    const halfway = renderedDraw({ count: 2, field: movingField, reducedMotion: false, zoom: 8 });
+    expect(halfway.draws).toHaveLength(1);
+    expect(halfway.alpha).toBeCloseTo(0.5, 9);
+
+    const coast = renderedDraw({ count: 2, field: movingField, reducedMotion: false, zoom: 11 });
+    expect(coast.draws).toHaveLength(1);
+    expect(coast.alpha).toBe(1);
+    expect(coast.repaintCalls).toBe(1);
+
+    const staticCoast = renderedDraw({ count: 2, field: movingField, reducedMotion: true, zoom: 11 });
+    expect(staticCoast.alpha).toBeCloseTo(0.95, 9);
   });
 
   it("keeps reduced-motion particles static after the first rendered frame", () => {

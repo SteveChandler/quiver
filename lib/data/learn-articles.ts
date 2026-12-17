@@ -146,6 +146,12 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Push up, turtle roll or duck dive, and which one fits your board.",
+      },
+      {
         label: "Beginner Surf in Huntington Beach",
         href: "/beginner/huntington-beach",
         description:
@@ -263,7 +269,7 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "reading-order",
         heading: "A 30-Second Way to Read a Surf Report Before You Drive",
-        content: `<p>Use this order every time you open a surf report:</p><ol><li><strong>Period</strong>: is this weak windswell or ground swell?</li><li><strong>Direction</strong>: does my spot actually receive this angle?</li><li><strong>Wind</strong>: clean, cross, or blown out?</li><li><strong>Tide</strong>: is the break in its usable window?</li><li><strong>Height</strong>: now that I trust the setup, how big is it really?</li></ol><p>If you want to get good fast, log a few notes after every surf: period, direction, tide, wind, and which board felt right. After 10 to 20 sessions at the same beach, the numbers stop being abstract and start matching what you feel in the water.</p><p>The data behind those checks is public and transparent: NOAA/NWS WaveWatch-style marine forecasts, NDBC/CDIP/IOOS buoy observations where available, NOAA CO-OPS tides, and Open-Meteo for some wind and extended-horizon coverage. The hard part is not getting numbers. It's learning which numbers matter most for your break.</p><p>Want the read done for you? Quiver scores 280+ breaks by tide, wind, and swell and learns the days you rate — see <a href="/vs/surfline/free">how it compares to Surfline</a> or <a href="/roadmap">vote on what we build next</a>. Runs in any browser, or <a href="/app">get the iOS app</a>.</p>`,
+        content: `<p>Use this order every time you open a surf report:</p><ol><li><strong>Period</strong>: is this weak windswell or ground swell?</li><li><strong>Direction</strong>: does my spot actually receive this angle?</li><li><strong>Wind</strong>: clean, cross, or blown out?</li><li><strong>Tide</strong>: is the break in its usable window?</li><li><strong>Height</strong>: now that I trust the setup, how big is it really?</li></ol><p>If you want to get good fast, log a few notes after every surf: period, direction, tide, wind, and which board felt right. After 10 to 20 sessions at the same beach, the numbers stop being abstract and start matching what you feel in the water.</p><p>The data behind those checks is public and transparent: NOAA/NWS WaveWatch-style marine forecasts, NDBC/CDIP/IOOS buoy observations where available, NOAA CO-OPS tides, and Open-Meteo for some wind and extended-horizon coverage. The hard part is not getting numbers. It's learning which numbers matter most for your break.</p><p>Want the read done for you? Quiver scores 570+ breaks by tide, wind, and swell and learns the days you rate — see <a href="/vs/surfline/free">how it compares to Surfline</a> or <a href="/roadmap">vote on what we build next</a>. Runs in any browser, or <a href="/app">get the app on iPhone or Android</a>.</p>`,
         keyTakeaway:
           "Read surf reports in the same order every time so you stop chasing a misleading height number.",
       },
@@ -555,6 +561,17 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
+      {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Which move gets you past waist to chest high whitewater on a big board.",
+      },
+      {
         label: "What Size Surfboard Should I Get?",
         href: "/learn/what-size-surfboard-should-i-get",
         description: "Why a big foam board helps you learn faster.",
@@ -686,7 +703,7 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "reading-both",
         heading: "Reading Both Swells in a Forecast",
-        content: `<p>When a forecast shows "3 feet at 14 seconds + 2 feet at 7 seconds," read it as: 3-foot groundswell doing the main work, plus 2-foot wind swell adding local texture. If it flips to "2 feet at 7 seconds only," you are probably looking at short-period chop. Always start with the longest-period component, then check <a href="/learn/how-to-read-surf-conditions">wind, tide, and direction</a> before you drive.</p><p>Want to go deeper? Use <a href="/learn/swell-period-explained">swell period</a> to judge power, <a href="/learn/how-swell-direction-affects-surf">swell direction</a> to see whether your spot catches the angle, and <a href="/vs/surfline">Quiver vs Surfline</a> to compare per-beach calls against regional forecast tools.</p><p>Skip the chart-reading? Quiver tags primary groundswell vs secondary wind swell for 280+ breaks and learns the days you rate. Runs in any browser, or <a href="/app">get the iOS app</a>.</p>`,
+        content: `<p>When a forecast shows "3 feet at 14 seconds + 2 feet at 7 seconds," read it as: 3-foot groundswell doing the main work, plus 2-foot wind swell adding local texture. If it flips to "2 feet at 7 seconds only," you are probably looking at short-period chop. Always start with the longest-period component, then check <a href="/learn/how-to-read-surf-conditions">wind, tide, and direction</a> before you drive.</p><p>Want to go deeper? Use <a href="/learn/swell-period-explained">swell period</a> to judge power, <a href="/learn/how-swell-direction-affects-surf">swell direction</a> to see whether your spot catches the angle, and <a href="/vs/surfline">Quiver vs Surfline</a> to compare per-beach calls against regional forecast tools.</p><p>Skip the chart-reading? Quiver tags primary groundswell vs secondary wind swell for 570+ breaks and learns the days you rate. Runs in any browser, or <a href="/app">get the app on iPhone or Android</a>.</p>`,
         keyTakeaway:
           "In a forecast with multiple swells, the longest-period component is groundswell and produces the best waves; short-period is wind swell and local chop.",
       },
@@ -1399,7 +1416,7 @@ export const learnArticles: LearnArticle[] = [
       {
         label: "Check Your Forecast",
         href: "/forecast",
-        description: "ML-corrected forecasts for 279+ beaches.",
+        description: "ML-corrected forecasts for 570+ beaches.",
       },
     ],
   },
@@ -1704,7 +1721,7 @@ export const learnArticles: LearnArticle[] = [
       {
         label: "Check Water Temperature",
         href: "/forecast",
-        description: "Real-time water temps at 279+ beaches.",
+        description: "Real-time water temps at 570+ beaches.",
       },
       {
         label: "Can You Surf in New Jersey?",
@@ -2057,6 +2074,12 @@ export const learnArticles: LearnArticle[] = [
       },
     ],
     relatedLinks: [
+      {
+        label: "How to Turtle Roll a Surfboard",
+        href: "/learn/how-to-turtle-roll-a-surfboard",
+        description:
+          "Hold your board in the whitewater instead of ditching it near others.",
+      },
       {
         label: "Best Conditions for Beginners",
         href: "/learn/best-surf-conditions-for-beginners",
@@ -2757,6 +2780,11 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
+      {
         label: "Best Surf Conditions for Beginners",
         href: "/learn/best-surf-conditions-for-beginners",
         description:
@@ -3383,6 +3411,11 @@ export const learnArticles: LearnArticle[] = [
       },
     ],
     relatedLinks: [
+      {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
       {
         label: "Beginner Surf Spots in San Diego",
         href: "/learn/beginner-breaks-san-diego",
@@ -4455,6 +4488,287 @@ export const learnArticles: LearnArticle[] = [
       description:
         "Quiver shows swell height and period for Mavericks and Half Moon Bay, so you know a big long-period swell is coming before you leave home.",
       ctaLabel: "Check Mavericks swell",
+    },
+  },
+  {
+    slug: "how-to-turtle-roll-a-surfboard",
+    title: "How to Turtle Roll a Surfboard (and When to Duck Dive)",
+    description:
+      "Turtle roll a longboard or foam board through waist to chest high whitewater. Duck dive only boards under about 7 ft. Steps, faults and limits.",
+    readingTimeMin: 4,
+    datePublished: "2026-12-01",
+    dateModified: "2026-12-01",
+    heroImage: "/images/learn/learn-turtle-roll-paddle-out.webp",
+    thumbnailImage: "/images/learn/learn-turtle-roll-paddle-out.webp",
+    keywords: [
+      "turtle roll surfing",
+      "how to turtle roll",
+      "how to turtle roll a longboard",
+      "turtle roll vs duck dive",
+      "how to get past whitewater on a longboard",
+      "how to duck dive a foam board",
+      "can you duck dive a foam board",
+      "how to get past waves surfing",
+      "how to paddle out through whitewater",
+      "turtle roll foam board",
+    ],
+    sections: [
+      {
+        id: "answer",
+        heading: "The Short Answer",
+        content: `<p>Push up over whitewater from knee to waist high. Turtle roll a longboard (about 8 ft and longer) or any foam board when the whitewater is waist to chest high, and save the duck dive for boards under about 7 ft.</p><p>Above chest-high whitewater on a big board, a harder roll won't fix it. Pick a smaller day. Check <a href="/surf-report/la-jolla-today">La Jolla surf today</a> for the size before you load the board.</p>`,
+        keyTakeaway: "Chest-high foam on a longboard? Come back on a 2 to 3 ft day.",
+      },
+      {
+        id: "which-move",
+        heading: "Turtle roll or duck dive: which one for your board?",
+        content: `<p>It comes down to float. A foam board or a 9 ft longboard floats too much to push under, so you roll it. A shortboard under about 7 ft sinks when you lean on it, so you duck dive. Not sure what you ride? Our <a href="/learn/what-size-surfboard-should-i-get">board size guide</a> covers it.</p><p>Knee to waist high foam: paddle straight at it, press your chest up at arm's length, and let the foam run between you and the deck. Waist to chest high: roll.</p>`,
+        keyTakeaway: "Between 7 and 8 ft, roll first; most mid-lengths won't sink far enough.",
+      },
+      {
+        id: "how-to-turtle-roll",
+        heading: "How to turtle roll a surfboard",
+        content: `<p>Paddle hard, straight at the wave. Speed carries you through. About 2 seconds before the foam hits, or one board length out, take a breath and grab the rails near your shoulders.</p><p>Roll over so you hang under the board. Keep the nose pointed straight at the wave and pull it down a little. Bend your arms and hug the board to your chest. Straight arms let the foam rip it away.</p><p>Hold for the 2 to 3 seconds the foam takes to pass. Roll back up and paddle at once, before the next one arrives.</p>`,
+        keyTakeaway: "Two seconds out, roll. Three seconds under. Then paddle.",
+      },
+      {
+        id: "dragged-back",
+        heading: "Why do I get dragged back when I turtle roll?",
+        content: `<p>Four things do it. You rolled too early and sat dead in the water when the foam arrived. You stopped paddling a few strokes out and lost your speed. The board was side-on, so the foam caught the whole rail and spun you. Or you let go.</p><p>On a crowded inside at Cowell's or Doheny, letting go is the one that hurts someone. Never ditch the board with a surfer behind you. A 9 ft board on a 9 ft leash reaches 18 ft.</p>`,
+        keyTakeaway: "Lost a board length? Next time roll later and keep stroking.",
+      },
+      {
+        id: "duck-dive",
+        heading: "When should you duck dive instead?",
+        content: `<p>Once you ride a board under about 7 ft. Push the nose under with both hands, push the tail down with a knee or foot, and let the board carry you up and out the back of the wave.</p><p>Can you duck dive a foam board? Not well. An 8 ft foam board floats too much to sink far, and it pops back up into the foam. Learn the roll on the foam board. The duck dive comes with the shorter board.</p>`,
+        keyTakeaway: "If pushing down only sinks the nose, roll it instead.",
+        image: {
+          src: "/images/learn/learn-turtle-roll-duck-dive-spray.webp",
+          alt: "A surfer pressed up off a short board as a breaking wave explodes into spray just beside them",
+          position: "right",
+        },
+      },
+      {
+        id: "too-big",
+        heading: "How big is too big to turtle roll?",
+        content: `<p>Chest-high whitewater on a longboard or foam board is about the limit. Past that, the foam pulls a 9 ft board harder than your arms can hold, and each wave puts you back where you started.</p><p>That is not a technique problem. Come back on a 2 to 3 ft day, or paddle out through the channel, the darker strip where waves don't break. A channel can also pull you out, so read our <a href="/learn/what-is-a-rip-current">rip current guide</a> first.</p>`,
+        keyTakeaway: "Three waves in a row push you back? Paddle in.",
+        image: {
+          src: "/images/learn/learn-turtle-roll-whitewater-set.webp",
+          alt: "A surfer wades out with a short board into lines of whitewater as a larger wave breaks behind them",
+          position: "left",
+        },
+      },
+      {
+        id: "route",
+        heading: "Read the paddle-out from shore first",
+        content: `<p>Watch three sets from the sand before you paddle out. Count the seconds between sets. A long lull lets you get outside without rolling at all. Pick your route around the main break, not through it.</p><p>A 2 to 3 ft day at La Jolla Shores or Cowell's gives you whitewater small enough to practice the roll. Check <a href="/beginner/san-diego">San Diego beginner conditions</a> or <a href="/beginner/santa-cruz">Santa Cruz</a> for today, and our <a href="/learn/surf-paddling-for-beginners">paddling guide</a> for the stroke. If you're not sure, don't paddle out.</p>`,
+        keyTakeaway: "Go right after the last wave of a set.",
+      },
+    ],
+    faqs: [
+      {
+        question: "Is a turtle roll or a duck dive better for a beginner?",
+        answer:
+          "A turtle roll. Most people learn on a foam board or a longboard about 8 ft and longer, and those boards float too much to duck dive. Save the duck dive for a board under about 7 ft.",
+      },
+      {
+        question: "Can you duck dive a foam board?",
+        answer:
+          "Not well. A foam board floats too much to push deep, so it pops back up into the foam. Turtle roll it, or push up over whitewater smaller than waist high.",
+      },
+      {
+        question: "How big is too big to turtle roll?",
+        answer:
+          "About chest-high whitewater on a longboard or foam board. Past that, the foam rips the board away or pushes you back each time. Come back on a 2 to 3 ft day.",
+      },
+      {
+        question: "Why do I get dragged back when I turtle roll?",
+        answer:
+          "You rolled too early, lost speed, or let the board turn side-on to the wave. Paddle hard right up to it, roll about 2 seconds before the foam hits, keep the nose pointed at the wave and hug the board.",
+      },
+      {
+        question: "Should I let go of my board in whitewater?",
+        answer:
+          "Not with anyone behind you. A loose longboard on a leash can hit a surfer close to 20 ft away. Hold on and roll. If you can't hold it, the waves are too big for that board today.",
+      },
+    ],
+    relatedLinks: [
+      {
+        label: "Surf Paddling for Beginners",
+        href: "/learn/surf-paddling-for-beginners",
+        description: "Board position, stroke, and how to pick the paddle-out route.",
+      },
+      {
+        label: "Best Surf Conditions for Beginners",
+        href: "/learn/best-surf-conditions-for-beginners",
+        description: "The wave size, wind and tide that give you small whitewater.",
+      },
+      {
+        label: "What Size Surfboard Should I Get?",
+        href: "/learn/what-size-surfboard-should-i-get",
+        description: "Board length and float, and why they decide roll or duck dive.",
+      },
+      {
+        label: "La Jolla surf today",
+        href: "/surf-report/la-jolla-today",
+        description: "Today's wave size, wind and tide at La Jolla.",
+      },
+      {
+        label: "Beginner Surf in San Diego",
+        href: "/beginner/san-diego",
+        description: "A yes, maybe or no for learners at San Diego breaks right now.",
+      },
+      {
+        label: "Beginner Surf in Santa Cruz",
+        href: "/beginner/santa-cruz",
+        description: "Today's learner window before you head to Cowell's.",
+      },
+    ],
+    appHandoff: {
+      eyebrow: "Whitewater check",
+      title: "See the wave size before you carry the longboard down.",
+      description:
+        "Quiver shows wave height, swell period and wind for La Jolla Shores, Cowell's and the rest of your coast, so you can pick a 2 to 3 ft morning to practice the roll.",
+      ctaLabel: "Check today's size",
+    },
+  },
+  {
+    slug: "beginner-breaks-los-angeles",
+    title: "Is Malibu Good for Beginners? LA Beginner Surf Spots",
+    description:
+      "Malibu works for beginners only on small, quiet days. LA's easier first waves are at Santa Monica, Will Rogers, Dockweiler and Venice at 0.5 to 2 ft.",
+    readingTimeMin: 6,
+    datePublished: "2026-12-08",
+    dateModified: "2026-12-08",
+    heroImage: "/images/learn/learn-santa-monica-learners.webp",
+    thumbnailImage: "/images/learn/learn-santa-monica-learners.webp",
+    keywords: [
+      "is malibu good for beginner surfers",
+      "malibu surfing for beginners",
+      "beginner surf spots los angeles",
+      "best beginner surf spots los angeles",
+      "learn to surf los angeles",
+      "santa monica surfing for beginners",
+      "venice beach surfing beginners",
+      "dockweiler beach surfing",
+      "zuma beach surfing beginners",
+      "malibu first point surf report",
+    ],
+    sections: [
+      {
+        id: "answer",
+        heading: "The Short Answer",
+        content: `<p>Malibu works for a beginner only on a small, quiet day: about 1 to 2 ft, a soft-top or longboard, and the inside whitewater away from the main takeoff. For a first session, the sandy beaches are easier: Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place, at 0.5 to 2 ft with light morning wind and a low to mid tide. Check today's size and wind at <a href="/beginner/santa-monica">Santa Monica's beginner page</a>, compare the full <a href="/beginner/los-angeles">Los Angeles beginner list</a>, then watch 10 minutes of sets from shore before you paddle out.</p>`,
+        keyTakeaway:
+          "First session: a sandy LA beach at 0.5 to 2 ft. Malibu waits for a small, empty day.",
+      },
+      {
+        id: "malibu",
+        heading: "Why Malibu is a second-step wave",
+        content: `<p>Malibu First Point at Surfrider Beach is a slow right-hand point that peels for a long way. That is why longboarders love it, and why people ask if it suits beginners. The catch is everything around the wave. It is a point break, not one of the sandy beaches on Quiver's LA beginner list. It is one of the most famous waves in California, so expect company at the takeoff. And a beginner who loses a board on a point sends it down the line into people riding toward them.</p><p>On a small summer morning, a learner can stay on the inside, ride the whitewater and keep out of the way. Check the <a href="/surf-report/malibu-today">Malibu surf report</a> first. If the sets are over about 2 ft or the inside is busy, drive east to Will Rogers or Santa Monica instead.</p>`,
+        keyTakeaway:
+          "Surf Malibu's inside only at 2 ft or less, and never the main peak.",
+        image: {
+          src: "/images/learn/learn-malibu-first-point-longboard.webp",
+          alt: "A longboarder riding a small wave at Malibu with swimmers and people on the sand behind",
+          position: "right",
+        },
+      },
+      {
+        id: "sandy-beaches",
+        heading: "Where LA beginners learn: the sandy beaches",
+        content: `<p>Santa Monica and Will Rogers are the usual first stops. They sit inside Santa Monica Bay, the waves on most days are small and soft, and a sand bottom is kinder than rock when you fall. Venice and Dockweiler, south toward the airport, are open beach breaks with room to spread out. Farther south, Torrance/RAT Beach and 72nd Place in Long Beach are the gentler checks.</p><p>Look for a patch of soft whitewater with gaps between sets and nobody else on it. Use the hourly view on <a href="/best-time-to-surf/santa-monica">best time to surf in Santa Monica</a> to find the smallest, cleanest window.</p>`,
+        keyTakeaway:
+          "Start at Santa Monica or Will Rogers; Venice and Dockweiler give you more room.",
+        image: {
+          src: "/images/learn/learn-santa-monica-whitewater.webp",
+          alt: "Rows of small white-water waves rolling onto the sand at Santa Monica on a hazy morning",
+          position: "left",
+        },
+      },
+      {
+        id: "conditional",
+        heading: "El Porto, Zuma and Leo Carrillo: small days only",
+        content: `<p>These three get named in beginner lists, but each needs a stricter filter. El Porto, at the north end of Manhattan Beach, picks up more swell than the rest of the bay and its peaks get fast and crowded. Zuma is an open beach break with a hard shore break that can knock you off your feet at the waterline. Leo Carrillo has rocks under the waves.</p><p>Treat all three as small-day checks: 2 ft or less, light wind and no shore break slamming the sand. On a day that's bigger, they are not learning spots.</p>`,
+        keyTakeaway:
+          "Over 2 ft, skip El Porto, Zuma and Leo Carrillo for the bay beaches.",
+      },
+      {
+        id: "water-rain",
+        heading: "Water temperature and the rain rule",
+        content: `<p>LA water is coldest from December to February, around 56 to 58°F, which means a 4/3 full suit. Check today's number on <a href="/water-temp/santa-monica">Santa Monica water temperature</a> before you pick a suit.</p><p>After rain, stay out. The Los Angeles County Department of Public Health tells beach users to avoid water contact for at least 72 hours after rainfall, especially near storm drains, creeks and other waterways. Malibu Creek empties through Malibu Lagoon right at Surfrider Beach. Read <a href="/learn/is-it-safe-to-surf-after-rain">surfing after rain</a> for the full checklist.</p>`,
+        keyTakeaway:
+          "Wear a 4/3 in winter and wait 72 hours after rain.",
+      },
+      {
+        id: "safety-etiquette",
+        heading: "Lifeguards, rips and lineup rules",
+        content: `<p>Set up in front of an open lifeguard tower when there is one, and ask the guard where learners should practice and where the <a href="/learn/what-is-a-rip-current">rip currents</a> are running today. Rips form next to piers and in the gaps between sandbars, the same places that look calm.</p><p>Keep the board beside you, not between you and a wave. Don't paddle into a peak where people are already riding, and give the longboarders at Malibu their room. The <a href="/learn/surf-etiquette-rules">surf etiquette guide</a> covers the rest. If you're not sure about the size, don't go out.</p>`,
+        keyTakeaway:
+          "Practice in front of an open lifeguard tower and ask where the rips are.",
+      },
+    ],
+    faqs: [
+      {
+        question: "Is Malibu good for beginner surfers?",
+        answer:
+          "Only on small, quiet days. Malibu First Point is a slow, long wave, but it is a point break with a busy takeoff, not a sandy beach. A beginner should stay on the inside at 2 ft or less, or start at a sandy beach like Santa Monica or Will Rogers.",
+      },
+      {
+        question: "Where should beginners surf in Los Angeles?",
+        answer:
+          "Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place are the sandy beaches to check. Look for 0.5 to 2 ft, light morning wind and a low to mid tide.",
+      },
+      {
+        question: "Is Zuma Beach good for beginner surfing?",
+        answer:
+          "Only on small days. Zuma is an open beach break with a hard shore break, so the waves at the waterline can knock a learner over even when the forecast looks small. Keep it to 2 ft or less.",
+      },
+      {
+        question: "Is Santa Monica good for learning to surf?",
+        answer:
+          "Yes, on small days. It sits inside Santa Monica Bay, the bottom is sand, and there is room to spread out along the sand. Stay away from the pier pilings and stay out for 72 hours after rainfall.",
+      },
+      {
+        question: "What wetsuit do I need to surf in LA?",
+        answer:
+          "In winter the water is around 56 to 58°F, so wear a 4/3 full suit. In late summer a 3/2 or a spring suit is often enough. Check the day's water temperature before you go.",
+      },
+    ],
+    relatedLinks: [
+      {
+        label: "Los Angeles Beginner Spots Today",
+        href: "/beginner/los-angeles",
+        description: "Today's size and wind at the LA beginner beaches.",
+      },
+      {
+        label: "Malibu Beginner Spots",
+        href: "/beginner/malibu",
+        description: "Live size at First Point, Zuma and Leo Carrillo.",
+      },
+      {
+        label: "Malibu Longboard Spots",
+        href: "/longboard/malibu",
+        description: "Where the longboard waves are when Malibu is small.",
+      },
+      {
+        label: "Best Beginner Surf Spots in Orange County",
+        href: "/learn/beginner-breaks-orange-county",
+        description: "Doheny, Bolsa Chica and Blackies, one county south.",
+      },
+      {
+        label: "Best Surf Conditions for Beginners",
+        href: "/learn/best-surf-conditions-for-beginners",
+        description: "The size, wind and tide that make a good learning day.",
+      },
+    ],
+    appHandoff: {
+      eyebrow: "LA beginner check",
+      title: "See if Malibu or Santa Monica is small enough today.",
+      description:
+        "Quiver shows wave size, wind and tide for Malibu, Santa Monica, Venice and the South Bay every hour, so you can find a 1 to 2 ft morning before you drive.",
+      ctaLabel: "Check LA beaches now",
     },
   },
 ];
