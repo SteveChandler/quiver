@@ -722,7 +722,7 @@ describe("POST /api/alerts/rules — watched_call idempotency", () => {
     dedupeKey: "watched-call.v1:beach-home:recommendation-1",
   };
 
-  it("returns the existing enabled watch instead of inserting a duplicate", async () => {
+  it("saves a plain spot alert even when the beach has an enabled legacy watch: that rule never pushes", async () => {
     mockExistingRules = [
       userRule({
         id: "rule-existing",
@@ -745,14 +745,12 @@ describe("POST /api/alerts/rules — watched_call idempotency", () => {
     }));
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.data).toMatchObject({
-      id: "rule-existing",
-      already_exists: true,
-    });
-    expect(insertSpy).not.toHaveBeenCalled();
-    expect(afterCallbacks).toHaveLength(0);
-    expect(mockCapturePostHogEvent).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(body.data).not.toHaveProperty("already_exists");
+    expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({
+      preset_type: null,
+      conditions: { local_time_start: "05:00", local_time_end: "11:00" },
+    }));
   });
 
   it("saves the first watched call from an installed build as a plain spot alert", async () => {

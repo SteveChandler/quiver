@@ -216,12 +216,13 @@ export const POST = withAuth(
       throw new Error(`alert_rules read failed: ${existingRulesError.message}`, { cause: existingRulesError });
     }
 
-    // The Watch button watches a spot once: a repeat tap gets the spot's alert back, not a second row toward the cap.
+    // The Watch button watches a spot once: a repeat tap gets the spot's plain alert back, not a second row
+    // toward the cap. A legacy watched_call row never pushes, so it does not count as watching the spot.
     if (fromWatchedCall) {
       const existingWatch = (existingRules ?? []).find((rule: any) =>
         rule.enabled !== false
         && rule.beach_id === beach_id
-        && (rule.preset_type === null || rule.preset_type === "watched_call"),
+        && rule.preset_type === null,
       );
       if (existingWatch) {
         return createSuccessResponse({ ...existingWatch, already_exists: true });
