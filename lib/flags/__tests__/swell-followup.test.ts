@@ -36,12 +36,19 @@ describe("swell follow-up flags", () => {
     expect(isSwellFollowupUserAllowed("d")).toBe(false);
   });
 
-  it("treats an empty allowlist as nobody, unlike first alerts", () => {
+  it("treats an empty allowlist as everyone, as first alerts do", () => {
     for (const value of [undefined, "", " , "]) {
       if (value === undefined) delete process.env[SWELL_ALERT_USER_ALLOWLIST_FLAG];
       else process.env[SWELL_ALERT_USER_ALLOWLIST_FLAG] = value;
-      expect(isSwellFollowupUserAllowed("any-user")).toBe(false);
+      expect(isSwellFollowupUserAllowed("any-user")).toBe(true);
       expect(isSwellAlertUserAllowed("any-user")).toBe(true);
     }
+  });
+
+  it("keeps SWELL_FOLLOWUP_ENABLED as the switch when the allowlist is empty", () => {
+    delete process.env[SWELL_ALERT_USER_ALLOWLIST_FLAG];
+    delete process.env[SWELL_FOLLOWUP_ENABLED_FLAG];
+    expect(isSwellFollowupEnabled()).toBe(false);
+    expect(isSwellFollowupUserAllowed("any-user")).toBe(true);
   });
 });

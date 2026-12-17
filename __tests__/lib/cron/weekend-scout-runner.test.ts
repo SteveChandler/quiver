@@ -172,7 +172,9 @@ describe('runWeekendScoutCron', () => {
     expect(deps.createSnapshot).toHaveBeenCalledWith('fresh', '2026-07-25', expect.objectContaining({
       origin: expect.objectContaining({ source: { kind: 'location' } }),
     }));
-    expect(deps.fetchHomeBeach).toHaveBeenCalledTimes(3);
+    // One read per surfer that needs it: the origin and the slot date share it, and 'fresh' reads it
+    // only for the slot date (the Daily Call's fallback when its fix is too old).
+    expect(jest.mocked(deps.fetchHomeBeach).mock.calls.map(([id]) => id)).toEqual(['west', 'west', 'hawaii', 'hawaii']);
   });
 
   it('counts a home beach read failure as an error and continues to the next profile', async () => {
@@ -228,6 +230,8 @@ describe('runWeekendScoutCron', () => {
           starts_at: fixture.results[0].bestWindow.start,
           ends_at: fixture.results[0].bestWindow.end,
         },
+        // The one-surf-push-a-day slot date, with or without the v2 body.
+        alert_date: '2026-07-24',
       },
     });
     const [{ payload }] = (deps.enqueue as jest.MockedFunction<typeof deps.enqueue>).mock.calls[0];
@@ -324,7 +328,9 @@ describe('runWeekendScoutCron with WEEKEND_WINDOW_BODY_V2_ENABLED', () => {
     const plainPayload = enqueuedPayload(plain);
     const wiredPayload = enqueuedPayload(wired);
     expect(wiredPayload).toEqual(plainPayload);
-    for (const key of ['alert_date', 'title', 'body', 'body_version']) expect(wiredPayload).not.toHaveProperty(key);
+    // The flag changes only the body: the push takes the one-surf-push-a-day slot either way.
+    expect(wiredPayload.alert_date).toBe('2026-07-24');
+    for (const key of ['title', 'body', 'body_version']) expect(wiredPayload).not.toHaveProperty(key);
     expect(wired.writeBodyV2).not.toHaveBeenCalled();
     expect(wired.loadBodyV2Context).not.toHaveBeenCalled();
     expect(wiredResult.data).not.toHaveProperty('bodyV2Fallback');

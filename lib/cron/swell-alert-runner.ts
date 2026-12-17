@@ -33,6 +33,7 @@ import {
   claimSwellFollowup,
   closeSwellFollowupState,
   loadActiveSwellFollowupStates,
+  releaseSwellFirstTold,
   saveSwellFirstTold,
   type SwellFollowupState,
   type SwellToldUpdate,
@@ -45,7 +46,7 @@ import {
 import { getUserEntitlement } from "@/lib/alerts/entitlements";
 import { getDaylightWindow } from "@/lib/alerts/sunrise";
 import { capToBestWindow, refineWindow, type RefinedWindow } from "@/lib/alerts/window-refiner";
-import { groupGoForecasts, loadTideSamples, rankDayWithWeekScout, rowServesDay, type RankDay } from "@/lib/cron/daily-call-runner";
+import { dailyCallSlotDate, groupGoForecasts, loadTideSamples, rankDayWithWeekScout, rowServesDay, type RankDay } from "@/lib/cron/daily-call-runner";
 import { driveRadiusMiles } from "@/lib/profile/drive-range";
 import { fetchBoardClassesByUser } from "@/lib/profile/board-classes";
 import type { BoardClass } from "@/lib/domains/rideability";
@@ -181,6 +182,11 @@ export interface SwellAlertProfile {
    * time; `[]` means no boards.
    */
   boardClasses?: readonly BoardClass[];
+  /**
+   * The raw fix, profile zone and home beach, so a swell push takes the Daily Call's one-surf-push-a-day
+   * slot date. Absent only on a profile built by hand, which dates the slot in `timezone`.
+   */
+  slotDateInputs?: Parameters<typeof dailyCallSlotDate>[1];
 }
 
 export interface SwellAlertCandidate {
@@ -273,6 +279,10 @@ export interface SwellAlertDeps {
   markAlertEnqueued: (alertId: string, eventId: string) => Promise<void>;
   recordForecast: (record: SwellEventForecastRecord) => Promise<{ inserted: boolean }>;
   resolveHeldBeaches: ResolveHeldPushBeaches;
+  /** True when the user's one surf push for the date is already taken by a pending, processing or processed winner. */
+  isSurfSlotTaken: (userId: string, alertDate: string) => Promise<boolean>;
+  /** Frees the first alerts that the worker cancelled as `skipped_redundant`, so a later run can send them; the count. */
+  releaseRedundantAlerts: (now: Date) => Promise<number>;
   /** The `swell_story_push` switch; absent reads as off. */
   isStoryPushEnabled?: () => Promise<boolean>;
   /** The region swell behind a push and its card sentence; null when none matches. */
@@ -324,7 +334,7 @@ interface SwellWindowEvent {
 
 type RunnerDeps = SwellAlertDeps & SwellFollowupDeps & Partial<SwellOutlookDeps>
   & Required<Pick<SwellAlertDeps, "rankDay" | "usesSharedRanking">>
-  & { hazardLookupFailures: HazardLookupFailureLog };
+  & { hazardLookupFailures: HazardLookupFailureLog; surfSlot: SurfSlotRun };
 type OutlookRunnerDeps = RunnerDeps & SwellOutlookDeps;
 
 interface EngagementGate {
@@ -356,6 +366,8 @@ interface SwellAlertRunSummary {
   hazardLookupFailures: number;
   /** Users whose plan read failed; their alerts went out without board picks. */
   entitlementReadFailures: number;
+  /** First alerts freed this run because another surf push took their day before the worker sent them. */
+  redundantReleased: number;
   durationMs: number;
 }
 
@@ -437,6 +449,7 @@ function createSummary(): SwellAlertRunSummary {
     followupStateFailures: 0,
     hazardLookupFailures: 0,
     entitlementReadFailures: 0,
+    redundantReleased: 0,
     durationMs: 0,
   };
 }
@@ -532,6 +545,59 @@ function dailyCallOwnsToday(profile: SwellAlertProfile): boolean {
     && profile.notifPushEnabled === true && profile.notifForecastAlerts === true;
 }
 
+/** The one-surf-push-a-day slot date for a send at `now`, dated as the Daily Call and the weekend push date it. */
+function swellSlotDate(profile: SwellAlertProfile, now: Date): string {
+  return dailyCallSlotDate(now, profile.slotDateInputs ?? { location: null, timezone: profile.timezone, homeBeach: null });
+}
+
+/** One run's view of each user's surf slot: read once, then taken once this run enqueues a swell push for them. */
+interface SurfSlotRun {
+  isTaken: (userId: string, alertDate: string) => Promise<boolean>;
+  markTaken: (userId: string, alertDate: string) => void;
+}
+
+function createSurfSlotRun(read: SwellAlertDeps["isSurfSlotTaken"]): SurfSlotRun {
+  const taken = new Map<string, Promise<boolean>>();
+  return {
+    isTaken: (userId, alertDate) => {
+      const key = `${userId}:${alertDate}`;
+      const cached = taken.get(key);
+      if (cached) return cached;
+      // A failed read is not cached: the user's next swell in this run reads again.
+      const reading: Promise<boolean> = read(userId, alertDate).catch((error: unknown) => {
+        if (taken.get(key) === reading) taken.delete(key);
+        throw error;
+      });
+      taken.set(key, reading);
+      return reading;
+    },
+    markTaken: (userId, alertDate) => {
+      taken.set(`${userId}:${alertDate}`, Promise.resolve(true));
+    },
+  };
+}
+
+/**
+ * The slot date when the user's surf push for today is still free; null, counted as `slot_taken`, when another
+ * push holds it. The swell then writes nothing that marks it told, so a later run sends it on a free day.
+ */
+async function freeSlotDate(
+  deps: RunnerDeps,
+  summary: SwellAlertRunSummary,
+  profile: SwellAlertProfile,
+  now: Date,
+): Promise<string | null> {
+  const alertDate = swellSlotDate(profile, now);
+  if (!(await deps.surfSlot.isTaken(profile.id, alertDate))) return alertDate;
+  increment(summary, "slot_taken");
+  return null;
+}
+
+/** An active swell event now holds the user's day: a duplicate is one too, and it will claim the slot first. */
+function markSlotTaken(deps: RunnerDeps, profile: SwellAlertProfile, alertDate: string, enqueued: EnqueueResult): void {
+  if (enqueued.enqueued || enqueued.reason === "duplicate") deps.surfSlot.markTaken(profile.id, alertDate);
+}
+
 async function loadProfiles(
   client: ServiceClient,
   now: Date,
@@ -584,6 +650,7 @@ async function loadProfiles(
       notifSwellAlerts: row.notif_swell_alerts,
       notifForecastAlerts: row.notif_forecast_alerts,
       ...(goCheckIds.has(row.id) ? { boardClasses: boards.get(row.id) ?? [] } : {}),
+      slotDateInputs: { location: joined ?? null, timezone: row.timezone, homeBeach: row.home_beach },
     };
   });
 }
@@ -593,6 +660,59 @@ export {
   evaluatePool as evaluateSwellAlertPool,
   SEND_HOUR as SWELL_ALERT_SEND_HOUR,
 };
+
+/** The worker cancels a swell push within minutes of its enqueue; a week is a wide margin for a failed run. */
+const REDUNDANT_RELEASE_LOOKBACK_DAYS = 7;
+/** Pending counts too: `claim_surf_alert_slot` gives a pending winner the day over any swell (priority 1). */
+const SLOT_HOLDING_STATUSES = new Set(["pending", "processing", "processed"]);
+
+/** True when another surf push already holds the user's slot for the date. A failed read throws: the swell waits. */
+export async function readSurfSlotTaken(client: ServiceClient, userId: string, alertDate: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("surf_alert_delivery_slots")
+    .select("notification_events(status)")
+    .eq("recipient_user_id", userId)
+    .eq("alert_date", alertDate)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to read surf alert slot: ${error.message}`);
+  const winner = data?.notification_events as { status?: unknown } | null | undefined;
+  return typeof winner?.status === "string" && SLOT_HOLDING_STATUSES.has(winner.status);
+}
+
+/**
+ * The runner records a first alert when it enqueues it. When the worker then cancels that push as
+ * `skipped_redundant` (another surf push won the day), the alert row and its unused pin are deleted,
+ * so a later run can send the swell. A pin that a follow-up has used stays, with its alert row. So does an
+ * event with a sent attempt: the SQL slot claim can cancel a pending retry whose in-app copy already went out.
+ */
+export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Date): Promise<number> {
+  const { data, error } = await client
+    .from("swell_event_alerts")
+    .select("id, user_id, event_key, peak_date, payload, profiles(timezone), beaches(timezone), notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
+    .eq("notification_events.status", "cancelled")
+    .eq("notification_events.cancel_reason", "skipped_redundant")
+    .gte("created_at", new Date(now.getTime() - REDUNDANT_RELEASE_LOOKBACK_DAYS * DAY_MS).toISOString());
+  if (error) throw new Error(`Failed to read redundant swell alerts: ${error.message}`);
+
+  let released = 0;
+  for (const row of data ?? []) {
+    const attempts = (row.notification_events as { notification_delivery_attempts?: Array<{ status?: unknown }> | null } | null)
+      ?.notification_delivery_attempts ?? [];
+    if (attempts.some((attempt) => attempt.status === "sent")) continue;
+    // A swell that peaked before the user's today is old news: keep it told, so it never re-sends.
+    const zone = (row.profiles as { timezone?: string | null } | null)?.timezone
+      ?? (row.beaches as { timezone?: string | null } | null)?.timezone
+      ?? "America/Los_Angeles";
+    if (row.peak_date < getLocalDateString(now, zone)) continue;
+    const payloadKey = (row.payload as { event_key?: unknown } | null)?.event_key;
+    const pinKey = typeof payloadKey === "string" ? payloadKey : row.event_key;
+    if (!(await releaseSwellFirstTold(client, { userId: row.user_id, eventKey: pinKey }))) continue;
+    const { error: deleteError } = await client.from("swell_event_alerts").delete().eq("id", row.id);
+    if (deleteError) throw new Error(`Failed to release swell alert: ${deleteError.message}`);
+    released += 1;
+  }
+  return released;
+}
 
 /**
  * PostgREST caps every response (Supabase default 1,000 rows), and 40 days of
@@ -1175,6 +1295,8 @@ function defaultDependencies(args: {
     client ??= createSupabaseServiceRoleClient();
     return client;
   };
+  const surfSlotRead: SwellAlertDeps["isSurfSlotTaken"] = args.deps?.isSurfSlotTaken
+    ?? ((userId, alertDate) => readSurfSlotTaken(getClient(), userId, alertDate));
 
   return {
     isEnabled: args.deps?.isEnabled ?? isSwellAlertEnabled,
@@ -1229,6 +1351,10 @@ function defaultDependencies(args: {
     recordForecast: args.deps?.recordForecast
       ?? ((record) => recordSwellEventForecast(getClient(), record)),
     resolveHeldBeaches: args.deps?.resolveHeldBeaches ?? resolveHeldPushBeaches,
+    isSurfSlotTaken: surfSlotRead,
+    releaseRedundantAlerts: args.deps?.releaseRedundantAlerts
+      ?? ((now) => releaseRedundantSwellAlerts(getClient(), now)),
+    surfSlot: createSurfSlotRun(surfSlotRead),
     isFollowupEnabled: args.deps?.isFollowupEnabled ?? isSwellFollowupEnabled,
     isFollowupUserAllowed: args.deps?.isFollowupUserAllowed ?? isSwellFollowupUserAllowed,
     loadFollowupStates: args.deps?.loadFollowupStates
@@ -1429,6 +1555,9 @@ async function sendFollowups(
           continue;
         }
       }
+      // Before the claim: a follow-up that waits keeps the change untold, so a later run finds it again.
+      const alertDate = await freeSlotDate(deps, summary, profile, now);
+      if (!alertDate) continue;
 
       // A dropped swell has no current numbers, so the push restates what was last told.
       const shown = kind !== "dropped" && event
@@ -1569,8 +1698,9 @@ async function sendFollowups(
         type: "swell_watch",
         recipientUserId: profile.id,
         dedupeKey: `swell_watch:${profile.id}:${state.eventKey}:${kind}`,
-        payload,
+        payload: { ...payload, alert_date: alertDate },
       });
+      markSlotTaken(deps, profile, alertDate, enqueued);
       if (!enqueued.enqueued) {
         if (enqueued.reason === "duplicate") {
           summary.duplicates += 1;
@@ -1754,6 +1884,9 @@ async function sendFirstSighting(
       increment(summary, decision.reason);
       return;
     }
+    // Before the claim, engagement send and pin: a first sighting that waits is not told.
+    const alertDate = await freeSlotDate(deps, summary, profile, now);
+    if (!alertDate) return;
 
     const windowPromise = Promise.resolve().then(() =>
       isSwellOutlookTideWindowEnabled() ? deps.loadSurfWindow?.(profile, {
@@ -1829,8 +1962,9 @@ async function sendFirstSighting(
       type: "swell_watch",
       recipientUserId: profile.id,
       dedupeKey: `swell_watch:${profile.id}:${swell.id}`,
-      payload,
+      payload: { ...payload, alert_date: alertDate },
     });
+    markSlotTaken(deps, profile, alertDate, enqueued);
     if (!enqueued.enqueued) {
       if (enqueued.reason === "duplicate") {
         summary.duplicates += 1;
@@ -2001,6 +2135,15 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
     return summary;
   }
 
+  // Before the pins are read, so a released pin gets no follow-up in this run.
+  try {
+    summary.redundantReleased = await deps.releaseRedundantAlerts(now);
+  } catch (error) {
+    // The cancelled swells stay told; today's sends must still go out.
+    console.error("[swell-alert] Failed to release redundant swell alerts:", error);
+    summary.errors += 1;
+  }
+
   const followupEnabled = deps.isFollowupEnabled();
   const followupStates = new Map<string, SwellFollowupState[]>();
   if (followupEnabled) {
@@ -2098,6 +2241,9 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
         increment(summary, "cooldown_7d");
         continue;
       }
+      // Before the alert row, verification record and pin: a swell that waits is not told.
+      const alertDate = await freeSlotDate(deps, summary, profile, now);
+      if (!alertDate) continue;
 
       const rankedBeaches = clearCandidates.slice(0, 3).map((candidate, index) => ({
         beach_id: candidate.beach.id,
@@ -2219,8 +2365,9 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
         type: "swell_watch",
         recipientUserId: profile.id,
         dedupeKey: `swell_watch:${profile.id}:${eventKey}`,
-        payload,
+        payload: { ...payload, alert_date: alertDate },
       });
+      markSlotTaken(deps, profile, alertDate, enqueued);
       if (!enqueued.enqueued) {
         if (enqueued.reason === "duplicate") {
           summary.duplicates += 1;
