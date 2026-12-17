@@ -561,9 +561,15 @@ function createSurfSlotRun(read: SwellAlertDeps["isSurfSlotTaken"]): SurfSlotRun
   return {
     isTaken: (userId, alertDate) => {
       const key = `${userId}:${alertDate}`;
-      const known = taken.get(key) ?? read(userId, alertDate);
-      taken.set(key, known);
-      return known;
+      const cached = taken.get(key);
+      if (cached) return cached;
+      // A failed read is not cached: the user's next swell in this run reads again.
+      const reading: Promise<boolean> = read(userId, alertDate).catch((error: unknown) => {
+        if (taken.get(key) === reading) taken.delete(key);
+        throw error;
+      });
+      taken.set(key, reading);
+      return reading;
     },
     markTaken: (userId, alertDate) => {
       taken.set(`${userId}:${alertDate}`, Promise.resolve(true));

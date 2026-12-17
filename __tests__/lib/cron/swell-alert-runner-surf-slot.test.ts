@@ -329,6 +329,21 @@ describe("swell pushes share the one-surf-push-a-day slot", () => {
     expect(deps.enqueue).toHaveBeenCalledTimes(1);
   });
 
+  it("reads the slot again after a failed read, so the user's next swell in the run is not held by that failure", async () => {
+    const deps = dependencies({
+      loadFollowupStates: jest.fn(async () => [pinnedState(), pinnedState(`${EVENT_KEY}:second`)]),
+      isSurfSlotTaken: jest.fn(async () => false),
+    });
+    jest.mocked(deps.isSurfSlotTaken).mockRejectedValueOnce(new Error("slot read timed out"));
+
+    const result = await runSwellAlertCron({ now: MORNING, deps });
+
+    expect(deps.isSurfSlotTaken).toHaveBeenCalledTimes(2);
+    expect(result.errors).toBe(1);
+    expect(result.sentByKind).toEqual({ bigger: 1 });
+    expect(jest.mocked(deps.claimFollowup).mock.calls.map(([state]) => state.eventKey)).toEqual([`${EVENT_KEY}:second`]);
+  });
+
   it("sends nothing for a user whose slot read fails, and still serves the next user", async () => {
     const deps = dependencies({
       loadProfiles: jest.fn(async () => [profile(), profile({ id: OTHER_USER_ID })]),
