@@ -344,7 +344,7 @@ describe("swell follow-ups", () => {
     const deps = dependencies();
 
     const result = await runSwellAlertCron({
-      now: new Date("2026-09-20T14:00:00.000Z"),
+      now: new Date("2026-09-20T16:00:00.000Z"),
       deps: { ...deps, evaluatePinned: jest.fn(async () => pinned()) },
     });
 
@@ -557,7 +557,7 @@ describe("tide-aware follow-up revisions", () => {
   it.each([
     { kind: "smaller", now: MORNING, state: pinnedState({ lastFaceHeightFt: 9, serious: true }), event: { peakFaceHeightFt: 6 } },
     { kind: "moved", now: MORNING, state: pinnedState(), event: { peakAt: "2026-09-21T15:00:00.000Z" } },
-    { kind: "arrived", now: new Date("2026-09-20T14:00:00.000Z"), state: pinnedState(), event: { peakFaceHeightFt: 5 } },
+    { kind: "arrived", now: new Date("2026-09-20T16:00:00.000Z"), state: pinnedState(), event: { peakFaceHeightFt: 5 } },
   ] as const)("adds a window to a $kind follow-up", async ({ kind, now, state, event }) => {
     process.env.SWELL_OUTLOOK_TIDE_WINDOW_ENABLED = "true";
     const loadSurfWindow = jest.fn(async () => window);

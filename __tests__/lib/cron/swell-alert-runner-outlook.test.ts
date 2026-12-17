@@ -709,10 +709,17 @@ describe("swell alert cron: outlook send boundaries", () => {
     expect(savedState(deps).lastSentAt).toBe(MORNING.toISOString());
   });
 
-  it.each([6, 21])("sends at the inclusive %i local-hour boundary", async (hour) => {
+  it.each([9, 21])("sends at the inclusive %i local-hour boundary", async (hour) => {
     const deps = makeDeps();
     const summary = await runSwellAlertCron({ now: new Date(Date.UTC(2026, 8, 18, hour + 7)), deps });
     expect(summary.sent).toBe(1);
+  });
+
+  it("sends no first sighting at 08:00 local: the morning belongs to the Daily Call", async () => {
+    const deps = makeDeps();
+    const summary = await runSwellAlertCron({ now: new Date(Date.UTC(2026, 8, 18, 8 + 7)), deps });
+    expect(summary.sent).toBe(0);
+    expect(summary.skippedCounts.first_sighting_window_closed).toBe(1);
   });
 
   it("sends at exactly 96 hours, and does not assess rarity for an engaged user", async () => {
@@ -748,6 +755,8 @@ describe("swell alert cron: default outlook adapters", () => {
     const hawaii = outlookSwell({ id: "hawaii-swell", beach: { id: hawaiiId, name: "Waikiki" } });
     const nearby = outlookSwell({ id: "nearby-swell", beach: { id: nearbyId, name: "La Jolla" } });
     const home_beach = { lat: 32.89, lon: -117.25, timezone: "America/Los_Angeles" };
+    // 10:00 in Honolulu and 13:00 in San Diego: inside the send hours for either anchor's zone.
+    const sendAt = new Date(MORNING.getTime() + 3 * 3_600_000);
     const select = jest.fn();
     const from = jest.fn((table: string) => {
       const builder: Record<string, unknown> = {};
@@ -755,7 +764,7 @@ describe("swell alert cron: default outlook adapters", () => {
       builder.in = () => builder;
       builder.is = async () => ({ data: [{ id: USER, timezone: null, home_beach_id: HOME,
         home_beach, user_location_snapshots: [{ lat: 21.28, lon: -157.83, timezone: "Pacific/Honolulu",
-          captured_at: new Date(MORNING.getTime() - ageHours * 3_600_000).toISOString() }],
+          captured_at: new Date(sendAt.getTime() - ageHours * 3_600_000).toISOString() }],
         notif_push_enabled: true, notif_swell_alerts: true, notif_forecast_alerts: true }], error: null });
       builder.then = (resolve: (value: unknown) => void) => resolve({ data: table === "beaches"
         ? [{ id: HOME, ...home_beach }, { id: nearbyId, lat: 32.90, lon: -117.25 }, { id: hawaiiId, lat: 21.28, lon: -157.83 }] : [], error: null });
@@ -766,7 +775,7 @@ describe("swell alert cron: default outlook adapters", () => {
     const mocked = makeDeps({ loadOutlook });
     const dependencies = { ...mocked,
       loadProfiles: undefined, loadBeachDistancesKm: undefined };
-    const result = await runSwellAlertCron({ now: MORNING, supabase: client, deps: dependencies });
+    const result = await runSwellAlertCron({ now: sendAt, supabase: client, deps: dependencies });
     expect(result.sentByKind.coming).toBe(1);
     expect(mocked.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ anchor_source: ageHours === 73 ? "home" : "location", beach_id: ageHours === 73 ? nearbyId : hawaiiId }) }));
     const body = mocked.enqueue.mock.calls[0][0].payload.body as string;
@@ -787,7 +796,7 @@ describe("swell alert cron: default outlook adapters", () => {
     jest.mocked(pools.loadUserPool).mockClear();
     const rarityDeps = { ...makeDeps(), loadProfiles: async () => [loaded], assessSwellRarity: undefined,
       loadEngagement: async () => engagement({ consecutiveUnanswered: 3, lastSentAt: hoursAgo(408), pausedSince: hoursAgo(360) }) };
-    await runSwellAlertCron({ now: MORNING, supabase: client, deps: rarityDeps });
+    await runSwellAlertCron({ now: sendAt, supabase: client, deps: rarityDeps });
     expect(pools.loadUserPool).toHaveBeenCalledTimes(1);
     expect(pools.loadUserPool).toHaveBeenCalledWith(expect.objectContaining({ location: expectedAnchor }));
   });
@@ -1175,7 +1184,9 @@ it.each(['recommended', 'throws'])('handles the lead-beach window in the default
     const traveler = profile({ timezone: 'Pacific/Honolulu' });
     const deps = makeDeps({ loadProfiles: jest.fn(async () => [traveler]), loadOutlook: jest.fn(async () => [swell]),
       loadFirstSightingHazard: jest.fn(() => hazard) });
-    const summary = await runSwellAlertCron({ now: MORNING, supabase: { from } as unknown as SupabaseClient<Database>, deps });
+    // 10:00 in Honolulu, inside the traveller's send hours.
+    const sendAt = new Date(MORNING.getTime() + 3 * 3_600_000);
+    const summary = await runSwellAlertCron({ now: sendAt, supabase: { from } as unknown as SupabaseClient<Database>, deps });
     expect(summary.sent).toBe(1);
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ timezone: 'America/Los_Angeles', skillLevel: 'advanced', beach: spot,
       isTideReasonEligible: isTideReasonEligibleBeach }));

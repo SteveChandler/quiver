@@ -211,7 +211,7 @@ describe("pinned swell follow-ups on the real detector", () => {
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ dedupeKey: `swell_watch:${USER_ID}:${EVENT_KEY}:moved` }));
   });
 
-  const oct6 = new Date("2026-10-06T15:24:00.000Z");
+  const oct6 = new Date("2026-10-06T16:24:00.000Z");
   const saturdayKey = `${BEACH_ID}:W:2026-10-11`;
 
   function octoberForecasts(): EnhancedForecastEntity[] {
@@ -271,7 +271,7 @@ describe("pinned swell follow-ups on the real detector", () => {
       last_face_height_ft: String(x.peakFaceHeightFt),
       last_period_s: String(x.periodS),
       last_direction_deg: String(x.directionDeg),
-      last_told_at: "2026-10-06T15:24:00.000Z",
+      last_told_at: "2026-10-06T16:24:00.000Z",
     };
   }
 
@@ -353,7 +353,8 @@ describe("pinned swell follow-ups on the real detector", () => {
       activeState = { ...activeState, ...fake.stateWrites[0]?.values };
     }
     expect(midnight).toHaveLength(3);
-    expect(timeline).toEqual([{ at: "2026-10-09T15:24:00.000Z", payload: expect.objectContaining({
+    // The first send hour after the Oct 9 detector run: 09:24 in La Jolla.
+    expect(timeline).toEqual([{ at: "2026-10-09T16:24:00.000Z", payload: expect.objectContaining({
       kind: "dropped", peak_date: "2026-10-10", peak_height_ft: 3.5, peak_period_s: 14,
       body: expect.stringContaining("Saturday"),
     }) }]);
@@ -365,18 +366,18 @@ describe("pinned swell follow-ups on the real detector", () => {
       forecast_at: new Date(Date.parse(forecast.forecast_at) + 24 * 3_600_000).toISOString() }));
     const movedEvent = { ...event, peakAt: "2026-10-11T15:00:00.000Z" };
     const firstSnapshots = [toSwellEventSnapshotRow(event, new Date("2026-10-05T14:30:00.000Z")),
-      toSwellEventSnapshotRow(movedEvent, new Date("2026-10-06T16:00:00.000Z"))];
+      toSwellEventSnapshotRow(movedEvent, new Date("2026-10-06T17:00:00.000Z"))];
     const first = await run(client({ forecasts: shifted, states: [state], snapshots: firstSnapshots }),
-      new Date("2026-10-06T16:24:00.000Z"));
+      new Date("2026-10-06T17:24:00.000Z"));
     expect(first.enqueue).not.toHaveBeenCalled();
     const snapshots = [...firstSnapshots,
       toSwellEventSnapshotRow(movedEvent, new Date("2026-10-07T14:30:00.000Z"))];
     const fake = client({ forecasts: shifted, states: [state], snapshots });
-    const second = await run(fake, new Date("2026-10-07T15:24:00.000Z"));
+    const second = await run(fake, new Date("2026-10-07T16:24:00.000Z"));
     expect(second.result.sentByKind).toEqual({ moved: 1 });
     expect(second.enqueue).toHaveBeenCalledTimes(1);
     const third = await run(client({ forecasts: shifted, states: [{ ...state, ...fake.stateWrites[0]?.values }],
-      snapshots }), new Date("2026-10-07T16:24:00.000Z"));
+      snapshots }), new Date("2026-10-07T17:24:00.000Z"));
     expect(third.enqueue).not.toHaveBeenCalled();
   });
 
@@ -407,13 +408,13 @@ describe("pinned swell follow-ups on the real detector", () => {
     globalRuns.push({ run_date: "2026-10-07", detected_at: "2026-10-07T14:30:00.000Z" });
     const forecasts = octoberForecasts().map((forecast) => ({ ...forecast, swell_1_height: "0.5 ft" }));
     const firstFake = client({ forecasts, states: [pinned], snapshots, globalRuns });
-    const first = await run(firstFake, new Date("2026-10-07T15:24:00.000Z"));
+    const first = await run(firstFake, new Date("2026-10-07T16:24:00.000Z"));
     expect(first.result.errors).toBe(0);
     expect(first.enqueue).not.toHaveBeenCalled();
     expect(firstFake.stateWrites).toEqual([]);
     globalRuns.push({ run_date: "2026-10-08", detected_at: "2026-10-08T14:30:00.000Z" });
     const second = await run(client({ forecasts, states: [pinned], snapshots, globalRuns }),
-      new Date("2026-10-08T15:24:00.000Z"));
+      new Date("2026-10-08T16:24:00.000Z"));
     expect(second.result.sentByKind).toEqual({ dropped: 1 });
     expect(second.enqueue).toHaveBeenCalledTimes(1);
   });
@@ -422,7 +423,7 @@ describe("pinned swell follow-ups on the real detector", () => {
     const { state, forecasts, event } = await firstOctoberSighting();
     const fake = client({ forecasts, snapshots: [toSwellEventSnapshotRow(event, oct6)],
       states: [state, { ...state, event_key: `${BEACH_ID}:W:another-pin` }] });
-    const next = await run(fake, new Date("2026-10-06T16:24:00.000Z"));
+    const next = await run(fake, new Date("2026-10-06T17:24:00.000Z"));
     expect(next.result.errors).toBe(0);
     expect(next.result.followupsEvaluated).toBe(2);
     expect(fake.globalRunLoads).toHaveBeenCalledTimes(1);
@@ -432,7 +433,7 @@ describe("pinned swell follow-ups on the real detector", () => {
   it.each([30, 72])("treats a failed global history read as unconfirmed at %i hours of lead", async (lead) => {
     expectConsoleWarnings([/Detector run date read failed/]);
     const { state } = await firstOctoberSighting();
-    const now = new Date("2026-10-07T15:24:00.000Z");
+    const now = new Date("2026-10-07T16:24:00.000Z");
     const fake = client({ forecasts: octoberForecasts().map((forecast) => ({ ...forecast, swell_1_height: "0.5 ft" })),
       states: [{ ...state, last_peak_at: new Date(now.getTime() + lead * 3_600_000).toISOString() }],
       globalRunError: "run dates unavailable" });
@@ -445,7 +446,7 @@ describe("pinned swell follow-ups on the real detector", () => {
   it.each([30, 72])("does not confirm absence from a failed beach history read at %i hours of lead", async (lead) => {
     expectConsoleWarnings([/Snapshot read failed/]);
     const { state } = await firstOctoberSighting();
-    const now = new Date("2026-10-07T15:24:00.000Z");
+    const now = new Date("2026-10-07T16:24:00.000Z");
     const fake = client({ forecasts: octoberForecasts().map((forecast) => ({ ...forecast, swell_1_height: "0.5 ft" })),
       states: [{ ...state, last_peak_at: new Date(now.getTime() + lead * 3_600_000).toISOString() }],
       globalRuns: [{ run_date: "2026-10-06", detected_at: "2026-10-06T14:30:00.000Z" },
@@ -459,7 +460,7 @@ describe("pinned swell follow-ups on the real detector", () => {
 
   it("sends a single-run move immediately when the told peak is 30 hours away", async () => {
     const { state, forecasts } = await firstOctoberSighting();
-    const now = new Date("2026-10-07T15:24:00.000Z");
+    const now = new Date("2026-10-07T16:24:00.000Z");
     const shifted = forecasts.map((forecast) => ({ ...forecast,
       forecast_at: new Date(Date.parse(forecast.forecast_at) + 24 * 3_600_000).toISOString() }));
     const next = await run(client({ forecasts: shifted,
@@ -480,7 +481,7 @@ describe("pinned swell follow-ups on the real detector", () => {
       toSwellEventSnapshotRow(movedEvent, new Date("2026-10-07T14:30:00.000Z"))];
     if (match === "coexisting") snapshots.push(toSwellEventSnapshotRow(event, earlier));
     const next = await run(client({ forecasts: shifted, states: [state], snapshots }),
-      new Date("2026-10-07T15:24:00.000Z"));
+      new Date("2026-10-07T16:24:00.000Z"));
     expect(next.result.errors).toBe(0);
     expect(next.result.sentByKind).toEqual(match === "coexisting" ? {} : { moved: 1 });
     expect(next.enqueue).toHaveBeenCalledTimes(match === "coexisting" ? 0 : 1);
@@ -494,20 +495,20 @@ describe("pinned swell follow-ups on the real detector", () => {
       toSwellEventSnapshotRow(other, new Date("2026-10-07T14:30:00.000Z"))];
     const missing = octoberForecasts().map((forecast) => ({ ...forecast, swell_1_height: "0.5 ft" }));
     const first = await run(client({ forecasts: missing, states: [longState], snapshots }),
-      new Date("2026-10-07T15:24:00.000Z"));
+      new Date("2026-10-07T16:24:00.000Z"));
     expect(first.enqueue).not.toHaveBeenCalled();
     snapshots.push(toSwellEventSnapshotRow(other, new Date("2026-10-08T14:30:00.000Z")));
     const fake = client({ forecasts: missing, states: [longState], snapshots });
-    const second = await run(fake, new Date("2026-10-08T15:24:00.000Z"));
+    const second = await run(fake, new Date("2026-10-08T16:24:00.000Z"));
     expect(second.result.sentByKind).toEqual({ dropped: 1 });
     const third = await run(client({ forecasts: missing, states: [{ ...longState, ...fake.stateWrites[0]?.values }],
-      snapshots }), new Date("2026-10-08T16:24:00.000Z"));
+      snapshots }), new Date("2026-10-08T17:24:00.000Z"));
     expect(third.enqueue).not.toHaveBeenCalled();
   });
 
   it.each([30, 72])("with no previous beach run and %i hours of lead, follows the confirmation rule", async (lead) => {
     const { state, event } = await firstOctoberSighting();
-    const now = new Date("2026-10-07T15:24:00.000Z");
+    const now = new Date("2026-10-07T16:24:00.000Z");
     const fake = client({ forecasts: octoberForecasts().map((forecast) => ({ ...forecast, swell_1_height: "0.5 ft" })),
       states: [{ ...state, last_peak_at: new Date(now.getTime() + lead * 3_600_000).toISOString() }],
       snapshots: [toSwellEventSnapshotRow(event, now)] });
@@ -519,7 +520,7 @@ describe("pinned swell follow-ups on the real detector", () => {
   it("produces no moved follow-up one hour after the Oct 6 first sighting with unchanged forecasts", async () => {
     const { state, forecasts, event } = await firstOctoberSighting();
     const fake = client({ forecasts, states: [state], snapshots: [toSwellEventSnapshotRow(event, oct6)] });
-    const next = await run(fake, new Date("2026-10-06T16:24:00.000Z"));
+    const next = await run(fake, new Date("2026-10-06T17:24:00.000Z"));
     expect(next.result.errors).toBe(0);
     expect(next.result.skippedCounts.followup_no_change).toBe(1);
     expect(next.enqueue).not.toHaveBeenCalled();
@@ -529,7 +530,7 @@ describe("pinned swell follow-ups on the real detector", () => {
   it("drops X instead of moving it to Y when X and similar Y coexisted in the Oct 5 detector run", async () => {
     const { snapshots, x } = coexistingSnapshots();
     const fake = client({ forecasts: octoberForecasts(), states: [pinnedXState(x)], snapshots });
-    const next = await run(fake, new Date("2026-10-08T15:24:00.000Z"));
+    const next = await run(fake, new Date("2026-10-08T16:24:00.000Z"));
     expect(next.result.sentByKind).toEqual({ dropped: 1 });
     expect(next.enqueue).toHaveBeenCalledTimes(1);
     expect(next.payload).toMatchObject({ kind: "dropped", event_key: x.eventKey, peak_date: "2026-10-08" });
@@ -538,7 +539,7 @@ describe("pinned swell follow-ups on the real detector", () => {
   it("stays quiet when X still exists while similar Y coexists under its own key", async () => {
     const { snapshots, x } = coexistingSnapshots();
     const fake = client({ forecasts: octoberXForecasts(), states: [pinnedXState(x)], snapshots });
-    const next = await run(fake, new Date("2026-10-07T15:24:00.000Z"));
+    const next = await run(fake, new Date("2026-10-07T16:24:00.000Z"));
     expect(next.result.skippedCounts.followup_no_change).toBe(1);
     expect(next.enqueue).not.toHaveBeenCalled();
     expect(fake.stateWrites).toEqual([]);
@@ -546,7 +547,7 @@ describe("pinned swell follow-ups on the real detector", () => {
 
   it("does not drop the Saturday swell on Oct 8 when it is still forecast under :W:2026-10-11", async () => {
     const { state, forecasts, event } = await firstOctoberSighting();
-    const oct8 = new Date("2026-10-08T15:24:00.000Z");
+    const oct8 = new Date("2026-10-08T16:24:00.000Z");
     const fake = client({ forecasts, states: [{ ...state, event_key: `${BEACH_ID}:W:2026-10-07` }],
       snapshots: [toSwellEventSnapshotRow(event, oct8)] });
     const next = await run(fake, oct8);
@@ -579,7 +580,7 @@ describe("pinned swell follow-ups on the real detector", () => {
         new Date("2026-10-05T14:30:00.000Z")),
       toSwellEventSnapshotRow({ ...event, eventKey: saturdayKey, peakAt: "2026-10-09T00:00:00.000Z" }, oct6),
     ] });
-    const next = await run(fake, new Date("2026-10-06T16:24:00.000Z"));
+    const next = await run(fake, new Date("2026-10-06T17:24:00.000Z"));
     expect(next.result.sentByKind).toEqual({ dropped: 1 });
     expect(next.enqueue).toHaveBeenCalledTimes(1);
   });
@@ -593,7 +594,7 @@ describe("pinned swell follow-ups on the real detector", () => {
       toSwellEventSnapshotRow({ ...event, peakAt: "2026-10-11T15:00:00.000Z" }, new Date("2026-10-07T14:30:00.000Z")),
     ];
     const fake = client({ forecasts: shifted, states: [state], snapshots });
-    const moved = await run(fake, new Date("2026-10-07T15:24:00.000Z"));
+    const moved = await run(fake, new Date("2026-10-07T16:24:00.000Z"));
     expect(moved.result.errors).toBe(0);
     expect(moved.result.sentByKind).toEqual({ moved: 1 });
     expect(moved.enqueue).toHaveBeenCalledTimes(1);
@@ -778,7 +779,7 @@ describe("Daily Call ownership for real pinned follow-ups", () => {
 
   it.each([true, false])("handles arrived without consuming a suppressed pin (recipient: %s)", async (recipient) => {
     const fake = client({ forecasts: rows((date) => date === "2026-09-19" ? 5 : 1.5) });
-    const { result, enqueue } = await run(fake, new Date("2026-09-19T14:00:00.000Z"), {
+    const { result, enqueue } = await run(fake, new Date("2026-09-19T16:00:00.000Z"), {
       loadProfiles: async () => [{ ...profile, notifForecastAlerts: recipient }],
     });
     expect(enqueue).toHaveBeenCalledTimes(recipient ? 0 : 1);
