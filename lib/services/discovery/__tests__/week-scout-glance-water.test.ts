@@ -54,6 +54,13 @@ describe("waterSentence", () => {
     expect(waterSentence(notice({ county: false, endsAt: null }), today, LA))
       .toBe(`Rain advisory until 72 hours after the rain stops: ${RUNOFF}.`);
   });
+
+  it("names no end while the County keeps its advisory past the 72-hour timer", () => {
+    expect(waterSentence(notice({ county: true, endsAt: null, countyHolds: true }, ["Tijuana Sloughs"]), today, LA))
+      .toBe(`County rain advisory: ${RUNOFF}, and Tijuana Sloughs is closed.`);
+    expect(waterSentence(notice({ county: false, endsAt: null, countyHolds: true }), today, LA))
+      .toBe(`Rain advisory: ${RUNOFF}.`);
+  });
 });
 
 describe("withWaterSentence", () => {
@@ -152,6 +159,18 @@ describe("loadRegionWaterNotice", () => {
     ]);
     const notice = await loadRegionWaterNotice(client([]) as never, "San Diego", beaches, now);
     expect(notice).toEqual({ rain: { county: true, endsAt: "2026-11-17T12:00:00Z" }, closedBeaches: ["Tijuana Sloughs"] });
+  });
+
+  it("keeps a County general advisory past the 72 hour timer and names no end", async () => {
+    // The sync holds the event while a current County run still lists the general advisory.
+    mockRain.mockImplementation(async () => [
+      { beach_id: "ib", status: "advisory", county_advisory_status: "advisory", county_advisory_kind: "general",
+        county_rain_advisory: { started_at: "2026-11-10T12:00:00Z", last_rain_at: null, expires_at: "2026-11-13T12:00:00Z" } },
+      { beach_id: "venice", status: "advisory", rain_runoff: { stations: [], expires_at: "2026-11-15T05:00:00Z" } },
+    ]);
+    const notice = await loadRegionWaterNotice(client([]) as never, "San Diego", beaches, now);
+    expect(notice).toEqual({ rain: { county: true, endsAt: null, countyHolds: true }, closedBeaches: [] });
+    expect(waterSentence(notice, today, LA)).toBe(`County rain advisory: ${RUNOFF}.`);
   });
 
   it("treats an active event past its end as over", async () => {

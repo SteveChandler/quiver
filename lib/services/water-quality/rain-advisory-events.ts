@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  COUNTY_GENERAL_ADVISORY_MIN_SITES,
+  COUNTY_MAX_FUTURE_SKEW_MS,
+  COUNTY_MAX_STALENESS_MS,
+} from "@/lib/services/county-beach-advisories/types";
 import { COUNTY_RAIN_CLUSTER, RAIN_RUNOFF_THRESHOLD_IN } from "./rainfall-runoff";
 
 export const RAIN_ADVISORY_EVENTS_TABLE = "rain_advisory_events";
@@ -70,9 +75,25 @@ export type RainAdvisoryTransition =
   | { kind: "extend"; id: string; last_rain_at: string; expires_at: string }
   | { kind: "end"; id: string; ended_at: string; end_reason: RainAdvisoryEndReason };
 
+/** The fields of the latest completed County run that decide whether it still lists the general advisory. */
+export interface CountyRunSnapshot { fetched_at: string; advisory_count: number }
+
+/**
+ * True when a completed County run is current (the same 2 hour and 5 minute
+ * future-skew limits the screens apply) and still lists the general advisory.
+ * The County then ends its own event (county_lifted), not the 72 hour timer.
+ */
+export function countyKeepsGeneralAdvisory(run: CountyRunSnapshot | null, now: Date): boolean {
+  if (!run) return false;
+  const age = now.getTime() - Date.parse(run.fetched_at);
+  if (!Number.isFinite(age) || age >= COUNTY_MAX_STALENESS_MS || age < -COUNTY_MAX_FUTURE_SKEW_MS) return false;
+  return run.advisory_count >= COUNTY_GENERAL_ADVISORY_MIN_SITES;
+}
+
 export function metarTransitions(
   signal: MetarRainSignal,
   active: RainAdvisoryEvent | null,
+  countyKeepsGeneral = false,
 ): RainAdvisoryTransition[] {
   if (active) {
     if (signal.lastRainAt && (!active.last_rain_at || Date.parse(signal.lastRainAt) > Date.parse(active.last_rain_at))) {
@@ -80,6 +101,7 @@ export function metarTransitions(
         expires_at: rainAdvisoryExpiresAt(active.source, active.started_at, signal.lastRainAt) }];
     }
     if (signal.dryConfirmed && Date.parse(signal.windowEnd) >= Date.parse(active.expires_at)) {
+      if (active.source === "county_general" && countyKeepsGeneral) return [];
       return [{ kind: "end", id: active.id, ended_at: signal.windowEnd, end_reason: "dry_72h" }];
     }
     return [];

@@ -73,3 +73,87 @@ it("conditions extend and end writes on an active status", async () => {
   expect(ending.filters).toContainEqual(["status", "active"]);
   expect(ending.writes[0]).toMatchObject({ status: "ended", end_reason: "dry_72h" });
 });
+
+describe("a San Diego County event at its 72 hour end", () => {
+  const countyEvent: RainAdvisoryEvent = { ...active, region: "san_diego", source: "county_general",
+    last_rain_at: null, expires_at: "2026-10-17T17:00:00Z" };
+  const dry = { region: "san_diego", windowEnd: now.toISOString(), totalIn: 0, lastRainAt: null,
+    dryConfirmed: true, stations: ["KSAN"] };
+  const minutesAgo = (minutes: number): string => new Date(now.getTime() - minutes * 60_000).toISOString();
+
+  // Answers by table: the County run read, the event read, and the event writes.
+  function tableClient(args: {
+    event: RainAdvisoryEvent;
+    countyRuns?: Array<{ fetched_at: string; advisory_count: number }>;
+    countyError?: unknown;
+    updateError?: unknown;
+  }) {
+    const countyFilters: Array<[string, string]> = [];
+    const writes: Array<Record<string, unknown>> = [];
+    const tables: string[] = [];
+    const from = jest.fn((table: string) => {
+      tables.push(table);
+      let operation: "read" | "update" = "read";
+      const query: Record<string, unknown> = {};
+      Object.assign(query, {
+        select: jest.fn(() => query),
+        eq: jest.fn((key: string, value: string) => {
+          if (table === "county_beach_advisory_runs") countyFilters.push([key, value]);
+          return query;
+        }),
+        order: jest.fn(() => query),
+        limit: jest.fn(() => query),
+        update: jest.fn((input: Record<string, unknown>) => { operation = "update"; writes.push(input); return query; }),
+        then: (resolve: (value: { data: unknown; error: unknown }) => unknown) => {
+          const response = table === "county_beach_advisory_runs"
+            ? { data: args.countyError ? null : args.countyRuns ?? [], error: args.countyError ?? null }
+            : operation === "read" ? { data: [args.event], error: null }
+              : { data: args.updateError ? null : [{ id: args.event.id }], error: args.updateError ?? null };
+          return Promise.resolve(response).then(resolve);
+        },
+      });
+      return query;
+    });
+    return { client: { from }, countyFilters, writes, tables };
+  }
+
+  it("stays active while a current County run still lists the general advisory", async () => {
+    const held = tableClient({ event: countyEvent, countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 41 }] });
+    await expect(syncMetarRainAdvisories(held.client, [dry], now)).resolves.toEqual({
+      status: "ok", opened: [], extended: [], ended: [],
+    });
+    expect(held.writes).toEqual([]);
+    expect(held.countyFilters).toEqual(expect.arrayContaining([
+      ["source_identifier", "county-san-diego-dehq-sdbeachinfo"], ["status", "completed"],
+    ]));
+  });
+
+  it.each([
+    ["the latest completed run is over 2 hours old", { countyRuns: [{ fetched_at: minutesAgo(125), advisory_count: 41 }] }],
+    ["the County has no completed run", { countyRuns: [] }],
+    ["the latest completed run lists under 30 sites", { countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 12 }] }],
+    ["the County run read fails", { countyError: { code: "PGRST000", message: "County read failed" } }],
+  ])("ends on the timer when %s", async (_case, county) => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const timer = tableClient({ event: countyEvent, ...county });
+    await expect(syncMetarRainAdvisories(timer.client, [dry], now)).resolves.toMatchObject({
+      status: "ok", ended: [{ id: countyEvent.id, region: "san_diego" }],
+    });
+    expect(timer.writes[0]).toMatchObject({ status: "ended", end_reason: "dry_72h" });
+    warn.mockRestore();
+  });
+
+  it("still reports an event write failure as an error", async () => {
+    const failing = tableClient({ event: countyEvent, countyRuns: [], updateError: { code: "PGRST000", message: "update failed" } });
+    await expect(syncMetarRainAdvisories(failing.client, [dry], now)).resolves.toEqual({
+      status: "error", error: { code: "PGRST000", message: "update failed" },
+    });
+  });
+
+  it("does not read the County for a gauge region's timer end", async () => {
+    const gauges = tableClient({ event: { ...active, expires_at: "2026-10-17T17:00:00Z" } });
+    await expect(syncMetarRainAdvisories(gauges.client, [{ ...dry, region: active.region }], now)).resolves
+      .toMatchObject({ status: "ok", ended: [{ id: active.id }] });
+    expect(gauges.tables).not.toContain("county_beach_advisory_runs");
+  });
+});
