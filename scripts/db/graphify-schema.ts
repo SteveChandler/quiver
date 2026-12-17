@@ -16,9 +16,10 @@
  *   tsx scripts/db/graphify-schema.ts --dump <file>  # convert an existing dump
  * Set PG_DUMP to a pg_dump at least as new as the server (e.g. postgresql@15).
  */
-import { execFileSync } from 'child_process';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { splitPostgresUrl } from './pg-connection';
 
 export const GRAPH_SCHEMA_PATH = 'graphify-out/memory/schema/public_schema.sql';
 
@@ -108,16 +109,22 @@ export function convertDumpToGraphDdl(dump: string): GraphDdl {
 function dumpLiveSchema(): string {
   const url = process.env.POSTGRES_URL_NON_POOLING;
   if (!url) throw new Error('POSTGRES_URL_NON_POOLING is not set; pass --dump <file> instead.');
-  const cleanUrl = url.replace(/[?&]supa=[^&]*/, '');
-  return execFileSync(
+  const connection = splitPostgresUrl(url);
+  // Not execFileSync: its errors repeat the whole command line, URL included.
+  const result = spawnSync(
     process.env.PG_DUMP || 'pg_dump',
-    [cleanUrl, '--schema-only', '--no-owner', '--no-privileges', '--schema=public'],
+    [connection.url, '--schema-only', '--no-owner', '--no-privileges', '--schema=public'],
     {
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
-      env: { ...process.env, PGOPTIONS: '-c default_transaction_read_only=on' },
+      env: { ...process.env, ...connection.env, PGOPTIONS: '-c default_transaction_read_only=on' },
     },
   );
+  if (result.error) throw new Error(`pg_dump did not run: ${(result.error as NodeJS.ErrnoException).code}`);
+  const stderr = result.stderr.replace(/postgres(ql)?:\/\/\S+/g, '[database URL]');
+  if (result.status !== 0) throw new Error(`pg_dump failed (exit ${result.status}): ${stderr}`);
+  process.stderr.write(stderr);
+  return result.stdout;
 }
 
 function main(): void {

@@ -57,6 +57,12 @@ The weekly report is the single home for the SEO workflow's deterministic report
 - **Backlink scanner:** the report folds the latest `docs/seo/backlink-reports/*.md` confirmed/unverified target list into the Backlink / Referrer Signals section, alongside referrer/embed/manual-export signals.
 - **Outreach drafter:** `seo:outreach-digest` reads `docs/seo/outreach-tracker.md`, picks this week's rotation category (Week 1 schools, Week 2 bloggers, Week 3 coastal businesses, Week 4 publications, by week-of-month), and emits draft candidates into the Outreach Queue section. Candidates without a direct email are explicitly marked for contact research; in live mode, the agent may create a Gmail draft only after verifying a direct email, then mark the tracker row `drafted`. Review drafts in Gmail before sending.
 
+## U.S. Google Play brand defense (monitoring first)
+
+- Use the existing weekly U.S. English Play ASO pull for `quiver`, `quiver app`, `quiver surf` and `quiver surf app`. Start with the December 9 baseline. Distinguish a completed top-100 no-rank from a missing or timed-out query; check the direct listing separately. No extra paid pull.
+- Spot-check on an eligible U.S. Play account if Quiver drops out or is repeatedly outranked on surf-qualified brand terms. Record app title and package, rank and date, and distinguish sponsored from organic results where visible. The bare `quiver` query is ambiguous and not an alert on its own.
+- Do not copy Apple Ads Exact Brand Defense into a Google App campaign: [App campaigns automate targeting and placement](https://support.google.com/google-ads/answer/6357595) across Play and other Google surfaces. If there is a proven gap on Google **web** search, consider a separately approved U.S. exact-match Search test on surf-qualified brand terms. [Exact match includes close variants](https://support.google.com/google-ads/answer/9342105); review actual search terms. Keep Mexico out until [native #849](https://github.com/SteveChandler/quiver-native/issues/849) confirms its Play state. Judge any paid test on whether first opens and trial starts increase, not installs alone.
+
 ## Weekly Coverage Notes
 
 The weekly report must explicitly label its coverage boundaries without treating expected coverage limits as failures:

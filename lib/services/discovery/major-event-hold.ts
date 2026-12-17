@@ -3,6 +3,7 @@ import {
   type MajorEventHoldSurfDiscoveryResponse,
 } from "@/lib/recommendations/major-event-hold/adapters/surf-discovery";
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
+import { withDisplayHoldCoverage } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import type {
   MajorEventHoldCandidate,
   MajorEventHoldCandidateDecision,
@@ -38,18 +39,6 @@ function candidateForRecommendation(
   };
 }
 
-function buildSurfDiscoveryMajorEventHoldCandidates(
-  response: Pick<
-    SurfDiscoveryResponse,
-    "recommendations" | "includedRecommendations"
-  >,
-): MajorEventHoldCandidate[] {
-  return [
-    ...response.recommendations,
-    ...(response.includedRecommendations ?? []),
-  ].map(candidateForRecommendation);
-}
-
 export async function sanitizeSurfDiscoveryForSerializationMajorEventHold(
   response: Readonly<SurfDiscoveryResponse>,
   profileExperience: unknown,
@@ -60,9 +49,14 @@ export async function sanitizeSurfDiscoveryForSerializationMajorEventHold(
         applyWaterQualityHolds: true,
       }),
 ): Promise<MajorEventHoldSurfDiscoveryResponse> {
-  const candidates = buildSurfDiscoveryMajorEventHoldCandidates(response);
+  const recommendations = [...response.recommendations, ...(response.includedRecommendations ?? [])];
+  const candidates = recommendations.map(candidateForRecommendation);
   const decisions = await evaluateCandidates({
-    candidates,
+    candidates: candidates.map((candidate, index) => withDisplayHoldCoverage(candidate, {
+      start: serializedInstant(recommendations[index].window?.displayWindowStart),
+      end: serializedInstant(recommendations[index].window?.displayWindowEnd),
+      currentConditionsEnd: serializedInstant(recommendations[index].window?.currentConditionsEnd),
+    })),
     profileExperience,
   });
   return sanitizeSurfDiscoveryForMajorEventHold(

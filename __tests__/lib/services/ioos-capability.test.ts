@@ -51,33 +51,99 @@ describe("buildVariableMap", () => {
   });
 });
 
-// Integration tests that hit real ERDDAP API
-// These tests require network access
 describe("IOOSService.fetchStationVariables", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("should fetch and parse variables from ERDDAP /info endpoint", async () => {
     const service = new IOOSService();
+    jest.spyOn(global, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({
+      table: {
+        columnNames: ["Row Type", "Variable Name"],
+        rows: [
+          ["variable", "time"],
+          ["attribute", "time"],
+          ["variable", "sea_surface_wave_significant_height"],
+        ],
+      },
+    })));
 
-    // Use a known CDIP station
     const result = await service.fetchStationVariables("edu_ucsd_cdip_073");
 
-    // In case of network issues, allow graceful skip
-    if (result === null) {
-      console.warn("Network request returned null - skipping assertions (network may be unavailable in test environment)");
-      return;
-    }
-
-    expect(result.availableVariables).toContain("time");
-    expect(result.availableVariables).toContain("sea_surface_wave_significant_height");
-    expect(result.variableMap.wave_height).toBe("sea_surface_wave_significant_height");
-  }, 30000);
+    expect(result?.availableVariables).toEqual(["time", "sea_surface_wave_significant_height"]);
+    expect(result?.variableMap.wave_height).toBe("sea_surface_wave_significant_height");
+  });
 
   it("should return null for non-existent station", async () => {
     const service = new IOOSService();
+    jest.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 404 }));
 
     const result = await service.fetchStationVariables("nonexistent_station_xyz");
 
     expect(result).toBeNull();
-  }, 30000);
+  });
+});
+
+describe.each([
+  ["fetchStationVariables", "Variables", "variables"],
+  ["fetchObservationDynamic", "Observation", "observation"],
+] as const)("IOOSService.%s error logging", (method, warningLabel, errorLabel) => {
+  const stationId = "edu_ucsd_cdip_073";
+  let service: IOOSService;
+
+  const fetchForStation = (): Promise<unknown> =>
+    method === "fetchStationVariables"
+      ? service.fetchStationVariables(stationId)
+      : service.fetchObservationDynamic(stationId, { wave_height: "sea_surface_wave_significant_height" });
+
+  beforeEach(() => {
+    service = new IOOSService();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ["timeout", new DOMException("The operation was aborted due to timeout", "TimeoutError")],
+    ["abort", new DOMException("This operation was aborted", "AbortError")],
+    ["network failure", new TypeError("fetch failed", { cause: new Error("socket closed") })],
+    ["socket reset on the error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" })],
+    [
+      "socket reset on the undici cause",
+      new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }),
+    ],
+    ["ERDDAP 503", new Error("ERDDAP API error: 503 Service Unavailable")],
+  ])("warns on %s", async (_case, failure) => {
+    jest.spyOn(global, "fetch").mockRejectedValueOnce(failure);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchForStation()).resolves.toBeNull();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(`[IOOS] ${warningLabel} unavailable for ${stationId}:`, String(failure));
+    expect(error).not.toHaveBeenCalled();
+    expect(service.getStationsReturning404()).toEqual([]);
+  });
+
+  it.each([
+    ["unexpected failure", new Error("Unexpected failure")],
+    ["invalid JSON", new SyntaxError('Unexpected token in "fetch failed"')],
+  ])("logs an error for %s", async (_case, failure) => {
+    const response = new Response();
+    jest.spyOn(response, "json").mockRejectedValueOnce(failure);
+    jest.spyOn(global, "fetch").mockResolvedValueOnce(response);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(fetchForStation()).resolves.toBeNull();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(`[IOOS] Error fetching ${errorLabel} for ${stationId}:`, failure);
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe("buildDynamicObservationUrl", () => {

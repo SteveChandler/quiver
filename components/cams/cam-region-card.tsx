@@ -50,6 +50,12 @@ function CamPlate({ beach }: { beach: CamBeachWithRegion }): ReactElement {
           onError={preview.onError}
         />
       ) : null}
+      {preview.viewLabel && (
+        <span className="absolute bottom-1 left-1 bg-black/75 px-2 py-1 text-xs text-white">{preview.viewLabel}</span>
+      )}
+      {preview.credit && (
+        <span className="absolute bottom-1 right-1 bg-black/75 px-1 text-[10px] text-white">{preview.credit}</span>
+      )}
       {playback.kind === "none" ? (
         <span className={cn(MONO_LABEL, "relative border-2 border-[#F4EBD8] bg-[#0A0A08] px-2.5 py-1.5 text-[#F4EBD8]")}>
           Cam offline
@@ -57,9 +63,12 @@ function CamPlate({ beach }: { beach: CamBeachWithRegion }): ReactElement {
       ) : (
         <>
           <span className={cn(MONO_LABEL, "absolute left-3 top-3 z-10 border-2 border-[#11100D] bg-[#F78E42] px-2 py-1 text-[#11100D]")}>
-            {playback.kind === "external" ? `Live on ${playback.provider} ↗` : "Live"}
+            {playback.kind === "external" && preview.label === "Surf cam"
+              ? `${playback.provider} ↗` : preview.label}
           </span>
-          <PlayMark />
+          {preview.url ? <PlayMark /> : (
+            <span className={cn(MONO_LABEL, "text-[#F4EBD8]")}>Preview unavailable</span>
+          )}
         </>
       )}
     </div>

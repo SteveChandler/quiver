@@ -115,10 +115,11 @@ export function buildBestTimeMetadataCopy(
 
   return {
     title:
-      `${detailedTitle}${BEST_TIME_SERP_TITLE_SUFFIX}`.length <=
-      BEST_TIME_SERP_TITLE_MAX_LENGTH
+      override?.title ??
+      (`${detailedTitle}${BEST_TIME_SERP_TITLE_SUFFIX}`.length <=
+        BEST_TIME_SERP_TITLE_MAX_LENGTH
         ? detailedTitle
-        : compactTitle,
+        : compactTitle),
     description:
       metaDescriptionOverride ??
       (detailedDescription.length <= BEST_TIME_META_DESCRIPTION_MAX_LENGTH
@@ -129,11 +130,12 @@ export function buildBestTimeMetadataCopy(
 }
 
 interface BestTimeCtrOverride {
+  title?: string;
   metaDescription?: string;
-  answerPrefix: string;
-  weekSuffix: string;
-  surfReportCue: string;
-  surfReportStep: SeoFunnelNextStep;
+  answerPrefix?: string;
+  weekSuffix?: string;
+  surfReportCue?: string;
+  surfReportStep?: SeoFunnelNextStep;
 }
 
 const BEST_TIME_CTR_OVERRIDES: Record<string, BestTimeCtrOverride> = {
@@ -225,6 +227,9 @@ const BEST_TIME_CTR_OVERRIDES: Record<string, BestTimeCtrOverride> = {
         "Check Steamer Lane's live wave height, wind, tide, and swell before applying the Santa Cruz season guide.",
     },
   },
+  "pismo-beach": {
+    title: "Pismo Beach Surf Report Today: Best Window & Tide",
+  },
 };
 
 function getBestTimeCtrOverride(citySlug: string): BestTimeCtrOverride | null {
@@ -289,7 +294,7 @@ export function buildBestTimeLiveHandoffSteps({
     ? buildBeachUrl(primarySpot)
     : hubHref;
   const primarySpotName = primarySpot?.name ?? cityName;
-  const ctrOverride = getBestTimeCtrOverride(citySlug);
+  const surfReportStep = getBestTimeCtrOverride(citySlug)?.surfReportStep;
 
   if (path && isPhase18BestTimePath(path)) {
     const steps = [
@@ -313,11 +318,11 @@ export function buildBestTimeLiveHandoffSteps({
       },
     ];
 
-    if (!ctrOverride) return steps;
+    if (!surfReportStep) return steps;
 
     return [
-      ctrOverride.surfReportStep,
-      ...steps.filter((step) => step.href !== ctrOverride.surfReportStep.href),
+      surfReportStep,
+      ...steps.filter((step) => step.href !== surfReportStep.href),
     ];
   }
 
@@ -342,11 +347,11 @@ export function buildBestTimeLiveHandoffSteps({
     },
   ];
 
-  if (!ctrOverride) return steps;
+  if (!surfReportStep) return steps;
 
   return [
-    ctrOverride.surfReportStep,
-    ...steps.filter((step) => step.href !== ctrOverride.surfReportStep.href),
+    surfReportStep,
+    ...steps.filter((step) => step.href !== surfReportStep.href),
   ];
 }
 
@@ -425,10 +430,10 @@ export function buildBestTimeTodayAnswerCopy({
     eyebrow: "Live surf planning",
     heading: `Best time to surf ${cityName} today`,
     weekHeading: `Best time to surf ${cityName} this week`,
-    todayAnswer: ctrOverride
+    todayAnswer: ctrOverride?.answerPrefix
       ? `${baseTodayAnswer} ${ctrOverride.answerPrefix}`
       : baseTodayAnswer,
-    thisWeekAnswer: ctrOverride
+    thisWeekAnswer: ctrOverride?.weekSuffix
       ? `${baseThisWeekAnswer} ${ctrOverride.weekSuffix}`
       : baseThisWeekAnswer,
     surfReportCue:
