@@ -3,6 +3,8 @@
  *
  * Last-day reminder for users whose weekly session streak (2+ weeks) is at risk.
  * Runs hourly on UTC Sunday; each user is read only in their own send hour (sendHourStart).
+ * The streak, "logged this week" and the period key use UTC ISO weeks, as get_user_streaks
+ * (the streak the app shows) does.
  * Auth: Authorization: Bearer <CRON_SECRET> or Vercel Cron header.
  */
 
@@ -200,7 +202,7 @@ async function _GET(request: Request): Promise<Response> {
       return data ?? [];
     });
 
-    const users = [];
+    const users: string[] = [];
     for (const profile of profiles) {
       if (!profile.id) continue;
       if (profile.notif_reminders === false) {
@@ -214,19 +216,17 @@ async function _GET(request: Request): Promise<Response> {
       const timezone = resolveBeachTimezone(
         normalizeIanaTimezone(profile.timezone) ?? normalizeIanaTimezone(profile.home_beach?.timezone),
       );
-      const weekStart = startOfUtcIsoWeek(keyToDate(getLocalDateString(now, timezone)));
-      const localPeriodKey = isoWeekKey(weekStart);
-      const startsAt = fromZonedTime(`${weekStart}T00:00:00`, timezone).toISOString();
-      const endsAt = fromZonedTime(`${shiftDateKey(weekStart, 7)}T00:00:00`, timezone).toISOString();
+      // The local week only picks the send hour. That hour is always on both UTC Sunday and
+      // local Sunday, so the streak and the period below use the UTC week.
+      const localWeekStart = startOfUtcIsoWeek(keyToDate(getLocalDateString(now, timezone)));
+      const localWeekEnd = fromZonedTime(`${shiftDateKey(localWeekStart, 7)}T00:00:00`, timezone).toISOString();
       // Read the user only in their send hour, so the hourly runs send once per week.
-      const sendFrom = sendHourStart(weekStart, endsAt, timezone);
+      const sendFrom = sendHourStart(localWeekStart, localWeekEnd, timezone);
       if (now.getTime() < sendFrom || now.getTime() >= sendFrom + MS_PER_HOUR) {
         summary.skipped.outsideSendHour++;
         continue;
       }
-      const utcWeekAtLocalStart = startOfUtcIsoWeek(new Date(startsAt));
-      const compatibleKeys = [...new Set([localPeriodKey, periodKey, isoWeekKey(utcWeekAtLocalStart)])];
-      users.push({ userId: profile.id, timezone, weekStart, periodKey: localPeriodKey, compatibleKeys, startsAt, endsAt });
+      users.push(profile.id);
     }
 
     if (users.length === 0) {
@@ -234,117 +234,69 @@ async function _GET(request: Request): Promise<Response> {
       return createSuccessResponse(await recordWeeklyStreakOutcome({ candidates: 0, sent: 0, skipped: summary.skipped, summary }));
     }
 
-    const periodKeys = [...new Set(users.flatMap((user) => user.compatibleKeys))];
-    const loggedRows: Array<{ user_id: string; period_key: string; sent_at: string }> = [];
+    const alreadyLogged = new Set<string>();
     // Keep UUID filters below URL limits as the profile population grows.
-    for (const userIds of chunk(users.map((user) => user.userId), 200)) {
-      loggedRows.push(...await readAllPages(async (offset, limit) => {
+    for (const userIds of chunk(users, 200)) {
+      const rows = await readAllPages(async (offset, limit) => {
         const { data, error } = await supabase.from("streak_reminder_log")
-          .select("user_id, period_key, sent_at")
+          .select("user_id")
           .eq("reminder_type", REMINDER_TYPE)
+          .eq("period_key", periodKey)
           .in("user_id", userIds)
-          .in("period_key", periodKeys)
           .order("user_id")
-          .order("period_key")
           .range(offset, offset + limit - 1);
         if (error) throw new Error(`Failed to query streak_reminder_log: ${error.message}`);
         return data ?? [];
-      }));
+      });
+      for (const row of rows) alreadyLogged.add(row.user_id);
     }
-    const alreadyLogged = new Map(loggedRows.map((row) => [`${row.user_id}:${row.period_key}`, row.sent_at]));
-
-    const widestStart = users.map((user) => user.startsAt).sort()[0];
-    const widestEnd = users.map((user) => user.endsAt).sort()[users.length - 1];
-    const legacyDedupeKeys = users.flatMap((user) => user.compatibleKeys
-      .filter((key) => key !== user.periodKey)
-      .map((key) => `${REMINDER_TYPE}:${user.userId}:${key}`));
-    const legacyEvents: Array<{ dedupe_key: string | null; created_at: string }> = [];
-    for (const keys of chunk(legacyDedupeKeys, 100)) {
-      legacyEvents.push(...await readAllPages(async (offset, limit) => {
-        const { data, error } = await supabase.from("notification_events")
-          .select("dedupe_key, created_at")
-          .in("dedupe_key", keys)
-          .gte("created_at", widestStart)
-          .lt("created_at", widestEnd)
-          .order("id")
-          .range(offset, offset + limit - 1);
-        if (error) throw new Error(`Failed to query notification_events: ${error.message}`);
-        return data ?? [];
-      }));
-    }
-    const legacyEventsByKey = new Map<string, string[]>();
-    for (const row of legacyEvents) {
-      if (!row.dedupe_key) continue;
-      const times = legacyEventsByKey.get(row.dedupe_key) ?? [];
-      times.push(row.created_at);
-      legacyEventsByKey.set(row.dedupe_key, times);
-    }
-    const pendingUsers = users.filter((user) => {
-      // A legacy label can also belong to last week's local reminder; check when it was sent.
-      const loggedUnderLegacyKey = user.compatibleKeys
-        .filter((key) => key !== user.periodKey)
-        .some((key) => [
-          alreadyLogged.get(`${user.userId}:${key}`),
-          ...(legacyEventsByKey.get(`${REMINDER_TYPE}:${user.userId}:${key}`) ?? []),
-        ].some((sentAt) => {
-          if (!sentAt) return false;
-          const sentTime = new Date(sentAt).getTime();
-          return sentTime >= new Date(user.startsAt).getTime() && sentTime < new Date(user.endsAt).getTime();
-        }));
-      if (alreadyLogged.has(`${user.userId}:${user.periodKey}`) || loggedUnderLegacyKey) {
-        summary.skipped.alreadyLogged++;
-        return false;
-      }
-      return true;
+    const pendingUsers = users.filter((userId) => {
+      if (!alreadyLogged.has(userId)) return true;
+      summary.skipped.alreadyLogged++;
+      return false;
     });
 
-    const usersById = new Map(users.map((user) => [user.userId, user]));
+    // Mirrors get_user_streaks: date_trunc('week', arrival_time) in the database time zone (UTC).
     const weeksByUser = new Map<string, Set<string>>();
-    async function loadSessionWeeks(userIds: string[], startsAt: string, endsAt: string): Promise<void> {
+    async function loadSessionWeeks(userIds: string[], fromWeek: string, toWeek: string): Promise<void> {
       const sessions = await readAllPages(async (offset, limit) => {
         const { data, error } = await supabase.from("sessions")
           .select("user_id, arrival_time")
           .in("user_id", userIds)
           .is("deleted_at", null)
           .or(SURF_SESSION_SOURCE_FILTER)
-          .gte("arrival_time", startsAt)
-          .lt("arrival_time", endsAt)
+          .gte("arrival_time", keyToDate(fromWeek).toISOString())
+          .lt("arrival_time", keyToDate(toWeek).toISOString())
           .order("id")
           .range(offset, offset + limit - 1);
         if (error) throw new Error(`Failed to query sessions: ${error.message}`);
         return data ?? [];
       });
       for (const row of sessions) {
-        const user = usersById.get(row.user_id);
-        if (!user) continue;
-        const weekStart = startOfUtcIsoWeek(keyToDate(getLocalDateString(new Date(row.arrival_time), user.timezone)));
         const weeks = weeksByUser.get(row.user_id) ?? new Set<string>();
-        weeks.add(weekStart);
+        weeks.add(startOfUtcIsoWeek(new Date(row.arrival_time)));
         weeksByUser.set(row.user_id, weeks);
       }
     }
 
-    if (pendingUsers.length > 0) {
-      const lookbackStart = pendingUsers.map((user) => fromZonedTime(
-        `${shiftDateKey(user.weekStart, -LOOKBACK_WEEKS * 7)}T00:00:00`, user.timezone,
-      ).toISOString()).sort()[0];
-      const sessionEnd = pendingUsers.map((user) => user.endsAt).sort()[pendingUsers.length - 1];
-      for (const userIds of chunk(pendingUsers.map((user) => user.userId), 200)) {
-        await loadSessionWeeks(userIds, lookbackStart, sessionEnd);
-      }
+    const lookbackWeekStart = shiftDateKey(thisWeekStart, -LOOKBACK_WEEKS * 7);
+    for (const userIds of chunk(pendingUsers, 200)) {
+      await loadSessionWeeks(userIds, lookbackWeekStart, shiftDateKey(thisWeekStart, 7));
     }
 
     const candidates: Candidate[] = [];
-    for (const user of pendingUsers) {
-      const weeks = weeksByUser.get(user.userId) ?? new Set<string>();
-      if (weeks.has(user.weekStart)) {
+    for (const userId of pendingUsers) {
+      const weeks = weeksByUser.get(userId) ?? new Set<string>();
+      if (weeks.has(thisWeekStart)) {
         summary.skipped.alreadyLoggedThisWeek++;
         continue;
       }
 
+      // With this week empty, the SQL's current streak (last_wk >= this week - 7) is the run
+      // that ends last week.
       let streak = 0;
-      let weekStart = shiftDateKey(user.weekStart, -7);
-      let loadedWeekStart = shiftDateKey(user.weekStart, -LOOKBACK_WEEKS * 7);
+      let weekStart = shiftDateKey(thisWeekStart, -7);
+      let loadedWeekStart = lookbackWeekStart;
       let extensionWeeks = LOOKBACK_WEEKS;
       while (weeks.has(weekStart)) {
         streak++;
@@ -353,11 +305,7 @@ async function _GET(request: Request): Promise<Response> {
         // Only boundary streaks need more reads; growing windows avoid per-week round trips.
         extensionWeeks *= 2;
         const nextLoadedWeekStart = shiftDateKey(loadedWeekStart, -extensionWeeks * 7);
-        await loadSessionWeeks(
-          [user.userId],
-          fromZonedTime(`${nextLoadedWeekStart}T00:00:00`, user.timezone).toISOString(),
-          fromZonedTime(`${loadedWeekStart}T00:00:00`, user.timezone).toISOString(),
-        );
+        await loadSessionWeeks([userId], nextLoadedWeekStart, loadedWeekStart);
         loadedWeekStart = nextLoadedWeekStart;
       }
 
@@ -365,7 +313,7 @@ async function _GET(request: Request): Promise<Response> {
         summary.skipped.streakTooShort++;
         continue;
       }
-      candidates.push({ userId: user.userId, streak, periodKey: user.periodKey });
+      candidates.push({ userId, streak, periodKey });
     }
 
     summary.candidates = candidates.length;
