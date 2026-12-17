@@ -51,9 +51,7 @@ function loudFair(copies: string[]): string[] {
 const VARS = {
   beach: "Blacks",
   window: "6 to 8 AM",
-  lead: "",
-  swell: "4–5 ft at 14s SW",
-  wind_clause: " with offshore wind",
+  opening: "4–5 ft at 14s SW with offshore wind. ",
   limit: "Best before 8 AM.",
   beach1: "Blacks",
   beach2: "Scripps",
