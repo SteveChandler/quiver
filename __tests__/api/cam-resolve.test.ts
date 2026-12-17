@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
+import { CAM_MEDIA_HEADERS, CAM_PAGE_HEADERS } from "@/lib/media/cam-browser-identity";
 
 // Mock withRateLimit to pass through the handler
 jest.mock("@/lib/middleware/api-wrappers", () => ({
@@ -392,6 +393,11 @@ describe("GET /api/cam-resolve", () => {
       expect(json.hlsUrl).toBe(
         "https://b16.hdrelay.com/camera/1549b2bd-baa9-4eb6-a6bf-c7500a22dc90/relay/playlist.m3u8"
       );
+      const [page, config] = mockFetch.mock.calls;
+      expect(page[1]).toMatchObject({ headers: CAM_PAGE_HEADERS, redirect: "manual" });
+      expect(config[1]).toMatchObject({ headers: CAM_MEDIA_HEADERS, redirect: "manual" });
+      expect(page[1].headers.Accept).toContain("text/html");
+      expect(config[1].headers.Accept).toBe("*/*");
     });
 
     it("sets longer Cache-Control for HDRelay streams", async () => {
@@ -718,6 +724,9 @@ describe("GET /api/cam-resolve", () => {
       expect(mockFetch.mock.calls[1][0]).toBe(
         `https://embed.cdn-surfline.com/cam-details/${camId}.json`
       );
+      for (const [, options] of mockFetch.mock.calls) {
+        expect(options).toMatchObject({ headers: CAM_MEDIA_HEADERS, redirect: "manual" });
+      }
     });
 
     it("rejects Surfline config when the config cam id does not match the embed URL", async () => {

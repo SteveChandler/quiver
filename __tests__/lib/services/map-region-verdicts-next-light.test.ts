@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import beaches from "@/__tests__/fixtures/map-region-sets/public-beaches-2026-12-03.json";
 import { bulkForecastHandler } from "@/app/api/forecasts/bulk/route";
 import type { TimelineBeachLight } from "@/lib/domains/conditions/map-forecast";
-import { assignMapRegionSets } from "@/lib/map/map-region-sets";
+import { assignMapRegionSets, MAP_REGION_SETS } from "@/lib/map/map-region-sets";
 import {
   computeMapRegionVerdicts,
   nextLightSpans,
@@ -174,6 +174,65 @@ describe("map region verdicts: next light (map_globe_intro)", () => {
     expect(hawaii.counts.held).toBe(1);
   });
 
+  it("gives the nearest unheld beach with the best label as bestBeach, and none without a best", async () => {
+    const hawaiiCenter = MAP_REGION_SETS.find((set) => set.id === "hawaii")!.center;
+    const byDistance = realBeaches
+      .filter((beach) => hawaiiIds.includes(beach.id))
+      .sort((left, right) =>
+        Math.hypot(left.lat! - hawaiiCenter.lat, left.lon! - hawaiiCenter.lon)
+        - Math.hypot(right.lat! - hawaiiCenter.lat, right.lon! - hawaiiCenter.lon));
+    const [held, nearest] = byDistance;
+    const farthest = byDistance[byDistance.length - 1];
+    const leaders = new Set([held.id, nearest.id, farthest.id]);
+    const good = reads(() => lit, (id) => (leaders.has(id) ? "Worth it" : "Maybe"));
+    const result = await computeMapRegionVerdicts({
+      beaches: realBeaches,
+      hour,
+      heldBeachIds: new Set([held.id]),
+      readFor: jest.fn(async (ids: string[], at: Date) => {
+        if (ids.some((id) => oregonIds.has(id))) throw new TypeError("unrelated bug");
+        return good(ids, at);
+      }),
+    });
+    expect(region(result, "hawaii")).toMatchObject({ best: "Worth it", bestBeach: { lat: nearest.lat, lon: nearest.lon } });
+    // Every other region's best is Maybe: its beach is one with Maybe.
+    expect(region(result, "washington")).toMatchObject({ best: "Maybe", bestBeach: { lat: expect.any(Number), lon: expect.any(Number) } });
+    expect(region(result, "oregon").best).toBeNull();
+    expect(region(result, "oregon")).not.toHaveProperty("bestBeach");
+  });
+
+  it("takes a next-light bestBeach from the frame behind the best, among beaches in their own light", async () => {
+    const hawaiiCenter = MAP_REGION_SETS.find((set) => set.id === "hawaii")!.center;
+    const byDistance = realBeaches
+      .filter((beach) => hawaiiIds.includes(beach.id))
+      .sort((left, right) =>
+        Math.hypot(left.lat! - hawaiiCenter.lat, left.lon! - hawaiiCenter.lon)
+        - Math.hypot(right.lat! - hawaiiCenter.lat, right.lon! - hawaiiCenter.lon));
+    const leader = byDistance[byDistance.length - 1];
+    // Nearer the centre, but Worth it only at a later hour, or in a frame after its own light ends.
+    const laterHour = byDistance[0];
+    const outOfLight = byDistance[1];
+    const result = await computeMapRegionVerdicts({
+      beaches: realBeaches,
+      hour,
+      readFor: reads(
+        (id) => (id === outOfLight.id ? dark(firstLight, "2026-12-04T18:00:00.000Z") : hawaiiDark(id)),
+        (id, timestamp) => {
+          if (id === leader.id && timestamp === iso(4)) return "Worth it";
+          if (id === laterHour.id && timestamp === iso(8)) return "Worth it";
+          if (id === outOfLight.id && timestamp === iso(4)) return "Worth it";
+          return "Skip";
+        },
+      ),
+    });
+    expect(region(result, "hawaii")).toMatchObject({
+      basis: "next-light",
+      best: "Worth it",
+      hour: iso(4),
+      bestBeach: { lat: leader.lat, lon: leader.lon },
+    });
+  });
+
   it("finds the spans only from beaches that report light", () => {
     expect(nextLightSpans({}, ["a"])).toBeNull();
     expect(nextLightSpans({ a: dark(), b: lit }, ["a", "b"])).toBeNull();
@@ -224,7 +283,7 @@ describe("readFromBulkTimeline", () => {
 
 describe("region verdicts cache key", () => {
   it("is versioned, so a pass of the older shape is never served as the new one", async () => {
-    expect(regionVerdictsCacheKey("2026-12-04T05:00:00.000Z")).toEqual(["map-region-verdicts", "v2-next-light", "2026-12-04T05:00:00.000Z"]);
+    expect(regionVerdictsCacheKey("2026-12-04T05:00:00.000Z")).toEqual(["map-region-verdicts", "v3-best-beach", "2026-12-04T05:00:00.000Z"]);
     (bulkForecastHandler as jest.Mock).mockImplementation(async (request: NextRequest) => Response.json({
       data: { hourlySwellTimeline: { timestamps: [request.nextUrl.searchParams.get("timelineStart")], partitionsByBeach: {} } },
     }));
@@ -233,6 +292,6 @@ describe("region verdicts cache key", () => {
     const keys = (unstable_cache as jest.Mock).mock.calls.map(([, key]) => key as string[]);
     const verdictKeys = keys.filter((key) => key[0] === "map-region-verdicts");
     expect(verdictKeys.length).toBeGreaterThan(0);
-    for (const key of verdictKeys) expect(key[1]).toBe("v2-next-light");
+    for (const key of verdictKeys) expect(key[1]).toBe("v3-best-beach");
   });
 });

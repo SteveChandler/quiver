@@ -5,6 +5,7 @@ import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import { getConditionMarkerCall } from "@/components/map/map-marker-builder";
 import { degreesToCompass } from "@/components/map/swell-map-theme";
 import type { WaterQualityHoldKind, MapBeach } from "@/lib/services/nearby-beach-service";
+import { isFiniteNumber } from "@/lib/utils/guards";
 
 interface BeachPreviewPopupContentOptions {
   location: Beach;
@@ -25,10 +26,6 @@ function appendText(
   child.textContent = text;
   parent.appendChild(child);
   return child;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function formatStaticDescriptor(value: string | null | undefined): string | null {

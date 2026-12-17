@@ -56,6 +56,7 @@ import {
 import { getBeachesByIntentAndCity } from "@/actions/beach/beach-query-actions";
 import {
   getCityIntentDataAvailability,
+  getCityTideDataExpanded,
   getCityWaterTempExpanded,
   getCityWaterTempHistory,
 } from "@/actions/forecast/intent-forecast-actions";
@@ -110,6 +111,7 @@ describe("city intent indexability", () => {
     });
     (getCityIntentDataAvailability as jest.Mock).mockResolvedValue("available");
     (getCityWaterTempExpanded as jest.Mock).mockResolvedValue(null);
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue(null);
     (getCityWaterTempHistory as jest.Mock).mockResolvedValue({ currentTemp: 76, points: [{ date: "2026-10-11", tempF: 76 }], beachName: "Dockweiler" });
     (getCityEditorialContent as jest.Mock).mockResolvedValue(null);
   });
@@ -204,6 +206,60 @@ describe("city intent indexability", () => {
     expect(String(metadata.description)).toContain("Wetsuit guide");
     expect(String(metadata.title).length).toBeLessThanOrEqual(60);
     expect(String(metadata.description).length).toBeLessThanOrEqual(160);
+  });
+
+  const corollaTide = {
+    tidePoints: [],
+    currentStatus: "Rising",
+    currentHeight: "2.1 ft",
+    nextTideType: "High",
+    nextTideTime: "7:59 AM",
+    nextTideHeight: "4.1 ft",
+    beachName: "Corolla Beach",
+    tideStation: null,
+    sevenDayExtrema: [],
+    hourlyPoints: [],
+    beachTidePreferences: [],
+    view: { timeZone: "America/New_York", renderedAtMs: 0, station: null, adjustmentFt: 0, extremes: [], curve: [], days: [] },
+  };
+
+  async function tideTitles(): Promise<{ title: unknown; ogTitle: unknown; twitterTitle: unknown; description: string; webPageName: unknown }> {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "tide", city: "corolla" }),
+    });
+    const page = await IntentPage({ params: Promise.resolve({ intent: "tide", city: "corolla" }) });
+    const children = (page as ReactElement<{ children: ReactNode }>).props.children;
+    const elements = (Array.isArray(children) ? children : [children]).filter(isValidElement);
+    const webPageSchema = elements.find((element) => element.type === WebPageSchema) as ReactElement<ComponentProps<typeof WebPageSchema>> | undefined;
+    return {
+      title: metadata.title,
+      ogTitle: metadata.openGraph?.title,
+      twitterTitle: metadata.twitter?.title,
+      description: String(metadata.description),
+      webPageName: webPageSchema?.props.name,
+    };
+  }
+
+  it("gives /tide/{city} one stable title in <title>, og, twitter and the WebPage JSON-LD", async () => {
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue(corollaTide);
+
+    const titles = await tideTitles();
+
+    expect(titles.title).toBe("Corolla Tide Chart Today: High & Low Tide Times");
+    expect(titles.ogTitle).toBe(titles.title);
+    expect(titles.twitterTitle).toBe(titles.title);
+    expect(titles.webPageName).toBe(titles.title);
+    expect(titles.description).not.toContain("7:59 AM");
+  });
+
+  it("keeps the no-data /tide/{city} title when the page has no tide series to draw", async () => {
+    (getCityTideDataExpanded as jest.Mock).mockResolvedValue({ ...corollaTide, view: null });
+
+    const titles = await tideTitles();
+
+    expect(titles.title).toBe("Corolla Tide Charts Today | 3 Surf Spots");
+    expect(titles.webPageName).toBe(titles.title);
+    expect(titles.description).not.toContain("next 7 days");
   });
 
   it("keeps the state-qualified Ocean City longboard route indexable", async () => {

@@ -7,10 +7,10 @@
  * - Null/undefined/empty skill level hides the skill chip (no "All levels" stand-in)
  * - Underscore format normalization
  *
- * Tests wave height rendering:
- * - String wave heights (raw from forecast API) display rounded, no variance multiplier
- * - Zero/null/undefined wave heights are hidden
- * - Numeric wave heights still use formatWaveHeightRange (backward compat)
+ * Tests wave height and call word rendering:
+ * - The linked page's headline height prints as given
+ * - Empty/null/undefined wave heights are hidden
+ * - The page's call word shows in its call colour; no number
  */
 
 import React from "react";
@@ -112,26 +112,20 @@ describe("SurfSpotCard", () => {
   });
 
   describe("wave height rendering", () => {
-    it("brackets a string wave height like a numeric one", () => {
-      render(<SurfSpotCard {...defaultProps} waveHeight="2.8" />);
-      expect(screen.getByText("2-3ft")).toBeInTheDocument();
+    // The card prints the linked page's headline height as the page prints it.
+    it("prints the page height as given", () => {
+      render(<SurfSpotCard {...defaultProps} waveHeight="3-4 ft" />);
+      expect(screen.getByText("3-4 ft")).toBeInTheDocument();
     });
 
-    it("renders string wave height '5.2' as '5-6ft'", () => {
-      render(<SurfSpotCard {...defaultProps} waveHeight="5.2" />);
-      expect(screen.getByText("5-6ft")).toBeInTheDocument();
+    it("keeps the page's own spacing", () => {
+      render(<SurfSpotCard {...defaultProps} waveHeight="1-2ft" />);
+      expect(screen.getByText("1-2ft")).toBeInTheDocument();
     });
 
-    it("does not render wave section for string '0'", () => {
-      render(<SurfSpotCard {...defaultProps} waveHeight="0" />);
-      expect(screen.queryByText("0ft")).not.toBeInTheDocument();
-      expect(screen.queryByText("Flat")).not.toBeInTheDocument();
-    });
-
-    it("does not render wave section for string '0.0'", () => {
-      render(<SurfSpotCard {...defaultProps} waveHeight="0.0" />);
-      expect(screen.queryByText("0ft")).not.toBeInTheDocument();
-      expect(screen.queryByText("Flat")).not.toBeInTheDocument();
+    it("does not render wave section for an empty string", () => {
+      render(<SurfSpotCard {...defaultProps} waveHeight="" />);
+      expect(screen.queryByTestId("nearby-spot-height")).not.toBeInTheDocument();
     });
 
     it("does not render wave section for null", () => {
@@ -143,12 +137,19 @@ describe("SurfSpotCard", () => {
       render(<SurfSpotCard {...defaultProps} />);
       expect(screen.queryByText(/ft$/)).not.toBeInTheDocument();
     });
+  });
 
-    it("renders numeric wave height via formatWaveHeightRange", () => {
-      // Numeric path still uses the formatter (backward compat)
-      render(<SurfSpotCard {...defaultProps} waveHeight={3} />);
-      // A whole number reads as the band below it, like native: 3 → "2-3ft".
-      expect(screen.getByText("2-3ft")).toBeInTheDocument();
+  describe("call word", () => {
+    it("shows the page's call word in its call colour", () => {
+      render(<SurfSpotCard {...defaultProps} callLabel="MEH" waveHeight="0-1 ft" />);
+      const call = screen.getByTestId("nearby-spot-call");
+      expect(call).toHaveTextContent("MEH");
+      expect(call).toHaveClass("bg-[#4A463C]");
+    });
+
+    it("shows no badge when the page has no call word", () => {
+      render(<SurfSpotCard {...defaultProps} callLabel={null} waveHeight="3-4 ft" />);
+      expect(screen.queryByTestId("nearby-spot-call")).not.toBeInTheDocument();
     });
   });
 });

@@ -6,11 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { hasSupabaseAuthCookie } from "@/lib/utils/supabase-cookie-utils";
 import { BODY_CLASSES } from "@/lib/constants/css-classes";
-import { Navbar } from "@/components/landing-page/navbar";
-import { QuiverFieldGuideLanding } from "@/components/landing-page/field-guide/quiver-field-guide-landing";
 import { LandingNav } from "@/components/landing-page/v2/landing-nav";
 import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
-import { isLandingRefreshV2Enabled } from "@/lib/flags/landing-refresh-v2";
 import { HomeZineLoading } from "@/components/oracle/zine/home-zine-states";
 import {
   Dialog,
@@ -144,22 +141,8 @@ export function AuthAwareLandingWrapper({
   // but hidden via CSS (body.js-loaded) when this client version is available.
   return (
     <>
-      {isLandingRefreshV2Enabled() ? (
-        <>
-          <LandingNav platform={platform} />
-          <LandingV2 platform={platform} />
-        </>
-      ) : (
-        <>
-          <Navbar position="static" />
-
-          <main role="main">
-            <QuiverFieldGuideLanding
-              platform={platform}
-            />
-          </main>
-        </>
-      )}
+      <LandingNav platform={platform} />
+      <LandingV2 platform={platform} />
 
       {/* Email confirmation modal - requires user action to dismiss */}
       <Dialog open={showEmailConfirmModal} onOpenChange={() => {}}>

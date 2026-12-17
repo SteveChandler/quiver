@@ -71,12 +71,14 @@ jest.mock("@/lib/utils/best-time-to-surf-utils", () => ({
   getBestTimeToSurfUrl: jest.fn().mockResolvedValue(undefined),
 }));
 
-import IntentPage, { revalidate as declaredRevalidate } from "@/app/[intent]/[city]/page";
+import { notFound } from "next/navigation";
+import IntentPage, { generateMetadata, revalidate as declaredRevalidate } from "@/app/[intent]/[city]/page";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { getBeachesByIntentAndCity } from "@/actions/beach/beach-query-actions";
 import {
   findCitiesMatchingPattern,
   findCityBySlug,
+  getCityMetadata,
 } from "@/actions/city/city-metadata-actions";
 import {
   getCitySunTimesData,
@@ -113,13 +115,16 @@ const BEACH_ROWS = [
   },
 ];
 
-function mockBeachQueries(): void {
+function mockBeachQueries(
+  response: { data: typeof BEACH_ROWS | null; error: { code: string; message: string } | null } =
+    { data: BEACH_ROWS, error: null },
+): void {
   const builder: Record<string, unknown> = {};
   for (const method of ["select", "or", "eq", "order", "limit", "in", "is", "not"]) {
     builder[method] = jest.fn(() => builder);
   }
   builder.then = (resolve: (value: unknown) => unknown) =>
-    resolve({ data: BEACH_ROWS, error: null });
+    resolve(response);
   (createPublicReadClient as jest.Mock).mockReturnValue({
     from: jest.fn(() => builder),
   });
@@ -255,16 +260,72 @@ describe("/[intent]/[city] unknown first segment", () => {
     expect(findCitiesMatchingPattern).not.toHaveBeenCalled();
     expect(createPublicReadClient).not.toHaveBeenCalled();
   });
+});
 
-  it("still resolves the city for a known intent before returning 404", async () => {
-    (findCityBySlug as jest.Mock).mockResolvedValue({ success: false, data: null });
-    (findCitiesMatchingPattern as jest.Mock).mockResolvedValue({ success: true, data: [] });
+describe("/[intent]/[city] lookup outcomes", () => {
+  const timeoutMessage = "canceling statement due to statement timeout";
+  const cityMatch = { city: CITY.cityName, state: CITY.state, beach_count: 2 };
 
-    await expect(
-      IntentPage({ params: Promise.resolve({ intent: "tide", city: "nowhere-xyz" }) }),
-    ).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(findCityBySlug).mockResolvedValue({ success: true, data: null });
+    jest.mocked(findCitiesMatchingPattern).mockResolvedValue({ success: true, data: [cityMatch] });
+    jest.mocked(getCityMetadata).mockResolvedValue({ success: true, data: CITY });
+  });
 
-    expect(findCityBySlug).toHaveBeenCalledWith("nowhere-xyz");
+  it.each([
+    ["slug", findCityBySlug],
+    ["pattern", findCitiesMatchingPattern],
+    ["matched city metadata", getCityMetadata],
+  ] as const)("propagates a failed %s lookup from the page and metadata", async (_name, lookup) => {
+    jest.mocked(lookup).mockResolvedValue({ success: false, error: timeoutMessage });
+    const props = { params: Promise.resolve({ intent: "tide", city: "el-granada" }) };
+
+    await expect(IntentPage(props)).rejects.toThrow(timeoutMessage);
+    await expect(generateMetadata(props)).rejects.toThrow(timeoutMessage);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 after successful city lookups find no match", async () => {
+    jest.mocked(findCitiesMatchingPattern).mockResolvedValue({ success: true, data: [] });
+    const props = { params: Promise.resolve({ intent: "tide", city: "nowhere-xyz" }) };
+
+    await expect(IntentPage(props)).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
+    expect(notFound).toHaveBeenCalledTimes(1);
+    await expect(generateMetadata(props)).resolves.toMatchObject({
+      title: "Page Not Found",
+      robots: { index: false },
+    });
+    expect(findCitiesMatchingPattern).toHaveBeenCalledWith("nowhere-xyz");
+  });
+
+  it("uses the canonical slug when the fallback finds a city", async () => {
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "longboard", city: "harbor" }),
+    });
+
+    expect(metadata.alternates?.canonical).toMatch(/\/longboard\/test-harbor$/);
+    expect(getCityMetadata).toHaveBeenCalledWith("Test Harbor", "CA");
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it.each(["longboard", "least-crowded"])("propagates a failed %s beach read", async (intent) => {
+    jest.mocked(findCityBySlug).mockResolvedValue({ success: true, data: CITY });
+    mockBeachQueries({ data: null, error: { code: "57014", message: timeoutMessage } });
+
+    await expect(IntentPage({
+      params: Promise.resolve({ intent, city: "test-harbor" }),
+    })).rejects.toThrow(timeoutMessage);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a successful empty least-crowded beach read", async () => {
+    jest.mocked(findCityBySlug).mockResolvedValue({ success: true, data: CITY });
+    mockBeachQueries({ data: [], error: null });
+
+    await expect(IntentPage({
+      params: Promise.resolve({ intent: "least-crowded", city: "test-harbor" }),
+    })).rejects.toMatchObject({ digest: "NEXT_NOT_FOUND" });
   });
 });
 

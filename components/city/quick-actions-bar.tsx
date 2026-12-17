@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Map, Waves, Users, Thermometer } from "lucide-react";
 import type { QuickLink } from "@/types/editorial-content";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 
 interface QuickActionsBarProps {
   links: QuickLink[];
@@ -38,6 +39,7 @@ export function QuickActionsBar({ links }: QuickActionsBarProps) {
             <Link
               key={link.href}
               href={link.href}
+              rel={getMapLinkRel(link.href)}
               className="flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200
                        bg-white hover:bg-sky-50 hover:border-sky-200 transition-colors
                        text-sm font-medium text-slate-700 hover:text-sky-700"

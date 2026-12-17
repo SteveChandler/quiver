@@ -47,7 +47,7 @@ function weekdayForDate(dateString: string): string {
  * recorded as America/Los_Angeles — and one of those must not decide the
  * calendar for an entire region.
  */
-export function resolveRegionTimezone(beaches: Beach[]): string {
+function resolveRegionTimezone(beaches: Beach[]): string {
   const counts = new Map<string, number>();
   for (const beach of beaches) {
     if (!beach.timezone) continue;

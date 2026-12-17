@@ -287,7 +287,8 @@ test.describe('Route HTML Contracts', () => {
       expect(response.status()).toBe(200);
       expect(xml).toMatch(/<urlset|<sitemapindex/);
       expect(xml).toContain('<url>');
-      expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/download<\/loc>/);
+      // /download redirects to / and stays out of the sitemap.
+      expect(xml).not.toMatch(/<loc>https?:\/\/[^<]+\/download<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/android-beta<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/guides<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/support<\/loc>/);

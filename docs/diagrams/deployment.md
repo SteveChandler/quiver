@@ -455,12 +455,24 @@ cd android && ./gradlew bundleRelease
   },
   "crons": [
     {
-      "path": "/api/cron/enhanced-forecast-sync-dispatch",
-      "schedule": "0,30 * * * *"
+      "path": "/api/cron/enhanced-forecast-sync-dispatch?shard=0&shardCount=4",
+      "schedule": "0 */2 * * *"
+    },
+    {
+      "path": "/api/cron/enhanced-forecast-sync-dispatch?shard=1&shardCount=4",
+      "schedule": "30 */2 * * *"
+    },
+    {
+      "path": "/api/cron/enhanced-forecast-sync-dispatch?shard=2&shardCount=4",
+      "schedule": "0 1-23/2 * * *"
+    },
+    {
+      "path": "/api/cron/enhanced-forecast-sync-dispatch?shard=3&shardCount=4",
+      "schedule": "30 1-23/2 * * *"
     },
     {
       "path": "/api/cron/forecasts/refresh?source=marine&maxBeaches=130",
-      "schedule": "5 * * * *"
+      "schedule": "37 * * * *"
     },
     {
       "path": "/api/cron/update-user-preferences",
@@ -468,7 +480,7 @@ cd android && ./gradlew bundleRelease
     },
     {
       "path": "/api/monitoring/forecast-health",
-      "schedule": "12 * * * *"
+      "schedule": "17 * * * *"
     }
   ],
   "headers": [

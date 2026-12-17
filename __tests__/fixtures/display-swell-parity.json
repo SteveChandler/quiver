@@ -1,5 +1,5 @@
 {
-  "rule": "One display-swell convention. Inputs are a forecast row (DB string fields; OM fields numeric) and the beach swell window {centerDeg, halfwidthDeg} or null. Order: (1) CDIP numeric conflict: data_source === 'CDIP' and wave_direction_om is numeric and the named text direction (swell_1_direction ?? wave_direction) is missing or differs by >= 45 deg -> directionDeg = wave_direction_om, period/height stay named, source 'partition'. (2) Offshore tuple: swell_direction_om and swell_period_om present, OM direction inside the window, named direction NOT inside it -> periodSeconds = swell_period_om, directionDeg = swell_direction_om, heightFt = swell_height_om * 3.28084, source 'offshore'. (3) Otherwise the named partition: periodSeconds from swell_1_period ?? wave_period, directionDeg from swell_1_direction ?? wave_direction (cardinal text or numeric string), heightFt from swell_1_height ?? wave_height, source 'partition'. Formatting (\"9s\", \"SW\") is each app's job; this fixture pins the primitives.",
+  "rule": "One display-swell convention. Inputs are a forecast row (DB string fields; OM fields numeric) and the beach swell window {centerDeg, halfwidthDeg} or null. Order: (1) CDIP numeric conflict: data_source === 'CDIP' and wave_direction_om is numeric and the named text direction (swell_1_direction ?? wave_direction) is missing or differs by >= 45 deg -> directionDeg = wave_direction_om, period/height stay named, source 'partition'. (2) Offshore tuple: swell_direction_om and swell_period_om present, OM direction inside the window, named direction NOT inside it -> periodSeconds = swell_period_om, directionDeg = swell_direction_om, heightFt = swell_height_om * 3.28084, source 'offshore'. (3) Otherwise the named partition. The named partition is the dominant one of swell_1, swell_2 and wind_wave (each needs height > 0, period > 0 and a parseable direction): the tallest wins, and among partitions within 80% of the tallest the longest period wins. periodSeconds, directionDeg and heightFt all come from that one partition, source 'partition'. With no such partition: periodSeconds from swell_1_period ?? wave_period, directionDeg from swell_1_direction ?? wave_direction (cardinal text or numeric string), heightFt from swell_1_height ?? wave_height. Steps (1) and (2) compare against the named direction chosen this way. Formatting (\"9s\", \"SW\") is each app's job; this fixture pins the primitives.",
   "cases": [
     {
       "name": "named partition only",
@@ -200,6 +200,148 @@
         "directionDeg": null,
         "heightFt": null,
         "source": "partition"
+      }
+    },
+    {
+      "name": "dominant windswell over a smaller long-period swell_1 (quiver#644, PB Point Aug 31)",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "wave_height": "1.9 ft",
+        "wave_period": "7s",
+        "wave_direction": "WNW",
+        "swell_1_height": "2 ft",
+        "swell_1_period": "14s",
+        "swell_1_direction": "SSW",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "7s",
+        "swell_2_direction": "WNW",
+        "wind_wave_height": "2 ft",
+        "wind_wave_period": "5s",
+        "wind_wave_direction": "W"
+      },
+      "window": {
+        "centerDeg": 257.5,
+        "halfwidthDeg": 77.5
+      },
+      "expected": {
+        "periodSeconds": 7,
+        "directionDeg": 292.5,
+        "heightFt": 3,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "a partition within 80% of the tallest and longer in period stays named",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "wave_height": "3 ft",
+        "wave_period": "13s",
+        "wave_direction": "SW",
+        "swell_1_height": "2.6 ft",
+        "swell_1_period": "13s",
+        "swell_1_direction": "SW",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "W"
+      },
+      "window": null,
+      "expected": {
+        "periodSeconds": 13,
+        "directionDeg": 225,
+        "heightFt": 2.6,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "a partition with no direction is never named",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "wave_height": "2 ft",
+        "wave_period": "9s",
+        "wave_direction": "SW",
+        "swell_1_height": "2 ft",
+        "swell_1_period": "9s",
+        "swell_1_direction": "SW",
+        "swell_2_height": "4 ft",
+        "swell_2_period": "6s",
+        "swell_2_direction": null
+      },
+      "window": null,
+      "expected": {
+        "periodSeconds": 9,
+        "directionDeg": 225,
+        "heightFt": 2,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "CDIP check compares against the dominant partition, not swell_1",
+      "row": {
+        "data_source": "CDIP",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "S",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "W",
+        "wave_direction_om": 280
+      },
+      "window": null,
+      "expected": {
+        "periodSeconds": 8,
+        "directionDeg": 270,
+        "heightFt": 3,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "offshore check compares against the dominant partition, not swell_1",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "S",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "W",
+        "swell_height_om": 1,
+        "swell_period_om": 9,
+        "swell_direction_om": 260
+      },
+      "window": {
+        "centerDeg": 270,
+        "halfwidthDeg": 30
+      },
+      "expected": {
+        "periodSeconds": 8,
+        "directionDeg": 270,
+        "heightFt": 3,
+        "source": "partition"
+      }
+    },
+    {
+      "name": "offshore tuple when the dominant partition is outside the window and swell_1 is inside",
+      "row": {
+        "data_source": "NOAA_NWS",
+        "swell_1_height": "1 ft",
+        "swell_1_period": "15s",
+        "swell_1_direction": "W",
+        "swell_2_height": "3 ft",
+        "swell_2_period": "8s",
+        "swell_2_direction": "E",
+        "swell_height_om": 1,
+        "swell_period_om": 9,
+        "swell_direction_om": 260
+      },
+      "window": {
+        "centerDeg": 270,
+        "halfwidthDeg": 30
+      },
+      "expected": {
+        "periodSeconds": 9,
+        "directionDeg": 260,
+        "heightFt": 3.281,
+        "source": "offshore"
       }
     }
   ]

@@ -150,7 +150,7 @@ describe("export-dataforseo script", () => {
       expect(requests.map((item) => Array.isArray(item.body) ? item.body.length : 0)).toEqual([2, 1]);
       expect(JSON.parse(fs.readFileSync(outputPath, "utf8"))).toMatchObject({
         status: "complete",
-        completedPhases: ["googleRankings", "keywordMetrics", "asoRankings", "competitorKeywords"],
+        completedPhases: ["googleRankings", "keywordMetrics", "competitorKeywords", "asoRankings"],
         keywordMetrics: [{
           keyword: "surf forecast app",
           searchVolume: 720,
@@ -299,6 +299,154 @@ describe("export-dataforseo script", () => {
     }
   });
 
+  it("gives each store its own ASO time window, so Android is not cut by the time iOS used", async () => {
+    const requests: Array<{ path: string; body: unknown }> = [];
+    const inner = createDataForSeoServer(requests);
+    // Each task result takes 900 ms. With one shared 1500 ms window, iOS
+    // leaves Android about 600 ms, which is less than one result needs.
+    const server = http.createServer((request, response) => {
+      const delayMs = request.url?.includes("task_get") ? 900 : 0;
+      setTimeout(() => inner.emit("request", request, response), delayMs);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        throw new Error("Expected local test server address");
+      }
+      const cwd = makeTempWorkspace({
+        google: {
+          domain: "quiversurf.app",
+          device: "mobile",
+          depth: 100,
+          keywords: [],
+          locations: [{ name: "United States", code: 2840 }],
+        },
+        aso: {
+          depth: 100,
+          platforms: ["ios", "android"],
+          keywords: ["surf forecast"],
+          quiver: { iosAppId: "6759300320", androidAppId: "app.quiversurf.surf" },
+        },
+        competitors: [],
+      });
+      const outputPath = path.join(cwd, "DATAFORSEO-EXPORT.json");
+
+      await runExporter(cwd, outputPath, {
+        DATAFORSEO_API_BASE: `http://127.0.0.1:${address.port}`,
+        DATAFORSEO_ASO_PHASE_MS: "1500",
+        DATAFORSEO_ENABLED: "true",
+        DATAFORSEO_LOGIN: "login",
+        DATAFORSEO_PASSWORD: "password",
+        NODE_ENV: "test",
+      });
+
+      const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      expect(output.asoRankings.map((rank: { platform: string }) => rank.platform)).toEqual(["ios", "android"]);
+      expect(output.failedPhases).toEqual([]);
+      expect(output.missing).toEqual([]);
+      expect(requests.map((item) => item.path)).toEqual([
+        "/v3/app_data/apple/app_searches/task_post",
+        "/v3/app_data/apple/app_searches/task_get/advanced/task-1",
+        "/v3/app_data/google/app_searches/task_post",
+        "/v3/app_data/google/app_searches/task_get/advanced/task-1",
+      ]);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it("keeps the Android rows and the competitor rows when the iOS store uses all of its window", async () => {
+    const requests: Array<{ path: string; body: unknown }> = [];
+    const server = http.createServer(async (request, response) => {
+      const body = await readRequestBody(request);
+      const pathName = request.url ?? "";
+      requests.push({ path: pathName, body: body.length > 0 ? JSON.parse(body) : null });
+      response.setHeader("content-type", "application/json");
+      const ok = { status_code: 20000, status_message: "Ok." };
+
+      if (pathName.includes("task_post")) {
+        response.end(JSON.stringify({ ...ok, tasks: [{ ...ok, id: "task-1" }] }));
+        return;
+      }
+      if (pathName.startsWith("/v3/app_data/apple/app_searches/task_get")) {
+        // The App Store task is never ready.
+        response.end(JSON.stringify({ ...ok, tasks: [{ ...ok, id: "task-1" }] }));
+        return;
+      }
+      if (pathName.startsWith("/v3/app_data/google/app_searches/task_get")) {
+        response.end(JSON.stringify({
+          ...ok,
+          tasks: [{ result: [{ items: [{ title: "Quiver", app_id: "app.quiversurf.surf", rank_absolute: 4 }] }] }],
+        }));
+        return;
+      }
+      response.end(JSON.stringify({
+        ...ok,
+        tasks: [{
+          result: [{
+            items: [{
+              keyword_data: { keyword: "surf report", keyword_info: { search_volume: 900 } },
+              ranked_serp_element: { serp_item: { rank_absolute: 3, url: "https://example.com/surf-report" } },
+            }],
+          }],
+        }],
+      }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+      const cwd = makeTempWorkspace({
+        google: {
+          domain: "quiversurf.app",
+          device: "mobile",
+          depth: 100,
+          keywords: [],
+          locations: [{ name: "United States", code: 2840 }],
+        },
+        aso: {
+          depth: 100,
+          platforms: ["ios", "android"],
+          keywords: ["surf forecast"],
+          quiver: { iosAppId: "6759300320", androidAppId: "app.quiversurf.surf" },
+        },
+        competitors: [{ name: "Example Surf", domain: "example.com" }],
+      });
+      const outputPath = path.join(cwd, "DATAFORSEO-EXPORT.json");
+
+      await runExporter(cwd, outputPath, {
+        ...stubEnv(server),
+        // The poll limit is longer than the store window, so the App Store
+        // polls stop at the window, not at the poll limit.
+        DATAFORSEO_APP_POLL_MS: "5000",
+        DATAFORSEO_ASO_PHASE_MS: "600",
+      });
+
+      const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      expect(output.competitorKeywords).toEqual([
+        expect.objectContaining({ competitor: "Example Surf", keyword: "surf report", rank: 3 }),
+      ]);
+      expect(output.asoRankings).toEqual([
+        expect.objectContaining({ platform: "android", keyword: "surf forecast", quiverRank: 4 }),
+      ]);
+      expect(output.completedPhases).toEqual(["googleRankings", "keywordMetrics", "competitorKeywords"]);
+      expect(output.failedPhases).toEqual(["asoRankings"]);
+      expect(output.status).toBe("timed_out");
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it("tracks both stores in the repository watchlist", () => {
+    const watchlist = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "docs/seo/dataforseo-watchlist.json"), "utf8"),
+    );
+
+    expect(watchlist.aso.platforms).toEqual(["ios", "android"]);
+    expect(watchlist.aso.quiver).toEqual({ iosAppId: "6759300320", androidAppId: "app.quiversurf.surf" });
+  });
+
   it("dispatches all ASO batches before waiting for any batch result", async () => {
     const requests: Array<{ path: string; body: unknown }> = [];
     let heldFirstPostResponse: http.ServerResponse | null = null;
@@ -380,7 +528,7 @@ describe("export-dataforseo script", () => {
       expect(requests.filter((item) => item.path === "/v3/app_data/apple/app_searches/task_post")).toHaveLength(2);
       expect(JSON.parse(fs.readFileSync(outputPath, "utf8"))).toMatchObject({
         status: "complete",
-        completedPhases: ["googleRankings", "keywordMetrics", "asoRankings", "competitorKeywords"],
+        completedPhases: ["googleRankings", "keywordMetrics", "competitorKeywords", "asoRankings"],
         asoRankings: [
           { keyword: "surf forecast", quiverRank: 8 },
           { keyword: "free surf forecast", quiverRank: 8 },

@@ -25,6 +25,7 @@ import {
   type MajorEventHoldSurfCallResult,
 } from '@/lib/recommendations/major-event-hold/adapters/surf-call';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
+import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
 import { aggregateDayForecasts, formatWaveRange } from '@/lib/utils/horizon-strip-utils';
 import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-height';
@@ -61,6 +62,9 @@ const PUBLIC_FORECAST_HOUR_FIELDS = [
   'swell_2_height',
   'swell_2_period',
   'swell_2_direction',
+  'wind_wave_height',
+  'wind_wave_period',
+  'wind_wave_direction',
   'wind_speed',
   'wind_direction',
   'tide_height',
@@ -161,7 +165,15 @@ async function applySurfCallMajorEventHold(
 
   const candidates = [candidate];
   const decisions = await evaluateMajorEventHoldCandidates({
-    candidates,
+    candidates: [withDisplayHoldCoverage(
+      candidate,
+      {
+        start: result.forecastContext?.displayWindowStart,
+        end: result.forecastContext?.displayWindowEnd,
+        currentConditionsEnd: result.forecastContext?.currentConditionsEnd,
+      },
+      { start: result.forecastContext?.selectedWindowStart, end: result.forecastContext?.selectedWindowEnd },
+    )],
     profileExperience,
   });
   const report = sanitizeSurfCallForMajorEventHold(
@@ -301,6 +313,17 @@ const getRequestSurfReport = cache(async (beachKey: string): Promise<SpotSurfRep
 });
 
 /**
+ * The same cookie-free report for a cross-request cache. `unstable_cache`
+ * forbids `connection()`, and a failed forecast read throws here so a cache
+ * never keeps an outage as a beach with no call.
+ */
+export async function getSpotSurfReportPublicForSharedCache(beach: Beach): Promise<SpotSurfReportResult> {
+  const canonical = JSON.parse(JSON.stringify(canonicalizeBeachForSurfCall(beach))) as Beach;
+  const result = await buildRequestSurfReport(canonical, { throwOnReadError: true });
+  return applySurfCallMajorEventHold(result, canonical.id, null, null);
+}
+
+/**
  * Tomorrow as this page would show it: the hero's resolver and context builder
  * in tomorrow mode, and the day strip's tomorrow card, from the rows the hero
  * already read. No extra query.
@@ -340,7 +363,15 @@ function buildTomorrowAskInputs(
   return { context, tableLabel };
 }
 
-async function buildRequestSurfReport(beach: Beach): Promise<CachedSpotSurfReportResult> {
+interface BuildRequestSurfReportOptions {
+  /** Throw on a failed forecast read instead of returning an empty report. */
+  throwOnReadError?: boolean;
+}
+
+async function buildRequestSurfReport(
+  beach: Beach,
+  options: BuildRequestSurfReportOptions = {},
+): Promise<CachedSpotSurfReportResult> {
   const beachId = beach.id;
   // 1. Determine beach timezone
   const beachTz = beach.lat != null && beach.lon != null
@@ -371,6 +402,9 @@ async function buildRequestSurfReport(beach: Beach): Promise<CachedSpotSurfRepor
   ]);
 
   if (error) {
+    if (options.throwOnReadError) {
+      throw new Error(`Forecast read failed for beach ${beachId}: ${error.message}`);
+    }
     console.error('[getRequestSurfReport] Database error:', {
       beachId,
       message: error.message,

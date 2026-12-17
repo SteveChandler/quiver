@@ -3,6 +3,7 @@ import {
   createRegionVerdictDot,
   createWaveHeightBadge,
   regionDotScale,
+  compareBeachDotKeepOrder,
   regionDotsInDrawOrder,
   type MarkerBuilderDeps,
   type RegionDot,
@@ -99,5 +100,25 @@ describe("region verdict dots (map_globe_intro)", () => {
   it("draws Skip below Maybe and Worth it", () => {
     const ordered = regionDotsInDrawOrder([region("Worth it"), region("Skip"), region("Maybe")]);
     expect(ordered.map((item) => item.best)).toEqual(["Skip", "Maybe", "Worth it"]);
+  });
+});
+
+describe("compareBeachDotKeepOrder", () => {
+  const dot = (id: string, label: string | null, selected = false) => ({ id, label, selected });
+
+  it("keeps the better verdict ahead of an earlier id", () => {
+    const ordered = [dot("a", "Skip"), dot("b", "No read"), dot("c", "Worth it"), dot("d", "Maybe")]
+      .sort(compareBeachDotKeepOrder);
+    expect(ordered.map((entry) => entry.id)).toEqual(["c", "d", "a", "b"]);
+  });
+
+  it("keeps the selected beach first, whatever its verdict", () => {
+    const ordered = [dot("a", "Worth it"), dot("b", "Skip", true)].sort(compareBeachDotKeepOrder);
+    expect(ordered.map((entry) => entry.id)).toEqual(["b", "a"]);
+  });
+
+  it("orders equal verdicts by id", () => {
+    const ordered = [dot("b", "Maybe"), dot("a", "Maybe")].sort(compareBeachDotKeepOrder);
+    expect(ordered.map((entry) => entry.id)).toEqual(["a", "b"]);
   });
 });

@@ -7,19 +7,31 @@ In words: a web CTA creates a fresh UUID, sends the user to
 the web click event. Installed iOS builds open the universal link and emit
 `app_handoff_native_open`. Without the app, the web handoff page records the
 redirect and sends iOS visitors to the App Store. Android visitors on a public
-journey get the Google Play handoff page, in every country. Invite, partner,
+journey get the Google Play handoff page regardless of country; the Play storefront
+controls whether the app can be installed. Invite, partner,
 redeem and tester journeys keep the `/android-beta` page. Desktop visitors see
 the QR/email handoff page.
 
 ### Android destination (2026-12-03)
 
-Quiver for Android is public on Google Play. `/app` (`app/app/page.tsx`) picks
+Quiver for Android is in U.S. production. On 2026-12-08, the
+[U.S. Google Play listing](https://play.google.com/store/apps/details?id=app.quiversurf.surf&hl=en_US&gl=US)
+showed **Install**, five screenshots, and the public **10+ downloads** bucket
+(not an exact count). A recheck on 2026-12-15 found the U.S. web listing still
+public in the same bucket. Mexico was configured for pre-registration at the
+last Play Console check and is not confirmed as production. On 2026-12-15 the
+Mexico web listing (`gl=MX`, opened from a U.S. session) showed an install
+button and no pre-register button, which does not settle it; verify the public
+CTA with an eligible Mexico Play account before promoting it
+([native #849](https://github.com/SteveChandler/quiver-native/issues/849), open).
+`/app` (`app/app/page.tsx`) picks
 the Android destination with `isAndroidPlayHandoffEligible`
 (`lib/flags/android-play-handoff.ts`):
 
 - `NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED=true` and a public journey: the
   `AndroidPlayHandoff` page, whose button opens the Play listing and fires
-  `android_install_cta_click`. There is no country rule. Before 2026-12-03 only
+  `android_install_cta_click`. There is no country rule in the web handoff;
+  the event is a click, not an install or registration. Before 2026-12-03 only
   US visitors got this page.
 - A beta-only `target` (`android_beta`, `invite`, `partner`, `redeem`), `surface`
   or `campaign`: `/android-beta`, with the flag on or off.
@@ -27,9 +39,15 @@ the Android destination with `isAndroidPlayHandoffEligible`
   that turns the public Play handoff off. Public copy says "iPhone and Android"
   with the flag on or off, so turn the flag off only for a Play outage.
 
+For the `android-play-handoff` factory signal (web PR #1609), count
+`android_install_cta_click` in PostHog with `pathname = "/app"` and
+`destination_type = "google_play_store_listing"`. The beta install button
+uses the same event on `/android-beta`. Include both `attributed_outbound` and
+`unattributed_outbound` clicks. This measures taps on the public Play button.
+
 To read demand by country, break down `android_install_cta_click`,
 `android_waitlist_cta_click` and `ios_app_cta_click` by `$geoip_country_code`
-in PostHog. No event property was added for this.
+in PostHog.
 
 The join key across web click, web redirect, and native open is `handoff_id`.
 

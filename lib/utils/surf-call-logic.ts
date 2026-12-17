@@ -119,6 +119,12 @@ export interface SurfCallResult {
   /** True when the server rated this call as beginner because the profile has no skill level. */
   skillDefaultApplied?: true;
   /**
+   * True when the call is NO because the forecast wave height is above the
+   * viewer's skill range: the decision that also writes the size reason. Lets
+   * the line under the call say the surf is too big, not ask for more swell.
+   */
+  waveHeightExceedsSkill?: true;
+  /**
    * User-facing cautions from setup-specific guardrails. Additive for web and
    * native consumers; absent/empty means no extra warning needs to be shown.
    */

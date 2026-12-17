@@ -9,7 +9,7 @@ export interface ComparisonSourceLink {
 }
 
 export const COMPARISON_SOURCE_REVIEW = {
-  lastVerified: "2026-10-11",
+  lastVerified: "2026-12-09",
   reviewedBy: "Quiver editorial team",
   // Pricing and product features change often enough to warrant review every two months.
   freshnessThresholdDays: 60,

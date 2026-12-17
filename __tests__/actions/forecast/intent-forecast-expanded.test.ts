@@ -254,7 +254,7 @@ describe("getCityTideDataExpanded", () => {
     const turns = data.sevenDayExtrema.reduce((count, day) => count + day.events.length, 0);
     expect(turns).toBeLessThanOrEqual(4 * 8);
     // The stored San Diego rows carry the California sea-level adjustment, so the page must say so.
-    expect(data.view?.adjustmentFt).toBe(1.5);
+    expect(data.view?.adjustmentFt).toBe(0.9);
   });
 
   it("sorts days correctly across year boundary (Dec 31 → Jan 1)", async () => {

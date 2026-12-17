@@ -1,6 +1,7 @@
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
+import { parseFiniteNumberOrNull as numberOf } from "@/lib/utils/number-parsing";
 
 /**
  * Plain-language pieces of the Daily Call push. Every claim is read from the
@@ -8,13 +9,14 @@ import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
  * that was not evaluated.
  */
 
-const LIGHT_WIND_MPH = 5;
+export const LIGHT_WIND_MPH = 5;
 const PARK_SUFFIX = /\s+(State Beach|State Park|County Park|Beach Park)$/i;
 
 // Thresholds for naming the reason the winner beat home.
 const BIGGER_BY_FT = 1;
 const LONGER_PERIOD_BY_S = 3;
 const LESS_WIND_BY_MPH = 4;
+const UNNAMED_COMPARISON = "Rated higher than";
 
 interface ForecastNumbers {
   wave_height?: string | number | null;
@@ -22,11 +24,6 @@ interface ForecastNumbers {
   wave_direction?: string | null;
   wind_speed?: string | number | null;
   wind_direction?: string | null;
-}
-
-function numberOf(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function notificationBeachName(beach: { name: string; short_name?: string | null }): string {
@@ -180,5 +177,10 @@ export function comparisonLine(winner: ComparedBeach, home: ComparedBeach & { na
   if (height >= BIGGER_BY_FT) return `Bigger than ${home.name} today`;
   if (period >= LONGER_PERIOD_BY_S) return `Longer-period swell than ${home.name} today`;
   if (wind >= LESS_WIND_BY_MPH) return `Less wind than ${home.name} today`;
-  return `Rated higher than ${home.name} today`;
+  return `${UNNAMED_COMPARISON} ${home.name} today`;
+}
+
+/** True when the line names why the winner beat home (size, period or wind), not only that it did. */
+export function comparisonNamesReason(line: string): boolean {
+  return !line.startsWith(UNNAMED_COMPARISON);
 }

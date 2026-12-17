@@ -43,6 +43,20 @@ describe("useBeachSearch", () => {
   });
 
   describe("search functionality", () => {
+    it("includes nearby localities and keeps the two Samoa results separate", async () => {
+      const names = ["North Jetty (Samoa Dunes Surf Area)", "Samoa Beach – Power Poles", "Mad River Beach", "Venice North Jetty"];
+      mockGetBeaches.mockResolvedValueOnce({
+        success: true,
+        data: names.map((name, i) => ({ ...mockBeaches[i], name, city: ["Samoa", "Samoa Peninsula", "Arcata", "Nokomis"][i] })),
+      });
+      const { result } = renderHook(() => useBeachSearch());
+      await act(async () => { await result.current.loadBeaches(); });
+      for (const [query, indexes] of [["Eureka", [0, 1, 2]], ["Samoa", [0, 1]], ["North Jetty", [0, 3]], ["North Jetty Eureka", [0]]] as const) {
+        act(() => result.current.setSearchQuery(query));
+        expect(result.current.filteredBeaches.map((beach) => beach.name).sort()).toEqual(indexes.map((i) => names[i]).sort());
+      }
+    });
+
     it("should filter beaches by name", async () => {
       const { result } = renderHook(() => useBeachSearch());
 
@@ -1005,56 +1019,34 @@ describe("useBeachSearch", () => {
       });
     });
 
-    it("should rank exact name match above cross-field matches", async () => {
+    // #889: the map uses the shared matcher, so a typed name no longer matches words split
+    // across a name and a city (7th Street Beach in Ocean City for "ocean beach").
+    const search = async (query: string): Promise<string[]> => {
       const { result } = renderHook(() => useBeachSearch());
-
       await act(async () => {
         await result.current.loadBeaches();
       });
-
       act(() => {
-        result.current.setSearchQuery("ocean beach");
+        result.current.setSearchQuery(query);
       });
+      return result.current.filteredBeaches.map((b: any) => b.name);
+    };
 
-      const names = result.current.filteredBeaches.map((b: any) => b.name);
-      // Ocean Beach (exact name match) must be first
-      expect(names[0]).toBe("Ocean Beach");
-      // Cross-field matches (ocean in city, beach in name) should rank last
-      expect(names).toContain("7th Street Beach");
-      expect(names.indexOf("Ocean Beach")).toBeLessThan(names.indexOf("7th Street Beach"));
+    it("gives the exact name only, as native and the search API do", async () => {
+      expect(await search("ocean beach")).toEqual(["Ocean Beach"]);
     });
 
-    it("should rank all-tokens-in-name above tokens split across name and city", async () => {
-      const { result } = renderHook(() => useBeachSearch());
-
-      await act(async () => {
-        await result.current.loadBeaches();
-      });
-
-      act(() => {
-        result.current.setSearchQuery("ocean beach");
-      });
-
-      const names = result.current.filteredBeaches.map((b: any) => b.name);
-      // Ocean Park Beach has both "ocean" and "beach" in its name
-      expect(names.indexOf("Ocean Park Beach")).toBeLessThan(names.indexOf("7th Street Beach"));
+    it("ranks name matches before town matches, shorter names first", async () => {
+      expect(await search("ocean")).toEqual([
+        "Ocean Beach",
+        "Ocean Park Beach",
+        "Waverly Beach",
+        "7th Street Beach",
+      ]);
     });
 
-    it("should still return all matching beaches (no results dropped)", async () => {
-      const { result } = renderHook(() => useBeachSearch());
-
-      await act(async () => {
-        await result.current.loadBeaches();
-      });
-
-      act(() => {
-        result.current.setSearchQuery("ocean beach");
-      });
-
-      // All 3 match: Ocean Beach, Ocean Park Beach, 7th Street Beach
-      // Waverly Beach doesn't have "ocean" in name, only in city, and doesn't have "beach" wait —
-      // Waverly Beach + Ocean City NJ → hay = "waverly beach ocean city nj" → has "ocean" and "beach" → matches
-      expect(result.current.filteredBeaches).toHaveLength(4);
+    it("lists every break in a town for a town search", async () => {
+      expect(await search("Ocean City, NJ")).toEqual(["Waverly Beach", "7th Street Beach"]);
     });
   });
 

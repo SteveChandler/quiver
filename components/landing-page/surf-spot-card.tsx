@@ -8,8 +8,7 @@ import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { Bookmark, Star, Waves } from "lucide-react";
 import { getBlurPlaceholder } from "@/lib/constants/blur-placeholders";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
-import { getScoreColorClasses } from "@/lib/utils/score-color-utils";
-import { formatWaveHeightRange as formatWaveHeight } from "@/lib/formatters/surf-data";
+import { getScoreLabelColorClasses, type ScoreLabel } from "@/lib/utils/score-color-utils";
 
 interface SurfSpotCardProps {
   id: string;
@@ -23,8 +22,12 @@ interface SurfSpotCardProps {
   averageRating?: number | null;
   reviewCount?: number | null;
   skillLevel?: string | null;
-  score?: number | null;
-  waveHeight?: string | number | null;
+  /** The linked beach page's call word. */
+  callLabel?: ScoreLabel | null;
+  /** The linked beach page's headline height, printed as given, e.g. "3-4 ft". */
+  waveHeight?: string | null;
+  /** True when the linked page shows tomorrow's call. */
+  isTomorrow?: boolean;
   swellHeight?: string;
   swellDirection?: string;
   windSpeed?: string;
@@ -81,8 +84,9 @@ export function SurfSpotCard({
   averageRating,
   reviewCount,
   skillLevel,
-  score,
+  callLabel,
   waveHeight,
+  isTomorrow = false,
   delay = 0,
 }: SurfSpotCardProps) {
   // Track image load errors to show fallback
@@ -121,12 +125,13 @@ export function SurfSpotCard({
         <div className="bg-[#1E2558] rounded-2xl overflow-hidden shadow-none hover:shadow-xl hover:shadow-black/20 hover:-translate-y-1 transition-[box-shadow,transform] duration-200 h-full flex flex-col glow-hover-cyan">
           {/* Image Section */}
           <div className="relative h-48 md:h-56 bg-[#171E45] overflow-hidden rounded-t-2xl">
-            {/* Score badge - circular, top-left corner of image */}
-            {typeof score === "number" && score > 0 && (
+            {/* The linked page's call word, top-left corner of image */}
+            {callLabel && (
               <div
-                className={`absolute top-3 left-3 z-10 inline-flex items-center justify-center h-10 w-10 rounded-[14px_7px_16px_7px] text-sm font-mono font-bold text-white shadow-[0_3px_0_rgba(0,0,0,0.35)] ${getScoreColorClasses(score).bg}`}
+                data-testid="nearby-spot-call"
+                className={`absolute top-3 left-3 z-10 inline-flex items-center justify-center h-8 px-2.5 rounded-[14px_7px_16px_7px] text-xs font-mono font-bold text-white shadow-[0_3px_0_rgba(0,0,0,0.35)] ${getScoreLabelColorClasses(callLabel).bg}`}
               >
-                {score}
+                {callLabel}
               </div>
             )}
 
@@ -181,22 +186,23 @@ export function SurfSpotCard({
 
             {/* Meta row */}
             <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-sm text-white/60">
-              {/* Wave height */}
-              {(() => {
-                const numericHeight = typeof waveHeight === "string" ? parseFloat(waveHeight) : waveHeight;
-                if (numericHeight == null || !Number.isFinite(numericHeight) || numericHeight <= 0) return null;
-                return (
-                  <>
-                    <span className="flex items-center gap-0.5">
-                      <Waves className="h-3.5 w-3.5 text-cyan-400" />
-                      <span className="font-medium text-white/80">
-                        {formatWaveHeight(numericHeight)}
-                      </span>
+              {/* Wave height, as the linked page prints it */}
+              {waveHeight && (
+                <>
+                  <span className="flex items-center gap-0.5">
+                    <Waves className="h-3.5 w-3.5 text-cyan-400" />
+                    <span data-testid="nearby-spot-height" className="font-medium text-white/80">
+                      {waveHeight}
                     </span>
-                    <span className="text-white/20">·</span>
-                  </>
-                );
-              })()}
+                    {isTomorrow && (
+                      <span data-testid="nearby-spot-tomorrow" className="text-white/60">
+                        &nbsp;tomorrow
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-white/20">·</span>
+                </>
+              )}
               {/* Rating */}
               <div className="flex items-center gap-0.5">
                 <Star

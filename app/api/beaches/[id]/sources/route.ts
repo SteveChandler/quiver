@@ -1,5 +1,6 @@
 import { RETIRED_CAMERA_BEACH_IDS } from "@/lib/media/retired-camera-beaches";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { reviewedCameraSource } from "@/lib/media/reviewed-cam-sources";
 import { NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -88,17 +89,11 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       return handleApiError(error, "Failed to fetch beach sources");
     }
 
-    let cameraUrl: string | null = (data as any)?.camera_url || null;
-    let cameraThumbnailUrl: string | null = (data as any)?.thumbnail_url || null;
+    const reviewed = reviewedCameraSource(beachId, data);
+    let cameraUrl = reviewed.cameraUrl;
+    let cameraThumbnailUrl = reviewed.thumbnailUrl;
     const webCamUnavailable = isWebCamPlaybackUnverified(cameraUrl);
-
-    const blockedCamera = isBlockedCameraUrl(cameraUrl);
-    if (blockedCamera) {
-      cameraUrl = null;
-      cameraThumbnailUrl = null;
-    } else if (isBlockedCameraUrl(cameraThumbnailUrl)) {
-      cameraThumbnailUrl = null;
-    }
+    const unavailable = Boolean(data?.camera_url && !cameraUrl);
 
     // Cached per camera URL and shared with the cam directory, so both read one answer.
     const preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
@@ -170,7 +165,7 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       cam_kind: camIntent.kind,
       cam_embed: toNativeCamEmbed(camIntent),
       ...(webCamUnavailable ? { web_cam_unavailable: true } : {}),
-      ...(blockedCamera || (!cameraUrl && RETIRED_CAMERA_BEACH_IDS.has(beachId))
+      ...(unavailable || preflight?.youtube === "offline" || (!cameraUrl && RETIRED_CAMERA_BEACH_IDS.has(beachId))
         ? { cam_unavailable: true } : {}),
     };
 

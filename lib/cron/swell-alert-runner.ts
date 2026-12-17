@@ -697,7 +697,7 @@ export function firstSightingHazardFrom(
   return null;
 }
 
-async function loadFirstSightingHazard(
+export async function loadFirstSightingHazard(
   client: SupabaseClient,
   beachId: string,
   timezone: string,
