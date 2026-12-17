@@ -1238,7 +1238,8 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
       id: "00000000-0000-0000-0000-0000000000c2",
       rule_id: "00000000-0000-0000-0000-0000000000a2",
       beach_id: "00000000-0000-0000-0000-0000000000b2",
-      best_score: 0.35,
+      // A maybe verdict: a no verdict (under 0.40) is withheld as "Not ideal".
+      best_score: 0.5,
       alert_rules: {
         name: "Lower score rule",
         notify_email: true,
@@ -3144,6 +3145,118 @@ describe("condition-alert-deliver — email follows the payload's canonical sele
       },
     });
     expectEmailRejected("beach_skill_exceeds_user");
+  });
+});
+
+describe("condition-alert-deliver — no alert labelled Not ideal", () => {
+  const WEAK_QUEUE_ID = QUEUE_1;
+  const BEGINNER_QUEUE_ID = "00000000-0000-0000-0000-0000000000c4";
+  const GO_QUEUE_ID = "00000000-0000-0000-0000-0000000000c3";
+
+  // The user-level decision selects the go beach, so step 4 consumes nothing.
+  // The weak beach's own payload decision is then a no verdict with a selection.
+  function seedWeakAndGoBeaches(): void {
+    // A known size and period put the quality word in the email subject.
+    seedQueueRow({
+      best_score: 0.35,
+      conditions_snapshot: { wave_height: 2, swell_1_period: 11, forecast_id: "enhanced-forecast-weak" },
+    });
+    seedQueueRow({
+      id: GO_QUEUE_ID,
+      rule_id: "00000000-0000-0000-0000-0000000000a3",
+      beach_id: BEACH_2,
+      window_start: "2026-04-26T15:00:00Z",
+      window_end: "2026-04-26T18:00:00Z",
+      best_hour: "2026-04-26T16:00:00Z",
+      best_score: 0.8,
+      conditions_snapshot: { wave_height: 3, forecast_id: "enhanced-forecast-go" },
+      beaches: { name: "Mellow Cove", timezone: "America/Los_Angeles", skill_level: "beginner" },
+    });
+    seedProfile();
+  }
+
+  function sentTexts(): string[] {
+    return [
+      ...mockEnqueueNotification.mock.calls.map(([args]) => String(args.payload.title)),
+      ...mockEmailsSend.mock.calls.map(([args]) => String(args.subject)),
+    ];
+  }
+
+  it("withholds the push and email that would say Not ideal and still sends the go beach", async () => {
+    seedWeakAndGoBeaches();
+
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(sentTexts().filter((text) => /not ideal/i.test(text))).toEqual([]);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueNotification.mock.calls[0][0].entityId).toBe(BEACH_2);
+    expect(mockEmailsSend).toHaveBeenCalledTimes(1);
+    for (const channel of ["email", "push"]) {
+      expect(store.attemptInserts).toContainEqual(expect.objectContaining({
+        queue_id: WEAK_QUEUE_ID,
+        channel,
+        status: "skipped_disabled",
+        skip_reason: "canonical_decision:verdict_no",
+      }));
+    }
+    expect(store.attemptInserts).not.toContainEqual(expect.objectContaining({
+      queue_id: WEAK_QUEUE_ID, status: "sent",
+    }));
+    expect(store.queueUpdates).toEqual(expect.arrayContaining([
+      { ids: [WEAK_QUEUE_ID], sent: true },
+      { ids: [GO_QUEUE_ID], sent: true },
+    ]));
+    expect(body.queue_marked_by_reason).toMatchObject({
+      "canonical_decision:verdict_no": 1,
+      delivered: 1,
+    });
+    expectQueueReasonTotals(body);
+  });
+
+  it("sends only the beginner window at a no-verdict beach and withholds the other rule", async () => {
+    seedWeakAndGoBeaches();
+    seedQueueRow({
+      id: BEGINNER_QUEUE_ID,
+      rule_id: "00000000-0000-0000-0000-0000000000a4",
+      best_score: 0.35,
+      conditions_snapshot: {
+        wave_height: 1,
+        forecast_id: "enhanced-forecast-beginner",
+        beginner_window_reason: "Small approachable surf",
+      },
+    });
+
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(sentTexts().filter((text) => /not ideal/i.test(text))).toEqual([]);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(2);
+    const weakPush = mockEnqueueNotification.mock.calls
+      .map(([args]) => args)
+      .find((args) => args.payload.configured_beach_id === BEACH_1);
+    expect(weakPush.payload).toMatchObject({
+      title: expect.stringContaining("Beginner friendly"),
+      queue_items: [{ queue_id: BEGINNER_QUEUE_ID, rule_id: "00000000-0000-0000-0000-0000000000a4" }],
+    });
+    for (const channel of ["email", "push"]) {
+      expect(store.attemptInserts).toContainEqual(expect.objectContaining({
+        queue_id: WEAK_QUEUE_ID,
+        channel,
+        status: "skipped_disabled",
+        skip_reason: "canonical_decision:verdict_no",
+      }));
+    }
+    expect(store.attemptInserts).toContainEqual(expect.objectContaining({
+      queue_id: BEGINNER_QUEUE_ID, channel: "email", status: "sent",
+    }));
+    expect(body.queue_marked_by_reason).toMatchObject({
+      "canonical_decision:verdict_no": 1,
+      delivered: 2,
+    });
+    expectQueueReasonTotals(body);
   });
 });
 
