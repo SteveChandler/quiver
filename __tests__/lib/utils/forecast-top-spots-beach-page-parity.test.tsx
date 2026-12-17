@@ -176,7 +176,9 @@ const mockSelectBestWindow = jest.fn(({ beach }: { beach: Beach }) => ({
   score: beach.id === POINT_ID ? 60 : 75,
   waveHeight: beach.id === POINT_ID ? "5.1 ft" : "3 ft",
 }));
+// Keep the real scorers: the headline display reads the current run with them.
 jest.mock("@/lib/services/discovery/window-selector", () => ({
+  ...jest.requireActual("@/lib/services/discovery/window-selector"),
   selectBestWindow: (...args: [{ beach: Beach }]) => mockSelectBestWindow(...args),
 }));
 

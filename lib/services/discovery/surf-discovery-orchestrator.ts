@@ -66,8 +66,6 @@ import { normalizeBoardClass, type BoardClass } from '@/lib/domains/rideability'
 import { formatWaveHeightRangeString } from '@/lib/utils/wave-formatters';
 import { getTimezoneFromCoords } from '@/lib/utils/timezone-utils.server';
 import { isFutureDayInTimezone } from '@/lib/utils/condition-tier-utils';
-import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
-import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import { resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import { parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import { angleDifference, resolveOffshoreDeg } from '@/lib/domains/shared';
@@ -143,8 +141,8 @@ import type { ScoringEngine } from '@/lib/domains/scoring';
 import { resolveWavePunchiness } from '@/lib/domains/spot-profile/wave-punchiness';
 import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
-import { withDisplayWindow } from './window-authority';
-import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
+import { createRankedWindowDisplay, withDisplayWindow, withImmediateDisplayWindow } from './window-authority';
+import { resolveImmediateForecast } from './immediate-forecast';
 import { haversineCentralAngle } from '@/lib/utils/geo-utils';
 import { rowToSwellPartition } from '@/lib/domains/conditions/map-forecast';
 import {
@@ -1546,17 +1544,6 @@ async function scoreBeachForDiscovery(args: {
   };
 }
 
-// Immediate discovery anchors the reading to the bucket covering "right now".
-// Keep this separate from daypart window selection so "now" cannot drift into
-// a future best-window scan.
-const IMMEDIATE_FORECAST_BUCKET_MAX_HOURS = 4;
-
-interface ImmediateForecastBucket {
-  forecast: EnhancedForecastEntity;
-  start: Date;
-  end: Date;
-}
-
 interface ImmediateWindowSelection {
   window: PersonalizedForecastWindow | null;
   afterDark: boolean;
@@ -1591,85 +1578,6 @@ function afterDarkAvailabilityFor(
   };
 }
 
-function findImmediateForecastBucket(
-  forecasts: EnhancedForecastEntity[],
-  beachTz: string,
-  now: Date,
-  scoreForecast: (forecast: EnhancedForecastEntity) => number,
-): ImmediateForecastBucket | null {
-  const sortedForecasts = forecasts
-    .map((forecast) => ({
-      forecast,
-      forecastTime: resolveForecastTime(forecast, beachTz),
-    }))
-    .filter(({ forecastTime }) => Number.isFinite(forecastTime.getTime()))
-    .sort((a, b) => a.forecastTime.getTime() - b.forecastTime.getTime());
-
-  let activeBucket: ImmediateForecastBucket | null = null;
-  let activeIndex = -1;
-  const nowMs = now.getTime();
-
-  for (let index = 0; index < sortedForecasts.length; index++) {
-    const current = sortedForecasts[index];
-    const next = sortedForecasts[index + 1];
-    const fallbackEnd = new Date(
-      current.forecastTime.getTime() + IMMEDIATE_FORECAST_BUCKET_MAX_HOURS * 60 * 60 * 1000
-    );
-    const gapHours = next
-      ? (next.forecastTime.getTime() - current.forecastTime.getTime()) / (60 * 60 * 1000)
-      : null;
-    const bucketEnd =
-      next && gapHours !== null && gapHours > 0 && gapHours <= IMMEDIATE_FORECAST_BUCKET_MAX_HOURS
-        ? next.forecastTime
-        : fallbackEnd;
-
-    if (current.forecastTime.getTime() <= nowMs && bucketEnd.getTime() > nowMs) {
-      activeIndex = index;
-      activeBucket = {
-        forecast: current.forecast,
-        start: current.forecastTime,
-        end: bucketEnd,
-      };
-    }
-  }
-
-  if (!activeBucket) return null;
-  const hasConditions = (forecast: EnhancedForecastEntity): boolean => [
-    forecast.wave_height,
-    forecast.wind_speed,
-    forecast.swell_1_period ?? forecast.wave_period,
-  ].every((value) => value != null && Number.isFinite(parseFloat(String(value))));
-  if (!hasConditions(activeBucket.forecast)) return activeBucket;
-  const currentScore = scoreForecast(activeBucket.forecast);
-  if (!Number.isFinite(currentScore)) return activeBucket;
-  // Raw score bands, not the display label: turning EPIC off must not stretch a window.
-  const threshold = [
-    SCORE_THRESHOLDS.EPIC,
-    SCORE_THRESHOLDS.GOOD,
-    SCORE_THRESHOLDS.FAIR,
-    SCORE_THRESHOLDS.RIDEABLE,
-  ].find((floor) => currentScore >= floor) ?? 0;
-  if (threshold === 0) return activeBucket;
-
-  // The next timestamp bounds a data bucket, not necessarily the surf window.
-  // Keep the current reading; only extend through supported, contiguous ratings.
-  for (let index = activeIndex + 1; index < sortedForecasts.length; index++) {
-    const previous = sortedForecasts[index - 1];
-    const next = sortedForecasts[index];
-    const gapHours = (next.forecastTime.getTime() - previous.forecastTime.getTime()) / 3_600_000;
-    if (gapHours <= 0) continue;
-    if (gapHours > IMMEDIATE_FORECAST_BUCKET_MAX_HOURS) break;
-    if (getLocalDateStr(next.forecastTime, beachTz) !== getLocalDateStr(now, beachTz)) break;
-
-    activeBucket.end = next.forecastTime;
-    if (!hasConditions(next.forecast)) break;
-    const nextScore = scoreForecast(next.forecast);
-    if (!Number.isFinite(nextScore) || nextScore < threshold) break;
-  }
-
-  return activeBucket;
-}
-
 function selectImmediateWindow(
   allForecasts: EnhancedForecastEntity[],
   beach: Beach,
@@ -1689,29 +1597,9 @@ function selectImmediateWindow(
     beachTz,
     sunTimes,
   );
-  // NOW reads the row every "now" surface reads: the one nearest the start of
-  // the current hour. A FALLBACK row there is not scored, and no older row
-  // stands in for it.
-  const currentHourRow = rowRule === 'current-hour'
-    ? currentHourForecastRow(allForecasts, now)
-    : null;
-  if (rowRule === 'current-hour' && (!currentHourRow || isFallbackForecastRow(currentHourRow))) {
-    return { window: null, afterDark: currentlyDark };
-  }
-  // FALLBACK rows carry no model wave data, so they are never "right now".
-  const forecasts = allForecasts.filter((forecast) => !isFallbackForecastRow(forecast));
-  if (forecasts.length === 0) return { window: null, afterDark: currentlyDark };
-
-  const scoreForecast = (forecast: EnhancedForecastEntity): number =>
-    scoreWindowConditionScore(
-      forecast,
-      beach,
-      boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
-      null,
-      boardClasses,
-    );
-  const bucketAt = currentHourRow ? resolveForecastTime(currentHourRow, beachTz) : now;
-  const bucket = findImmediateForecastBucket(forecasts, beachTz, bucketAt, scoreForecast);
+  const bucket = resolveImmediateForecast(
+    { forecasts: allForecasts, beach, userSkillLevel, boardClasses }, beachTz, now, rowRule,
+  );
   if (!bucket) return { window: null, afterDark: currentlyDark };
   // A row that starts later in the hour still opens the window at now.
   if (bucket.start.getTime() > now.getTime()) bucket.start = now;
@@ -1736,45 +1624,10 @@ function selectImmediateWindow(
     confidence: bucket.forecast.confidence_score || 50,
     timezone: beachTz,
     usedTideBoundaries: false,
-    score: scoreForecast(bucket.forecast),
+    score: bucket.score,
     peakTime: now,
     sourceForecast: bucket.forecast,
   }, afterDark: currentlyDark };
-}
-
-/**
- * The window a NOW display band is drawn from. A NOW window peaks at the
- * request instant, so a band centred on it ends 75 minutes after "now" and the
- * countdown never runs. The scoped call anchors on the row the client's current
- * hour maps to; reading that same row makes the two surfaces present the same
- * band, whose end holds still for as long as the row stays current.
- */
-function immediateDisplaySource(
-  immediate: PersonalizedForecastWindow,
-  forecasts: EnhancedForecastEntity[],
-  beach: Beach,
-  beachTz: string,
-  sunTimesCache: Map<string, { sunrises: Date[]; sunsets: Date[] }>,
-  now: Date,
-  userSkillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
-): PersonalizedForecastWindow {
-  const anchorStart = currentHourRowStart(
-    forecasts.map((forecast) => resolveForecastTime(forecast, beachTz)),
-    now,
-  );
-  if (!anchorStart) return immediate;
-  if (anchorStart.getTime() === immediate.start.getTime()) {
-    return { ...immediate, peakTime: anchorStart };
-  }
-  return selectImmediateWindow(
-    forecasts,
-    beach,
-    sunTimesCache,
-    anchorStart,
-    userSkillLevel,
-    boardClasses,
-  ).window ?? immediate;
 }
 
 // ============================================================================
@@ -2101,6 +1954,7 @@ async function discoverSurfSpotsInner(
     userPrefsPromise,
     tideSeriesPromise,
   ]);
+  const storedForecastsByBeach = bridgeHourly ? new Map(forecastsByBeachId) : null;
   if (bridgeHourly) {
     beachForecasts = beachForecasts.map((entry) => {
       const forecasts = bridgeBeachForecastRows(entry.forecasts, {
@@ -2170,18 +2024,19 @@ async function discoverSurfSpotsInner(
       ? resolveForecastTime(scopedForecast, beachTz)
       : null;
     const scopedForecasts = scopedForecast ? [scopedForecast] : [];
+    const currentRowStart = forecastAt
+      ? currentHourRowStart(forecasts.map((forecast) => resolveForecastTime(forecast, beachTz)), now)
+      : null;
     const lightInterval = scopedLightInterval(
       forecastAt,
       scopedForecast && scopedStart
         ? { start: scopedStart, end: getForecastRowEnd(scopedForecast, forecasts, beachTz) }
         : null,
       now,
-      forecastAt
-        ? currentHourRowStart(forecasts.map((forecast) => resolveForecastTime(forecast, beachTz)), now)
-        : null,
+      currentRowStart,
     );
     lightIntervalByBeach.set(beach.id, lightInterval);
-    const selectionNow = forecastAt ? new Date(forecastAt) : new Date();
+    const selectionNow = forecastAt ? new Date(forecastAt) : now;
     const todayStr = getLocalDateStr(selectionNow, beachTz);
     const todayForecasts = forecasts.filter(f =>
       getLocalDateStr(new Date(f.forecast_at), beachTz) === todayStr
@@ -2224,7 +2079,6 @@ async function discoverSurfSpotsInner(
       (hoursUntilSunset !== null && hoursUntilSunset < MIN_SESSION_HOURS) ||
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
-    const displaySources = new Map<PersonalizedForecastWindow, PersonalizedForecastWindow>();
     let selectedWindows =
       forecastAt
         ? (() => {
@@ -2255,18 +2109,6 @@ async function discoverSurfSpotsInner(
                   beachTz,
                   nowForFallback,
                   beachSunTimes,
-                ));
-              }
-              if (immediate.window) {
-                displaySources.set(immediate.window, immediateDisplaySource(
-                  immediate.window,
-                  forecasts,
-                  beach,
-                  beachTz,
-                  sunTimesCache,
-                  nowForFallback,
-                  scoringSkill,
-                  boardClasses,
                 ));
               }
               return immediate.window ? [immediate.window] : [];
@@ -2313,12 +2155,26 @@ async function discoverSurfSpotsInner(
       }
     }
 
-    // Immediate (now and scoped) windows carry raw bucket bounds that ignore
-    // light, so their display bounds are what keeps an end from running past
-    // last light. Raw start/end stay untouched for the NOW open-window checks.
-    selectedWindows = selectedWindows.map((window) =>
-      withDisplayWindow(window, sunTimesCache.get(beach.id), displaySources.get(window)),
-    );
+    const displayContext = {
+      forecasts, storedForecasts: storedForecastsByBeach?.get(beach.id),
+      now, beach, userSkillLevel: scoringSkill, boardClasses,
+    };
+    if (forecastAt) {
+      const isCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
+      selectedWindows = selectedWindows.map((window) => isCurrent
+        ? withImmediateDisplayWindow(window, beachSunTimes, window, displayContext)
+        : withDisplayWindow(window, beachSunTimes));
+    } else if (discoveryMode === 'now') {
+      selectedWindows = selectedWindows.map((window) => {
+        // The selected row can start after the request. Anchor its display to the row,
+        // while the raw interval and request-time peak still describe NOW.
+        const anchor = window.sourceForecast ? resolveForecastTime(window.sourceForecast, beachTz) : window.start;
+        const source = { ...window, start: anchor, peakTime: anchor };
+        return withImmediateDisplayWindow(window, beachSunTimes, source, displayContext);
+      });
+    } else {
+      selectedWindows = selectedWindows.map(createRankedWindowDisplay({ ...displayContext, sunTimesCache }, beachTz));
+    }
 
     if (forecastAt && lightMetadataForInterval(lightInterval, beachTz, beachSunTimes).isDark) {
       considerAfterDark(afterDarkAvailabilityFor(beach, beachTz, lightInterval.start, beachSunTimes));
