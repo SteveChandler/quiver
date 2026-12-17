@@ -1,40 +1,54 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import Image from "next/image";
 
 import type { CamBeachWithRegion } from "@/actions/beach/cam-actions";
 import { isLiveCamBeach } from "@/lib/media/cam-directory";
-import {
-  CAM_CARD_FALLBACK_IMAGE_URL,
-  getDisplayCamThumbnailUrls,
-} from "@/lib/media/cam-thumbnail";
+import { useCamPreviewImage } from "./use-cam-preview-image";
 
 interface CamsHeroContactSheetProps {
   beaches: CamBeachWithRegion[];
   label: string;
 }
 
+function FeaturedPreview({ beach }: { beach: CamBeachWithRegion }) {
+  const preview = useCamPreviewImage(beach);
+  return (
+    <>
+      {preview.url ? (
+        <Image
+          key={preview.url}
+          ref={preview.imageRef}
+          src={preview.url}
+          onError={preview.onError}
+          alt={preview.alt}
+          fill
+          className="object-cover"
+          sizes="(min-width: 1024px) 38vw, 100vw"
+        />
+      ) : (
+        <span className="absolute inset-0 flex items-center justify-center bg-[#F0E5CC] font-mono text-xs font-bold uppercase text-[#11100D]">
+          Preview unavailable
+        </span>
+      )}
+      <figcaption className="absolute bottom-2 left-2 bg-[#FBF6E8] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.24)]">
+        {beach.name}
+        {preview.viewLabel && ` · ${preview.viewLabel}`}
+        {preview.label === "Beach photo" || preview.label === "Camera still" ? ` · ${preview.label}` : ""}
+        {preview.credit && ` · ${preview.credit}`}
+      </figcaption>
+    </>
+  );
+}
+
 export function CamsHeroContactSheet({
   beaches,
   label,
 }: CamsHeroContactSheetProps): ReactElement | null {
-  // Failed image count per beach; each error moves to the next URL in the chain, as CamCard does.
-  const [failedImages, setFailedImages] = useState<Map<string, number>>(() => new Map());
-  const featuredBeaches = beaches.filter(isLiveCamBeach).slice(0, 3).map((beach) => {
-    const imageUrls = getDisplayCamThumbnailUrls(
-      {
-        cameraUrl: beach.camera_url,
-        thumbnailUrl: beach.thumbnail_url,
-        fallbackImageUrl: beach.photo_url,
-      },
-    ).filter((url) => url !== CAM_CARD_FALLBACK_IMAGE_URL);
-
-    return {
-      ...beach,
-      imageUrl: imageUrls[failedImages.get(beach.id) ?? 0] ?? null,
-    };
-  });
+  const featuredBeaches = beaches.filter(
+    (beach) => isLiveCamBeach(beach) && (beach.thumbnail_url || beach.photo_url),
+  ).slice(0, 3);
 
   if (featuredBeaches.length === 0) return null;
 
@@ -55,33 +69,12 @@ export function CamsHeroContactSheet({
                   : "halftone-photo relative aspect-[16/7] overflow-hidden border-2 border-[#11100D] bg-[#0D1020]"
               }
             >
-              {beach.imageUrl ? (
-                <Image
-                  key={beach.imageUrl}
-                  src={beach.imageUrl}
-                  onError={() =>
-                    setFailedImages((current) =>
-                      new Map(current).set(beach.id, (current.get(beach.id) ?? 0) + 1),
-                    )
-                  }
-                  alt={`${beach.name} surf cam preview`}
-                  fill
-                  className="object-cover"
-                  sizes="(min-width: 1024px) 38vw, 100vw"
-                />
-              ) : (
-                <span className="absolute inset-0 flex items-center justify-center bg-[#F0E5CC] font-mono text-xs font-bold uppercase text-[#11100D]">
-                  Preview unavailable
-                </span>
-              )}
-              <figcaption className="absolute bottom-2 left-2 bg-[#FBF6E8] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.24)]">
-                {beach.name}
-              </figcaption>
+              <FeaturedPreview beach={beach} />
             </figure>
           ))}
         </div>
         <p className="mt-3 inline-flex border-2 border-[#11100D] bg-[#F78E42] px-2 py-1 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[#11100D] shadow-[2px_2px_0_rgba(17,16,13,0.22)]">
-          Live cam roll
+          Surf cam roll
         </p>
       </div>
     </aside>

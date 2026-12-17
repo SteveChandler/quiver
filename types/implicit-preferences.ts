@@ -768,6 +768,14 @@ export interface BeachSearchMetadata {
   zero_results: boolean;
   /** Source of the search (e.g., 'header', 'discovery', 'map') */
   source?: string;
+  /** One settled event per search (#888/#889); same properties as native. */
+  search_settled?: boolean;
+  /** True when the surfer picked a result from this search. */
+  picked?: boolean;
+  /** results | suggestion | no_coverage | no_match | error */
+  result_state?: string;
+  /** True when the results came from a tapped "Did you mean". */
+  used_suggestion?: boolean;
 }
 
 /** Metadata for beach_search_result_click events */

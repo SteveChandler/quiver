@@ -1,19 +1,21 @@
 import { cache } from "react";
-import { getNearbyForecastsFromCache } from "@/lib/utils/forecast-service-utils";
+import { readBeachPageHeadline } from "@/lib/services/beach-page-headline-service";
 import { pickPhotoThumbUrl } from "@/lib/utils/image-utils";
-import {
-  parseMaxWaveHeightFt,
-  displayTideBand,
-  pickBestNativeForecastSlot,
-} from "@/lib/scoring/native-condition-score";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { withApprovedPhotos } from "@/lib/supabase/query-builders";
+import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import type { Beach } from "@/types/database";
 
 export interface EnrichedNearbyBeach extends Beach {
   distance?: number;
-  score: number | null;
-  waveHeight: number | null;
+  /** The linked beach page's general call word; null when the page shows none. */
+  callLabel: ScoreLabel | null;
+  /** The linked beach page's headline height, e.g. "3-4 ft". */
+  waveHeight: string | null;
+  /** True when the linked page shows tomorrow's call. */
+  isTomorrow: boolean;
+  /** The linked page's general call score; the click event reports it, no card shows it. */
+  pageScore: number | null;
   photoUrl: string | null;
 }
 
@@ -62,10 +64,11 @@ const getCachedBeachPhotos = cache(
 );
 
 /**
- * Enrich nearby beaches with live forecast conditions and photos.
+ * Enrich nearby beaches with each linked beach page's headline and a photo.
  *
- * Uses the same batch forecast pattern as /api/beaches/featured/route.ts
- * and fetches the most recent approved photo per beach from beach_photos.
+ * The call word, height and "tomorrow" come from the page's own headline
+ * (`selectBeachPageHeadline`), so a card never contradicts the page it links
+ * to. A beach whose page read fails or has no headline shows neither.
  */
 export async function enrichBeachesWithConditions(
   beaches: Beach[]
@@ -74,31 +77,20 @@ export async function enrichBeachesWithConditions(
 
   const beachIds = beaches.map((b) => b.id);
 
-  const forecastMap = await getNearbyForecastsFromCache(beachIds);
-
   // Batch fetch photos using cached fetcher to deduplicate within the same SSR render
-  const photoMap = await getCachedBeachPhotos(beachIds);
+  const [headlines, photoMap] = await Promise.all([
+    Promise.all(beachIds.map((beachId) => readBeachPageHeadline(beachId))),
+    getCachedBeachPhotos(beachIds),
+  ]);
 
-  // Enrich each beach
-  return beaches.map((beach) => {
-    const forecastResult = forecastMap.get(beach.id);
-    let score: number | null = null;
-    let waveHeight: number | null = null;
-
-    if (forecastResult?.forecasts?.length) {
-      const forecasts = forecastResult.forecasts;
-      const best = pickBestNativeForecastSlot(forecasts, undefined, {
-        beachTz: beach.timezone ?? undefined,
-        tideBand: displayTideBand(beach),
-      });
-      score = best && best.score > 0 ? best.score : null;
-      waveHeight = best ? parseMaxWaveHeightFt(best.forecast.wave_height) || null : null;
-    }
-
+  return beaches.map((beach, index) => {
+    const headline = headlines[index];
     return {
       ...beach,
-      score,
-      waveHeight,
+      callLabel: headline?.callLabel ?? null,
+      waveHeight: headline?.waveHeight ?? null,
+      isTomorrow: headline?.isTomorrow ?? false,
+      pageScore: headline?.pageScore ?? null,
       photoUrl: photoMap.get(beach.id) || null,
     };
   });

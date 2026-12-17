@@ -15,6 +15,10 @@ import {
 } from "@/lib/recommendations/major-event-hold/control";
 import { deterministicUuidV8 } from "@/lib/recommendations/major-event-hold/identity";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import {
+  jsonPlainNoStore,
+  withPlainNoStore,
+} from "@/lib/middleware/api-wrappers/cache-wrappers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,22 +32,6 @@ function requestId(request: NextRequest): string {
   return supplied && UUID_PATTERN.test(supplied)
     ? supplied.toLowerCase()
     : crypto.randomUUID();
-}
-
-function jsonNoStore(body: unknown, init: ResponseInit = {}): NextResponse {
-  const headers = new Headers(init.headers);
-  headers.set("Cache-Control", "no-store");
-  return NextResponse.json(body, { ...init, headers });
-}
-
-function withNoStore(
-  handler: ReturnType<typeof withAdminAuth>,
-): ReturnType<typeof withAdminAuth> {
-  return async (request, context) => {
-    const response = await handler(request, context);
-    response.headers.set("Cache-Control", "no-store");
-    return response;
-  };
 }
 
 interface SafeLogContext {
@@ -102,17 +90,17 @@ function errorResponse(
     reasonCode: context.reasonCode,
     outcome: controlError.code,
   });
-  return jsonNoStore(
+  return jsonPlainNoStore(
     {
       success: false,
       error: { code: controlError.code },
       requestId: traceId,
     },
-    { status: controlError.status },
+    controlError.status,
   );
 }
 
-const handleGet = withNoStore(
+const handleGet = withPlainNoStore(
   withAdminAuth(
     async (request: NextRequest, { supabase }) => {
       const traceId = requestId(request);
@@ -120,7 +108,7 @@ const handleGet = withNoStore(
         const holds = await listAdminHoldViews({
           store: createSupabaseManualHoldStore(supabase),
         });
-        return jsonNoStore({
+        return jsonPlainNoStore({
           success: true,
           data: { holds },
           requestId: traceId,
@@ -133,7 +121,7 @@ const handleGet = withNoStore(
   ),
 );
 
-export const POST = withNoStore(
+export const POST = withPlainNoStore(
   withAdminAuth(
     async (request: NextRequest, { user, supabase }) => {
       const traceId = requestId(request);
@@ -166,7 +154,7 @@ export const POST = withNoStore(
           reasonCode: result.hold.reasonCode,
           outcome: result.outcome,
         });
-        return jsonNoStore({
+        return jsonPlainNoStore({
           success: true,
           data: publicResult,
           requestId: traceId,

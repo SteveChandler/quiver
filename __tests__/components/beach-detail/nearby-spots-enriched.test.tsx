@@ -8,9 +8,10 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import type { EnrichedNearbyBeach } from "@/lib/utils/nearby-beach-enrichment";
+import { trackNearbyBeachClick } from "@/lib/analytics/engagement-tracking";
 
 // Mock next/image
 jest.mock("next/image", () => ({
@@ -92,8 +93,10 @@ function createMockEnrichedBeach(
     center_lat: 32.8,
     center_lng: -117.2,
     created_at: "2024-01-01T00:00:00Z",
-    score: 7.5,
-    waveHeight: 4.2,
+    callLabel: "FAIR",
+    waveHeight: "4-5 ft",
+    isTomorrow: false,
+    pageScore: 61,
     photoUrl: null,
     ...overrides,
   } as EnrichedNearbyBeach;
@@ -187,6 +190,87 @@ describe("NearbyBeachesEnriched", () => {
         screen.getAllByText("Beginner-Intermediate").length
       ).toBeGreaterThan(0);
       expect(screen.queryByText("All levels")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("linked page headline", () => {
+    it("shows the page's call word in its call colour and the page height, with no number", () => {
+      const beaches = [
+        createMockEnrichedBeach({ id: "b1", name: "Pipeline", callLabel: "RIDEABLE", waveHeight: "14-15 ft", pageScore: 47 }),
+      ];
+      render(<NearbyBeachesEnriched {...defaultProps} beaches={beaches} />);
+
+      const calls = screen.getAllByTestId("nearby-spot-call");
+      expect(calls.map((el) => el.textContent)).toEqual(["RIDEABLE", "RIDEABLE"]);
+      expect(calls[0]).toHaveClass("bg-[#8A5E00]");
+      expect(screen.getAllByTestId("nearby-spot-height").map((el) => el.textContent)).toEqual(["14-15 ft", "14-15 ft"]);
+      expect(screen.queryByText("47")).not.toBeInTheDocument();
+    });
+
+    it("marks tomorrow's call and shows no word when the page has none", () => {
+      const beaches = [
+        createMockEnrichedBeach({ id: "b1", callLabel: null, waveHeight: "1-2ft", isTomorrow: true, pageScore: null }),
+      ];
+      render(<NearbyBeachesEnriched {...defaultProps} beaches={beaches} />);
+
+      expect(screen.queryByTestId("nearby-spot-call")).not.toBeInTheDocument();
+      expect(screen.getAllByTestId("nearby-spot-tomorrow").length).toBe(2);
+    });
+  });
+  describe("card click tracking", () => {
+    const twoBeaches = (): EnrichedNearbyBeach[] => [
+      createMockEnrichedBeach({ id: "b1", name: "Pipeline", slug: "pipeline", pageScore: 47 }),
+      createMockEnrichedBeach({ id: "b2", name: "Sunset", slug: "sunset", pageScore: null }),
+    ];
+
+    function getLayout(container: HTMLElement, selector: string): HTMLElement {
+      const layout = container.querySelector<HTMLElement>(selector);
+      if (!layout) throw new Error(`layout ${selector} not rendered`);
+      return layout;
+    }
+
+    function clickCardLink(layout: HTMLElement, slug: string): void {
+      const link = within(layout)
+        .getAllByRole("link")
+        .find((el) => el.getAttribute("href")?.endsWith(`/${slug}`));
+      if (!link) throw new Error(`no link for ${slug}`);
+      fireEvent.click(link);
+    }
+
+    beforeEach(() => {
+      jest.mocked(trackNearbyBeachClick).mockClear();
+    });
+
+    it("desktop grid reports the linked page's score with the card position", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:grid"), "pipeline");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Pipeline", 1, 47);
+    });
+
+    it("desktop grid reports a score of 0 when the page has no score", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:grid"), "sunset");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Sunset", 2, 0);
+    });
+
+    it("mobile carousel reports the linked page's score with the card position", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:hidden"), "pipeline");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Pipeline", 1, 47);
+    });
+
+    it("mobile carousel reports a score of 0 when the page has no score", () => {
+      const { container } = render(<NearbyBeachesEnriched {...defaultProps} beaches={twoBeaches()} />);
+      clickCardLink(getLayout(container, ".sm\\:hidden"), "sunset");
+
+      expect(trackNearbyBeachClick).toHaveBeenCalledTimes(1);
+      expect(trackNearbyBeachClick).toHaveBeenCalledWith("Sunset", 2, 0);
     });
   });
 });

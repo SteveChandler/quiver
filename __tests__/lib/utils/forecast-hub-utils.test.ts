@@ -21,6 +21,24 @@ jest.mock("@/lib/utils/forecast-service-utils");
 jest.mock("@/lib/utils/beach-url-utils");
 jest.mock("@/lib/utils/regional-forecast-utils");
 jest.mock("@/lib/utils/distance-utils");
+// Top spots read each beach's page headline; these tests set it per beach.
+jest.mock("@/lib/services/spot-surf-report-service", () => ({
+  getSpotSurfReportPublicForSharedCache: jest.fn(async () => ({ report: null, forecastContext: null, isTomorrow: false })),
+}));
+const mockPageHeadlines = new Map<string, { callLabel: string | null; pageScore: number | null; timeLabel?: string | null }>();
+jest.mock("@/lib/utils/beach-page-headline", () => ({
+  ...jest.requireActual("@/lib/utils/beach-page-headline"),
+  selectBeachPageHeadline: jest.fn((_result: unknown, beach: { id: string }) => ({
+    waveHeight: "4-5 ft",
+    timeLabel: "6:00 AM–8:30 AM",
+    callLabel: "FAIR",
+    pageScore: 60,
+    isTomorrow: false,
+    selectedRowTime: "2026-02-10T14:00:00Z",
+    isCurrentConditionsRow: false,
+    ...mockPageHeadlines.get(beach.id),
+  })),
+}));
 jest.mock("@/lib/recommendations/major-event-hold/service", () => ({
   evaluateMajorEventHoldCandidates: jest.fn(async ({ candidates }) =>
     candidates.map((candidate: { candidateId: string } | null) => ({
@@ -98,7 +116,7 @@ jest.mock("@/lib/supabase/query-builders", () => ({
   },
 }));
 
-import { getBeachesFromDb } from "@/lib/services/beach-query-service";
+import { getBeachByIdFromDb, getBeachesFromDb } from "@/lib/services/beach-query-service";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
 import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import {
@@ -285,6 +303,11 @@ describe("forecast-hub-utils", () => {
     jest.clearAllMocks();
     mockPhotoBeachIds = [];
     mockHeldBeachIds.clear();
+    mockPageHeadlines.clear();
+    (getBeachByIdFromDb as jest.Mock).mockImplementation(async (id: string) => ({
+      success: true,
+      data: { id, timezone: "America/Los_Angeles" },
+    }));
 
     // Set up FORECAST_REGIONS mock data
     Object.keys(FORECAST_REGIONS).forEach((key) => {
@@ -760,7 +783,7 @@ describe("forecast-hub-utils", () => {
       expect(result).toEqual([]);
     });
 
-    it("returns beaches sorted by score descending", async () => {
+    it("returns beaches sorted by their beach page call, not the hub score", async () => {
       // Temporarily use only one region to avoid duplicates
       Object.keys(FORECAST_REGIONS).forEach((key) => {
         delete FORECAST_REGIONS[key];
@@ -818,17 +841,43 @@ describe("forecast-hub-utils", () => {
       (getBeachHrefSafe as jest.Mock).mockImplementation(
         ({ slug, city, state }) => `/${state.toLowerCase()}/${city.toLowerCase()}/${slug}`
       );
+      // The pages disagree with the hub scores (85, 75, 65): beach-1 reads GOOD.
+      mockPageHeadlines.set("beach-1", { callLabel: "GOOD", pageScore: 72 });
+      mockPageHeadlines.set("beach-2", { callLabel: "FAIR", pageScore: 66 });
+      mockPageHeadlines.set("beach-3", { callLabel: "GOOD", pageScore: 80 });
 
       const result = await getTopBeachesRightNow();
 
       expect(result).toHaveLength(3);
-      // Should be sorted by score descending: beach-2 (85), beach-3 (75), beach-1 (65)
-      expect(result[0].beachId).toBe("beach-2");
-      expect(result[0].score).toBe(85);
-      expect(result[1].beachId).toBe("beach-3");
-      expect(result[1].score).toBe(75);
-      expect(result[2].beachId).toBe("beach-1");
-      expect(result[2].score).toBe(65);
+      // Best page call first, then the page score.
+      expect(result.map((entry) => [entry.beachId, entry.callLabel])).toEqual([
+        ["beach-3", "GOOD"],
+        ["beach-1", "GOOD"],
+        ["beach-2", "FAIR"],
+      ]);
+    });
+
+    it("drops a beach whose page prints a height with no time", async () => {
+      Object.keys(FORECAST_REGIONS).forEach((key) => {
+        delete FORECAST_REGIONS[key];
+      });
+      FORECAST_REGIONS["test-region-1"] = mockRegion1;
+      (getBeachesFromDb as jest.Mock).mockResolvedValue({ success: true, data: mockBeaches });
+      (getBeachesForRegion as jest.Mock).mockReturnValue(mockBeaches);
+      (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(new Map());
+      (aggregateRegionalForecast as jest.Mock).mockReturnValue(
+        createMockRegionalSummary(mockRegion1, 75, [
+          { beachId: "beach-1", beachName: "Test Beach 1", beachSlug: "test-beach-1", currentScore: 65, currentWaveHeight: 3.5, trend: "steady" as const, bestDay: "Wednesday", bestDayScore: 70 },
+          { beachId: "beach-2", beachName: "Test Beach 2", beachSlug: "test-beach-2", currentScore: 85, currentWaveHeight: 4.5, trend: "steady" as const, bestDay: "Thursday", bestDayScore: 90 },
+        ]),
+      );
+      (getBeachHrefSafe as jest.Mock).mockReturnValue("/test-url");
+      // A held call: the page prints MEH and the report height, with no time.
+      mockPageHeadlines.set("beach-2", { callLabel: "MEH", pageScore: null, timeLabel: null });
+
+      const result = await getTopBeachesRightNow();
+
+      expect(result.map((entry) => entry.beachId)).toEqual(["beach-1"]);
     });
 
     it("respects the limit parameter", async () => {
@@ -921,8 +970,10 @@ describe("forecast-hub-utils", () => {
 
       expect(entry).toHaveProperty("beachId", "beach-1");
       expect(entry).toHaveProperty("beachName", "Test Beach 1");
-      expect(entry).toHaveProperty("score", 75);
-      expect(entry).toHaveProperty("waveHeight", 4.0);
+      expect(entry).toHaveProperty("callLabel", "FAIR");
+      expect(entry).toHaveProperty("waveHeight", "4-5 ft");
+      expect(entry).toHaveProperty("timeLabel", "6:00 AM–8:30 AM");
+      expect(entry).not.toHaveProperty("score");
       expect(entry).toHaveProperty("regionName", "Test Region 1");
       expect(entry).toHaveProperty("href", "/ca/san-diego/test-beach-1");
     });
@@ -1246,6 +1297,81 @@ describe("forecast-hub-utils", () => {
 
       expect(result).toHaveLength(2);
       expect(result.map((b) => b.beachId).sort()).toEqual(["beach-1", "beach-2"]);
+    });
+
+    it("reads and lists a beach that a parent region shares with a sub-region once", async () => {
+      (getBeachesFromDb as jest.Mock).mockResolvedValue({
+        success: true,
+        data: mockBeaches,
+      });
+      (getBeachesForRegion as jest.Mock).mockReturnValue([mockBeaches[0]]);
+      (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(new Map());
+      const shared = {
+        beachId: "beach-1",
+        beachName: "Test Beach 1",
+        beachSlug: "test-beach-1",
+        currentScore: 70,
+        currentWaveHeight: 3.5,
+        trend: "steady" as const,
+        bestDay: "Wednesday",
+        bestDayScore: 75,
+      };
+      (aggregateRegionalForecast as jest.Mock)
+        .mockReset()
+        .mockReturnValueOnce(createMockRegionalSummary(mockRegion1, 70, [shared]))
+        .mockReturnValueOnce(createMockRegionalSummary(mockRegion2, 70, [shared]));
+      (getBeachHrefSafe as jest.Mock).mockReturnValue("/test-url");
+
+      const result = await getTopBeachesRightNow(5);
+
+      expect(result.map((b) => b.beachId)).toEqual(["beach-1"]);
+      expect(getBeachByIdFromDb).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads at most 6 beach pages at a time and still reads and returns every beach", async () => {
+      Object.keys(FORECAST_REGIONS).forEach((key) => {
+        delete FORECAST_REGIONS[key];
+      });
+      FORECAST_REGIONS["test-region-1"] = mockRegion1;
+      (getBeachesFromDb as jest.Mock).mockResolvedValue({ success: true, data: mockBeaches });
+      (getBeachesForRegion as jest.Mock).mockReset().mockReturnValue(mockBeaches);
+      (getBatchFreshForecastsFromCache as jest.Mock).mockResolvedValue(new Map());
+      const ids = Array.from({ length: 13 }, (_, index) => `beach-${index + 1}`);
+      const beachConditions = ids.map((beachId, index) => ({
+        beachId,
+        beachName: `Beach ${index + 1}`,
+        beachSlug: beachId,
+        currentScore: 70,
+        currentWaveHeight: 3.5,
+        trend: "steady" as const,
+        bestDay: "Wednesday",
+        bestDayScore: 75,
+      }));
+      (aggregateRegionalForecast as jest.Mock)
+        .mockReset()
+        .mockReturnValue(createMockRegionalSummary(mockRegion1, 70, beachConditions));
+      (getBeachHrefSafe as jest.Mock).mockReturnValue("/test-url");
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const read: string[] = [];
+      // beforeEach restores the default beach read for later tests.
+      (getBeachByIdFromDb as jest.Mock).mockImplementation(async (id: string) => {
+        read.push(id);
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        // Hold each read past the microtask queue so every read started together overlaps.
+        // jsdom has no setImmediate; a zero timer also waits past the microtasks.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return { success: true, data: { id, timezone: "America/Los_Angeles" } };
+      });
+
+      const result = await getTopBeachesRightNow(20);
+
+      expect(maxInFlight).toBe(6);
+      expect([...read].sort()).toEqual([...ids].sort());
+      expect(result.map((entry) => entry.beachId).sort()).toEqual([...ids].sort());
     });
   });
 

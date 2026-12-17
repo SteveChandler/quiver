@@ -30,6 +30,11 @@ export interface MapRegionVerdict extends MapRegionSet {
   hour: string;
   counts: { worthIt: number; maybe: number; skip: number; noRead: number; held: number };
   beachCount: number;
+  /**
+   * One unheld member beach that shows `best` in the frame behind it, nearest the centre, so the
+   * dive can keep it on screen. Absent when `best` is null or no such beach has a position.
+   */
+  bestBeach?: { lat: number; lon: number };
 }
 
 export interface MapRegionVerdictsResult {
@@ -75,7 +80,7 @@ type ReadForBeaches = (
 ) => Promise<RegionChunkRead>;
 
 // Bump the version when the result's shape changes, so an older cached pass is never served as the new one.
-const REGION_VERDICTS_CACHE_VERSION = "v2-next-light";
+const REGION_VERDICTS_CACHE_VERSION = "v3-best-beach";
 
 export function regionVerdictsCacheKey(hourIso: string): string[] {
   return ["map-region-verdicts", REGION_VERDICTS_CACHE_VERSION, hourIso];
@@ -209,7 +214,7 @@ function bestOverNextLight(
   window: WindowLabels,
   byBeach: ReadonlyMap<string, { start: number; end: number }>,
   beachIds: readonly string[],
-): { best: RegionVerdict; hour: string; labels: BeachLabel[] } | null {
+): { best: RegionVerdict; hour: string; labels: BeachLabel[]; leaderIds: string[] } | null {
   const lit = (beachId: string, timestamp: string): boolean => {
     const span = byBeach.get(beachId);
     const hourMs = Date.parse(timestamp);
@@ -220,11 +225,34 @@ function bestOverNextLight(
   if (!best) return null;
   const index = window.timestamps.findIndex((timestamp, index) =>
     beachIds.some((beachId) => lit(beachId, timestamp) && window.labelsByBeach[beachId]?.[index] === best));
+  const timestamp = window.timestamps[index];
   return {
     best,
-    hour: window.timestamps[index],
+    hour: timestamp,
     labels: beachIds.map((beachId) => window.labelsByBeach[beachId]?.[index] ?? null),
+    // A beach outside its own light shows no verdict on the map at this hour, even with the label.
+    leaderIds: beachIds.filter((beachId) => lit(beachId, timestamp) && window.labelsByBeach[beachId]?.[index] === best),
   };
+}
+
+/** The leader nearest the region centre (least camera movement); ties go to the lower id. */
+function nearestLeader(
+  leaderIds: readonly string[],
+  beachById: ReadonlyMap<string, Beach>,
+  center: { lat: number; lon: number },
+): { lat: number; lon: number } | undefined {
+  let nearest: { id: string; lat: number; lon: number; distance: number } | null = null;
+  for (const id of leaderIds) {
+    const beach = beachById.get(id);
+    const lat = beach?.lat;
+    const lon = beach?.lon;
+    if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const distance = (lat - center.lat) ** 2 + (lon - center.lon) ** 2;
+    if (!nearest || distance < nearest.distance || (distance === nearest.distance && id < nearest.id)) {
+      nearest = { id, lat, lon, distance };
+    }
+  }
+  return nearest ? { lat: nearest.lat, lon: nearest.lon } : undefined;
 }
 
 function framesOf(labels: Record<string, BeachLabel>, hour: Date): RegionChunkRead {
@@ -348,6 +376,7 @@ export async function computeMapRegionVerdicts({
     });
   });
 
+  const beachById = new Map(beaches.map((beach) => [beach.id, beach]));
   const regions = MAP_REGION_SETS.map((set): MapRegionVerdict => {
     const isFailed = failed.has(set.id);
     const nowLabels = labelsBySet.get(set.id) ?? [];
@@ -359,9 +388,15 @@ export async function computeMapRegionVerdicts({
       : null;
     const nextLight = read && spans ? bestOverNextLight(read.window, spans, unheldIdsOf(set.id)) : null;
     const labels = isFailed ? [] : nextLight?.labels ?? nowLabels;
+    const best = bestVerdict(labels);
+    const leaderIds = !best
+      ? []
+      : nextLight?.leaderIds
+        ?? unheldIdsOf(set.id).filter((beachId) => read?.window.labelsByBeach[beachId]?.[0] === best);
+    const bestBeach = nearestLeader(leaderIds, beachById, set.center);
     return {
       ...set,
-      best: bestVerdict(labels),
+      best,
       basis: nextLight ? "next-light" : "now",
       hour: nextLight?.hour ?? hour.toISOString(),
       counts: {
@@ -372,6 +407,7 @@ export async function computeMapRegionVerdicts({
         held: isFailed ? 0 : heldBySet.get(set.id) ?? 0,
       },
       beachCount: sets.get(set.id)?.length ?? 0,
+      ...(bestBeach ? { bestBeach } : {}),
     };
   });
 

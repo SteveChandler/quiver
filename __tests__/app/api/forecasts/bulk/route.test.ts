@@ -173,7 +173,13 @@ jest.mock("@/lib/supabase/api-server-client", () => ({
 
 jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: jest.fn(() => mockSupabaseClient),
-  createSupabaseServiceRoleClient: jest.fn(() => ({ rpc: mockContextRpc })),
+  createSupabaseServiceRoleClient: jest.fn(() => ({
+    rpc: mockContextRpc,
+    // Founding access settings read: no flag row, so the switch is off.
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    }),
+  })),
 }));
 
 jest.mock("@/lib/services/forecast/v5-display-gate", () => ({
@@ -253,6 +259,10 @@ jest.mock("@/lib/services/forecast/today-headline", () => ({
         window: {
           start: new Date(forecast.forecast_at),
           end: new Date(
+            new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
+          ),
+          displayWindowStart: new Date(forecast.forecast_at),
+          displayWindowEnd: new Date(
             new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
           ),
           waveHeight: forecast.wave_height,
@@ -1136,6 +1146,10 @@ describe("/api/forecasts/bulk", () => {
           window: {
             start: new Date(forecast.forecast_at),
             end: new Date(
+              new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
+            ),
+            displayWindowStart: new Date(forecast.forecast_at),
+            displayWindowEnd: new Date(
               new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
             ),
             waveHeight: forecast.wave_height,
@@ -2507,6 +2521,10 @@ describe("/api/forecasts/bulk", () => {
       window: {
         start: new Date(selectedScoreRow.forecast_at),
         end: new Date(
+          Date.parse(selectedScoreRow.forecast_at) + 60 * 60 * 1000,
+        ),
+        displayWindowStart: new Date(selectedScoreRow.forecast_at),
+        displayWindowEnd: new Date(
           Date.parse(selectedScoreRow.forecast_at) + 60 * 60 * 1000,
         ),
         waveHeight: selectedScoreRow.wave_height,

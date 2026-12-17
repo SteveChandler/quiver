@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isRecord } from "@/lib/utils/guards";
+import { finiteNumberOrNull, isFiniteNumber, isRecord } from "@/lib/utils/guards";
 
 // The private copies that the shared guard replaced. Each return statement is
 // byte for byte; only the function names change. Each variant on main is here once.
@@ -85,6 +85,11 @@ const FIXTURES = [
   "__tests__/fixtures/ndbc-wave-stations/buoy-pages/beach-buoy-response.json",
   "__tests__/fixtures/swell-watch-provisional-policy.json",
   "__tests__/fixtures/swell-watch-retained-20260913/hatteras-20260913T1200Z.json",
+  "__tests__/fixtures/tide-swing-20261027.json",
+  "__tests__/fixtures/tide-swing-20261027-tides.json",
+  "__tests__/fixtures/ponto-now-20260923.json",
+  "__tests__/fixtures/grandview-crossing-swells-20260911.json",
+  "__tests__/fixtures/display-swell-parity.json",
 ];
 
 function collectNested(value: unknown, out: unknown[]): unknown[] {
@@ -131,5 +136,74 @@ describe("isRecord", () => {
     for (const input of others) {
       expect(isRecord(input)).toBe(arrayAcceptingCopy(input));
     }
+  });
+});
+
+// The private finite-number copies that the shared guards replaced (2026-12-07).
+// Each body is byte for byte; only the names change. Each variant on main is here once.
+function legacyFiniteTernary(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function legacyFiniteTernarySingleQuote(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+function legacyFiniteEarlyReturn(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return value;
+}
+function legacyFinitePredicate(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+const legacyFiniteArrow = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+const NUMERIC_EDGES: unknown[] = [
+  0.1 + 0.2,
+  Number.MIN_VALUE,
+  -Number.MIN_VALUE,
+  Number.MAX_VALUE,
+  Number.MAX_SAFE_INTEGER + 2,
+  Number.EPSILON,
+  "3ft",
+  "4.2",
+  " 5 ",
+  "NaN",
+  "Infinity",
+  [5],
+  { valueOf: () => 3 },
+];
+
+describe("finite-number guards", () => {
+  const inputs = [...INPUTS, ...NUMERIC_EDGES];
+
+  it("reads many real finite numbers from the fixtures", () => {
+    const finiteValues = FIXTURE_VALUES.filter((value) => typeof value === "number" && Number.isFinite(value));
+    expect(finiteValues.length).toBeGreaterThan(200);
+    expect(finiteValues.some((value) => !Number.isInteger(value))).toBe(true);
+    expect(finiteValues.some((value) => (value as number) < 0)).toBe(true);
+  });
+
+  it.each([
+    ["ternary", legacyFiniteTernary],
+    ["ternary, single quote", (value: unknown) => legacyFiniteTernarySingleQuote(value as number | null | undefined)],
+    ["early return", legacyFiniteEarlyReturn],
+  ] as const)("finiteNumberOrNull returns the same value as the %s copy for every input", (_name, legacy) => {
+    for (const input of inputs) {
+      expect(Object.is(finiteNumberOrNull(input), legacy(input))).toBe(true);
+    }
+  });
+
+  it.each([
+    ["function", legacyFinitePredicate],
+    ["arrow", legacyFiniteArrow],
+  ] as const)("isFiniteNumber gives the same result as the %s copy for every input", (_name, legacy) => {
+    for (const input of inputs) {
+      expect(isFiniteNumber(input)).toBe(legacy(input));
+    }
+  });
+
+  it("keeps -0 as -0 and does not parse strings", () => {
+    expect(Object.is(finiteNumberOrNull(-0), -0)).toBe(true);
+    expect(finiteNumberOrNull("4.2")).toBeNull();
+    expect(isFiniteNumber("4.2")).toBe(false);
   });
 });

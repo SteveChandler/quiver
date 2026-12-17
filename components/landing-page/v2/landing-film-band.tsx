@@ -26,7 +26,7 @@ export function LandingFilmBand({
       data-testid="landing-v2-film"
     >
       <h2 className="font-heading text-[clamp(26px,4vw,40px)] text-white">
-        See Quiver in 30 seconds.
+        See Quiver in 42 seconds.
       </h2>
       <div className="relative mx-auto mt-[22px] aspect-video w-full max-w-[760px] overflow-hidden rounded-2xl bg-[#252D6B]">
         <video
@@ -43,7 +43,7 @@ export function LandingFilmBand({
             type="button"
             onClick={() => setRequested(true)}
             className="absolute inset-0 flex items-center justify-center"
-            aria-label="Play the 30-second film"
+            aria-label="Play the 42-second film"
           >
             <Image src={film.poster} alt="" fill sizes="(min-width: 800px) 760px, 100vw" className="object-cover" />
             <span className="relative grid h-16 w-16 place-items-center rounded-full bg-[#FFFFFF]">
@@ -52,6 +52,8 @@ export function LandingFilmBand({
           </button>
         ) : null}
       </div>
+      {/* The film shows map frames, and their licence asks for this credit near the video. */}
+      <p className="mt-3 text-xs text-white/60">© Mapbox © OpenStreetMap</p>
     </section>
   );
 }

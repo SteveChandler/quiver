@@ -126,13 +126,19 @@ function detectPotentialAttack(endpoint: RateLimitKey, identifier: string): void
 
       // Threshold: 5 violations within 5 minutes = potential attack
       if (existing.count >= 5) {
-        console.error("[POTENTIAL_ATTACK_DETECTED]", {
+        const burst = {
           endpoint,
           identifier: maskIdentifier(identifier),
           violations: existing.count,
           timeWindow: timeSinceFirst,
           timestamp: new Date().toISOString(),
-        });
+        };
+        // A player can retry one failed segment several times in one burst.
+        if (endpoint === "hls-proxy") {
+          console.warn("[HLS_PROXY_RATE_LIMIT_BURST]", burst);
+        } else {
+          console.error("[POTENTIAL_ATTACK_DETECTED]", burst);
+        }
 
         // Reset counter to avoid spam
         recentViolations.delete(key);

@@ -25,6 +25,7 @@ import type { IntentKey } from "@/lib/constants/intent-definitions";
 import { FAQSection } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { SanDiegoStaysLink } from "@/components/affiliates/stay22-lodging";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
 import { RichContentRenderer } from "@/lib/seo/rich-content";
@@ -37,6 +38,7 @@ import type { LocationPageParams } from "./city-page-utils";
 import { SITE_ORIGIN, buildCanonicalCityPath } from "./city-page-utils";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { toMapBeach } from "@/lib/utils/map-client-props";
+import { pluralize } from "@/lib/seo/content-helpers";
 
 interface BeachHighlight {
   beachName: string;
@@ -178,7 +180,7 @@ export function StandardLayout({
             </div>
             <div className="flex items-center gap-1">
               <MapPin className="h-5 w-5" />
-              <span>{stats.totalBeaches} beaches</span>
+              <span>{stats.totalBeaches} {pluralize("beach", stats.totalBeaches)}</span>
             </div>
             {stats.topBeaches > 0 && (
               <div className="inline-flex items-center gap-1 px-3 py-1 bg-ocean-blue/10 text-ocean-blue rounded-full text-sm font-medium">
@@ -226,6 +228,7 @@ export function StandardLayout({
           ]}
           className="mb-8"
         />
+        <SanDiegoStaysLink params={params} />
 
         {/* Surf Report Today — live conditions hero */}
         {surfReport && surfReport.beaches.length > 0 && (

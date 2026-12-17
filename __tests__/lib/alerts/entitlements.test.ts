@@ -1,10 +1,10 @@
 jest.mock("server-only", () => ({}));
 
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, [string]>();
 const mockResolveFeatureAccess = jest.fn();
 jest.mock("@/lib/flags/founding-access", () => ({
   ...jest.requireActual("@/lib/flags/founding-access"),
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  isFoundingAccessEnabled: (userId: string) => mockIsFoundingAccessEnabled(userId),
   resolveFeatureAccess: (...args: unknown[]) => mockResolveFeatureAccess(...args),
 }));
 
@@ -62,6 +62,8 @@ describe("getUserEntitlement", () => {
     it("ON: a free user resolves premium", async () => {
       mockIsFoundingAccessEnabled.mockResolvedValue(true);
       expect(await getUserEntitlement("user-free", makeSupabaseStub({}))).toBe("premium");
+      // The switch is read for this account, so a signup cutoff applies.
+      expect(mockIsFoundingAccessEnabled).toHaveBeenCalledWith("user-free");
       expect(
         await getUserEntitlement(
           "user-lapsed",

@@ -9,7 +9,7 @@ import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocom
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { LandingStoreButtons } from "./store-badge";
 
-export const LANDING_HERO_PHOTO = "/images/hero/hero-3-windansea.webp";
+const LANDING_HERO_PHOTO = "/images/hero/hero-3-windansea.webp";
 
 const HERO_CHIPS = [
   { label: "Surf near me", href: "/forecast" },
@@ -56,7 +56,6 @@ export function LandingHero({ platform }: { platform: FirstTouchPlatform }): Rea
           <BeachSearchAutocomplete
             placeholder="Search a beach or city"
             source="landing_hero_search"
-            emptyMessage="No beach by that name. Try a city."
             className="text-[#11100D]"
             // body.theme-retro-dark forces every input navy with !important;
             // the attribute selector outranks it for this one white pill.

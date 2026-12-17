@@ -18,12 +18,13 @@ describe("Ahrefs crawl surfaces", () => {
     for (const link of links) expect(link.getAttribute("rel") ?? "").not.toContain("nofollow");
   });
 
-  it("links public navigation to the game, guides, and download page", () => {
+  it("links public navigation to the game and guides, not /download (it redirects to /)", () => {
     render(<SiteFooter />);
     const footer = within(screen.getByRole("contentinfo"));
-    for (const [name, href] of [["Surf Game", "/surf-game"], ["Surf Guides", "/guides"], ["Download Quiver", "/download"]]) {
+    for (const [name, href] of [["Surf Game", "/surf-game"], ["Surf Guides", "/guides"]]) {
       expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
     }
+    expect(footer.queryByRole("link", { name: "Download Quiver" })).toBeNull();
   });
 
   it("includes a real image in the roadmap's Open Graph override", () => {

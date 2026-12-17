@@ -4,7 +4,7 @@ import { useState, type ReactElement } from "react";
 import Image from "next/image";
 
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
-import { LandingStoreButtons } from "./store-badge";
+import { LandingStoreTextButtons } from "./store-badge";
 
 export function LandingFinalCta({ platform }: { platform: FirstTouchPlatform }): ReactElement {
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -31,7 +31,7 @@ export function LandingFinalCta({ platform }: { platform: FirstTouchPlatform }):
         <h2 className="font-heading text-[clamp(30px,5vw,52px)] text-white">
           Get Quiver on your phone.
         </h2>
-        <LandingStoreButtons
+        <LandingStoreTextButtons
           platform={platform}
           source="landing_final"
           surface="landing"

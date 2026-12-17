@@ -17,9 +17,9 @@ type Point = { lat: number | string | null; lon: number | string | null };
 
 // Phones often log after the surf with arrival = save time, so an untouched arrival up to 90 min
 // past the watch end still counts. The query uses the widest bound; withinWindow narrows it.
-function arrivalBounds(inWaterStart: string, inWaterEnd: string): { startMs: number; endMs: number; from: string; to: string } {
-  const startMs = Date.parse(inWaterStart);
-  const parsedEnd = Date.parse(inWaterEnd);
+function arrivalBounds(sessionStart: string, sessionEnd: string): { startMs: number; endMs: number; from: string; to: string } {
+  const startMs = Date.parse(sessionStart);
+  const parsedEnd = Date.parse(sessionEnd);
   const endMs = Number.isFinite(parsedEnd) && parsedEnd >= startMs ? parsedEnd : startMs;
   return { startMs, endMs, from: new Date(startMs - ATTACH_WINDOW_MS).toISOString(),
     to: new Date(endMs + ATTACH_WINDOW_MS).toISOString() };
@@ -77,12 +77,12 @@ function withinReach(beach: ImportBeach, point: Point | null): boolean {
 export async function findNoGpsAttachTarget(
   supabase: SupabaseClient,
   userId: string,
-  inWaterStart: string,
-  inWaterEnd: string,
+  sessionStart: string,
+  sessionEnd: string,
   importId: string,
 ): Promise<{ sessionId: string; beachId: string; hasTrack: boolean; trackImportId: string | null;
   source: string | null } | null> {
-  const { startMs, endMs, from, to } = arrivalBounds(inWaterStart, inWaterEnd);
+  const { startMs, endMs, from, to } = arrivalBounds(sessionStart, sessionEnd);
   const { data: sessions, error } = await supabase.from("sessions")
     .select("id, beach_id, arrival_time, created_at, duration_minutes, timing_user_set, source")
     .eq("user_id", userId).is("deleted_at", null)
@@ -114,10 +114,10 @@ export async function findAttachTarget(
   supabase: SupabaseClient,
   userId: string,
   beach: ImportBeach,
-  inWaterStart: string,
-  inWaterEnd: string,
+  sessionStart: string,
+  sessionEnd: string,
 ): Promise<{ sessionId: string; hasTrack: boolean; trackImportId: string | null; source: string | null } | null> {
-  const { startMs, endMs, from, to } = arrivalBounds(inWaterStart, inWaterEnd);
+  const { startMs, endMs, from, to } = arrivalBounds(sessionStart, sessionEnd);
   const { data: sessions, error: sessionsError } = await supabase
     .from("sessions")
     .select(

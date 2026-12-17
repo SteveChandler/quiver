@@ -199,9 +199,9 @@ describe("vercel.json", () => {
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     const scheduleOf = (route) => config.crons.find((cron) => cron.path === route)?.schedule;
 
-    expect(scheduleOf("/api/cron/forecasts/refresh?source=marine&maxBeaches=130")).toBe("5 * * * *");
+    expect(scheduleOf("/api/cron/forecasts/refresh?source=marine&maxBeaches=130")).toBe("37 * * * *");
     expect(scheduleOf("/api/cron/enhanced-forecast-sync-cdip")).toBe("50 * * * *");
-    expect(scheduleOf("/api/monitoring/forecast-health")).toBe("12 * * * *");
+    expect(scheduleOf("/api/monitoring/forecast-health")).toBe("17 * * * *");
     expect(scheduleOf("/api/cron/ioos-sync?phase=observations")).toBe("35 */2 * * *");
 
     const firesAtMinuteZero = (schedule) => schedule.split(" ")[0].split(",").some(
@@ -214,6 +214,43 @@ describe("vercel.json", () => {
       "/api/cron/ioos-sync?phase=observations",
     ];
     expect(config.crons.filter((cron) => heavy.includes(cron.path) && firesAtMinuteZero(cron.schedule))).toEqual([]);
+  });
+
+  // 2026-12-05 15:11-15:27 UTC: the database stopped and Postgres restarted, after slow windows at
+  // 15:05-15:28 on Nov 24, Nov 25, Dec 3 and Dec 4. Minutes 0 to 12 held the dispatch, the 3-hourly
+  // rainfall ingest, the wave-station syncs, the 2-minute marine refresh, Daily Call and the health
+  // check. The marine refresh, the rainfall ingest and the health check leave that group.
+  it("keeps the marine refresh, the rainfall ingest and the health check out of the first quarter hour's group", () => {
+    const configPath = path.join(process.cwd(), "vercel.json");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const minutesOf = (route) => {
+      const schedule = config.crons.find((cron) => cron.path === route)?.schedule;
+      const minutes = String(schedule).split(" ")[0].split(",").map(Number);
+      // A missing cron or a step field such as "*/20" must fail here, with the schedule in the message.
+      if (!schedule || minutes.some(Number.isNaN)) throw new Error(`${route}: cannot read minutes from "${schedule}"`);
+      return minutes;
+    };
+    const dispatchMinutes = [0, 1, 2, 3].flatMap((shard) =>
+      minutesOf(`/api/cron/enhanced-forecast-sync-dispatch?shard=${shard}&shardCount=4`),
+    );
+
+    for (const minute of minutesOf("/api/cron/forecasts/refresh?source=marine&maxBeaches=130")) {
+      // The refresh runs about 2 minutes: start it after minute 30's dispatch and end before minute 45's wind update.
+      expect(minute).toBeGreaterThan(Math.max(...dispatchMinutes) + 4);
+      expect(minute).toBeLessThan(42);
+    }
+    for (const route of ["/api/cron/rainfall-runoff", "/api/monitoring/forecast-health"]) {
+      for (const minute of minutesOf(route)) {
+        expect(minute).toBeGreaterThan(12);
+        expect(minute).toBeLessThan(30);
+      }
+    }
+
+    // The Sentry monitor schedule lives in each route and must match, or it alerts on every run.
+    const rainfall = config.crons.find((cron) => cron.path === "/api/cron/rainfall-runoff").schedule;
+    expect(fs.readFileSync(path.join(process.cwd(), "app/api/cron/rainfall-runoff/route.ts"), "utf8")).toContain(`const SCHEDULE = "${rainfall}";`);
+    const health = config.crons.find((cron) => cron.path === "/api/monitoring/forecast-health").schedule;
+    expect(fs.readFileSync(path.join(process.cwd(), "app/api/monitoring/forecast-health/route.ts"), "utf8")).toContain(`schedule: "${health}"`);
   });
 
   // 2026-10-04 15:02-15:06 UTC: ~40 statements cancelled while the minute-0 sends, the :05 marine

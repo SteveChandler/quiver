@@ -133,6 +133,12 @@ const expectedLearnMetadata = [
     description:
       "Turtle roll a longboard or foam board through waist to chest high whitewater. Duck dive only boards under about 7 ft. Steps, faults and limits.",
   },
+  {
+    slug: "beginner-breaks-los-angeles",
+    title: "Is Malibu Good for Beginners? LA Beginner Surf Spots",
+    description:
+      "Malibu works for beginners only on small, quiet days. LA's easier first waves are at Santa Monica, Will Rogers, Dockweiler and Venice at 0.5 to 2 ft.",
+  },
 ];
 
 describe("learn article SEO metadata", () => {

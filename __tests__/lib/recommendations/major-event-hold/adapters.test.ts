@@ -24,6 +24,7 @@ import type {
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import type { WeekScoutResponse } from "@/lib/services/discovery/week-scout";
 import type { SurfDiscoveryResponse } from "@/types/personalization";
+import { withDisplayHoldCoverage } from "@/lib/recommendations/major-event-hold/adapters/shared";
 const EPOCH = "hold-epoch-1";
 const PRIMARY_BEACH_ID = "11111111-1111-4111-8111-111111111111";
 const INCLUDED_BEACH_ID = "22222222-2222-4222-8222-222222222222";
@@ -3752,5 +3753,26 @@ describe("major-event hold adapters", () => {
         holdEpoch: "hold-state-unavailable",
       },
     });
+  });
+});
+
+describe("withDisplayHoldCoverage", () => {
+  const candidate: MajorEventHoldCandidate = {
+    candidateId: "candidate-1", beachId: PRIMARY_BEACH_ID,
+    startsAt: "2026-07-19T18:00:00.000Z", endsAt: "2026-07-19T20:00:00.000Z",
+  };
+
+  it("runs to the current conditions end when it outlasts the display band", () => {
+    expect(withDisplayHoldCoverage(candidate, {
+      start: "2026-07-19T18:00:00.000Z", end: "2026-07-19T20:00:00.000Z",
+      currentConditionsEnd: "2026-07-19T23:00:00.000Z",
+    })).toEqual({ ...candidate, endsAt: "2026-07-19T23:00:00.000Z" });
+  });
+
+  it("keeps the later band end when the current conditions end first", () => {
+    expect(withDisplayHoldCoverage(candidate, {
+      start: "2026-07-19T18:00:00.000Z", end: "2026-07-19T21:00:00.000Z",
+      currentConditionsEnd: "2026-07-19T19:00:00.000Z",
+    })).toEqual({ ...candidate, endsAt: "2026-07-19T21:00:00.000Z" });
   });
 });

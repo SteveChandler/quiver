@@ -1,13 +1,7 @@
-import { normalizeAngle } from "@/lib/domains/shared/angle-utils";
+import { angleDifference as angularDistance, normalizeAngle } from "@/lib/domains/shared/angle-utils";
 import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
 
-export { normalizeAngle };
-
-/** Shortest angular distance between two bearings (0-180) */
-export function angularDistance(a: number, b: number): number {
-  const diff = Math.abs(normalizeAngle(a) - normalizeAngle(b));
-  return diff > 180 ? 360 - diff : diff;
-}
+export { angularDistance, normalizeAngle };
 
 /**
  * Check if a bearing falls within an arc from minDeg to maxDeg (clockwise).

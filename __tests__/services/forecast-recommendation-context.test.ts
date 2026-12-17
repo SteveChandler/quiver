@@ -625,3 +625,87 @@ describe('September 4 selected-window contract', () => {
     });
   });
 });
+
+describe("buildForecastRecommendationContext swell tuple (quiver#644)", () => {
+  const nowRowContext = (overrides: Partial<EnhancedForecastEntity>, beachOverrides: Partial<Beach> = {}) =>
+    buildForecastRecommendationContext({
+      beach: beach(beachOverrides),
+      forecasts: [row({ forecast_at: "2026-12-08T21:00:00.000Z", wave_height: "4.1 ft", ...overrides })],
+      window: null,
+      now: new Date("2026-12-08T21:10:00.000Z"),
+    });
+
+  it("names the dominant swell_2 with its own height, and swell_1 as the secondary", () => {
+    // Scripps, Dec 8 21:00Z: the 13s train is within 80% of the taller 8s train, so it leads.
+    const context = nowRowContext({
+      swell_1_height: "2.2 ft",
+      swell_1_period: "8s",
+      swell_1_direction: "W",
+      swell_2_height: "2 ft",
+      swell_2_period: "13s",
+      swell_2_direction: "W",
+      wind_wave_height: "0.1 ft",
+      wind_wave_direction: "NW",
+    });
+
+    expect(context?.swellPeriod).toBe("13s");
+    expect(context?.swellDirection).toBe("W");
+    expect(context?.primarySwellHeight).toBe("2 ft");
+    expect(context?.secondarySwellHeight).toBe("2.2 ft");
+    expect(context?.secondarySwellPeriod).toBe("8s");
+    expect(context?.secondarySwellDirection).toBe("W");
+  });
+
+  it("keeps swell_1 primary and swell_2 secondary when swell_1 is dominant", () => {
+    const context = nowRowContext({
+      swell_1_height: "2.7 ft",
+      swell_1_period: "12s",
+      swell_1_direction: "WNW",
+      swell_2_height: "1.9 ft",
+      swell_2_period: "13s",
+      swell_2_direction: "W",
+    });
+
+    expect(context?.swellPeriod).toBe("12s");
+    expect(context?.primarySwellHeight).toBe("2.7 ft");
+    expect(context?.secondarySwellHeight).toBe("1.9 ft");
+    expect(context?.secondarySwellPeriod).toBe("13s");
+    expect(context?.secondarySwellDirection).toBe("W");
+  });
+
+  it("names a dominant wind wave with its own height, and swell_1 as the secondary", () => {
+    const context = nowRowContext({
+      swell_1_height: "1 ft",
+      swell_1_period: "14s",
+      swell_1_direction: "SSW",
+      wind_wave_height: "3 ft",
+      wind_wave_period: "5s",
+      wind_wave_direction: "WNW",
+    });
+
+    expect(context?.swellPeriod).toBe("5s");
+    expect(context?.swellDirection).toBe("WNW");
+    expect(context?.primarySwellHeight).toBe("3 ft");
+    expect(context?.secondarySwellHeight).toBe("1 ft");
+    expect(context?.secondarySwellPeriod).toBe("14s");
+    expect(context?.secondarySwellDirection).toBe("SSW");
+  });
+
+  it("takes the height from the offshore tuple when the offshore swell is the one named", () => {
+    const context = nowRowContext(
+      {
+        swell_1_height: "4 ft",
+        swell_1_period: "11s",
+        swell_1_direction: "N",
+        swell_period_om: 12,
+        swell_direction_om: 188,
+        swell_height_om: 1,
+      },
+      { swell_window_center_deg: 200, swell_window_halfwidth_deg: 65 } as Partial<Beach>,
+    );
+
+    expect(context?.swellPeriod).toBe("12s");
+    expect(context?.swellDirection).toBe("S");
+    expect(context?.primarySwellHeight).toBe("3.3 ft");
+  });
+});

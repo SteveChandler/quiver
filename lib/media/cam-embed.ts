@@ -149,6 +149,9 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
 
     // Provider pages stay external until player embedding permission is confirmed.
     const externalProviders: Record<string, string> = {
+      "livebeaches.com": "Live Beaches",
+      "oceancity.com": "OceanCity.com",
+      "njbeachcams.com": "NJ Beach Cams",
       "flaglersurf.com": "Flagler Surf",
       "corollalightresort.com": "Corolla Light Resort",
       "7thstreetsurfshop.com": "7th Street Surf Shop",
@@ -187,7 +190,7 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
  * a click-out to YouTube; that card state is kept by design (quiver#1477).
  */
 export type CamPlaybackState =
-  | { kind: "inline" }
+  | { kind: "inline"; verifiedLive?: true }
   | { kind: "external"; provider: string; pageUrl: string }
   | { kind: "none" };
 

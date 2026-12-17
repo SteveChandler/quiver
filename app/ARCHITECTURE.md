@@ -22,7 +22,7 @@ The `/app` directory follows Next.js 16 App Router conventions, implementing a m
 - **Features**:
   - Authentication-based routing
   - `OracleHomeScreen` for authenticated users
-  - `QuiverFieldGuideLanding` for unauthenticated users
+  - `LandingNav` + `LandingV2` (guest home page) for unauthenticated users
   - Signup confirmation handling and loading states
   - Performance optimizations (lazy loading, preloading)
   - Web Vitals tracking
