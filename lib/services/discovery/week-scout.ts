@@ -278,8 +278,9 @@ export interface WeekScoutDayResponse {
   exclusionReasons: WeekScoutDayExclusionReason[];
   /**
    * Additive, for diagnostics (quiver#1741): the day's best window before the week's session
-   * pick replaced it, equal to `bestWindowId` when nothing replaced it. No client reads it, and
-   * the window itself can be compacted out of `windows`.
+   * pick replaced it, equal to `bestWindowId` when nothing replaced it. It is taken after the
+   * preferred-session-time choice, so it is not always the day rank's own pick. No client reads
+   * it, and the window itself can be compacted out of `windows`.
    */
   preSessionBestWindowId?: string | null;
   /**

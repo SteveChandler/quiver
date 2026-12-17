@@ -100,7 +100,7 @@ import {
 } from "@/lib/notifications/copy/daily-call-copy";
 import { parseFiniteNumberOrNull as numberValue } from "@/lib/utils/number-parsing";
 
-const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
+export const WINDOW_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const GRID_MS = 3 * HOUR_MS;
 const DAILY_CALL_CONCURRENCY = 5;
