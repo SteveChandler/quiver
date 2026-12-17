@@ -13,9 +13,9 @@ import { isUuid } from "@/lib/utils/validation";
  * The two are additive and non-overlapping on (cohort, channel, lifecycle).
  *
  * Cohort branching (5-way):
- *   - Trialing + home beach             → "Unlock your Quiver"
+ *   - Trialing + home beach             → "5 rated sessions unlock personal match"
  *   - Trialing + no home beach          → "Set your home break"
- *   - Free + home + data confidence>=70 → "Out at your home break today?"
+ *   - Free + home + data confidence>=70 → "Heading to {home break}?"
  *   - Free + home                       → "Start your surf log"
  *   - Free + no home                    → "Been out this week?"
  *
@@ -37,6 +37,7 @@ import { isUuid } from "@/lib/utils/validation";
  */
 
 import { enqueueNotification } from "@/lib/notifications/enqueue";
+import { pushTitle } from "@/lib/notifications/copy/push-title";
 import { buildNotificationRelevanceMetadata } from "@/lib/notifications/relevance";
 import {
   createErrorResponse,
@@ -309,14 +310,17 @@ async function resolveCohort(
 
   if (candidate.is_trialing) {
     if (candidate.home_beach_id && beachName) {
+      // A trial has Pro, and personal match leaves its starter state at 5 rated sessions
+      // (compute_user_match_scores); the native log form requires a rating.
       // The trial clause names a fixed 7 days; state it only when that is the real count.
+      const logNext = `Log your next session at ${beachName} when you paddle out`;
       return {
         cohort: "trialing_home",
-        title: "Unlock your Quiver",
+        title: "5 rated sessions unlock personal match",
         body: trialDaysLeft(candidate.trial_ends_at, now) === 7
-          ? "Add your first session when you paddle out — 7 days left in your trial"
-          : "Add your first session when you paddle out.",
-        beach_id: null,
+          ? `${logNext} — 7 days left in your trial`
+          : `${logNext}.`,
+        beach_id: candidate.home_beach_id,
         beach_name: beachName,
         confidence_score: null,
       };
@@ -352,11 +356,13 @@ async function resolveCohort(
     confidence !== null &&
     confidence.confidenceScore >= FORECAST_CONFIDENCE_THRESHOLD
   ) {
+    // A question about plans: the send is a fixed 17:00 UTC, and forecast confidence says
+    // nothing about whether the user surfed or will.
     return {
       cohort: HIGH_CONFIDENCE_HOME_COHORT,
-      title: "Out at your home break today?",
+      title: pushTitle(`Heading to ${beachName}?`),
       body: "Log the session when you're back. It takes a few seconds.",
-      beach_id: null,
+      beach_id: candidate.home_beach_id,
       beach_name: beachName,
       confidence_score: confidence.confidenceScore,
       policy_context: confidence.policyContext,
@@ -367,7 +373,7 @@ async function resolveCohort(
     cohort: "free_home",
     title: "Start your surf log",
     body: "Add your first session when you paddle out.",
-    beach_id: null,
+    beach_id: candidate.home_beach_id,
     beach_name: beachName,
     confidence_score: null,
   };
@@ -699,7 +705,8 @@ async function _GET(request: Request): Promise<Response> {
         for (const b of beaches ?? []) {
           beachById.set(b.id, {
             id: b.id,
-            name: b.name,
+            // A blank name counts as missing, so the skip below catches it.
+            name: b.name?.trim() || null,
             timezone: b.timezone ?? null,
           });
         }
@@ -718,11 +725,13 @@ async function _GET(request: Request): Promise<Response> {
         const resolved = await resolveCohort(supabase, candidate, beachById, now);
         summary.cohorts[resolved.cohort]++;
 
+        // The id and name come from the same beach row, so the tap prefills the break the text names.
         const payload = {
           cohort: resolved.cohort,
           title: resolved.title,
           body: resolved.body,
-          beach_id: null,
+          beach_id: resolved.beach_id,
+          ...(resolved.beach_name ? { beach_name: resolved.beach_name } : {}),
           ...(resolved.policy_context
             ? { policy_context: resolved.policy_context }
             : {}),
