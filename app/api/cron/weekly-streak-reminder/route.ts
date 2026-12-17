@@ -1,7 +1,8 @@
 /**
  * GET /api/cron/weekly-streak-reminder
  *
- * Sunday reminder for users whose weekly session streak is at risk.
+ * Last-day reminder for users whose weekly session streak (2+ weeks) is at risk.
+ * Runs hourly on UTC Sunday; each user is read only in their own send hour (sendHourStart).
  * Auth: Authorization: Bearer <CRON_SECRET> or Vercel Cron header.
  */
 
@@ -34,9 +35,15 @@ const REMINDER_TYPE = "weekly_streak";
 const NOTIFICATION_TYPE = "weekly_streak_reminder";
 const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
 const LOOKBACK_WEEKS = 26;
+const MIN_STREAK_WEEKS = 2;
+const SEND_LOCAL_HOUR = "17:00:00";
+const MS_PER_HOUR = 60 * 60 * 1000;
+const SEND_HOURS_BEFORE_END = 2;
+// Every send hour falls on UTC Sunday (UTC+14 at 03:00Z to UTC-12 at 22:00Z). Minute 22 keeps
+// clear of the :00/:30/:45 edges of the send hours in half- and quarter-hour zones.
 const SENTRY_MONITOR = {
   slug: "weekly-streak-reminder",
-  schedule: "0 17 * * 0",
+  schedule: "22 * * * 0",
   maxRuntimeMinutes: 5,
 };
 
@@ -53,6 +60,7 @@ interface RunSummary {
   testAllowlistActive: boolean;
   skipped: {
     remindersDisabled: number;
+    outsideSendHour: number;
     alreadyLogged: number;
     alreadyLoggedThisWeek: number;
     streakTooShort: number;
@@ -80,7 +88,7 @@ async function recordWeeklyStreakOutcome(
       getProduced: (value) => value.summary.sent,
       legitimatelyZero: (value) =>
         value.summary.candidates === 0
-          ? { reason: "No users had an at-risk weekly streak this cycle" }
+          ? { reason: "No user in their send hour had an at-risk weekly streak" }
           : undefined,
     },
     async () => result,
@@ -124,6 +132,22 @@ function isoWeekKey(weekStartKey: string): string {
   return `${isoYear}-${String(weekNumber).padStart(2, "0")}`;
 }
 
+/**
+ * Start of the one-hour send window: 17:00 local on the last day of the local week, or
+ * 2 h before the streak ends if that is earlier. The app's streak (get_user_streaks) counts
+ * date_trunc('week') weeks in the database time zone (UTC), so west of UTC the streak the
+ * user sees ends at Monday 00:00 UTC, before local midnight (16:00 PST, 14:00 HST).
+ */
+function sendHourStart(weekStart: string, endsAt: string, timezone: string): number {
+  const lastDay = shiftDateKey(weekStart, 6);
+  const localEvening = fromZonedTime(`${lastDay}T${SEND_LOCAL_HOUR}`, timezone).getTime();
+  const utcWeekEnd = keyToDate(shiftDateKey(
+    startOfUtcIsoWeek(fromZonedTime(`${lastDay}T00:00:00`, timezone)), 7,
+  )).getTime();
+  const streakEnd = Math.min(new Date(endsAt).getTime(), utcWeekEnd);
+  return Math.min(localEvening, streakEnd - SEND_HOURS_BEFORE_END * MS_PER_HOUR);
+}
+
 function parseTestUserAllowlist(): Set<string> {
   const raw = process.env.STREAK_REMINDER_TEST_USER_IDS ?? "";
   return new Set(
@@ -154,6 +178,7 @@ async function _GET(request: Request): Promise<Response> {
       testAllowlistActive: allowlist.size > 0,
       skipped: {
         remindersDisabled: 0,
+        outsideSendHour: 0,
         alreadyLogged: 0,
         alreadyLoggedThisWeek: 0,
         streakTooShort: 0,
@@ -193,6 +218,12 @@ async function _GET(request: Request): Promise<Response> {
       const localPeriodKey = isoWeekKey(weekStart);
       const startsAt = fromZonedTime(`${weekStart}T00:00:00`, timezone).toISOString();
       const endsAt = fromZonedTime(`${shiftDateKey(weekStart, 7)}T00:00:00`, timezone).toISOString();
+      // Read the user only in their send hour, so the hourly runs send once per week.
+      const sendFrom = sendHourStart(weekStart, endsAt, timezone);
+      if (now.getTime() < sendFrom || now.getTime() >= sendFrom + MS_PER_HOUR) {
+        summary.skipped.outsideSendHour++;
+        continue;
+      }
       const utcWeekAtLocalStart = startOfUtcIsoWeek(new Date(startsAt));
       const compatibleKeys = [...new Set([localPeriodKey, periodKey, isoWeekKey(utcWeekAtLocalStart)])];
       users.push({ userId: profile.id, timezone, weekStart, periodKey: localPeriodKey, compatibleKeys, startsAt, endsAt });
@@ -330,7 +361,7 @@ async function _GET(request: Request): Promise<Response> {
         loadedWeekStart = nextLoadedWeekStart;
       }
 
-      if (streak < 1) {
+      if (streak < MIN_STREAK_WEEKS) {
         summary.skipped.streakTooShort++;
         continue;
       }

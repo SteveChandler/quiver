@@ -996,7 +996,8 @@ export const NOTIFICATION_REGISTRY = {
     validatePayload: (input) => weeklyStreakReminderSchema.parse(input),
     buildPushPayload: (p) => ({
       title: "Keep your streak alive",
-      body: `Your ${p.streak}-week streak ends Sunday. Log a session to keep it going.`,
+      // Sent on the last day of the streak week, before the streak the app shows ends.
+      body: `Your ${p.streak}-week streak ends today. Log a session to keep it going.`,
       data: {
         type: "weekly_streak_reminder",
         streak: p.streak,

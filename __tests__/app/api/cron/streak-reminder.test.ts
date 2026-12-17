@@ -228,15 +228,25 @@ describe("streak reminder registry entries", () => {
 
     expect(payload).toMatchObject({
       title: "Keep your streak alive",
-      body: "Your 3-week streak ends Sunday. Log a session to keep it going.",
+      body: "Your 3-week streak ends today. Log a session to keep it going.",
       data: { type: "weekly_streak_reminder", streak: 3 },
     });
+  });
+
+  it("runs hourly on UTC Sunday, off minute 0, with the Sentry monitor on the same schedule", () => {
+    const config = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: Array<{ path: string; schedule: string }> };
+    const schedule = config.crons.find((cron) => cron.path === "/api/cron/weekly-streak-reminder")?.schedule ?? "";
+    const [minute, hour, dayOfMonth, month, dayOfWeek] = schedule.split(" ");
+    expect(Number(minute)).toBeGreaterThan(0);
+    expect([hour, dayOfMonth, month, dayOfWeek]).toEqual(["*", "*", "*", "0"]);
+    expect(readFileSync("app/api/cron/weekly-streak-reminder/route.ts", "utf8")).toContain(`schedule: "${schedule}"`);
   });
 });
 
 describe("weekly-streak-reminder cron", () => {
   it("selects only enabled users with a live previous-week streak and no session this week", async () => {
-    jest.setSystemTime(new Date("2026-06-21T18:00:00.000Z"));
+    // Pacific send hour: 2 h before the app's UTC week ends (15:00 PDT).
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
     seed("profiles", [
       { id: "u-active", notif_reminders: true },
       { id: "u-this-week", notif_reminders: true },
@@ -295,6 +305,69 @@ describe("weekly-streak-reminder cron", () => {
       period_key: "2026-25",
     });
   });
+
+  // The app's streak (get_user_streaks) counts weeks from Monday 00:00 UTC, so west of UTC
+  // the visible streak ends before local midnight; the send stays 2 h ahead of that end.
+  it.each([
+    { zone: "America/Los_Angeles", hourStart: "2026-06-21T22:00:00.000Z", local: "15:00 PDT" },
+    { zone: "America/Los_Angeles", hourStart: "2026-12-20T22:00:00.000Z", local: "14:00 PST" },
+    { zone: "America/Denver", hourStart: "2026-06-21T22:00:00.000Z", local: "16:00 MDT" },
+    { zone: "America/Chicago", hourStart: "2026-06-21T22:00:00.000Z", local: "17:00 CDT" },
+    { zone: "America/New_York", hourStart: "2026-06-21T21:00:00.000Z", local: "17:00 EDT" },
+    { zone: "Pacific/Honolulu", hourStart: "2026-06-21T22:00:00.000Z", local: "12:00 HST" },
+    { zone: "Europe/London", hourStart: "2026-06-21T16:00:00.000Z", local: "17:00 BST" },
+    { zone: "Asia/Kolkata", hourStart: "2026-06-21T11:30:00.000Z", local: "17:00 IST" },
+    { zone: "Asia/Tokyo", hourStart: "2026-06-21T08:00:00.000Z", local: "17:00 JST" },
+  ])("sends to $zone once, in the hour from $local on the last day of the week", async ({ zone, hourStart }) => {
+    const start = new Date(hourStart).getTime();
+    const sunday = hourStart.slice(0, 10);
+    const daysBefore = (days: number): string =>
+      new Date(Date.parse(`${sunday}T12:00:00.000Z`) - days * 86_400_000).toISOString();
+    seed("profiles", [{ id: "u-zone", notif_reminders: true, timezone: zone }]);
+    seed("sessions", [
+      { user_id: "u-zone", arrival_time: daysBefore(11), deleted_at: null },
+      { user_id: "u-zone", arrival_time: daysBefore(18), deleted_at: null },
+    ]);
+
+    const skippedAt = async (offsetMinutes: number): Promise<number> => {
+      jest.setSystemTime(new Date(start + offsetMinutes * 60_000));
+      const response = await weeklyGet(mockRequest());
+      return (await response.json()).data.summary.skipped.outsideSendHour;
+    };
+
+    // The hourly runs before, inside and after the send hour.
+    expect(await skippedAt(-38)).toBe(1);
+    expect(mockEnqueueNotification).not.toHaveBeenCalled();
+    expect(await skippedAt(22)).toBe(0);
+    expect(await skippedAt(82)).toBe(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      recipientUserId: "u-zone",
+      payload: expect.objectContaining({ streak: 2 }),
+    }));
+  });
+
+  it("does not remind a 1-week streak", async () => {
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
+    seed("profiles", [
+      { id: "u-one", notif_reminders: true },
+      { id: "u-two", notif_reminders: true },
+    ]);
+    seed("sessions", [
+      { user_id: "u-one", arrival_time: "2026-06-08T15:00:00.000Z", deleted_at: null },
+      { user_id: "u-two", arrival_time: "2026-06-08T15:00:00.000Z", deleted_at: null },
+      { user_id: "u-two", arrival_time: "2026-06-01T15:00:00.000Z", deleted_at: null },
+    ]);
+
+    const body = await (await weeklyGet(mockRequest())).json();
+
+    expect(body.data.summary.skipped.streakTooShort).toBe(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      recipientUserId: "u-two",
+      payload: expect.objectContaining({ streak: 2 }),
+    }));
+  });
 });
 
 describe("weekly streak pagination and local weeks", () => {
@@ -303,7 +376,7 @@ describe("weekly streak pagination and local weeks", () => {
   }
 
   it("counts relevant sessions beyond row 1000 and paginates each bounded read", async () => {
-    jest.setSystemTime(new Date("2026-06-21T17:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
     seed("profiles", [
       { id: "u-busy", notif_reminders: true },
       { id: "u-late", notif_reminders: true },
@@ -322,7 +395,9 @@ describe("weekly streak pagination and local weeks", () => {
 
     const response = await weeklyGet(mockRequest());
     expect(response.status).toBe(200);
-    expect(mockEnqueueNotification).toHaveBeenCalledTimes(2);
+    // u-busy's 1001 rows are all one week: a 1-week streak, which no longer gets a reminder.
+    expect((await response.json()).data.summary.skipped.streakTooShort).toBe(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
       recipientUserId: "u-late", payload: expect.objectContaining({ streak: 2 }),
     }));
@@ -342,13 +417,17 @@ describe("weekly streak pagination and local weeks", () => {
 
   it.each([1000, 2])("paginates profiles and logs with server cap %i", async (cap) => {
     rowCap = cap;
-    jest.setSystemTime(new Date("2026-06-21T17:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
     const profileCount = cap + 1;
     const lastUser = `u-${String(cap).padStart(4, "0")}`;
     const profiles = Array.from({ length: profileCount }, (_, i) => ({ id: `u-${String(i).padStart(4, "0")}`, notif_reminders: true }));
     seed("profiles", [...profiles, { id: "z-send", notif_reminders: null }]);
     seed("streak_reminder_log", profiles.map(({ id }) => ({ user_id: id, reminder_type: "weekly_streak", period_key: "2026-25" })));
-    seed("sessions", [session(lastUser, "2026-06-08T15:00:00.000Z"), session("z-send", "2026-06-08T15:00:00.000Z")]);
+    seed("sessions", [
+      session(lastUser, "2026-06-08T15:00:00.000Z"),
+      session("z-send", "2026-06-08T15:00:00.000Z"),
+      session("z-send", "2026-06-01T15:00:00.000Z"),
+    ]);
 
     const response = await weeklyGet(mockRequest());
     const body = await response.json();
@@ -361,15 +440,17 @@ describe("weekly streak pagination and local weeks", () => {
   });
 
   it("keeps Pacific Sunday 8 PM in the current local week and continues the streak", async () => {
+    // Sunday 9 PM Pacific is already UTC Monday, after the app's streak ended: no reminder then.
     jest.setSystemTime(new Date("2026-06-22T04:00:00.000Z"));
     seed("profiles", [{ id: "u-pacific", notif_reminders: true, timezone: "America/Los_Angeles" }]);
     seed("sessions", [session("u-pacific", "2026-06-22T03:00:00.000Z"), session("u-pacific", "2026-06-08T15:00:00.000Z")]);
     const response = await weeklyGet(mockRequest());
     expect(response.status).toBe(200);
-    expect((await response.json()).data.summary.skipped.alreadyLoggedThisWeek).toBe(1);
+    expect((await response.json()).data.summary.skipped.outsideSendHour).toBe(1);
     expect(mockEnqueueNotification).not.toHaveBeenCalled();
 
-    jest.setSystemTime(new Date("2026-06-28T17:00:00.000Z"));
+    // The Sunday 8 PM session counts in its local week, so next week's streak is 2.
+    jest.setSystemTime(new Date("2026-06-28T22:22:00.000Z"));
     expect((await weeklyGet(mockRequest())).status).toBe(200);
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
       payload: expect.objectContaining({ streak: 2, period_key: "2026-26" }),
@@ -377,7 +458,6 @@ describe("weekly streak pagination and local weeks", () => {
   });
 
   it("uses profile timezone before home beach, then home beach before Pacific fallback", async () => {
-    jest.setSystemTime(new Date("2026-06-22T06:00:00.000Z"));
     seed("profiles", [
       { id: "u-hawaii", notif_reminders: true, timezone: null, home_beach: { timezone: "Pacific/Honolulu" } },
       { id: "u-new-york", notif_reminders: true, timezone: "America/New_York", home_beach: { timezone: "Pacific/Honolulu" } },
@@ -385,32 +465,51 @@ describe("weekly streak pagination and local weeks", () => {
     ]);
     seed("sessions", [
       session("u-hawaii", "2026-06-15T05:00:00.000Z"),
+      // Sunday 10 PM in Honolulu but Monday 1 AM in Los Angeles: it continues the streak only in Hawaii time.
+      session("u-hawaii", "2026-06-15T08:00:00.000Z"),
+      session("u-hawaii", "2026-06-08T05:00:00.000Z"),
       session("u-new-york", "2026-06-15T05:00:00.000Z"),
       session("u-new-york", "2026-06-08T05:00:00.000Z"),
       session("u-default", "2026-06-15T05:00:00.000Z"),
+      session("u-default", "2026-06-08T05:00:00.000Z"),
     ]);
+
+    // The Honolulu and Los Angeles send hour. New York's (21:00Z) has passed: with its Honolulu
+    // home beach it would be due now.
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
+    const first = await weeklyGet(mockRequest());
+    expect(first.status).toBe(200);
+    expect((await first.json()).data.summary.skipped.outsideSendHour).toBe(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(2);
+    expect(queryReads.filter((read) => read.table === "sessions").map((read) => read.filters))
+      .toContainEqual(expect.arrayContaining([
+        { op: "in", column: "user_id", value: ["u-default", "u-hawaii"] },
+        { op: "gte", column: "arrival_time", value: "2025-12-15T08:00:00.000Z" },
+        { op: "lt", column: "arrival_time", value: "2026-06-22T10:00:00.000Z" },
+        { op: "or", column: "", value: "source.is.null,source.neq.conditions_report" },
+      ]));
+
+    // New York's own send hour, the next Sunday.
+    jest.setSystemTime(new Date("2026-06-28T21:22:00.000Z"));
     expect((await weeklyGet(mockRequest())).status).toBe(200);
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(3);
-    for (const [userId, streak, periodKey] of [["u-hawaii", 1, "2026-25"], ["u-new-york", 2, "2026-26"], ["u-default", 1, "2026-25"]]) {
+    for (const [userId, streak, periodKey] of [["u-hawaii", 2, "2026-25"], ["u-new-york", 2, "2026-26"], ["u-default", 2, "2026-25"]]) {
       expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
         recipientUserId: userId,
         payload: expect.objectContaining({ streak, period_key: periodKey }),
         dedupeKey: `weekly_streak:${userId}:${periodKey}`,
       }));
     }
-    expect(queryReads.filter((read) => read.table === "sessions").map((read) => read.filters))
-      .toContainEqual(expect.arrayContaining([
-        { op: "in", column: "user_id", value: ["u-default", "u-hawaii", "u-new-york"] },
-        { op: "gte", column: "arrival_time", value: "2025-12-15T08:00:00.000Z" },
-        { op: "lt", column: "arrival_time", value: "2026-06-29T04:00:00.000Z" },
-        { op: "or", column: "", value: "source.is.null,source.neq.conditions_report" },
-      ]));
   });
 
-  it.each(["2026-25", "2026-26"])("suppresses a Pacific reminder logged under local or legacy key %s", async (periodKey) => {
-    jest.setSystemTime(new Date("2026-06-22T04:00:00.000Z"));
-    seed("profiles", [{ id: "u-logged", notif_reminders: true }]);
-    seed("sessions", [session("u-logged", "2026-06-15T03:00:00.000Z")]);
+  // In a send hour west of UTC the local and UTC keys are the same, so legacy keys arise only east of UTC.
+  it.each([
+    { zone: "America/Los_Angeles", now: "2026-06-21T22:22:00.000Z", periodKey: "2026-25", kind: "local" },
+    { zone: "Australia/Sydney", now: "2026-06-28T07:22:00.000Z", periodKey: "2026-25", kind: "legacy" },
+  ])("suppresses a $zone reminder logged under its $kind key $periodKey", async ({ zone, now, periodKey }) => {
+    jest.setSystemTime(new Date(now));
+    seed("profiles", [{ id: "u-logged", notif_reminders: true, timezone: zone }]);
+    seed("sessions", [session("u-logged", "2026-06-15T03:00:00.000Z"), session("u-logged", "2026-06-08T03:00:00.000Z")]);
     seed("streak_reminder_log", [{ user_id: "u-logged", reminder_type: "weekly_streak", period_key: periodKey, sent_at: "2026-06-21T17:00:00.000Z" }]);
     const response = await weeklyGet(mockRequest());
     expect(response.status).toBe(200);
@@ -419,16 +518,21 @@ describe("weekly streak pagination and local weeks", () => {
   });
 
   it("checks the legacy enqueue key when UTC and local weeks differ and the log is missing", async () => {
-    jest.setSystemTime(new Date("2026-06-22T04:00:00.000Z"));
-    seed("profiles", [{ id: "u-queued", notif_reminders: true }]);
-    seed("sessions", [session("u-queued", "2026-06-15T03:00:00.000Z")]);
-    seed("notification_events", [{ id: "event", dedupe_key: "weekly_streak:u-queued:2026-26", created_at: "2026-06-22T03:00:00.000Z" }]);
-    expect((await weeklyGet(mockRequest())).status).toBe(200);
+    // Kolkata's send hour; its local week began Sunday 18:30Z, in the UTC week 2026-25.
+    jest.setSystemTime(new Date("2026-06-28T12:22:00.000Z"));
+    seed("profiles", [{ id: "u-queued", notif_reminders: true, timezone: "Asia/Kolkata" }]);
+    seed("sessions", [session("u-queued", "2026-06-17T03:00:00.000Z"), session("u-queued", "2026-06-10T03:00:00.000Z")]);
+    seed("notification_events", [{ id: "event", dedupe_key: "weekly_streak:u-queued:2026-25", created_at: "2026-06-22T03:00:00.000Z" }]);
+    const response = await weeklyGet(mockRequest());
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.summary.skipped.alreadyLogged).toBe(1);
+    expect(queryReads.filter((read) => read.table === "notification_events")
+      .reduce((count, read) => count + read.count, 0)).toBe(1);
     expect(mockEnqueueNotification).not.toHaveBeenCalled();
   });
 
   it.each(["streak_reminder_log", "notification_events"])("honors an eastern timezone's legacy key after UTC rollover via %s", async (table) => {
-    jest.setSystemTime(new Date("2026-06-22T02:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-06-28T08:22:00.000Z"));
     seed("profiles", [{ id: "u-tokyo", notif_reminders: true, timezone: "Asia/Tokyo" }]);
     seed("sessions", [session("u-tokyo", "2026-06-16T10:00:00.000Z")]);
     seed(table, [{ id: "event", user_id: "u-tokyo", reminder_type: "weekly_streak", period_key: "2026-25", sent_at: "2026-06-21T17:00:00.000Z", created_at: "2026-06-21T17:00:00.000Z", dedupe_key: "weekly_streak:u-tokyo:2026-25" }]);
@@ -439,36 +543,46 @@ describe("weekly streak pagination and local weeks", () => {
   });
 
   it.each(["streak_reminder_log", "notification_events"])("does not mistake the previous local week's reminder for a legacy send via %s", async (table) => {
-    jest.setSystemTime(new Date("2026-06-22T02:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-06-28T08:22:00.000Z"));
     seed("profiles", [{ id: "u-tokyo", notif_reminders: true, timezone: "Asia/Tokyo" }]);
-    seed("sessions", [session("u-tokyo", "2026-06-16T10:00:00.000Z")]);
+    seed("sessions", [session("u-tokyo", "2026-06-16T10:00:00.000Z"), session("u-tokyo", "2026-06-09T10:00:00.000Z")]);
     seed(table, [{ id: "event", user_id: "u-tokyo", reminder_type: "weekly_streak", period_key: "2026-25", sent_at: "2026-06-15T02:00:00.000Z", created_at: "2026-06-15T02:00:00.000Z", dedupe_key: "weekly_streak:u-tokyo:2026-25" }]);
     expect((await weeklyGet(mockRequest())).status).toBe(200);
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
-      dedupeKey: "weekly_streak:u-tokyo:2026-26", payload: expect.objectContaining({ streak: 1, period_key: "2026-26" }),
+      dedupeKey: "weekly_streak:u-tokyo:2026-26", payload: expect.objectContaining({ streak: 2, period_key: "2026-26" }),
     }));
   });
 
-  it("keeps the local key stable across UTC Monday and handles ISO year rollover", async () => {
+  it("keeps the local key through ISO year rollover and sends nothing after UTC Monday", async () => {
     seed("profiles", [{ id: "u-stable", notif_reminders: true }]);
-    seed("sessions", [session("u-stable", "2026-12-21T15:00:00.000Z")]);
-    for (const instant of ["2027-01-04T00:00:00.000Z", "2027-01-04T06:59:59.000Z"]) {
+    seed("sessions", [session("u-stable", "2026-12-21T15:00:00.000Z"), session("u-stable", "2026-12-14T15:00:00.000Z")]);
+    const outsideSendHour: number[] = [];
+    // The start and the end of the Pacific send hour, then two instants after the app's UTC week ended.
+    for (const instant of ["2027-01-03T22:00:00.000Z", "2027-01-03T22:59:59.000Z", "2027-01-04T00:00:00.000Z", "2027-01-04T06:59:59.000Z"]) {
       jest.setSystemTime(new Date(instant));
-      expect((await weeklyGet(mockRequest())).status).toBe(200);
+      const response = await weeklyGet(mockRequest());
+      expect(response.status).toBe(200);
+      outsideSendHour.push((await response.json()).data.summary.skipped.outsideSendHour);
     }
+    expect(outsideSendHour).toEqual([0, 0, 1, 1]);
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(2);
     for (const call of mockEnqueueNotification.mock.calls) {
-      expect(call[0]).toMatchObject({ dedupeKey: "weekly_streak:u-stable:2026-53", payload: { streak: 1, period_key: "2026-53" } });
+      expect(call[0]).toMatchObject({ dedupeKey: "weekly_streak:u-stable:2026-53", payload: { streak: 2, period_key: "2026-53" } });
     }
   });
 
   it("uses local midnight bounds across DST and stops at the first gap", async () => {
-    jest.setSystemTime(new Date("2026-03-15T17:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-03-15T22:22:00.000Z"));
     seed("profiles", [{ id: "u-dst", notif_reminders: true, timezone: "America/Los_Angeles" }]);
-    seed("sessions", [session("u-dst", "2026-03-09T06:59:59.000Z"), session("u-dst", "2026-02-16T15:00:00.000Z")]);
+    seed("sessions", [
+      session("u-dst", "2026-03-09T06:59:59.000Z"),
+      session("u-dst", "2026-02-24T15:00:00.000Z"),
+      session("u-dst", "2026-02-16T15:00:00.000Z"),
+      session("u-dst", "2026-02-02T15:00:00.000Z"),
+    ]);
     expect((await weeklyGet(mockRequest())).status).toBe(200);
-    expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ streak: 1 }) }));
+    expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ streak: 3 }) }));
     expect(queryReads.filter((read) => read.table === "sessions").map((read) => read.filters))
       .toContainEqual(expect.arrayContaining([
         { op: "gte", column: "arrival_time", value: "2025-09-08T07:00:00.000Z" },
@@ -483,7 +597,7 @@ describe("weekly streak pagination and local weeks", () => {
     { streakLength: 70, expectedReads: 4, pageCounts: [26, 44] },
     { streakLength: 200, expectedReads: 8, pageCounts: [26, 52, 104, 18] },
   ])("counts a $streakLength-week streak without truncation", async ({ streakLength, expectedReads, pageCounts }) => {
-    jest.setSystemTime(new Date("2026-06-21T17:00:00.000Z"));
+    jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
     seed("profiles", [{ id: "u-long", notif_reminders: true }]);
     seed("sessions", Array.from({ length: streakLength }, (_, i) => {
       const arrival = new Date("2026-06-08T15:00:00.000Z");
@@ -497,10 +611,10 @@ describe("weekly streak pagination and local weeks", () => {
     expect(reads.filter((read) => read.range?.[0] === 0).map((read) => read.count)).toEqual(pageCounts);
   });
 
-  it.each([[1, 1, 2], [1, 20, 2], [40, 1, 2], [40, 20, 2], [201, 1, 4], [460, 1, 6]])(
+  it.each([[1, 2, 2], [1, 20, 2], [40, 2, 2], [40, 20, 2], [201, 2, 4], [460, 2, 6]])(
     "batches session reads for %i users with %i-week streaks into %i page calls",
     async (userCount, streakLength, expectedReads) => {
-      jest.setSystemTime(new Date("2026-06-21T17:00:00.000Z"));
+      jest.setSystemTime(new Date("2026-06-21T22:22:00.000Z"));
       const profiles = Array.from({ length: userCount }, (_, i) => ({ id: `u-${i}`, notif_reminders: true }));
       seed("profiles", profiles);
       seed("sessions", profiles.flatMap(({ id }) => Array.from({ length: streakLength }, (_, i) => {
@@ -516,49 +630,52 @@ describe("weekly streak pagination and local weeks", () => {
   );
 
   it("batches legacy events across users and filters their timestamps by each local week", async () => {
-    jest.setSystemTime(new Date("2026-06-22T04:00:00.000Z"));
+    // Adelaide's send hour starts 07:30Z and Tokyo's 08:00Z; Los Angeles waits for 22:00Z.
+    jest.setSystemTime(new Date("2026-06-28T08:22:00.000Z"));
     seed("profiles", [
+      { id: "u-adelaide", notif_reminders: true, timezone: "Australia/Adelaide" },
       { id: "u-pacific", notif_reminders: true, timezone: "America/Los_Angeles" },
-      { id: "u-hawaii", notif_reminders: true, timezone: "Pacific/Honolulu" },
       { id: "u-tokyo", notif_reminders: true, timezone: "Asia/Tokyo" },
     ]);
     seed("notification_events", [
-      { id: "e-pacific", dedupe_key: "weekly_streak:u-pacific:2026-26", created_at: "2026-06-15T08:00:00.000Z" },
-      { id: "e-pacific-later", dedupe_key: "weekly_streak:u-pacific:2026-26", created_at: "2026-06-23T08:00:00.000Z" },
-      { id: "e-hawaii", dedupe_key: "weekly_streak:u-hawaii:2026-26", created_at: "2026-06-15T08:00:00.000Z" },
-      { id: "e-tokyo", dedupe_key: "weekly_streak:u-tokyo:2026-25", created_at: "2026-06-15T12:00:00.000Z" },
+      // 14:45Z is inside Adelaide's local week (from 14:30Z) but before Tokyo's (from 15:00Z).
+      { id: "e-adelaide", dedupe_key: "weekly_streak:u-adelaide:2026-25", created_at: "2026-06-21T14:45:00.000Z" },
+      { id: "e-tokyo", dedupe_key: "weekly_streak:u-tokyo:2026-25", created_at: "2026-06-21T14:45:00.000Z" },
+      { id: "e-pacific", dedupe_key: "weekly_streak:u-pacific:2026-25", created_at: "2026-06-22T08:00:00.000Z" },
     ]);
     seed("sessions", [
-      session("u-pacific", "2026-06-08T15:00:00.000Z"),
-      session("u-hawaii", "2026-06-08T15:00:00.000Z"),
+      session("u-adelaide", "2026-06-16T10:00:00.000Z"),
+      session("u-adelaide", "2026-06-09T10:00:00.000Z"),
       session("u-tokyo", "2026-06-16T10:00:00.000Z"),
+      session("u-tokyo", "2026-06-09T10:00:00.000Z"),
     ]);
     const response = await weeklyGet(mockRequest());
     expect(response.status).toBe(200);
-    expect((await response.json()).data.summary.skipped.alreadyLogged).toBe(1);
-    expect(mockEnqueueNotification).toHaveBeenCalledTimes(2);
-    expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: "u-hawaii" }));
+    const { skipped } = (await response.json()).data.summary;
+    expect(skipped.alreadyLogged).toBe(1);
+    expect(skipped.outsideSendHour).toBe(1);
+    expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({ recipientUserId: "u-tokyo" }));
     const eventReads = queryReads.filter((read) => read.table === "notification_events");
     expect(eventReads).toHaveLength(2);
-    expect(eventReads[0].count).toBe(4);
+    expect(eventReads[0].count).toBe(2);
     expect(eventReads[0].filters).toEqual(expect.arrayContaining([
-      { op: "in", column: "dedupe_key", value: expect.arrayContaining([
-        "weekly_streak:u-hawaii:2026-26", "weekly_streak:u-pacific:2026-26", "weekly_streak:u-tokyo:2026-25",
-      ]) },
-      { op: "gte", column: "created_at", value: "2026-06-15T07:00:00.000Z" },
+      { op: "in", column: "dedupe_key", value: ["weekly_streak:u-adelaide:2026-25", "weekly_streak:u-tokyo:2026-25"] },
+      { op: "gte", column: "created_at", value: "2026-06-21T14:30:00.000Z" },
       { op: "lt", column: "created_at", value: "2026-06-28T15:00:00.000Z" },
     ]));
   });
 
   it("chunks the legacy key pool and paginates within each chunk", async () => {
-    jest.setSystemTime(new Date("2026-06-22T04:00:00.000Z"));
-    const profiles = Array.from({ length: 201 }, (_, i) => ({ id: `u-${i}`, notif_reminders: true }));
+    jest.setSystemTime(new Date("2026-06-28T08:22:00.000Z"));
+    const profiles = Array.from({ length: 201 }, (_, i) => ({ id: `u-${i}`, notif_reminders: true, timezone: "Asia/Tokyo" }));
     seed("profiles", profiles);
     seed("notification_events", profiles.map(({ id }) => ({
-      id: `event-${id}`, dedupe_key: `weekly_streak:${id}:2026-26`, created_at: "2026-06-21T17:00:00.000Z",
+      id: `event-${id}`, dedupe_key: `weekly_streak:${id}:2026-25`, created_at: "2026-06-21T17:00:00.000Z",
     })));
-    expect((await weeklyGet(mockRequest())).status).toBe(200);
+    const response = await weeklyGet(mockRequest());
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.summary.skipped.alreadyLogged).toBe(201);
     expect(queryReads.filter((read) => read.table === "notification_events")).toHaveLength(6);
     expect(queryReads.filter((read) => read.table === "sessions")).toHaveLength(0);
     expect(mockEnqueueNotification).not.toHaveBeenCalled();
