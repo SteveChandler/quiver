@@ -64,8 +64,9 @@ it("ends a County event on the 72 hour timer only when the County no longer keep
   const due = { region: "san_diego", windowEnd: county.expires_at, totalIn: 0, lastRainAt: null,
     dryConfirmed: true, stations: ["KSAN"] };
   expect(metarTransitions(due, county, "keeps")).toEqual([]);
+  // The County lifted it, so the all-clear names the County.
   expect(metarTransitions(due, county, "lifted")).toEqual([
-    { kind: "end", id, ended_at: county.expires_at, end_reason: "dry_72h" },
+    { kind: "end", id, ended_at: county.expires_at, end_reason: "county_lifted" },
   ]);
   // New rain still extends a held event.
   expect(metarTransitions({ ...due, totalIn: 0.1, lastRainAt: day2, dryConfirmed: false }, county, "keeps"))

@@ -1054,7 +1054,7 @@ export const NOTIFICATION_REGISTRY = {
       if (p.rain_advisory?.phase === "start") {
         title = `Rain advisory: ${p.beach_name}`;
         body = p.rain_advisory.source === "county_general"
-          ? "County of San Diego rain advisory. Runoff can raise bacteria for 72 h after rain."
+          ? "County of San Diego rain advisory. Runoff can raise bacteria until the County lifts it."
           : "Rain fell nearby. Runoff can raise bacteria near drains and creeks for 72 h.";
       } else if (p.rain_advisory?.phase === "end") {
         title = `All clear: ${p.beach_name}`;

@@ -128,12 +128,12 @@ describe("a San Diego County event at its 72 hour end", () => {
     ]));
   });
 
-  it("ends on the timer when a current County run lists under 30 sites", async () => {
+  it("ends with county_lifted on the timer when a current County run lists under 30 sites", async () => {
     const lifted = tableClient({ event: countyEvent, countyRuns: [{ fetched_at: minutesAgo(20), advisory_count: 12 }] });
     await expect(syncMetarRainAdvisories(lifted.client, [dry], now)).resolves.toMatchObject({
       status: "ok", ended: [{ id: countyEvent.id, region: "san_diego" }],
     });
-    expect(lifted.writes[0]).toMatchObject({ status: "ended", end_reason: "dry_72h" });
+    expect(lifted.writes[0]).toMatchObject({ status: "ended", end_reason: "county_lifted" });
   });
 
   const unknownCounty: Array<[string, { countyRuns?: Array<{ fetched_at: string; advisory_count: number }>; countyError?: unknown }]> = [

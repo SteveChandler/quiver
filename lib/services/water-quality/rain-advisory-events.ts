@@ -113,8 +113,11 @@ export function metarTransitions(
         expires_at: rainAdvisoryExpiresAt(active.source, active.started_at, signal.lastRainAt) }];
     }
     if (signal.dryConfirmed && Date.parse(signal.windowEnd) >= Date.parse(active.expires_at)) {
-      if (active.source === "county_general" && countyHoldsEvent(county, signal.windowEnd, active.expires_at)) return [];
-      return [{ kind: "end", id: active.id, ended_at: signal.windowEnd, end_reason: "dry_72h" }];
+      const isCounty = active.source === "county_general";
+      if (isCounty && countyHoldsEvent(county, signal.windowEnd, active.expires_at)) return [];
+      // A County event that a current run no longer lists ends as the County's all-clear.
+      const endReason: RainAdvisoryEndReason = isCounty && county === "lifted" ? "county_lifted" : "dry_72h";
+      return [{ kind: "end", id: active.id, ended_at: signal.windowEnd, end_reason: endReason }];
     }
     return [];
   }
