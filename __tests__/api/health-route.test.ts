@@ -46,16 +46,17 @@ describe("GET /api/health", () => {
     expect(mockCheckForecastHealth).not.toHaveBeenCalled();
   });
 
-  it("maps deep forecast health metrics into the response", async () => {
+  it("returns deep forecast health metrics and warning issues", async () => {
+    const issue = "90 beaches have warning-level tide data staleness (>288h)";
     mockCheckForecastHealth.mockResolvedValue({
-      healthStatus: "healthy",
+      healthStatus: "degraded",
       enhancedAvailable: true,
       coveragePercentage: 80,
       beachesWithForecasts: 10,
       beachesWithStaleData: 2,
       averageForecastAge: 1.24,
-      sources: { noaa: true },
-      issues: [],
+      sources: { tide: { beachesWithWarningStaleData: 90 } },
+      issues: [issue],
     });
 
     const response = await GET(
@@ -66,7 +67,7 @@ describe("GET /api/health", () => {
     expect(response.status).toBe(200);
     expect(mockCheckForecastHealth).toHaveBeenCalledTimes(1);
     expect(body.data).toMatchObject({
-      status: "healthy",
+      status: "degraded",
       checks: {
         database: true,
         enhancedForecasts: {
@@ -75,9 +76,9 @@ describe("GET /api/health", () => {
           staleCount: 2,
           averageAgeHours: 1.2,
         },
-        sources: { noaa: true },
+        sources: { tide: { beachesWithWarningStaleData: 90 } },
       },
-      issues: [],
+      issues: [issue],
     });
   });
 

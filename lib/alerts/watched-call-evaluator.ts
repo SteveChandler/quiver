@@ -20,22 +20,21 @@ export interface WatchedCallEvaluationInput {
   bestWindowId: string | null;
   windows: StableWatchedWindow[];
   now: Date;
-  alreadyResponded: boolean;
   lastStillOnAt: Date | null;
   nearbyRecommendation?: WatchedCallEvaluationInput["watched"];
 }
 
 type EligibleEvaluation = {
   delivery: "eligible";
-  category: "still_on" | "call_changed" | "better_nearby" | "post_window";
-  update?: NonNullable<ReturnType<typeof buildWatchedCallUpdate>>;
+  category: "still_on" | "call_changed" | "better_nearby";
+  update: NonNullable<ReturnType<typeof buildWatchedCallUpdate>>;
   dedupeKey: string;
   keepWatchActive: boolean;
 };
 
 type SuppressedEvaluation = ReturnType<typeof buildNoChangeSuppression> | {
   delivery: "suppressed";
-  reason: "already_responded";
+  reason: "window_passed";
   keepWatchActive: false;
   identity: WatchedCallIdentity;
 };
@@ -64,16 +63,9 @@ function currentIdentity(
 
 export function evaluateWatchedCall(input: WatchedCallEvaluationInput): EligibleEvaluation | SuppressedEvaluation {
   const priorIdentity = identity(input);
+  // A finished window retires the watch without a push: "it ended" gives the surfer nothing to act on.
   if (input.now.getTime() >= Date.parse(input.watched.windowEnd)) {
-    if (input.alreadyResponded) {
-      return { delivery: "suppressed", reason: "already_responded", keepWatchActive: false, identity: priorIdentity };
-    }
-    return {
-      delivery: "eligible",
-      category: "post_window",
-      dedupeKey: `watched-call.v1:post_window:${encodeURIComponent(input.alertRule.id)}:${encodeURIComponent(input.watched.windowEnd)}`,
-      keepWatchActive: false,
-    };
+    return { delivery: "suppressed", reason: "window_passed", keepWatchActive: false, identity: priorIdentity };
   }
 
   const materiality = resolveWeekScoutStability({

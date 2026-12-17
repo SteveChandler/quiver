@@ -40,7 +40,6 @@ const base: WatchedCallEvaluationInput = {
     },
   ],
   now: NOW,
-  alreadyResponded: false,
   lastStillOnAt: null,
 };
 
@@ -104,28 +103,15 @@ describe("evaluateWatchedCall", () => {
     });
   });
 
-  it("emits post_window once after the watched window passes", () => {
+  it("retires the watch without a push once the watched window has passed", () => {
     expect(evaluateWatchedCall({
       ...base,
       now: new Date("2026-08-25T16:01:00.000Z"),
-      windows: [],
-      bestWindowId: null,
-    })).toMatchObject({
-      delivery: "eligible",
-      category: "post_window",
-    });
-  });
-
-  it("suppresses post_window after the user already responded", () => {
-    expect(evaluateWatchedCall({
-      ...base,
-      now: new Date("2026-08-25T16:01:00.000Z"),
-      alreadyResponded: true,
       windows: [],
       bestWindowId: null,
     })).toMatchObject({
       delivery: "suppressed",
-      reason: "already_responded",
+      reason: "window_passed",
       keepWatchActive: false,
     });
   });
