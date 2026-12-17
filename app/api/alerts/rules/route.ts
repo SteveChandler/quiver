@@ -15,6 +15,7 @@ import {
   type Tier,
 } from "@/lib/alerts/entitlements";
 import { validateConditionAlertInput } from "@/lib/alerts/condition-validation";
+import type { PresetType } from "@/lib/alerts/types";
 import {
   PERSONALIZATION_LOCKED,
   getPersonalizationEligibility,
@@ -27,6 +28,7 @@ import {
 } from "@/lib/analytics/alert-created-server";
 import { retryAfterSeconds } from "@/lib/utils/retry-after";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { isRecord } from "@/lib/utils/guards";
 
 interface AlertRulesEntitlementSignal {
   tier: Tier;
@@ -76,6 +78,22 @@ function createAlertRulesListResponse<T>(
 
 function isPersonalAlertPreset(presetType: unknown): boolean {
   return presetType === "similarity_match";
+}
+
+/**
+ * Installed native builds still create `watched_call` rules from the Watch button. A watched call no longer
+ * pushes, so a new one is saved as a plain spot alert: no preset, no `watched_call` identity, plain-rule limits.
+ */
+function asPlainSpotAlert(
+  presetType: unknown,
+  conditions: unknown,
+): { presetType: string | null; conditions: unknown; fromWatchedCall: boolean } {
+  if (presetType !== "watched_call") {
+    return { presetType: typeof presetType === "string" ? presetType : null, conditions, fromWatchedCall: false };
+  }
+  if (!isRecord(conditions)) return { presetType: null, conditions, fromWatchedCall: true };
+  const { watched_call: _identity, ...plain } = conditions;
+  return { presetType: null, conditions: plain, fromWatchedCall: true };
 }
 
 function needsBeginnerWindowConfirmation(
@@ -150,14 +168,15 @@ const handleGet = withNoStore(withAuth(
 export const POST = withAuth(
   async (request: NextRequest, { user, supabase }: AuthenticatedContext) => {
     const body = await request.json();
-    const { beach_id, name, preset_type, conditions, notify_email, notify_push } = body;
+    const { beach_id, name, notify_email, notify_push } = body;
+    const { presetType, conditions, fromWatchedCall } = asPlainSpotAlert(body.preset_type, body.conditions);
 
     if (!beach_id || !name) {
       return createValidationError("beach_id and name are required");
     }
 
     const validation = validateConditionAlertInput({
-      presetType: preset_type ?? null,
+      presetType,
       conditions: conditions ?? {},
       notifyEmail: notify_email ?? true,
       notifyPush: notify_push ?? false,
@@ -197,12 +216,12 @@ export const POST = withAuth(
       throw new Error(`alert_rules read failed: ${existingRulesError.message}`, { cause: existingRulesError });
     }
 
-    if (preset_type === "watched_call") {
-      const dedupeKey = (validation.conditions?.watched_call)?.dedupeKey;
+    // The Watch button watches a spot once: a repeat tap gets the spot's alert back, not a second row toward the cap.
+    if (fromWatchedCall) {
       const existingWatch = (existingRules ?? []).find((rule: any) =>
         rule.enabled !== false
-        && rule.preset_type === "watched_call"
-        && rule.conditions?.watched_call?.dedupeKey === dedupeKey,
+        && rule.beach_id === beach_id
+        && (rule.preset_type === null || rule.preset_type === "watched_call"),
       );
       if (existingWatch) {
         return createSuccessResponse({ ...existingWatch, already_exists: true });
@@ -214,7 +233,7 @@ export const POST = withAuth(
     // could end up with two rows. Scoped to preset_type only — auto vs
     // manual creation doesn't matter, one similarity_match rule per user
     // is the contract.
-    if (preset_type === "similarity_match") {
+    if (presetType === "similarity_match") {
       const hasSimilarity = (
         (existingRules ?? []) as Array<{ preset_type: string | null }>
       ).some((r) => r.preset_type === "similarity_match");
@@ -252,7 +271,7 @@ export const POST = withAuth(
       },
     );
     if (
-      isPersonalAlertPreset(preset_type) &&
+      isPersonalAlertPreset(presetType) &&
       !personalizationEligibility.canCreatePersonalAlert
     ) {
       return createPersonalizationDenialResponse(personalizationEligibility);
@@ -268,7 +287,7 @@ export const POST = withAuth(
       existingRuleCount,
       existingBeachCount,
       isExistingBeach,
-      presetType: preset_type ?? null,
+      presetType: presetType as PresetType | null,
     });
 
     // Beyond the free caps the answer depends on the plan, so ask the client to retry.
@@ -302,30 +321,13 @@ export const POST = withAuth(
         user_id: user.id,
         beach_id,
         name,
-        preset_type: preset_type ?? null,
+        preset_type: presetType,
         conditions: validation.conditions ?? {},
         notify_email: notify_email ?? true,
         notify_push: notify_push ?? false,
       })
       .select("*, beaches(name, slug, timezone)")
       .single();
-
-    if (insertError?.code === "23505" && preset_type === "watched_call") {
-      const dedupeKey = validation.conditions?.watched_call?.dedupeKey;
-      const { data: racedWatch, error: raceLookupError } = await (supabase as any)
-        .from("alert_rules")
-        .select("*, beaches(name, slug, timezone)")
-        .eq("user_id", user.id)
-        .eq("preset_type", "watched_call")
-        .eq("enabled", true)
-        .contains("conditions", { watched_call: { dedupeKey } })
-        .limit(1)
-        .maybeSingle();
-      if (raceLookupError) throw raceLookupError;
-      if (racedWatch) {
-        return createSuccessResponse({ ...racedWatch, already_exists: true });
-      }
-    }
     if (insertError) throw insertError;
 
     scheduleAlertCreatedEvents({
