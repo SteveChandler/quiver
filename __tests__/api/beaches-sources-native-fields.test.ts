@@ -88,6 +88,29 @@ describe("GET /api/beaches/[id]/sources", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("uses the same corrected Pipeline source for web, native and the preview", async () => {
+    const id = "6a0674ac-3e6d-49f3-9fd4-a4f1857c408a";
+    const source = makeChain({ data: {
+      beach_id: id,
+      camera_url: "https://www.youtube.com/watch?v=1zcIUk66HX4",
+      thumbnail_url: "https://img.youtube.com/vi/1zcIUk66HX4/hqdefault.jpg",
+    }, error: null });
+    const diorama = makeChain({ data: null, error: null });
+    mockCreateSupabaseServerClient.mockResolvedValue({
+      from: (table: string) => table === "beach_sources" ? source : diorama,
+    });
+    jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    const nextUrl = new URL(`https://www.quiversurf.app/api/beaches/${id}/sources`);
+    const response = await GET({ nextUrl } as any, { params: Promise.resolve({ id }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.sources).toMatchObject({
+      camera_url: "https://www.youtube.com/watch?v=Fp7l8XASb9Y",
+      cam_open_url: "https://www.youtube.com/watch?v=Fp7l8XASb9Y",
+      cam_thumbnail_url: "https://img.youtube.com/vi/Fp7l8XASb9Y/mqdefault.jpg",
+      cam_embed: { src: expect.stringContaining("/embed/Fp7l8XASb9Y?") },
+    });
+  });
+
   it("returns an absolute compatible HLS URL for the native HDRelay player", async () => {
     const sourceChain = makeChain({ data: { beach_id: VALID_BEACH_UUID, camera_url: "https://watch.hdrelay.io/live/cam/index.m3u8" }, error: null });
     const dioramaChain = makeChain({ data: null, error: null });

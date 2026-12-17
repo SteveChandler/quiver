@@ -38,6 +38,39 @@ function sourceRow(id: string, name: string, state: string, cameraUrl: string) {
 }
 
 describe("camera directory playback state", () => {
+  it("separates shared URLs before deduplication and excludes the rejected photo even as a fallback", async () => {
+    const { createPublicReadClient } = await import("@/lib/supabase/server");
+    const old = "https://www.youtube.com/watch?v=kB2PZC-ow68";
+    const aquarium = "880748ee-5423-4b2e-a5c3-b2faab5c4a7a";
+    const sources = createThenableQuery({
+      data: [
+        sourceRow("9c6bdc37-68c3-4101-9c2f-d188384528b6", "Ponce Inlet", "FL", old),
+        sourceRow("f5eec6e8-844a-41be-b3bf-4c47e0615545", "New Smyrna Beach", "FL", old),
+        sourceRow(aquarium, "Waikiki", "HI", "https://www.waikikiaquarium.org/experience/virtual/webcam/"),
+        sourceRow("12431285-b73c-48e4-99b3-731594f6f98c", "Waimea Bay", "HI", "https://www.youtube.com/watch?v=1zcIUk66HX4"),
+        sourceRow("15c7337e-5258-4339-9dc3-c435c666926b", "Ocean Beach", "CA", "https://watch.hdrelay.io/live/ocean/index.m3u8"),
+      ],
+      error: null,
+    });
+    const photos = createThenableQuery({
+      data: [{ beach_id: aquarium, image_url: `https://test.supabase.co/storage/v1/object/public/beach-photos/google-places/${aquarium}/2.jpg` }],
+      error: null,
+    });
+    Object.assign(sources, { neq: () => sources });
+    Object.assign(photos, { in: () => photos });
+    (createPublicReadClient as jest.Mock).mockReturnValue({
+      from: (table: string) => table === "beach_sources" ? sources : photos,
+    });
+    const { getBeachesWithCameras } = await import("@/actions/beach/cam-actions");
+    const result = await getBeachesWithCameras();
+    expect(result).toMatchObject([
+      { name: "Ocean Beach", photo_url: "/images/cams/ocean-beach-pier.jpg" },
+      { name: "New Smyrna Beach", camera_url: "https://www.youtube.com/watch?v=550p9smwjPM" },
+      { name: "Ponce Inlet", camera_url: "https://www.youtube.com/watch?v=ZCozdEGwkDI" },
+      { name: "Waikiki", camera_url: "https://www.youtube.com/watch?v=WIUg8wzhq1g", photo_url: null },
+    ]);
+  });
+
   it("keeps each playback state on its own beach after the directory sort", async () => {
     const { createPublicReadClient } = await import("@/lib/supabase/server");
     // OR sorts after CA, so the sort moves these rows.

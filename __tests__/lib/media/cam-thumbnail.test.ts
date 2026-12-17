@@ -161,6 +161,38 @@ describe("isYouTubeCameraUrl", () => {
 });
 
 describe("getDisplayCamThumbnailUrl", () => {
+  it.each([
+    "https://img.youtube.com/vi/1zcIUk66HX4/mqdefault.jpg",
+    "https://i.ytimg.com/vi/1zcIUk66HX4/hqdefault.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Bob_Hall_Pier_on_South_Padre_Island.jpg/1280px-Bob_Hall_Pier_on_South_Padre_Island.jpg",
+  ])("rejects an unrelated poster or photo in the fallback slot (%s)", (fallbackImageUrl) => {
+    expect(getDisplayCamThumbnailUrls({
+      cameraUrl: "https://example.com/cam",
+      thumbnailUrl: null,
+      fallbackImageUrl,
+    })).toEqual(["/images/og-location-default.jpg"]);
+  });
+
+  it("rejects a valid poster from an older broadcast after the source changes", () => {
+    expect(getDisplayCamThumbnailUrl({
+      cameraUrl: "https://www.youtube.com/watch?v=updated1234",
+      thumbnailUrl: "https://img.youtube.com/vi/previous123/hqdefault.jpg",
+    })).toBe("https://img.youtube.com/vi/updated1234/mqdefault.jpg");
+  });
+
+  it("only derives an IPCamLive snapshot from a supported player and alias", () => {
+    const url = "https://g1.ipcamlive.com/player/player.php?alias=blackiessurfcam2&skin=white";
+    expect(getDisplayCamThumbnailUrls({ cameraUrl: url, thumbnailUrl: null })[0]).toBe(
+      "https://g1.ipcamlive.com/player/snapshot.php?alias=blackiessurfcam2",
+    );
+    expect(getDisplayCamThumbnailUrl({
+      cameraUrl: url,
+      thumbnailUrl: "https://g1.ipcamlive.com/player/snapshot.php?alias=anotherbeach",
+    })).toBe("https://g1.ipcamlive.com/player/snapshot.php?alias=blackiessurfcam2");
+    expect(getCamThumbnailUrl(url.replace("blackiessurfcam2", "bad%26input"))).toBeNull();
+    expect(getCamThumbnailUrl(url.replace(".com/", ".com.example/"))).toBeNull();
+  });
+
   it("ignores stored OB Hotel page captures", () => {
     expect(
       getDisplayCamThumbnailUrl({

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { createHash } from 'node:crypto';
-import { selectBeachDayWindows, daypartForTime } from '@/lib/services/discovery/window-authority';
+import { selectBeachDayWindows, daypartForTime, type AuthoritativeWindow } from '@/lib/services/discovery/window-authority';
 import { selectBestWindows } from '@/lib/services/discovery/window-selector/window-selector-core';
 import type { WindowSelectorOptions } from '@/lib/services/discovery/window-selector/types';
 import { scoreWindowForSelection } from '@/lib/services/discovery/window-selector/window-scorer';
@@ -45,6 +45,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
   function options(profile: typeof profiles[number], now: string, date = localDate): WindowSelectorOptions & { localDate: string } {
     return {
       beach, forecasts: rows(profile.hours, profile.scores, date), userPrefs: null, localDate: date,
+      userSkillLevel: 'intermediate',
       now: time(now), sunTimesCache: new Map([[beach.id, {
         sunrises: [time('06:30', date)], sunsets: [time('18:30', date)],
       }]]),
@@ -54,12 +55,25 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
   beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(time('09:16')); });
   afterEach(() => { jest.useRealTimers(); });
 
+  it.each(['08:03', '08:58'])('keeps future slots independent of the current conditions end at %s', (now) => {
+    const args = options(profiles[0], now);
+    const { morning, midday, evening } = selectBeachDayWindows({ ...args, rowLiveness: 'until-next-row' }).dayparts;
+    expect(morning?.displayWindowEnd).toEqual(time('10:30'));
+    expect(morning?.currentConditionsEnd).toEqual(time('14:00'));
+    expect(midday?.displayWindowStart).toEqual(time('11:00'));
+    expect(midday?.displayWindowEnd).toEqual(time('13:30'));
+    expect(midday).not.toHaveProperty('currentConditionsEnd');
+    expect(evening?.displayWindowStart).toEqual(time('14:00'));
+    expect(evening?.displayWindowEnd).toEqual(time('16:30'));
+    expect(evening).not.toHaveProperty('currentConditionsEnd');
+  });
+
   it.each([0, 1].flatMap((profile) => ['08:50', '09:16', '10:29'].map((now) => ({ profile, now }))))(
     'selects flat profile $profile independently at $now', ({ profile, now }) => {
       const result = selectBeachDayWindows({ ...options(profiles[profile], now), rowLiveness: 'until-next-row' });
       expect(result.dayparts.morning).toMatchObject({
         start: time('08:00'), end: time('12:00'),
-        displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'),
+        displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'), currentConditionsEnd: time('14:00'),
       });
       expect(result.dayparts.midday).toMatchObject({ start: time('11:00'), end: time('15:00') });
       expect(result.dayparts.evening).toMatchObject({ start: time('14:00'), end: time('18:00') });
@@ -106,6 +120,8 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
         displayWindowStart: time('09:00'), displayWindowEnd: time('11:30'),
         sourceForecast: expect.objectContaining({ forecast_at: time('09:00').toISOString() }),
       });
+      // Before 09:00 the current row is not this window's row, so the field is absent.
+      expect(result.dayparts.morning?.currentConditionsEnd).toEqual(now === '09:16' ? time('10:00') : undefined);
       expect(result.dayparts.midday).toMatchObject({
         start: time('12:00'), displayWindowStart: time('12:00'),
         sourceForecast: expect.objectContaining({ forecast_at: time('12:00').toISOString() }),
@@ -117,7 +133,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     const result = selectBeachDayWindows({ ...options(profiles[2], now), rowLiveness: 'until-next-row' });
     expect(result.dayparts.morning).toMatchObject({
       start: time('08:00'), end: time('12:00'),
-      displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'),
+      displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'), currentConditionsEnd: time('11:00'),
       sourceForecast: expect.objectContaining({ forecast_at: time('08:00').toISOString() }),
     });
     expect(result.dayparts.morning!.peakTime).toEqual(time(now === '07:55' ? '08:30' : now));
@@ -142,8 +158,8 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     }
   });
 
-  // SHA-256 pins include every response field, generated with the origin/main
-  // authority, selector and daylight sources (not the opt-in implementation).
+  // SHA-256 pins include every response field of origin/main, generated with the origin/main
+  // authority, selector and daylight sources. The additive current conditions end is checked above.
   it('pins complete default selector and authority output to origin/main across all probe grids', () => {
     const outputs = profiles.flatMap((profile) => clocks.map((now) => {
       const args = options(profile, now);
@@ -151,7 +167,17 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
       const authority = selectBeachDayWindows(args);
       expect(selectBestWindows({ ...args, maxWindows: 6, rowLiveness: 'default' })).toEqual(selector);
       expect(selectBeachDayWindows({ ...args, rowLiveness: 'default' })).toEqual(authority);
-      return { selector, authority };
+      const originalEnd = (window: AuthoritativeWindow | null): AuthoritativeWindow | null => {
+        if (!window) return null;
+        const mainFields = { ...window };
+        delete mainFields.currentConditionsEnd;
+        return mainFields;
+      };
+      const { morning, midday, evening } = authority.dayparts;
+      return { selector, authority: {
+        bestDayWindow: originalEnd(authority.bestDayWindow),
+        dayparts: { morning: originalEnd(morning), midday: originalEnd(midday), evening: originalEnd(evening) },
+      } };
     }));
     expect(createHash('sha256').update(JSON.stringify(outputs)).digest('hex')).toBe(
       timezone === 'Pacific/Honolulu' ? 'd0722cf2e05c90f71702032b869af55c7f495f4244920a4ad19e3ecaf56d812b' : 'ed1d81f3b2f41f69392137783781d033c28153515892182dc6b42332f27cd2a2',

@@ -110,6 +110,7 @@ const forecastAlertSchema = z.object({
 
 const watchedCallUpdateSchema = z
   .object({
+    // post_window is no longer produced (#1818); it stays so queued rows and old feed items still validate.
     category: z.enum(["still_on", "call_changed", "better_nearby", "post_window"]),
     cause: z.string().min(1),
     alert_rule_id: z.string().min(1),

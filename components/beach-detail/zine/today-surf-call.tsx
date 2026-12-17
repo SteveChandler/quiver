@@ -12,7 +12,7 @@ import {
   SCORE_LABEL_PAPER_WASH,
 } from "@/components/forecast/score-band-call";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
-import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
+import { selectPublicDecisionWindow, selectPublicHeadlineWaveHeight } from "@/lib/utils/public-forecast-facts";
 import { DoodleWave, DoodleWind, DoodleTide, DoodleStar, TornDivider } from "./atoms";
 
 interface TodaySurfCallProps {
@@ -71,6 +71,12 @@ export function TodaySurfCall({
     isDeckCall && decisionContext?.displayWindowStart && decisionContext.displayWindowEnd
       ? decisionContext.displayWindowStart
       : null;
+  // The SURF reading picks the height as the answer deck does for this same
+  // call, so one page never shows two heights for the surf.
+  const surfHeight = selectPublicHeadlineWaveHeight(
+    decisionReport === surfCallReport ? decisionContext : null,
+    surfCallReport,
+  );
   const tierWindowStart = tierSlice?.bestWindowStart ?? surfCallReport?.bestWindowStart ?? null;
   const trail = buildDisplayTrail(
     verdict,
@@ -169,6 +175,7 @@ export function TodaySurfCall({
                 navy circle — its data folds into the WIND cell as an offshore-window subtitle. */}
             <ConditionStrip
               surfCallReport={surfCallReport}
+              surfHeight={surfHeight}
               bestWindCardinal={bestWindCardinal}
             />
           </div>
@@ -365,12 +372,14 @@ function UpgradeCallHint() {
 
 function ConditionStrip({
   surfCallReport,
+  surfHeight,
   bestWindCardinal,
 }: {
   surfCallReport?: SurfCallResult | null;
+  surfHeight: string | null;
   bestWindCardinal: string | null;
 }) {
-  const swell = surfCallReport?.waveHeight && surfCallReport.waveHeight !== "Unknown" ? surfCallReport.waveHeight : "—";
+  const surf = surfHeight && surfHeight !== "Unknown" ? surfHeight : "—";
   const windCompass = surfCallReport?.windCompass ?? "—";
   const windSpeed = surfCallReport?.windSpeed ?? "";
   const windType = surfCallReport?.windType ? surfCallReport.windType.toUpperCase() : "";
@@ -379,9 +388,9 @@ function ConditionStrip({
 
   const cells = [
     {
-      label: "SWELL",
+      label: "SURF",
       icon: <DoodleWave size={28} />,
-      big: swell,
+      big: surf,
       sub: null,
       font: "display" as const,
       color: "#8A5E00",

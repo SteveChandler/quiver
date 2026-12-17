@@ -1,6 +1,7 @@
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
+import { parseFiniteNumberOrNull as numberOf } from "@/lib/utils/number-parsing";
 
 /**
  * Plain-language pieces of the Daily Call push. Every claim is read from the
@@ -23,11 +24,6 @@ interface ForecastNumbers {
   wave_direction?: string | null;
   wind_speed?: string | number | null;
   wind_direction?: string | null;
-}
-
-function numberOf(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function notificationBeachName(beach: { name: string; short_name?: string | null }): string {

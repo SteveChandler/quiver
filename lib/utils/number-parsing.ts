@@ -113,3 +113,9 @@ export function getDirectionDegrees(
   if (!cardinal) return null;
   return CARDINAL_TO_DEGREES[cardinal.toUpperCase()] ?? null;
 }
+
+/** `parseFloat` of any stored value; `null` when the result is not a finite number. */
+export function parseFiniteNumberOrNull(value: unknown): number | null {
+  const parsed = Number.parseFloat(String(value ?? ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import pgConnection from "./pg-connection.js";
 
 const DEFAULT_MIGRATION =
   "supabase/migrations/20260521120000_supabase_advisor_cleanup.sql";
@@ -27,7 +28,9 @@ function parseArgs(argv) {
     } else if (arg === "--keep-sql") {
       options.keepSql = true;
     } else {
-      throw new Error(`Unknown argument: ${arg}`);
+      // A stray value can be a connection string, so echo flag names only.
+      const flag = arg.startsWith("--") ? arg.split("=")[0] : "(value not shown)";
+      throw new Error(`Unknown argument: ${flag}`);
     }
   }
 
@@ -320,9 +323,11 @@ function main() {
   const sqlPath = join(tmpDir, "rollback-validate-advisor-cleanup.sql");
   writeFileSync(sqlPath, validationSql);
 
-  const result = spawnSync(options.psql, [options.databaseUrl, "-v", "ON_ERROR_STOP=1", "-f", sqlPath], {
+  const connection = pgConnection.splitPostgresUrl(options.databaseUrl);
+  const result = spawnSync(options.psql, [connection.url, "-v", "ON_ERROR_STOP=1", "-f", sqlPath], {
     encoding: "utf8",
     stdio: "inherit",
+    env: { ...process.env, ...connection.env },
   });
 
   if (options.keepSql) {
@@ -330,7 +335,8 @@ function main() {
   }
 
   if (result.error) {
-    throw result.error;
+    // The spawn error carries the argument list.
+    throw new Error(`psql did not run: ${result.error.code}`);
   }
 
   if (result.status !== 0) {

@@ -108,7 +108,7 @@ import {
   processForecastHandoffBlendSlot,
   type ForecastHandoffBlendState,
 } from "@/lib/utils/forecast-handoff-blend";
-import { pickDominantSwell } from "@/lib/domains/conditions";
+import { pickDominantSwell, type SwellPartitions } from "@/lib/domains/conditions";
 import {
   resolveSouthOcSanoShadowGuardrail,
   type SouthOcSanoGuardrailResult,
@@ -1949,6 +1949,9 @@ export class ForecastBuilder {
     if (wavePoint) {
       const dominant = this.getDominantSwellComponent(wavePoint);
       if (dominant != null) return formatPeriodSeconds(dominant.period);
+      // Every part has a period the display rejects: write no period rather than
+      // the whole-sea peak, which the scorer would then read as a swell.
+      if (this.hasMaterialSwellComponent(wavePoint)) return null;
     }
 
     if (buoyData?.wave_period != null) return formatPeriodSeconds(buoyData.wave_period);
@@ -1970,18 +1973,41 @@ export class ForecastBuilder {
    * groundswell while `wave_direction` came from `peak_wave_direction` (the
    * spectral peak, often the wind-sea), producing nonsense like "13s W" when
    * the 13s component is actually SSW.
+   *
+   * Only parts whose period `formatPeriodSeconds` accepts (4-25 s) compete.
+   * The stored part periods pass the same filter, so the scorer and the apps,
+   * which pick from the stored parts, see the same candidates. (They rank the
+   * stored, rounded heights, so at the 80% tiebreak edge they can still pick
+   * another part.) A sub-4 s wind sea no longer wins and leaves its direction
+   * with an empty period.
    */
   private getDominantSwellComponent(
     wavePoint: WaveWatchData
   ): { height: number; period: number; direction: number } | null {
+    const displayable = <T extends { period: number }>(part: T | null): T | null =>
+      part != null && formatPeriodSeconds(part.period) != null ? part : null;
+    const parts = this.swellComponents(wavePoint);
     return pickDominantSwell({
+      swell_1: displayable(parts.swell_1),
+      swell_2: displayable(parts.swell_2),
+      wind_wave: displayable(parts.wind_wave),
+    });
+  }
+
+  /** True when some part has a positive height and period, displayable or not. */
+  private hasMaterialSwellComponent(wavePoint: WaveWatchData): boolean {
+    return pickDominantSwell(this.swellComponents(wavePoint)) != null;
+  }
+
+  private swellComponents(wavePoint: WaveWatchData): SwellPartitions {
+    return {
       swell_1: { height: wavePoint.swell_1_height, period: wavePoint.swell_1_period, direction: wavePoint.swell_1_direction },
       swell_2: wavePoint.swell_2_height != null &&
         wavePoint.swell_2_period != null && wavePoint.swell_2_direction != null
         ? { height: wavePoint.swell_2_height, period: wavePoint.swell_2_period, direction: wavePoint.swell_2_direction }
         : null,
       wind_wave: { height: wavePoint.wind_wave_height, period: wavePoint.wind_wave_period, direction: wavePoint.wind_wave_direction },
-    });
+    };
   }
 
   private getWaveDirection(cdipPoint: CDIPDataPoint | null, wavePoint: WaveWatchData | null, useCDIPData: boolean): string | null {
@@ -1997,6 +2023,8 @@ export class ForecastBuilder {
       if (dominant != null) {
         return this.services.getWaveDirectionText(dominant.direction);
       }
+      // Same rule as getWavePeriod: no direction without the period it pairs with.
+      if (this.hasMaterialSwellComponent(wavePoint)) return null;
       return this.services.getWaveDirectionText(wavePoint.peak_wave_direction);
     }
     return null;
