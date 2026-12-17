@@ -131,10 +131,11 @@ describe("SurfDecisionCard live cells", () => {
   });
 
   describe("FAIR phrase", () => {
-    // The surf date rolls over at 11:00 UTC; for this beach the raw start and
-    // the display start fall on different surf dates and give different phrases.
+    // The raw start (06:30 UTC) and the display start (11:15 UTC) fall on different
+    // surf dates with the 11:00 UTC line and with the 07:00 UTC line (quiver#1755).
+    // For this beach the two surf dates give different phrases.
     const beachId = "beach-rincon";
-    const rawStart = "2026-09-10T10:30:00.000Z";
+    const rawStart = "2026-09-10T06:30:00.000Z";
     const displayStart = "2026-09-10T11:15:00.000Z";
     const peakTime = "2026-09-10T18:00:00.000Z";
 

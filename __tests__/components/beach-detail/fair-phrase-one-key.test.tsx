@@ -23,10 +23,11 @@ jest.mock("@/components/beach-detail/rip-current-warning", () => ({
 jest.mock("@/context/auth-context", () => ({ useAuth: jest.fn() }));
 jest.mock("@/lib/posthog-client", () => ({ captureClientPostHogEvent: jest.fn() }));
 
-// The surf date rolls over at 11:00 UTC. For this beach the tier start (10:30)
-// and the display start (11:15) fall on different surf dates and phrases.
+// The tier start (06:30 UTC) and the display start (11:15 UTC) fall on different
+// surf dates with the 11:00 UTC line and with the 07:00 UTC line (quiver#1755).
+// For this beach the two surf dates give different phrases.
 const beach = { id: "beach-rincon", name: "Rincon", timezone: "America/Puerto_Rico" } as Beach;
-const tierStart = "2026-09-10T10:30:00.000Z";
+const tierStart = "2026-09-10T06:30:00.000Z";
 const displayStart = "2026-09-10T11:15:00.000Z";
 const windowEnd = "2026-09-10T14:00:00.000Z";
 

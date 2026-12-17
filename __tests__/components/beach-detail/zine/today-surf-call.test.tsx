@@ -337,10 +337,11 @@ describe("TodaySurfCall time and the answer deck's window", () => {
 });
 
 describe("TodaySurfCall FAIR phrase and the answer deck's instant", () => {
-  // The surf date rolls over at 11:00 UTC. For this beach, 10:30 and 11:15 UTC
-  // on Sep 10 fall on different surf dates and give different phrases.
+  // 06:30 and 11:15 UTC on Sep 10 fall on different surf dates with the 11:00 UTC
+  // line and with the 07:00 UTC line (quiver#1755). For this beach the two surf
+  // dates give different phrases.
   const beachId = "beach-rincon";
-  const tierStart = "2026-09-10T10:30:00.000Z";
+  const tierStart = "2026-09-10T06:30:00.000Z";
   const displayStart = "2026-09-10T11:15:00.000Z";
   const peakTime = "2026-09-10T18:00:00.000Z";
 
