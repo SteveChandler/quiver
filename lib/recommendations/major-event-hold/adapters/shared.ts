@@ -15,6 +15,49 @@ export interface MajorEventHoldBoundaryDecision {
   blockedCandidateIds: ReadonlySet<string>;
 }
 
+export interface HoldCoverageInterval {
+  start?: string | null;
+  end?: string | null;
+}
+
+export interface DisplayHoldCoverageInterval extends HoldCoverageInterval {
+  /** A ranked window keeps its band; the current conditions can outlast it. */
+  currentConditionsEnd?: string | null;
+}
+
+/**
+ * Only the hold lookup and overlap check use the widened interval. The
+ * serializer still binds the decision to the original candidate and times.
+ * A score slot or a narrowed surf call may have its own, shorter raw interval.
+ * The display can end after the raw end, and at dusk it can start before the raw start.
+ */
+export function withDisplayHoldCoverage(
+  candidate: MajorEventHoldCandidate,
+  display: DisplayHoldCoverageInterval,
+  selection: HoldCoverageInterval = {},
+): MajorEventHoldCandidate {
+  const displayStart = parseAbsoluteInstant(display.start);
+  const rawStart = parseAbsoluteInstant(selection.start ?? candidate.startsAt);
+  const boundStart = parseAbsoluteInstant(candidate.startsAt);
+  const bandEnd = parseAbsoluteInstant(display.end);
+  const conditionsEnd = parseAbsoluteInstant(display.currentConditionsEnd);
+  const conditionsLater = conditionsEnd !== null && (bandEnd === null || conditionsEnd > bandEnd);
+  const coverEnd = conditionsLater ? display.currentConditionsEnd : display.end;
+  const displayEnd = conditionsLater ? conditionsEnd : bandEnd;
+  const rawEnd = parseAbsoluteInstant(selection.end ?? candidate.endsAt);
+  const boundEnd = parseAbsoluteInstant(candidate.endsAt);
+  const startsEarlier = displayStart !== null && rawStart !== null && boundStart !== null &&
+    displayStart < Math.min(rawStart, boundStart);
+  const endsLater = displayEnd !== null && rawEnd !== null && boundEnd !== null &&
+    displayEnd > Math.max(rawEnd, boundEnd);
+  if (!startsEarlier && !endsLater) return candidate;
+  return {
+    ...candidate,
+    ...(startsEarlier ? { startsAt: display.start as string } : {}),
+    ...(endsLater ? { endsAt: coverEnd as string } : {}),
+  };
+}
+
 interface ParsedDecision {
   candidateId: string;
   state: "available" | "blocked" | "unavailable";
