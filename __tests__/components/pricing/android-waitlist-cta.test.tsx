@@ -208,6 +208,21 @@ describe("AndroidWaitlistCta", () => {
       );
     });
 
+    it("reports the same words on the view event when on", async () => {
+      process.env[FLAG] = "true";
+      renderPublic("Get the Android beta");
+
+      await waitFor(() => {
+        expect(mockTrackAndroidWaitlistCtaView).toHaveBeenCalledTimes(1);
+      });
+      expect(mockTrackAndroidWaitlistCtaView).toHaveBeenCalledWith(
+        expect.objectContaining({
+          destination_type: "app_handoff",
+          cta_text: "Get Quiver for Android",
+        }),
+      );
+    });
+
     it("keeps a caller's own label when on and reports it as cta_text", async () => {
       process.env[FLAG] = "true";
       const user = userEvent.setup();
@@ -218,6 +233,28 @@ describe("AndroidWaitlistCta", () => {
       await user.click(link);
       expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
         expect.objectContaining({ cta_text: "Android app" }),
+      );
+    });
+
+    it("reports the shown words as cta_text when the label has an icon", async () => {
+      process.env[FLAG] = "true";
+      const user = userEvent.setup();
+      render(
+        <AndroidWaitlistCta
+          source="plans-android-waitlist"
+          surface="plans-page"
+          placement="plans_compact"
+          publicPlayHandoff
+        >
+          Get Quiver for Android
+          <svg aria-hidden="true" />
+        </AndroidWaitlistCta>,
+      );
+      const link = screen.getByRole("link", { name: "Get Quiver for Android" });
+      link.addEventListener("click", (event) => event.preventDefault());
+      await user.click(link);
+      expect(mockTrackAndroidWaitlistCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({ cta_text: "Get Quiver for Android" }),
       );
     });
 

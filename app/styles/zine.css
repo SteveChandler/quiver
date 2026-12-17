@@ -346,6 +346,16 @@
   box-shadow: inset 0 0 0 1px rgba(17,16,13,0.18), 2px 3px 0 rgba(0,0,0,0.15);
   position: relative;
 }
+/* The beach call strip has three readings (the Home plate keeps four). */
+.zine-tab .condition-strip.condition-strip-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* From lg the strip sits beside the caption; wind has the longest line. */
+@media (min-width: 1024px) {
+  .zine-tab .condition-strip.condition-strip-3 {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr) minmax(0, 0.85fr);
+  }
+}
 
 /* polaroid */
 .zine-tab .polaroid {
@@ -443,6 +453,13 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 12px;
     padding: 14px 12px;
+  }
+  /* Swell leads on its own row so no reading sits alone. */
+  .zine-tab .condition-strip.condition-strip-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .zine-tab .condition-strip.condition-strip-3 > :first-child {
+    grid-column: 1 / -1;
   }
   .zine-tab .summary-strip {
     grid-template-columns: 1fr;

@@ -16,19 +16,17 @@ describe("Android Play handoff flag", () => {
   it("is off when unset or not exactly true", () => {
     delete process.env[FLAG];
     expect(isAndroidPlayHandoffEnabled()).toBe(false);
-    expect(isAndroidPlayHandoffEligible({ country: "US" })).toBe(false);
+    expect(isAndroidPlayHandoffEligible({})).toBe(false);
     process.env[FLAG] = "1";
-    expect(isAndroidPlayHandoffEligible({ country: "US" })).toBe(false);
+    expect(isAndroidPlayHandoffEligible({})).toBe(false);
   });
 
-  it("is eligible only for US visitors when on", () => {
+  it("is eligible for public journeys when on, whatever the visitor's country", () => {
     process.env[FLAG] = "true";
-    expect(isAndroidPlayHandoffEligible({ country: "US" })).toBe(true);
-    expect(isAndroidPlayHandoffEligible({ country: "us" })).toBe(true);
-    expect(isAndroidPlayHandoffEligible({ country: "MX" })).toBe(false);
-    expect(isAndroidPlayHandoffEligible({ country: "AU" })).toBe(false);
-    expect(isAndroidPlayHandoffEligible({ country: null })).toBe(false);
-    expect(isAndroidPlayHandoffEligible({ country: "" })).toBe(false);
+    expect(isAndroidPlayHandoffEligible({})).toBe(true);
+    expect(
+      isAndroidPlayHandoffEligible({ surface: "landing", campaign: "app_first" }),
+    ).toBe(true);
   });
 
   it.each([
@@ -43,6 +41,6 @@ describe("Android Play handoff flag", () => {
     [{ campaign: "partner_access" }],
   ])("keeps tester, invite and partner journeys on the beta path: %j", (journey) => {
     process.env[FLAG] = "true";
-    expect(isAndroidPlayHandoffEligible({ country: "US", ...journey })).toBe(false);
+    expect(isAndroidPlayHandoffEligible(journey)).toBe(false);
   });
 });

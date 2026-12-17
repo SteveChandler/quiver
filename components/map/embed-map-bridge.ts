@@ -1,4 +1,4 @@
-import { isRecord } from "../../lib/utils/guards";
+import { finiteNumberOrNull, isRecord } from "../../lib/utils/guards";
 
 export type EmbedMapSwellLayerId = "combined" | "s1" | "s2" | "wind";
 export type EmbedMapWaterQualityHold = "advisory" | "closure" | "held";
@@ -85,11 +85,6 @@ const SWELL_LAYER_IDS = new Set<EmbedMapSwellLayerId>([
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_ACCESS_TOKEN_LENGTH = 4096;
 
-function finiteNumber(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return value;
-}
-
 function clampForecastTimeIndex(index: number, maxIndex: number): number {
   return Math.max(
     0,
@@ -99,18 +94,18 @@ function clampForecastTimeIndex(index: number, maxIndex: number): number {
 
 function coordinateFromPayload(payload: unknown): EmbedMapCoordinate | null {
   if (!isRecord(payload)) return null;
-  const lat = finiteNumber(payload.lat);
-  const lon = finiteNumber(payload.lon);
+  const lat = finiteNumberOrNull(payload.lat);
+  const lon = finiteNumberOrNull(payload.lon);
   if (lat === null || lon === null) return null;
   return { lat, lon };
 }
 
 function boundsFromPayload(payload: unknown): EmbedMapBounds | undefined {
   if (!isRecord(payload)) return undefined;
-  const west = finiteNumber(payload.west);
-  const south = finiteNumber(payload.south);
-  const east = finiteNumber(payload.east);
-  const north = finiteNumber(payload.north);
+  const west = finiteNumberOrNull(payload.west);
+  const south = finiteNumberOrNull(payload.south);
+  const east = finiteNumberOrNull(payload.east);
+  const north = finiteNumberOrNull(payload.north);
   if (west === null || south === null || east === null || north === null) {
     return undefined;
   }
@@ -121,7 +116,7 @@ function viewportFromPayload(payload: unknown): EmbedMapViewport | null {
   if (!isRecord(payload)) return null;
   const center = coordinateFromPayload(payload.center);
   if (!center) return null;
-  const zoom = finiteNumber(payload.zoom) ?? undefined;
+  const zoom = finiteNumberOrNull(payload.zoom) ?? undefined;
   return {
     center,
     ...(zoom !== undefined ? { zoom } : {}),
@@ -161,7 +156,7 @@ export function parseEmbedMapCommand(
     }
     case "setForecastTime": {
       if (!isRecord(payload)) return null;
-      const index = finiteNumber(payload.index);
+      const index = finiteNumberOrNull(payload.index);
       return index === null
         ? null
         : {
@@ -177,8 +172,8 @@ export function parseEmbedMapCommand(
     }
     case "setSelectedSpot": {
       if (!isRecord(payload) || typeof payload.beachId !== "string") return null;
-      const lat = finiteNumber(payload.lat);
-      const lon = finiteNumber(payload.lon);
+      const lat = finiteNumberOrNull(payload.lat);
+      const lon = finiteNumberOrNull(payload.lon);
       return {
         type: "setSelectedSpot",
         payload: {

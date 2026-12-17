@@ -82,6 +82,16 @@ describe("SEO funnel pages", () => {
     }
   });
 
+  it("keeps internal notes out of every cam page question", () => {
+    const camPages = SEO_FUNNEL_PAGES.filter((page) => page.type === "surf-cams");
+    expect(camPages.length).toBeGreaterThan(0);
+    for (const page of camPages) {
+      for (const faq of page.faqs) {
+        expect(`${faq.question} ${faq.answer}`).not.toMatch(/Santa Cruz|\bSEO\b|sitemap|\bindex|camera rows|\[/i);
+      }
+    }
+  });
+
   it("keeps indexable funnel metadata inside SEO quality gates", () => {
     for (const page of INDEXABLE_SEO_FUNNEL_PAGES) {
       expect(page.title.length).toBeGreaterThanOrEqual(30);

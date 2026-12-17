@@ -11,7 +11,7 @@ import { prepareAlertForecastHours, type EnhancedForecastAlertRow } from "@/lib/
 import { createAlertTideCache, type AlertTideClient } from "@/lib/alerts/alert-tide-samples";
 import { isAlertHourlyWindowsEnabledFor } from "@/lib/flags/alert-hourly-windows";
 import { CAPS, resolveEntitlement } from "@/lib/alerts/entitlements";
-import { isFoundingAccessEnabled } from "@/lib/flags/founding-access";
+import { foundingAccessAppliesTo, getFoundingAccessSettings } from "@/lib/flags/founding-access";
 import { getUpcomingSurfDate, getUtcDayBounds } from "@/lib/alerts/timezone-utils";
 import type { AlertConditions, BeachAlertMeta } from "@/lib/alerts/types";
 import type { Database } from "@/types/database.generated";
@@ -40,6 +40,7 @@ type ProfileRow = Pick<
   | "notif_email_enabled"
   | "notif_push_enabled"
   | "experience_level"
+  | "created_at"
 >;
 type BeachRow = Beach;
 type EntitlementRow = Pick<
@@ -76,34 +77,29 @@ function watchedCallPayload(args: {
   ruleId: string;
 }): Record<string, unknown> | null {
   if (args.evaluation.delivery !== "eligible") return null;
-  const current = args.evaluation.update?.currentIdentity.recommendation;
+  const current = args.evaluation.update.currentIdentity.recommendation;
   const category = args.evaluation.category;
   const title = category === "still_on"
     ? `Still on at ${args.beachName}`
     : category === "call_changed"
       ? `Call changed at ${args.beachName}`
-      : category === "better_nearby"
-        ? `Better nearby than ${args.beachName}`
-        : `Watched window ended at ${args.beachName}`;
+      : `Better nearby than ${args.beachName}`;
   const body = category === "still_on"
     ? "Your watched window is still on."
     : category === "call_changed"
       ? "The strongest useful window changed."
-      : category === "better_nearby"
-        ? "A nearby useful window is materially stronger."
-        : "Your watched window has ended.";
+      : "A nearby useful window is materially stronger.";
   return {
     category,
-    cause: args.evaluation.update?.cause ?? "window_passed",
-    // post_window evaluations carry no update, so take the id from the rule itself.
+    cause: args.evaluation.update.cause,
     alert_rule_id: args.ruleId,
-    beach_id: current?.beachId ?? args.watched.beachId,
+    beach_id: current.beachId,
     beach_name: args.beachName,
-    recommendation_id: current?.recommendationId ?? args.watched.recommendationId,
+    recommendation_id: current.recommendationId,
     prior_recommendation_id: args.watched.recommendationId,
-    window_start: current?.windowStart ?? args.watched.windowStart,
-    window_end: current?.windowEnd ?? args.watched.windowEnd,
-    forecast_at: current?.forecastAt ?? args.watched.forecastAt,
+    window_start: current.windowStart,
+    window_end: current.windowEnd,
+    forecast_at: current.forecastAt ?? args.watched.forecastAt,
     title,
     body,
   };
@@ -187,11 +183,12 @@ async function handleGet(request: Request) {
         const beachIds = [...new Set(rules.map((r) => r.beach_id))];
 
         // 3. Three flat selects in parallel — no join resolution, no relationship hop.
-        //    The founding access switch is read once per run, not per user.
-        const [profilesRes, beachesRes, entitlementsRes, foundingAccess] = await Promise.all([
+        //    The founding access settings are read once per run; the signup
+        //    cutoff is applied per user from profiles.created_at.
+        const [profilesRes, beachesRes, entitlementsRes, foundingSettings] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id, home_beach_id, timezone, notif_forecast_alerts, notif_email_enabled, notif_push_enabled, experience_level")
+            .select("id, home_beach_id, timezone, notif_forecast_alerts, notif_email_enabled, notif_push_enabled, experience_level, created_at")
             .in("id", userIds),
           supabase
             .from("beaches")
@@ -201,7 +198,7 @@ async function handleGet(request: Request) {
             .from("user_entitlements")
             .select("user_id, is_pro, is_trialing, billing_issue, expires_at")
             .in("user_id", userIds),
-          isFoundingAccessEnabled(),
+          getFoundingAccessSettings(),
         ]);
 
         if (profilesRes.error) throw profilesRes.error;
@@ -303,6 +300,10 @@ async function handleGet(request: Request) {
 
             // Apply entitlement caps — skip newest rules first.
             const entitlementRow = entitlementByUserId.get(userId) ?? null;
+            const foundingAccess = foundingAccessAppliesTo(
+              foundingSettings,
+              profilesById.get(userId)?.created_at,
+            );
             const tier = resolveEntitlement(userId, entitlementRow, foundingAccess);
             const caps = CAPS[tier];
             const sortedRules = [...eligibleRules].sort(
@@ -347,36 +348,28 @@ async function handleGet(request: Request) {
                 result.skipped++;
                 return !args.evaluation.keepWatchActive;
               }
-              const postWindow = args.evaluation.category === "post_window";
-              if (!postWindow) {
-                const hold = await resolveNotificationMajorEventHold({
-                  eventId: `condition-alert-evaluate:${args.rule.id}:${String(payload.window_start)}`,
-                  type: "forecast_alert",
-                  payload: {
+              const hold = await resolveNotificationMajorEventHold({
+                eventId: `condition-alert-evaluate:${args.rule.id}:${String(payload.window_start)}`,
+                type: "forecast_alert",
+                payload: {
+                  beach_id: String(payload.beach_id),
+                  configured_beach_id: args.rule.beach_id,
+                  forecast_at: payload.forecast_at,
+                  policy_context: {
+                    kind: "positive_session_recommendation",
                     beach_id: String(payload.beach_id),
-                    configured_beach_id: args.rule.beach_id,
-                    forecast_at: payload.forecast_at,
-                    policy_context: {
-                      kind: "positive_session_recommendation",
-                      beach_id: String(payload.beach_id),
-                      starts_at: String(payload.window_start),
-                      ends_at: String(payload.window_end),
-                    },
+                    starts_at: String(payload.window_start),
+                    ends_at: String(payload.window_end),
                   },
-                  profileExperience,
-                });
-                if (hold.status === "suppressed") {
-                  result.skipped++;
-                  result.skipped_by_reason[hold.reasonCode]++;
-                  return false;
-                }
+                },
+                profileExperience,
+              });
+              if (hold.status === "suppressed") {
+                result.skipped++;
+                result.skipped_by_reason[hold.reasonCode]++;
+                return false;
               }
-              const queueStart = postWindow
-                ? args.watched.windowEnd
-                : String(payload.window_start);
-              const queueEnd = postWindow
-                ? new Date(Date.parse(queueStart) + 1).toISOString()
-                : String(payload.window_end);
+              const queueStart = String(payload.window_start);
               const queueRow: AlertQueueInsertWithBestScore = {
                 user_id: userId,
                 rule_id: args.rule.id,
@@ -384,7 +377,7 @@ async function handleGet(request: Request) {
                 alert_date: args.localDate,
                 send_at: new Date().toISOString(),
                 window_start: queueStart,
-                window_end: queueEnd,
+                window_end: String(payload.window_end),
                 best_hour: String(payload.forecast_at ?? queueStart),
                 best_score: args.watched.overallScore / 100,
                 conditions_snapshot: {
@@ -419,17 +412,6 @@ async function handleGet(request: Request) {
               const { start: todayStart, end: todayEnd } = getUtcDayBounds(userLocalDate, beach.timezone);
 
               if (watched && Date.now() >= Date.parse(watched.windowEnd)) {
-                const { data: responses, error: responseError } = await supabase
-                  .from("sessions")
-                  .select("id")
-                  .eq("user_id", userId)
-                  .eq("beach_id", watched.beachId)
-                  .eq("status", "completed")
-                  .is("deleted_at", null)
-                  .gte("arrival_time", watched.windowStart)
-                  .lte("arrival_time", watched.windowEnd)
-                  .limit(1);
-                if (responseError) throw responseError;
                 const evaluation = evaluateWatchedCall({
                   alertRule: { id: rule.id, beach_id: rule.beach_id },
                   watched,
@@ -441,7 +423,6 @@ async function handleGet(request: Request) {
                   bestWindowId: null,
                   windows: [],
                   now: new Date(),
-                  alreadyResponded: (responses?.length ?? 0) > 0,
                   lastStillOnAt: null,
                 });
                 const terminalHandled = await queueWatchedUpdate({ rule, watched, beach, evaluation, localDate: userLocalDate });
@@ -577,7 +558,6 @@ async function handleGet(request: Request) {
                   bestWindowId: winner?.id ?? null,
                   windows: stableWindows,
                   now: new Date(),
-                  alreadyResponded: false,
                   lastStillOnAt: null,
                   nearbyRecommendation: nearby ? {
                     recommendationId: nearby.recommendationId

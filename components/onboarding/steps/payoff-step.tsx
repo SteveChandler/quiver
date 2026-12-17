@@ -349,7 +349,8 @@ export function PayoffStep() {
       },
       debounceMs: 0,
     });
-    // The Android CTA is an in-app link to /android-beta; a refresh would race it.
+    // The Android CTA navigates away (/android-beta, or /app with the Play
+    // flag on); a refresh would race it.
     const navigatesInApp = method === 'cta' && handoffPlatform === 'android';
     setHandoffPlatform('none');
     closeOnboarding(!navigatesInApp);

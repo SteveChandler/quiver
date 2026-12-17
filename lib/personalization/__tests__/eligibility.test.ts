@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, [string]>();
 jest.mock("@/lib/flags/founding-access", () => ({
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  isFoundingAccessEnabled: (userId: string) => mockIsFoundingAccessEnabled(userId),
 }));
 
 import {
@@ -308,6 +308,8 @@ describe("founding access", () => {
       canUsePersonalMatch: true,
       source: "entitlement",
     });
+    // The switch is read for this account, so a signup cutoff applies.
+    expect(mockIsFoundingAccessEnabled).toHaveBeenCalledWith("user-free");
   });
 
   it("getPersonalizationEligibility OFF: a free user stays locked", async () => {

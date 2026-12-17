@@ -101,10 +101,17 @@ export const dynamic = "force-static";
 export const revalidate = 3600;
 
 // generateMetadata and the page body share one tide series per render, so the
-// title's "Next Low" is the same low the page shows.
+// <title> and the WebPage JSON-LD name pick the same tide title.
 const getTidePageData = cache(
   (cityName: string, state: string): Promise<CityTideDataExpanded | null> => getCityTideDataExpanded(cityName, state)
 );
+
+// The chart and 7-day table draw only from `view`, so without it the title and
+// description get no tide times and fall back to the no-data copy.
+function toTideTemplateData(data: CityTideDataExpanded): { nextTideType: string | null; nextTideTime: string | null; nextTideHeight: string | null } | null {
+  if (!data.view) return null;
+  return { nextTideType: data.nextTideType, nextTideTime: data.nextTideTime, nextTideHeight: data.nextTideHeight };
+}
 
 // Next.js lowers this page's revalidate to the shortest unstable_cache window a
 // render reads, so the beach-list window is the page window. Tide, water-temp,
@@ -128,7 +135,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
 ): Promise<{ cityMetadata: CityMetadata | null; resolvedSlug: string }> {
   // First try the base slug directly (e.g., "santa-cruz" or "newport-ca")
   const baseResult = await findCityBySlug(baseSlug);
-  if (baseResult.success && baseResult.data) {
+  if (!baseResult.success) {
+    throw new Error(`City lookup failed for slug "${baseSlug}": ${baseResult.error ?? "unknown error"}`);
+  }
+  if (baseResult.data) {
     const resolvedSlug = buildCitySlug(baseResult.data.cityName, baseResult.data.state, COLLISION_CITY_MAP);
     return { cityMetadata: baseResult.data, resolvedSlug: resolvedSlug || baseSlug };
   }
@@ -140,7 +150,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
 
   // Find all cities matching the pattern across all states with a SINGLE query
   const citiesResult = await findCitiesMatchingPattern(baseSlug);
-  if (!citiesResult.success || !citiesResult.data || citiesResult.data.length === 0) {
+  if (!citiesResult.success) {
+    throw new Error(`City pattern lookup failed for slug "${baseSlug}": ${citiesResult.error ?? "unknown error"}`);
+  }
+  if (!citiesResult.data || citiesResult.data.length === 0) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
   }
 
@@ -163,7 +176,10 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
   const resolvedSlug = buildCitySlug(topMatch.city, topMatch.state, COLLISION_CITY_MAP);
 
   const metadataResult = await getCityMetadata(topMatch.city, topMatch.state);
-  if (!metadataResult.success || !metadataResult.data) {
+  if (!metadataResult.success) {
+    throw new Error(`City metadata lookup failed for slug "${resolvedSlug || baseSlug}": ${metadataResult.error ?? "unknown error"}`);
+  }
+  if (!metadataResult.data) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
   }
 
@@ -302,7 +318,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
   const { cityMetadata, resolvedSlug: canonicalCitySlug } =
     await resolveCityWithStateSuffix(params.city);
 
-  // City lookup failed: return 404-safe metadata with self-referential canonical
+  // No matching city: return 404-safe metadata with self-referential canonical
   // CRITICAL: Without this, Google picks an arbitrary canonical (e.g., /tide/hull for /beginner/nags-head)
   if (!cityMetadata) {
     return {
@@ -328,7 +344,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
   }
 
   // For tide/water-temp intents, fetch live data to inject into meta description
-  let tideDataForMeta: CityTideData | null = null;
+  let tideDataForMeta: CityTideDataExpanded | null = null;
   let waterTempDataForMeta: CityWaterTempData | null = null;
   let beginnerSpotNamesForMeta: string[] | null = null;
   let intentDataAvailability: CityIntentDataAvailability = "available";
@@ -336,7 +352,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
     const beginnerBeaches = await getBeginnerBeachesForPage(params.city, cityMetadata.state.toLowerCase());
     beginnerSpotNamesForMeta = beginnerBeaches.map((beach) => beach.name);
   } else if (params.intent === "tide") {
-    // Same series as the page body, so the title names the low the page shows.
+    // Same series as the page body, so the title matches the page's WebPage name.
     tideDataForMeta = await getTidePageData(cityMetadata.cityName, cityMetadata.state);
     intentDataAvailability = tideDataForMeta
       ? "available"
@@ -352,7 +368,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
     params.intent as SurfIntentSlug,
     cityMetadata,
     {
-      tideData: tideDataForMeta ? { nextTideType: tideDataForMeta.nextTideType, nextTideTime: tideDataForMeta.nextTideTime, nextTideHeight: tideDataForMeta.nextTideHeight } : null,
+      tideData: tideDataForMeta ? toTideTemplateData(tideDataForMeta) : null,
       waterTempData: waterTempDataForMeta ? { currentTemp: waterTempDataForMeta.currentTemp, source: waterTempDataForMeta.source } : null,
       beginnerSpotNames: beginnerSpotNamesForMeta,
     }
@@ -707,7 +723,6 @@ export default async function IntentPage(props: IntentPageParams) {
   if (params.intent === "tide") {
     const stateSlugLower = cityMetadata.state.toLowerCase();
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
-    const tidePageContent = buildIntentPageContent("tide", cityMetadata);
 
     const [expandedTideData, tideBeachesResult, bestTimeToSurfUrl, excludeIntents] = await Promise.all([
       getTidePageData(cityMetadata.cityName, cityMetadata.state),
@@ -720,6 +735,9 @@ export default async function IntentPage(props: IntentPageParams) {
 
     // If expanded data unavailable, fall through to generic intent flow
     if (expandedTideData) {
+      const tidePageContent = buildIntentPageContent("tide", cityMetadata, {
+        tideData: toTideTemplateData(expandedTideData),
+      });
       const tideBeaches = tideBeachesResult.success && tideBeachesResult.data
         ? tideBeachesResult.data
         : [];
@@ -1084,7 +1102,10 @@ export default async function IntentPage(props: IntentPageParams) {
   const tideData: CityTideData | null = params.intent === "tide" ? intentData as CityTideData | null : null;
   const waterTempData: CityWaterTempData | null = params.intent === "water-temp" ? intentData as CityWaterTempData | null : null;
 
-  if (!beachesResult.success || !beachesResult.data || beachesResult.data.length === 0) {
+  if (!beachesResult.success) {
+    throw new Error(`Beach lookup failed for city "${resolvedSlug}" and intent "${params.intent}": ${beachesResult.error ?? "unknown error"}`);
+  }
+  if (!beachesResult.data || beachesResult.data.length === 0) {
     // least-crowded with no light/moderate beaches should 404, not show empty state
     if (params.intent === "least-crowded") {
       return notFound();

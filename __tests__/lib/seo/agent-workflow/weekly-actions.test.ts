@@ -80,7 +80,7 @@ describe("SEO workflow weekly action queue", () => {
         listings: [{
           app: "Quiver",
           platform: "ios",
-          url: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+          url: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
           title: "Surf Forecast: Quiver",
           version: "1.0.1",
           priceEvidence: ["Free"],
@@ -212,7 +212,7 @@ describe("SEO workflow weekly action queue", () => {
         listings: [{
           app: "Quiver",
           platform: "ios",
-          url: "https://apps.apple.com/us/app/surf-forecast-quiver/id6759300320",
+          url: "https://apps.apple.com/us/app/surf-forecast-report-quiver/id6759300320",
           title: "Surf Forecast: Quiver",
           version: "1.0.1",
           priceEvidence: ["Free"],

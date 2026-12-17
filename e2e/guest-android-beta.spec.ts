@@ -167,7 +167,7 @@ test.describe("Android beta page", () => {
       page.getByRole("heading", { name: /join the quiver android beta/i }),
     ).toBeVisible();
     await expect(page.getByText(/personalized surf decisions/i)).toBeVisible();
-    await expect(page.getByText(/279\+ beaches/i)).toBeVisible();
+    await expect(page.getByText(/570\+ beaches/i)).toBeVisible();
     await expect(page.getByText(/shape android quality/i)).toBeVisible();
     await expect(page.getByText(/free year|year of quiver pro/i)).toHaveCount(
       0,

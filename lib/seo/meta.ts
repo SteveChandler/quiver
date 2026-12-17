@@ -100,8 +100,10 @@ function shouldIndex(): boolean {
  */
 const MAX_TITLE_LENGTH = 60;
 const QUIVER_TITLE_SUFFIX = " | Quiver";
-const MAX_DYNAMIC_BEACH_TITLE_LENGTH =
+/** Room for a page title before Next's global " | Quiver" suffix. */
+export const MAX_TITLE_LENGTH_BEFORE_SUFFIX =
   MAX_TITLE_LENGTH - QUIVER_TITLE_SUFFIX.length;
+const MAX_DYNAMIC_BEACH_TITLE_LENGTH = MAX_TITLE_LENGTH_BEFORE_SUFFIX;
 const MAX_META_DESCRIPTION_LENGTH = 160;
 
 /**
@@ -141,6 +143,39 @@ export function shortenBeachNameForSerpTitle(name: string): string {
     .trim();
 
   return withoutParenthetical || firstSegment || normalized;
+}
+
+/**
+ * Beaches whose shortened name is the same as another beach's, keyed by slug.
+ * Each keeps the words that tell the two apart (approved 2026-12-08). Other
+ * bracketed names keep the short form, because those titles earn traffic.
+ */
+const COLLIDING_BEACH_SERP_NAMES: ReadonlyMap<string, string> = new Map([
+  ["mission-beach-central", "Mission Beach (Central)"],
+  ["1st-street-jetty-ocean-city-nj", "1st Street Jetty (Ocean City)"],
+  ["1st-street-jetty-virginia-beach-va", "1st Street Jetty Virginia Beach"],
+  ["seaside-cove-oregon-seaside-or", "Seaside Cove (Oregon)"],
+  ["ocean-shores-north-beaches", "Ocean Shores / North Beaches"],
+]);
+
+function getCollidingSerpName(slug: string | null | undefined): string | undefined {
+  return slug ? COLLIDING_BEACH_SERP_NAMES.get(slug) : undefined;
+}
+
+/** The beach name for search titles: the collision name when the slug has one. */
+export function getSerpBeachName(beach: { name: string; slug?: string | null }): string {
+  return getCollidingSerpName(beach.slug) ?? shortenBeachNameForSerpTitle(beach.name);
+}
+
+/**
+ * Collision names are long, so these titles drop "& Forecast" before they
+ * drop a place word, and take no location suffix. They are never cut.
+ */
+function fitCollidingBeachTitle(serpName: string, heightText: string): string {
+  const withForecast = `${serpName}${heightText} Surf Report & Forecast`;
+  return withForecast.length <= MAX_DYNAMIC_BEACH_TITLE_LENGTH
+    ? withForecast
+    : `${serpName}${heightText} Surf Report`;
 }
 
 function fitDynamicBeachTitle(
@@ -208,6 +243,7 @@ export function buildDynamicBeachMetadata({
 }: {
   beach: {
     name: string;
+    slug?: string | null;
     city?: string | null;
     state?: string | null;
     break_type?: string | null;
@@ -229,16 +265,19 @@ export function buildDynamicBeachMetadata({
       ? `${beach.city}, ${expandedState}`
       : beach.city || expandedState || "";
   const locationContext = locationText ? ` in ${locationText}` : "";
-  const shortBeachName = shortenBeachNameForSerpTitle(beach.name);
+  const collidingName = getCollidingSerpName(beach.slug);
+  const shortBeachName = collidingName ?? shortenBeachNameForSerpTitle(beach.name);
 
   if (forecast?.wave_height) {
     const dayLabel = forecast.dayLabel;
-    const title = fitDynamicBeachTitle(
-      shortBeachName,
-      `: ${forecast.wave_height} Surf Report & Forecast`,
-      beach.city,
-      beach.state,
-    );
+    const title = collidingName
+      ? fitCollidingBeachTitle(collidingName, `: ${forecast.wave_height}`)
+      : fitDynamicBeachTitle(
+          shortBeachName,
+          `: ${forecast.wave_height} Surf Report & Forecast`,
+          beach.city,
+          beach.state,
+        );
     const description = dayLabel
       ? pickMetaDescription([
           `${dayLabel === "tomorrow" ? "Tomorrow's" : "Current"} ${forecast.wave_height} wave height at ${beach.name}. See the ${dayLabel} surf report & forecast, wind, tide, crowd intel, and 7-day forecast.`,
@@ -254,12 +293,14 @@ export function buildDynamicBeachMetadata({
     return { title, description };
   }
 
-  const title = fitDynamicBeachTitle(
-    shortBeachName,
-    " Surf Report & Forecast",
-    beach.city,
-    beach.state,
-  );
+  const title = collidingName
+    ? fitCollidingBeachTitle(collidingName, "")
+    : fitDynamicBeachTitle(
+        shortBeachName,
+        " Surf Report & Forecast",
+        beach.city,
+        beach.state,
+      );
   const description = pickMetaDescription([
     `Today's surf report & forecast for ${beach.name}${locationContext}: wave height, wind, tide, crowd intel, and 7-day forecast.`,
     `Today's surf report & forecast for ${shortBeachName}${locationContext}: wave height, wind, tide, crowd intel, and 7-day forecast.`,

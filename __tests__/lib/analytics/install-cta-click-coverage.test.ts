@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { COMPARISON_SOURCE_LINKS } from "@/app/best-surf-forecast-app/comparison-sources";
+import { IOS_APP_STORE_URL } from "@/lib/constants/app-store";
 
 /**
  * Static, deliberately coarse guard: every file that builds an install
@@ -26,8 +27,7 @@ const CLICK_SIGNALS =
 const EXEMPT: Readonly<Record<string, string>> = {
   "app/api/app-link-email/route.ts": "email link, not an anchor click",
   "app/app-store/route.ts": "307 alias route; mints an id and redirects",
-  "app/app/page.tsx": "the handoff route itself plus noscript links",
-  "app/page.tsx": "al:ios:url metadata for link-preview fetchers, never a tap",
+  "app/page.tsx": "al:ios:url and al:android:url metadata for link-preview fetchers, never a tap",
 };
 
 function listSourceFiles(dir: string): string[] {
@@ -90,7 +90,6 @@ describe("comparison page install links", () => {
       link.href.startsWith("/app"),
     );
 
-    expect(installLinks.length).toBeGreaterThan(0);
     for (const link of installLinks) {
       expect(link.installCta).toEqual({
         source: "best_surf_forecast_app",
@@ -101,5 +100,16 @@ describe("comparison page install links", () => {
     expect(
       readFileSync(join(ROOT, "app/best-surf-forecast-app/page.tsx"), "utf8"),
     ).toContain("<IosAppStoreCta");
+  });
+
+  // The source is cited as the Apple listing, so it must open that listing,
+  // not the device-aware install handoff.
+  it("links the App Store listing source straight to Apple", () => {
+    const listing = COMPARISON_SOURCE_LINKS.find(
+      (link) => link.label === "Quiver App Store listing",
+    );
+
+    expect(listing?.href).toBe(IOS_APP_STORE_URL);
+    expect(listing?.installCta).toBeUndefined();
   });
 });

@@ -94,6 +94,52 @@ describe("resolveCamPlayback", () => {
   });
 });
 
+describe("YouTube broadcast status", () => {
+  const originalKey = process.env.YOUTUBE_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const url = "https://www.youtube.com/watch?v=Fp7l8XASb9Y";
+  const video = { id: "Fp7l8XASb9Y" };
+
+  beforeEach(() => {
+    process.env.YOUTUBE_API_KEY = "test-key";
+  });
+  afterEach(() => {
+    if (originalKey === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = originalKey;
+    globalThis.fetch = originalFetch;
+  });
+
+  it.each([
+    ["missing or private", []],
+    ["recording", [video]],
+    ["scheduled", [{ ...video, liveStreamingDetails: {} }]],
+    ["ended", [{ ...video, liveStreamingDetails: { actualStartTime: "start", actualEndTime: "end" } }]],
+  ])("excludes a %s video", async (_, items) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ items }) });
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "none" });
+  });
+
+  it("requires a started, ongoing broadcast for the live badge", async () => {
+    const items = [{ ...video, liveStreamingDetails: { actualStartTime: "start" } }];
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ items }) });
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "inline", verifiedLive: true });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/www\.googleapis\.com\/youtube\/v3\/videos\?id=Fp7l8XASb9Y&/),
+      expect.objectContaining({ headers: { "X-Goog-Api-Key": "test-key" } }),
+    );
+  });
+
+  it("keeps the link without a live claim on quota errors, timeouts and missing configuration", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockRejectedValueOnce(new Error("timeout"));
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "inline" });
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "inline" });
+    delete process.env.YOUTUBE_API_KEY;
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "inline" });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("cam directory helpers", () => {
   it("counts inline and provider cams as live, not forecast-only spots", () => {
     expect(isLiveCamBeach({ playback: { kind: "inline" } })).toBe(true);

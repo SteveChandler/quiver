@@ -31,7 +31,7 @@ const DATE_MODIFIED = "2026-06-21";
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surf Reports, Forecasts & Conditions",
   description:
-    "Free surf reports for 279+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows.",
+    "Free surf reports for 570+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows.",
   path: PAGE_PATH,
   image: "/images/seo-scenes/la-jolla-scripps-clean.webp",
   keywords: [
@@ -171,7 +171,7 @@ const FAQ_ITEMS: FAQItem[] = [
   {
     question: "What areas does Quiver cover?",
     answer:
-      "Quiver covers 279+ beaches across California, Hawaii, Florida, Oregon, Washington, New Jersey, New York, the Carolinas, New England, Texas, Puerto Rico, and Baja.",
+      "Quiver covers 570+ beaches across California, Hawaii, Florida, Oregon, Washington, New Jersey, New York, the Carolinas, New England, Texas, Puerto Rico, and Baja.",
   },
   {
     question: "What makes Quiver different from a basic surf report?",
@@ -192,7 +192,7 @@ export default function FreeSurfReportsPage(): ReactElement {
       <FAQSchema items={FAQ_ITEMS} />
       <WebPageSchema
         name="Free Surf Reports, Forecasts & Conditions"
-        description="Free surf reports for 279+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows."
+        description="Free surf reports for 570+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows."
         url={PAGE_URL}
         dateModified={DATE_MODIFIED}
       />
@@ -216,11 +216,11 @@ export default function FreeSurfReportsPage(): ReactElement {
                 </h1>
                 <p className="mt-6 max-w-3xl text-xl leading-relaxed text-[#11100D]/75 sm:text-2xl">
                   Quiver gives you every surf report, tide chart, swell read,
-                  and session window for 279+ beaches without a forecast
+                  and session window for 570+ beaches without a forecast
                   paywall.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[#11100D]/65">
-                  <span>279+ beaches</span>
+                  <span>570+ beaches</span>
                   <span aria-hidden>/</span>
                   <span>3-hour windows</span>
                   <span aria-hidden>/</span>

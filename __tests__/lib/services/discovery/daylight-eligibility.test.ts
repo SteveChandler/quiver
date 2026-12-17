@@ -6,6 +6,7 @@ import {
   lightMetadata,
   lightMetadataForInterval,
   nextFirstLight,
+  nextUsableLight,
   pointInterval,
   scopedLightInterval,
   usableLightIntervalForDate,
@@ -252,5 +253,19 @@ describe('createDaylightPointChecker', () => {
 
   it('rejects an invalid time', () => {
     expect(createDaylightPointChecker(TIMEZONE, SEP23_SUN)(new Date(Number.NaN))).toBe(false);
+  });
+});
+
+describe('nextUsableLight', () => {
+  it('runs from the next first light to that day\'s last light', () => {
+    // 19:00 PDT Sep 22: the next light is Sep 23, sunrise - 30 min to sunset + 20 min.
+    expect(nextUsableLight(new Date('2026-09-23T02:00:00Z'), TIMEZONE, SEP23_SUN)).toEqual({
+      start: new Date('2026-09-23T13:07:00Z'),
+      end: new Date('2026-09-24T02:04:00Z'),
+    });
+  });
+
+  it('gives null for an invalid time', () => {
+    expect(nextUsableLight(new Date(Number.NaN), TIMEZONE, SEP23_SUN)).toBeNull();
   });
 });

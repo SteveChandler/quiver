@@ -238,7 +238,7 @@ describe("loadPushRegionStory", () => {
   });
 
   describe("one size per push: the Solana Beach case", () => {
-    // Four San Diego beaches open to the west-northwest, head-high on the peak day and overhead at the two biggest.
+    // Four San Diego beaches open to the west-northwest: a 6–7 ft median face, overhead on the native bands, as are the two biggest.
     const beaches: RegionBuild["beaches"] = ["Solana Beach", "Del Mar", "Cardiff", "Swami's"].map((name, index) => ({
       id: index === 0 ? SOLANA : `00000000-0000-4000-8000-00000000000${index}`, name, lat: 32.99 + index * 0.02, lon: -117.27,
       aspect_deg: null, wind_offshore_deg: null, wind_offshore_tol_deg: null, punchiness: null,
@@ -258,7 +258,7 @@ describe("loadPushRegionStory", () => {
       jest.mocked(loadRegionForecastEvents).mockResolvedValue(sized);
       const full = await load();
       expect(full?.story).toBe("A long-period WNW groundswell fills in Mon Nov 16, peaks Tue and fades Wed: "
-        + "head-high at most spots, overhead at the standouts.");
+        + "overhead at most spots.");
       const bare = await load(true);
       expect(bare).toMatchObject({ storySource: "code",
         story: "A long-period WNW groundswell fills in Mon Nov 16, peaks Tue and fades Wed." });
@@ -277,7 +277,7 @@ describe("loadPushRegionStory", () => {
       jest.mocked(loadRegionForecastEvents).mockResolvedValue(sized);
       process.env.WEEK_SCOUT_STORY_USER_ALLOWLIST = "pilot";
       const written = (text: string): NarrativeEdition => edition(sized, { "event:6-4-2026-11-17:story": text });
-      const withSize = "A west-northwest groundswell is on the way, head-high at most spots.";
+      const withSize = "A west-northwest groundswell is on the way, overhead at most spots.";
       const plain = "A west-northwest groundswell is on the way.";
       const told = async (text: string, withoutSize: boolean) => {
         jest.mocked(loadRegionNarrativeEdition).mockResolvedValueOnce(written(text));

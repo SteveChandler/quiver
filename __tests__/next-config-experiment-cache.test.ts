@@ -92,4 +92,12 @@ describe("next.config private endpoint cache policy", () => {
     expect(resolvedCacheControl("/api/v1/app/other", headers))
       .toBe("private, max-age=60, stale-while-revalidate=120");
   });
+
+  it("leaves the guest home tomorrow-card route's own CDN cache header in place", async () => {
+    const headers = await loadConfiguredHeaders();
+
+    expect(resolvedCacheControl("/api/landing/tomorrow", headers)).toBeUndefined();
+    expect(resolvedCacheControl("/api/landing/other", headers))
+      .toBe("private, max-age=60, stale-while-revalidate=120");
+  });
 });

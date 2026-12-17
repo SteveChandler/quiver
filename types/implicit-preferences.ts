@@ -622,9 +622,15 @@ export interface TabViewMetadata {
 /** Metadata for map_interaction events */
 export interface MapInteractionMetadata {
   /** Type of map interaction */
-  action: 'pin_click' | 'zoom' | 'filter_change' | 'pan';
+  action: 'pin_click' | 'zoom' | 'filter_change' | 'pan' | 'region_dot_tap';
   /** Beach ID if interacting with a specific beach */
   beach_id?: string;
+  /** region_dot_tap: the map region set id */
+  region_id?: string;
+  /** region_dot_tap: the verdict the dot showed */
+  verdict?: 'Worth it' | 'Maybe' | 'Skip' | 'No read';
+  /** region_dot_tap: a step toward a touching group, or the dive to the region */
+  outcome?: 'group_step' | 'region_dive';
   /** Current zoom level */
   zoom_level?: number;
   /** Filter value if changing filters */
@@ -762,6 +768,14 @@ export interface BeachSearchMetadata {
   zero_results: boolean;
   /** Source of the search (e.g., 'header', 'discovery', 'map') */
   source?: string;
+  /** One settled event per search (#888/#889); same properties as native. */
+  search_settled?: boolean;
+  /** True when the surfer picked a result from this search. */
+  picked?: boolean;
+  /** results | suggestion | no_coverage | no_match | error */
+  result_state?: string;
+  /** True when the results came from a tapped "Did you mean". */
+  used_suggestion?: boolean;
 }
 
 /** Metadata for beach_search_result_click events */

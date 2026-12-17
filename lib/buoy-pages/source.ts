@@ -80,31 +80,3 @@ export async function getBuoyPageSource(): Promise<BuoyPageSource> {
   }
   return catalogueSource;
 }
-
-const MISSING_OBJECT_CODES = new Set(["PGRST205", "PGRST202", "42P01", "42883"]);
-const CATALOGUE_OBJECTS = /\b(wave_stations|wave_station_observations|get_nearby_wave_stations)\b/;
-const MISSING_OBJECT_MESSAGE = /could not find the (table|function)|relation .* does not exist|function .* does not exist/i;
-
-/**
- * True only when a catalogue table or RPC does not exist yet (migration not
- * applied): PostgREST PGRST205/PGRST202 or Postgres 42P01, naming one of the
- * catalogue objects. Pages treat that as "no stations" (a real 404). A missing
- * column, a timeout or any other error is rethrown, so ISR keeps serving the
- * last good page instead of caching a 404.
- */
-export function isMissingCatalogueError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!CATALOGUE_OBJECTS.test(message)) return false;
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && code) return MISSING_OBJECT_CODES.has(code);
-  return MISSING_OBJECT_MESSAGE.test(message);
-}
-
-export async function orEmptyWhenMissing<T>(read: () => Promise<T>, empty: T): Promise<T> {
-  try {
-    return await read();
-  } catch (error) {
-    if (isMissingCatalogueError(error)) return empty;
-    throw error;
-  }
-}

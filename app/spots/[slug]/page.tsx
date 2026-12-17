@@ -45,6 +45,7 @@ export async function generateMetadata(props: SpotPageParams): Promise<Metadata>
   const { title, description } = buildDynamicBeachMetadata({
     beach: {
       name: spot.name,
+      slug: spot.slug,
       city: spot.city,
       state: spot.state || regionName,
       break_type: spot.breakType ?? null,

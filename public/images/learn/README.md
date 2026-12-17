@@ -83,6 +83,9 @@ no crop, no upscale.
 | `learn-turtle-roll-paddle-out.webp` | `/learn/how-to-turtle-roll-a-surfboard` | Surfer Paddles Out at Coal Oil Point | Glenn Beltz (beltz6) | CC BY 2.0 | https://www.flickr.com/photos/23089307@N02/43383452842 |
 | `learn-turtle-roll-duck-dive-spray.webp` | `/learn/how-to-turtle-roll-a-surfboard` | this feeling | Chris Kuga | CC BY 2.0 | https://www.flickr.com/photos/126928999@N04/16435952202 |
 | `learn-turtle-roll-whitewater-set.webp` | `/learn/how-to-turtle-roll-a-surfboard` | Surfer paddling out into waves | bigwavephoto | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Surfer_paddling_out_into_waves.jpg |
+| `learn-santa-monica-learners.webp` | `/learn/beginner-breaks-los-angeles` | Surfing in Santa Monica beach | Giuseppe Milo | CC BY 2.0 | https://www.flickr.com/photos/87690240@N03/8361266070 |
+| `learn-malibu-first-point-longboard.webp` | `/learn/beginner-breaks-los-angeles` | Malibu Surfer | Steven Straiton | CC BY 2.0 | https://www.flickr.com/photos/94299816@N00/15192443571 |
+| `learn-santa-monica-whitewater.webp` | `/learn/beginner-breaks-los-angeles` | Santa Monica Surf | Sharon Mollerus | CC BY 2.0 | https://www.flickr.com/photos/38315261@N00/30805618141 |
 
 The older `learn-*.jpg` files in this directory predate the ledger and have no
 recorded provenance.

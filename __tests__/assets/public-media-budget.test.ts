@@ -45,6 +45,10 @@ const OVERSIZED_MEDIA_ALLOWLIST = new Map<string, string>([
     "public/videos/quiver-landing-hero-1280.mp4",
     "desktop-quality fallback retained but not used for landing autoplay",
   ],
+  [
+    "public/videos/quiver-launch-film-720.mp4",
+    "42 s launch film, click to play: the page does not request it before the click",
+  ],
 ]);
 
 function listFiles(dir: string): string[] {

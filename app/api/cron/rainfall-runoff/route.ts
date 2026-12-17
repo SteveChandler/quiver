@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 11 sequential AWC requests, 10 s timeout, one retry each
 
 const ROUTE = "/api/cron/rainfall-runoff";
-const SCHEDULE = "0 */3 * * *";
+// Must match vercel.json. Minute 14: after the hourly group, and after the stations report (about :53).
+const SCHEDULE = "14 */3 * * *";
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function _GET(request: Request): Promise<Response> {

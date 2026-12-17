@@ -122,7 +122,7 @@ describe("ZineHero heading level", () => {
 
     render(<ZineHero beach={beach} sources={sources} />);
 
-    expect(screen.getByAltText("Live cam of Inches still frame")).toHaveAttribute(
+    expect(screen.getByAltText("Camera at Inches still frame")).toHaveAttribute(
       "src",
       "https://camstills.cdn-surfline.com/us-east-2/pr-inches/latest_full.jpg",
     );
@@ -203,12 +203,12 @@ describe("ZineHero heading level", () => {
 
     const panel = screen.getByTestId("zine-hero-media");
     expect(panel.closest("details")).toBeNull();
-    expect(panel.querySelector('video[aria-label="Live cam of Tourmaline Beach"]')).not.toBeNull();
+    expect(panel.querySelector("video")).toHaveAttribute("aria-label", "Camera at Tourmaline Beach");
     expect(screen.queryByAltText("Tourmaline Beach, San Diego, CA")).not.toBeInTheDocument();
     const summaries = [...document.querySelectorAll("details summary")].map((el) => el.textContent);
     expect(summaries).toContain("Spot map");
     expect(summaries.join(" ")).not.toMatch(/Live cam/);
-    expect(document.querySelectorAll('video[aria-label="Live cam of Tourmaline Beach"]')).toHaveLength(1);
+    expect(document.querySelectorAll("video")).toHaveLength(1);
   });
 
   it("falls back to the spot map in the panel and drops the empty disclosure", () => {

@@ -4,6 +4,7 @@ import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachFAQSchema } from "@/components/seo/faq-schema";
 import { BeachDetailClient } from "./beach-detail-client";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
@@ -14,7 +15,7 @@ import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-
 import {
   buildPageMetadata,
   buildDynamicBeachMetadata,
-  shortenBeachNameForSerpTitle,
+  getSerpBeachName,
 } from "@/lib/seo/meta";
 import { getBeachForecastPreview } from "@/actions/forecast-actions";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -41,10 +42,8 @@ export default async function BeachDetailBySlugPage(
 ) {
   const params = await props.params;
   const searchParams = props.searchParams ? await props.searchParams : {};
-  // Fetch beach data server-side using cached function
+  const beach = await getBeachBySlugOrId(params.slug);
   try {
-    const beach = await getBeachBySlugOrId(params.slug);
-
     if (!beach) {
       notFound();
     }
@@ -131,6 +130,7 @@ export default async function BeachDetailBySlugPage(
 
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
+          <BeachStay22Link beach={beach} />
           <Suspense fallback={null}>
             <DeferredNearbyBeaches beach={beach} />
           </Suspense>
@@ -198,15 +198,7 @@ export async function generateMetadata(
   }
 ): Promise<Metadata> {
   const params = await props.params;
-  // Keep metadata generation side-effect free; don't depend on auth/session
-  // Uses cached function - deduped with page component in same render pass
-  let beach: Awaited<ReturnType<typeof getBeachBySlugOrId>>;
-  try {
-    beach = await getBeachBySlugOrId(params.slug);
-  } catch (error) {
-    console.error("Error generating beach metadata:", error);
-    return buildNoindexBeachMetadata(params.slug);
-  }
+  const beach = await getBeachBySlugOrId(params.slug);
 
   if (beach) {
     // Compute canonical path: prefer hierarchical URL, fallback to UUID path
@@ -225,7 +217,7 @@ export async function generateMetadata(
     // metadata only matters at the canonical destination.
     if (canonicalPath !== `/beach/${params.slug}`) {
       const metadata = buildPageMetadata({
-        title: `${shortenBeachNameForSerpTitle(beach.name)} Surf Report & Forecast`,
+        title: `${getSerpBeachName(beach)} Surf Report & Forecast`,
         description: `Open the canonical live surf report, forecast, wind, tide, crowd intel, and local notes for ${beach.name}.`,
         path: canonicalPath,
       });
@@ -257,6 +249,7 @@ export async function generateMetadata(
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
         name: beach.name,
+        slug: beach.slug,
         city: beach.city,
         state: beach.state,
         break_type: beach.break_type,

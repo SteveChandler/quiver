@@ -6,6 +6,8 @@
 
 Quiver currently provides comprehensive surf forecasting coverage for the **entire United States** (all coasts), **Hawaii**, and **Northern Baja California** (Mexico). This includes real-time conditions, multi-day forecasts, and historical data for all beaches within these regions.
 
+Public breaks (prod DB, 2026-12-03, `getBeachesFromDb` filter): 574. USA 457 in 18 states plus Puerto Rico (CA 183, HI 61, FL 44, NJ 28, NC 26, OR 19, PR 19, WA 15, VA 13, TX 11, SC 10, NY 9, ME 6, MA 4, RI 3, MD 2, GA 2, DE 1, NH 1). Mexico 113 (Baja California 68, Baja California Sur 45). Canada 4 (British Columbia). 259 cities. Public copy says "570+" from `PUBLIC_BREAK_COUNT_LABEL` in `lib/constants/coverage-areas.ts`.
+
 ## Supported Regions
 
 ```

@@ -2,8 +2,8 @@
  * Public buoy station page: /buoys/station/[slug].
  *
  * Alternate ids (/buoys/station/46225, CDIP "100") 308 to the canonical slug
- * when they match exactly one station. Unknown slugs, met-only stations and a
- * catalogue that is not migrated yet are real 404s.
+ * when they match exactly one station. Unknown slugs and met-only stations
+ * are real 404s.
  */
 
 import type { Metadata } from "next";
@@ -33,7 +33,7 @@ import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { buildExplainerLines } from "@/lib/buoy-pages/explainer";
 import { getNearbyTideStations } from "@/lib/tide-stations/queries";
 import { formatStationTime } from "@/lib/buoy-pages/format";
-import { countryName, countryPath, placeLabel, regionName, regionPath, stationPath } from "@/lib/buoy-pages/geo-names";
+import { placeLabel, stationPath } from "@/lib/buoy-pages/geo-names";
 import { getBuoyPageSource } from "@/lib/buoy-pages/source";
 import { loadStationPage } from "@/lib/buoy-pages/station-page-data";
 import { liveLimitMs } from "@/lib/buoy-pages/status";
@@ -120,14 +120,7 @@ export default async function BuoyStationPage({ params }: PageProps) {
     formatDay: (ms) => dayFormat.format(new Date(ms)),
   });
 
-  const breadcrumbs = [
-    { name: "Buoys", path: "/buoys" },
-    ...(station.country_code ? [{ name: countryName(station.country_code), path: countryPath(station.country_code) }] : []),
-    ...(station.country_code && station.region
-      ? [{ name: regionName(station.country_code, station.region), path: regionPath(station.country_code, station.region) }]
-      : []),
-    { name: station.name, path: canonicalPath },
-  ];
+  const { breadcrumbs } = data;
   const hasTrend = Object.keys(data.chartRanges).length > 0;
 
   return (

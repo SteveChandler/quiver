@@ -58,23 +58,44 @@ type CityEntry = {
   cityName: string;
 };
 
-const BAJA_CALIFORNIA_FEATURED_LINKS = [
-  {
-    href: "/mexico/baja-california/rosarito",
-    label: "Rosarito surf guide",
-  },
-  {
-    href: "/mexico/baja-california/popotla/alfonsos",
-    label: "Alfonsos surf report",
-  },
-  {
-    href: "/mexico/baja-california/popotla/el-morro-point-k37-5",
-    label: "El Morro Point surf report",
-  },
-] as const;
+type FeaturedLink = { href: string; label: string };
+
+// Municipio hubs are noindex, so beaches with no other indexed inlink are
+// listed here, on the indexed state page.
+const FEATURED_LINKS_BY_STATE: Record<string, readonly FeaturedLink[]> = {
+  "baja-california": [
+    {
+      href: "/mexico/baja-california/rosarito",
+      label: "Rosarito surf guide",
+    },
+    {
+      href: "/mexico/baja-california/popotla/alfonsos",
+      label: "Alfonsos surf report",
+    },
+    {
+      href: "/mexico/baja-california/popotla/el-morro-point-k37-5",
+      label: "El Morro Point surf report",
+    },
+    {
+      href: "/mexico/baja-california/emiliano-zapata/playa-san-ramon",
+      label: "Playa San Ramon surf report",
+    },
+  ],
+  "baja-california-sur": [
+    {
+      href: "/mexico/baja-california-sur/municipio-de-comondu/punta-hughes",
+      label: "Punta Hughes surf report",
+    },
+    {
+      href: "/mexico/baja-california-sur/municipio-de-los-cabos/migrino",
+      label: "Migrino surf report",
+    },
+  ],
+};
 
 function FeaturedBajaLinks({ stateSlug }: { stateSlug: string }) {
-  if (stateSlug !== "baja-california") return null;
+  const links = FEATURED_LINKS_BY_STATE[stateSlug];
+  if (!links) return null;
 
   return (
     <section aria-labelledby="featured-baja-links" className="mt-10">
@@ -85,7 +106,7 @@ function FeaturedBajaLinks({ stateSlug }: { stateSlug: string }) {
         Featured Baja surf guides
       </h2>
       <ul className="grid gap-2 sm:grid-cols-3">
-        {BAJA_CALIFORNIA_FEATURED_LINKS.map((link) => (
+        {links.map((link) => (
           <li key={link.href}>
             <Link
               href={link.href}

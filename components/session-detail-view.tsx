@@ -152,7 +152,8 @@ export function SessionDetailView({ id, sharedPreview = null }: SessionDetailVie
           });
           const photosJson = await photosRes.json().catch(() => null);
           if (photosRes.ok) {
-            setSessionPhotos((photosJson?.data || []) as SessionPhoto[]);
+            const photos = photosJson?.data?.photos;
+            setSessionPhotos(Array.isArray(photos) ? photos : []);
           } else {
             console.error("Error loading session photos:", photosJson?.error || photosRes.status);
           }

@@ -269,7 +269,7 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "reading-order",
         heading: "A 30-Second Way to Read a Surf Report Before You Drive",
-        content: `<p>Use this order every time you open a surf report:</p><ol><li><strong>Period</strong>: is this weak windswell or ground swell?</li><li><strong>Direction</strong>: does my spot actually receive this angle?</li><li><strong>Wind</strong>: clean, cross, or blown out?</li><li><strong>Tide</strong>: is the break in its usable window?</li><li><strong>Height</strong>: now that I trust the setup, how big is it really?</li></ol><p>If you want to get good fast, log a few notes after every surf: period, direction, tide, wind, and which board felt right. After 10 to 20 sessions at the same beach, the numbers stop being abstract and start matching what you feel in the water.</p><p>The data behind those checks is public and transparent: NOAA/NWS WaveWatch-style marine forecasts, NDBC/CDIP/IOOS buoy observations where available, NOAA CO-OPS tides, and Open-Meteo for some wind and extended-horizon coverage. The hard part is not getting numbers. It's learning which numbers matter most for your break.</p><p>Want the read done for you? Quiver scores 280+ breaks by tide, wind, and swell and learns the days you rate — see <a href="/vs/surfline/free">how it compares to Surfline</a> or <a href="/roadmap">vote on what we build next</a>. Runs in any browser, or <a href="/app">get the iOS app</a>.</p>`,
+        content: `<p>Use this order every time you open a surf report:</p><ol><li><strong>Period</strong>: is this weak windswell or ground swell?</li><li><strong>Direction</strong>: does my spot actually receive this angle?</li><li><strong>Wind</strong>: clean, cross, or blown out?</li><li><strong>Tide</strong>: is the break in its usable window?</li><li><strong>Height</strong>: now that I trust the setup, how big is it really?</li></ol><p>If you want to get good fast, log a few notes after every surf: period, direction, tide, wind, and which board felt right. After 10 to 20 sessions at the same beach, the numbers stop being abstract and start matching what you feel in the water.</p><p>The data behind those checks is public and transparent: NOAA/NWS WaveWatch-style marine forecasts, NDBC/CDIP/IOOS buoy observations where available, NOAA CO-OPS tides, and Open-Meteo for some wind and extended-horizon coverage. The hard part is not getting numbers. It's learning which numbers matter most for your break.</p><p>Want the read done for you? Quiver scores 570+ breaks by tide, wind, and swell and learns the days you rate — see <a href="/vs/surfline/free">how it compares to Surfline</a> or <a href="/roadmap">vote on what we build next</a>. Runs in any browser, or <a href="/app">get the app on iPhone or Android</a>.</p>`,
         keyTakeaway:
           "Read surf reports in the same order every time so you stop chasing a misleading height number.",
       },
@@ -561,6 +561,11 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
+      {
         label: "How to Turtle Roll a Surfboard",
         href: "/learn/how-to-turtle-roll-a-surfboard",
         description:
@@ -698,7 +703,7 @@ export const learnArticles: LearnArticle[] = [
       {
         id: "reading-both",
         heading: "Reading Both Swells in a Forecast",
-        content: `<p>When a forecast shows "3 feet at 14 seconds + 2 feet at 7 seconds," read it as: 3-foot groundswell doing the main work, plus 2-foot wind swell adding local texture. If it flips to "2 feet at 7 seconds only," you are probably looking at short-period chop. Always start with the longest-period component, then check <a href="/learn/how-to-read-surf-conditions">wind, tide, and direction</a> before you drive.</p><p>Want to go deeper? Use <a href="/learn/swell-period-explained">swell period</a> to judge power, <a href="/learn/how-swell-direction-affects-surf">swell direction</a> to see whether your spot catches the angle, and <a href="/vs/surfline">Quiver vs Surfline</a> to compare per-beach calls against regional forecast tools.</p><p>Skip the chart-reading? Quiver tags primary groundswell vs secondary wind swell for 280+ breaks and learns the days you rate. Runs in any browser, or <a href="/app">get the iOS app</a>.</p>`,
+        content: `<p>When a forecast shows "3 feet at 14 seconds + 2 feet at 7 seconds," read it as: 3-foot groundswell doing the main work, plus 2-foot wind swell adding local texture. If it flips to "2 feet at 7 seconds only," you are probably looking at short-period chop. Always start with the longest-period component, then check <a href="/learn/how-to-read-surf-conditions">wind, tide, and direction</a> before you drive.</p><p>Want to go deeper? Use <a href="/learn/swell-period-explained">swell period</a> to judge power, <a href="/learn/how-swell-direction-affects-surf">swell direction</a> to see whether your spot catches the angle, and <a href="/vs/surfline">Quiver vs Surfline</a> to compare per-beach calls against regional forecast tools.</p><p>Skip the chart-reading? Quiver tags primary groundswell vs secondary wind swell for 570+ breaks and learns the days you rate. Runs in any browser, or <a href="/app">get the app on iPhone or Android</a>.</p>`,
         keyTakeaway:
           "In a forecast with multiple swells, the longest-period component is groundswell and produces the best waves; short-period is wind swell and local chop.",
       },
@@ -1411,7 +1416,7 @@ export const learnArticles: LearnArticle[] = [
       {
         label: "Check Your Forecast",
         href: "/forecast",
-        description: "ML-corrected forecasts for 279+ beaches.",
+        description: "ML-corrected forecasts for 570+ beaches.",
       },
     ],
   },
@@ -1716,7 +1721,7 @@ export const learnArticles: LearnArticle[] = [
       {
         label: "Check Water Temperature",
         href: "/forecast",
-        description: "Real-time water temps at 279+ beaches.",
+        description: "Real-time water temps at 570+ beaches.",
       },
       {
         label: "Can You Surf in New Jersey?",
@@ -2775,6 +2780,11 @@ export const learnArticles: LearnArticle[] = [
     ],
     relatedLinks: [
       {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
+      {
         label: "Best Surf Conditions for Beginners",
         href: "/learn/best-surf-conditions-for-beginners",
         description:
@@ -3401,6 +3411,11 @@ export const learnArticles: LearnArticle[] = [
       },
     ],
     relatedLinks: [
+      {
+        label: "Is Malibu Good for Beginners? LA Beginner Spots",
+        href: "/learn/beginner-breaks-los-angeles",
+        description: "Malibu versus the sandy Santa Monica Bay beaches for a first session.",
+      },
       {
         label: "Beginner Surf Spots in San Diego",
         href: "/learn/beginner-breaks-san-diego",
@@ -4616,6 +4631,144 @@ export const learnArticles: LearnArticle[] = [
       description:
         "Quiver shows wave height, swell period and wind for La Jolla Shores, Cowell's and the rest of your coast, so you can pick a 2 to 3 ft morning to practice the roll.",
       ctaLabel: "Check today's size",
+    },
+  },
+  {
+    slug: "beginner-breaks-los-angeles",
+    title: "Is Malibu Good for Beginners? LA Beginner Surf Spots",
+    description:
+      "Malibu works for beginners only on small, quiet days. LA's easier first waves are at Santa Monica, Will Rogers, Dockweiler and Venice at 0.5 to 2 ft.",
+    readingTimeMin: 6,
+    datePublished: "2026-12-08",
+    dateModified: "2026-12-08",
+    heroImage: "/images/learn/learn-santa-monica-learners.webp",
+    thumbnailImage: "/images/learn/learn-santa-monica-learners.webp",
+    keywords: [
+      "is malibu good for beginner surfers",
+      "malibu surfing for beginners",
+      "beginner surf spots los angeles",
+      "best beginner surf spots los angeles",
+      "learn to surf los angeles",
+      "santa monica surfing for beginners",
+      "venice beach surfing beginners",
+      "dockweiler beach surfing",
+      "zuma beach surfing beginners",
+      "malibu first point surf report",
+    ],
+    sections: [
+      {
+        id: "answer",
+        heading: "The Short Answer",
+        content: `<p>Malibu works for a beginner only on a small, quiet day: about 1 to 2 ft, a soft-top or longboard, and the inside whitewater away from the main takeoff. For a first session, the sandy beaches are easier: Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place, at 0.5 to 2 ft with light morning wind and a low to mid tide. Check today's size and wind at <a href="/beginner/santa-monica">Santa Monica's beginner page</a>, compare the full <a href="/beginner/los-angeles">Los Angeles beginner list</a>, then watch 10 minutes of sets from shore before you paddle out.</p>`,
+        keyTakeaway:
+          "First session: a sandy LA beach at 0.5 to 2 ft. Malibu waits for a small, empty day.",
+      },
+      {
+        id: "malibu",
+        heading: "Why Malibu is a second-step wave",
+        content: `<p>Malibu First Point at Surfrider Beach is a slow right-hand point that peels for a long way. That is why longboarders love it, and why people ask if it suits beginners. The catch is everything around the wave. It is a point break, not one of the sandy beaches on Quiver's LA beginner list. It is one of the most famous waves in California, so expect company at the takeoff. And a beginner who loses a board on a point sends it down the line into people riding toward them.</p><p>On a small summer morning, a learner can stay on the inside, ride the whitewater and keep out of the way. Check the <a href="/surf-report/malibu-today">Malibu surf report</a> first. If the sets are over about 2 ft or the inside is busy, drive east to Will Rogers or Santa Monica instead.</p>`,
+        keyTakeaway:
+          "Surf Malibu's inside only at 2 ft or less, and never the main peak.",
+        image: {
+          src: "/images/learn/learn-malibu-first-point-longboard.webp",
+          alt: "A longboarder riding a small wave at Malibu with swimmers and people on the sand behind",
+          position: "right",
+        },
+      },
+      {
+        id: "sandy-beaches",
+        heading: "Where LA beginners learn: the sandy beaches",
+        content: `<p>Santa Monica and Will Rogers are the usual first stops. They sit inside Santa Monica Bay, the waves on most days are small and soft, and a sand bottom is kinder than rock when you fall. Venice and Dockweiler, south toward the airport, are open beach breaks with room to spread out. Farther south, Torrance/RAT Beach and 72nd Place in Long Beach are the gentler checks.</p><p>Look for a patch of soft whitewater with gaps between sets and nobody else on it. Use the hourly view on <a href="/best-time-to-surf/santa-monica">best time to surf in Santa Monica</a> to find the smallest, cleanest window.</p>`,
+        keyTakeaway:
+          "Start at Santa Monica or Will Rogers; Venice and Dockweiler give you more room.",
+        image: {
+          src: "/images/learn/learn-santa-monica-whitewater.webp",
+          alt: "Rows of small white-water waves rolling onto the sand at Santa Monica on a hazy morning",
+          position: "left",
+        },
+      },
+      {
+        id: "conditional",
+        heading: "El Porto, Zuma and Leo Carrillo: small days only",
+        content: `<p>These three get named in beginner lists, but each needs a stricter filter. El Porto, at the north end of Manhattan Beach, picks up more swell than the rest of the bay and its peaks get fast and crowded. Zuma is an open beach break with a hard shore break that can knock you off your feet at the waterline. Leo Carrillo has rocks under the waves.</p><p>Treat all three as small-day checks: 2 ft or less, light wind and no shore break slamming the sand. On a day that's bigger, they are not learning spots.</p>`,
+        keyTakeaway:
+          "Over 2 ft, skip El Porto, Zuma and Leo Carrillo for the bay beaches.",
+      },
+      {
+        id: "water-rain",
+        heading: "Water temperature and the rain rule",
+        content: `<p>LA water is coldest from December to February, around 56 to 58°F, which means a 4/3 full suit. Check today's number on <a href="/water-temp/santa-monica">Santa Monica water temperature</a> before you pick a suit.</p><p>After rain, stay out. The Los Angeles County Department of Public Health tells beach users to avoid water contact for at least 72 hours after rainfall, especially near storm drains, creeks and other waterways. Malibu Creek empties through Malibu Lagoon right at Surfrider Beach. Read <a href="/learn/is-it-safe-to-surf-after-rain">surfing after rain</a> for the full checklist.</p>`,
+        keyTakeaway:
+          "Wear a 4/3 in winter and wait 72 hours after rain.",
+      },
+      {
+        id: "safety-etiquette",
+        heading: "Lifeguards, rips and lineup rules",
+        content: `<p>Set up in front of an open lifeguard tower when there is one, and ask the guard where learners should practice and where the <a href="/learn/what-is-a-rip-current">rip currents</a> are running today. Rips form next to piers and in the gaps between sandbars, the same places that look calm.</p><p>Keep the board beside you, not between you and a wave. Don't paddle into a peak where people are already riding, and give the longboarders at Malibu their room. The <a href="/learn/surf-etiquette-rules">surf etiquette guide</a> covers the rest. If you're not sure about the size, don't go out.</p>`,
+        keyTakeaway:
+          "Practice in front of an open lifeguard tower and ask where the rips are.",
+      },
+    ],
+    faqs: [
+      {
+        question: "Is Malibu good for beginner surfers?",
+        answer:
+          "Only on small, quiet days. Malibu First Point is a slow, long wave, but it is a point break with a busy takeoff, not a sandy beach. A beginner should stay on the inside at 2 ft or less, or start at a sandy beach like Santa Monica or Will Rogers.",
+      },
+      {
+        question: "Where should beginners surf in Los Angeles?",
+        answer:
+          "Santa Monica, Will Rogers, Dockweiler, Venice, Torrance/RAT Beach and 72nd Place are the sandy beaches to check. Look for 0.5 to 2 ft, light morning wind and a low to mid tide.",
+      },
+      {
+        question: "Is Zuma Beach good for beginner surfing?",
+        answer:
+          "Only on small days. Zuma is an open beach break with a hard shore break, so the waves at the waterline can knock a learner over even when the forecast looks small. Keep it to 2 ft or less.",
+      },
+      {
+        question: "Is Santa Monica good for learning to surf?",
+        answer:
+          "Yes, on small days. It sits inside Santa Monica Bay, the bottom is sand, and there is room to spread out along the sand. Stay away from the pier pilings and stay out for 72 hours after rainfall.",
+      },
+      {
+        question: "What wetsuit do I need to surf in LA?",
+        answer:
+          "In winter the water is around 56 to 58°F, so wear a 4/3 full suit. In late summer a 3/2 or a spring suit is often enough. Check the day's water temperature before you go.",
+      },
+    ],
+    relatedLinks: [
+      {
+        label: "Los Angeles Beginner Spots Today",
+        href: "/beginner/los-angeles",
+        description: "Today's size and wind at the LA beginner beaches.",
+      },
+      {
+        label: "Malibu Beginner Spots",
+        href: "/beginner/malibu",
+        description: "Live size at First Point, Zuma and Leo Carrillo.",
+      },
+      {
+        label: "Malibu Longboard Spots",
+        href: "/longboard/malibu",
+        description: "Where the longboard waves are when Malibu is small.",
+      },
+      {
+        label: "Best Beginner Surf Spots in Orange County",
+        href: "/learn/beginner-breaks-orange-county",
+        description: "Doheny, Bolsa Chica and Blackies, one county south.",
+      },
+      {
+        label: "Best Surf Conditions for Beginners",
+        href: "/learn/best-surf-conditions-for-beginners",
+        description: "The size, wind and tide that make a good learning day.",
+      },
+    ],
+    appHandoff: {
+      eyebrow: "LA beginner check",
+      title: "See if Malibu or Santa Monica is small enough today.",
+      description:
+        "Quiver shows wave size, wind and tide for Malibu, Santa Monica, Venice and the South Bay every hour, so you can find a 1 to 2 ft morning before you drive.",
+      ctaLabel: "Check LA beaches now",
     },
   },
 ];

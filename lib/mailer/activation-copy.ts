@@ -5,6 +5,7 @@ import { cardinalToDegrees } from "@/lib/services/forecast/forecast-transformer"
 import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
 import { getLocalDateString } from "@/lib/utils/timezone-utils";
+import { parseFiniteNumberOrNull as numberOf } from "@/lib/utils/number-parsing";
 
 /**
  * Approved v4 activation copy. These templates, not the rendered text, go into
@@ -70,11 +71,6 @@ function dayWords(windowStartIso: string, windowDate: string, today: string, tim
   }
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long" }).format(new Date(windowStartIso));
   return { day: weekday, onDay: fill(ACTIVATION_V4_COPY.days.on, { weekday }), dayPart: fill(ACTIVATION_V4_COPY.days.dayPart, { day: weekday, part }) };
-}
-
-function numberOf(value: unknown): number | null {
-  const parsed = Number.parseFloat(String(value ?? ""));
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /** Names a relation only when the beach has a stored offshore bearing; a missing wind writes no clause. */

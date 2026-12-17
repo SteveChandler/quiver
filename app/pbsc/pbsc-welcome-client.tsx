@@ -202,7 +202,7 @@ function VideoModule(): ReactElement {
           id="pbsc-video-heading"
           className="mt-3 max-w-2xl font-heading text-4xl font-black uppercase leading-none text-[#11100D] sm:text-5xl"
         >
-          Your forecast gets personal when you log the days that hit.
+          Log the days that hit. Pro turns them into your forecast.
         </h2>
         <p className="mt-5 max-w-xl font-sans text-lg font-semibold leading-8 text-[#252D6B]">
           Quiver is not another generic make-the-call board. It learns what
@@ -361,8 +361,8 @@ export function PbscWelcomeClient({
                   : { duration: 0.45, delay: 0.64, ease: [0.16, 1, 0.3, 1] }
               }
             >
-              Your good days, on repeat. Quiver matches {"today's"} forecast
-              against the sessions you loved, then helps you spot the next one.
+              Your good days, on repeat. With Pro, Quiver matches {"today's"}{" "}
+              forecast to the sessions you loved.
             </motion.p>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">

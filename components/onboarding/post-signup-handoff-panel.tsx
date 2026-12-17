@@ -238,7 +238,7 @@ export function PostSignupHandoffPanel({
 
   const playHandoff = platform === "android" && isAndroidPlayHandoffEnabled();
   // With the public Play handoff on, the Android copy must not say "beta".
-  const eyebrow = playHandoff ? "Quiver for Android" : EYEBROW[platform];
+  const eyebrow = playHandoff ? "Quiver for Android · free" : EYEBROW[platform];
   const storeLine = playHandoff ? "Google Play · free" : STORE_LINE[platform];
 
   return createPortal(

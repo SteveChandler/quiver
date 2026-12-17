@@ -19,6 +19,7 @@ export function countValues(values: (string | null | undefined)[]): Record<strin
 }
 
 const IRREGULAR_PLURALS: Record<string, string> = {
+  beach: "beaches",
   city: "cities",
 };
 

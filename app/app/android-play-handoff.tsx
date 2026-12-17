@@ -34,7 +34,7 @@ async function issueAttributedStoreUrl(
   }
 }
 
-/** /app on a US Android phone when NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED is on. */
+/** /app on an Android phone when NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED is on. */
 export function AndroidPlayHandoff({
   attribution,
 }: AndroidPlayHandoffProps): ReactElement {

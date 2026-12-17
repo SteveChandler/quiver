@@ -7,7 +7,7 @@ import type {
 import {
   BIRTH_FADE_PORTION,
   DASH_FRACTION,
-  CREST_DEPTH_ASPECT,
+  MAP_CREST_DEPTH_ASPECT,
   CREST_SOLID_PORTION,
   CREST_WAKE_START_ALPHA,
   crestSizeScale,
@@ -21,6 +21,7 @@ import {
   WIND_STREAK_FRACTION,
   gridDimensions,
   resolveParticleCount,
+  swellFieldZoomOpacity,
   type MercatorBox,
 } from "./particle-style";
 
@@ -782,14 +783,14 @@ export function createSwellParticleLayer(
 
       // Native's crest chip, centred on the particle: a crest PERPENDICULAR to the
       // flow (its length is independent of drift speed), a solid band at the leading
-      // edge and a wake fading behind it. Depth is length / 1.6, so strength grows
+      // edge and a wake fading behind it. Depth is length / 3.2, so strength grows
       // the whole mark.
       const vlen = Math.hypot(flowVx, flowVy) || 1;
       const ux = flowVx / vlen;
       const uy = flowVy / vlen;
       const dashHalf =
         span * crestScale * DASH_FRACTION * dashLengthScale * (0.45 + strength) * 0.5;
-      const depth = (dashHalf * 2) / CREST_DEPTH_ASPECT;
+      const depth = (dashHalf * 2) / MAP_CREST_DEPTH_ASPECT;
       const solid = Math.max(depth * CREST_SOLID_PORTION, mercPerPx);
       // Crest direction (perpendicular to flow) gives the dash its length.
       const cx = -uy * dashHalf;
@@ -854,6 +855,13 @@ export function createSwellParticleLayer(
 
     render(gl: WebGL2RenderingContext, matrix: number[]) {
       if (!program || !mapRef) return;
+      const zoomOpacity = swellFieldZoomOpacity(mapRef.getZoom());
+      if (zoomOpacity <= 0) {
+        // No repaint request: the next camera move re-enters render. Drop the frame
+        // clock so the gap does not read as one slow frame on return.
+        lastFrameMs = null;
+        return;
+      }
       const field = options.getField();
       const shouldAnimate =
         !options.reducedMotion && shouldAnimateSwellParticles(mapRef);
@@ -900,7 +908,7 @@ export function createSwellParticleLayer(
       gl.uniform3f(uColorLoc, r, g, b);
       // Near-opaque so the dark dashes read crisply on the light basemap; the static
       // reduced-motion frame stays a touch dimmer.
-      gl.uniform1f(uAlphaLoc, options.reducedMotion ? 0.95 : 1.0);
+      gl.uniform1f(uAlphaLoc, (options.reducedMotion ? 0.95 : 1.0) * zoomOpacity);
       // Dot diameter in device pixels. Ignored when drawing LINES.
       const dpr =
         typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;

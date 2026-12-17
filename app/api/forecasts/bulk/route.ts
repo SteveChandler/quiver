@@ -4,7 +4,7 @@ import { conditionLabelForVerdict, recommendationLabelForVerdict } from "@/lib/r
 import type { CanonicalDecisionReasonCode } from "@/lib/recommendations/canonical-decision/types";
 import { lightMetadata } from "@/lib/services/discovery/daylight-eligibility";
 import { resolveBulkWaterQuality } from '@/lib/services/forecast/bulk-water-quality';
-import { fetchBulkDecisionContext, bulkSessionDecision, bulkRecommendationLabel, type BulkDecisionContext } from '@/lib/services/forecast/bulk-decision-context';
+import { fetchBulkDecisionContext, bulkSessionDecision, bulkRecommendationLabel, bulkRowLight, type BulkDecisionContext } from '@/lib/services/forecast/bulk-decision-context';
 import { resolveWaterQualityHolds } from '@/lib/recommendations/major-event-hold/water-quality';
 import type { NextRequest, NextResponse } from "next/server";
 import {
@@ -34,7 +34,6 @@ import {
 } from "@/lib/services/forecast/today-headline";
 import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
-import { withDisplayWindow } from "@/lib/services/discovery/window-authority";
 import {
   resolveDisplaySwell,
   type DisplaySwell,
@@ -62,7 +61,7 @@ import {
   type SwellPartition,
 } from "@/lib/domains/conditions/map-forecast";
 
-import { resolveMajorEventHoldBoundary } from "@/lib/recommendations/major-event-hold/adapters/shared";
+import { resolveMajorEventHoldBoundary, withDisplayHoldCoverage } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import { getClientIdentifier } from "@/lib/middleware/api-wrappers/rate-limit-wrapper";
 import { withBulkForecastSlot, bulkForecastShedResponse, FORECAST_BULK_DEADLINE_MS } from "@/lib/api/bulk-forecast-guard";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -93,7 +92,7 @@ const emptyBulkForecastResponse = {
 };
 
 const HOURLY_TIMELINE_SELECT =
-  "beach_id, forecast_at, swell_height_om, swell_period_om, swell_direction_om, wave_direction_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_speed, wind_direction_deg" as const;
+  "beach_id, forecast_at, swell_height_om, swell_period_om, swell_direction_om, wave_direction_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, wind_speed, wind_direction_deg" as const;
 
 const SWELL_TIMELINE_HOUR_OFFSETS = [0, 3, 6, 9, 12] as const;
 const HOURLY_SWELL_TIMELINE_HOUR_OFFSETS = Array.from(
@@ -132,6 +131,8 @@ type HourlyTimelineWindowParseResult =
  * - timelineOnly=true: omit today-headline enrichment
  * - includeConditions=true: add safety-checked suitability scores to hourly partitions
  * - includeWaterQuality=true: add the per-beach `waterQuality` notice (live reads, as /api/surf/call)
+ * - timelineLight=true (with includeConditions): add `hourlySwellTimeline.lightByBeach`, the daylight
+ *   gate at the timeline's first hour and the next usable light (map region dots)
  *
  * Returns:
  * {
@@ -145,7 +146,7 @@ type HourlyTimelineWindowParseResult =
  *     },
  *     todayHeadlines: {
  *       [beachId]: { label, minFt, maxFt, forecastAt, windowStart, windowEnd,
- *         displayWindowStart, displayWindowEnd } | undefined
+ *         displayWindowStart, displayWindowEnd, currentConditionsEnd? } | undefined
  *     }, // Additive best-window context; the web map does not consume this yet.
  *     waterTemps: {
  *       [beachId]: string | undefined
@@ -212,16 +213,40 @@ async function sanitizeBulkResponse<TResponse extends BulkForecastResponseLike>(
   const bindings = buildBulkCandidateBindings(response, selectedForecastAtByBeach);
   const candidates = bindings.map(({ candidate }) => candidate);
   const decisions = await evaluateMajorEventHoldCandidates({
-    candidates,
+    candidates: candidates.map((candidate) => {
+      const headline = response.todayHeadlines?.[candidate.beachId];
+      return withDisplayHoldCoverage(
+        candidate,
+        {
+          start: headline?.displayWindowStart,
+          end: headline?.displayWindowEnd,
+          currentConditionsEnd: headline?.currentConditionsEnd,
+        },
+        { start: headline?.windowStart, end: headline?.windowEnd },
+      );
+    }),
     profileExperience,
     ...(context ? { applyWaterQualityHolds: true } : {}),
   }, context ? { resolveWaterQualityHolds: (rows) => resolveWaterQualityHolds(rows, { client: context.waterQuality }) } : undefined);
-  return sanitizeBulkForecastForMajorEventHold(
+  const sanitized = sanitizeBulkForecastForMajorEventHold(
     response,
     bindings,
     candidates,
     decisions
   );
+  if (!response.todayHeadlines) return sanitized;
+  const todayHeadlines = { ...response.todayHeadlines };
+  for (const [beachId, headline] of Object.entries(todayHeadlines)) {
+    if (!headline) continue;
+    const widened = Date.parse(headline.displayWindowEnd) > Date.parse(headline.windowEnd) ||
+      Date.parse(headline.currentConditionsEnd ?? headline.windowEnd) > Date.parse(headline.windowEnd) ||
+      Date.parse(headline.displayWindowStart) < Date.parse(headline.windowStart);
+    if (!widened) continue;
+    if (sanitized.recommendationHolds[beachId] || sanitized.recommendationAvailability.state === "none") {
+      delete todayHeadlines[beachId];
+    }
+  }
+  return { ...sanitized, todayHeadlines };
 }
 
 
@@ -643,7 +668,10 @@ async function buildScoredHourlySwellTimeline(
   window: HourlyTimelineWindow,
   nextStart: string | null,
   context?: BulkDecisionContext,
+  options: { lightAtStart?: boolean } = {},
 ): Promise<HourlySwellTimeline> {
+  const lightByBeach: NonNullable<HourlySwellTimeline["lightByBeach"]> = {};
+  const windowStartMs = window.start.getTime();
   const displayByTime = new Map(displayRows.map((row) => [`${row.beach_id}:${row.forecast_at}`, row]));
   let scores: Map<EnhancedForecastEntity, number | null> | undefined;
   let beaches: Map<string, Beach> | undefined;
@@ -670,9 +698,18 @@ async function buildScoredHourlySwellTimeline(
       const beach = beaches?.get(row.beach_id);
       const display = displayByTime.get(`${row.beach_id}:${row.forecast_at}`) ?? row;
       const score = scores?.get(row);
+      if (beach && options.lightAtStart && at.getTime() === windowStartMs) {
+        const light = bulkRowLight(context, beach, display, at);
+        lightByBeach[beach.id] = {
+          outsideLight: light.outsideLight,
+          nextLightStart: light.nextLight?.start.toISOString() ?? null,
+          nextLightEnd: light.nextLight?.end.toISOString() ?? null,
+        };
+      }
       return beach && score != null ? bulkRecommendationLabel(context, beach, display, score, at, { daylightOnly: true }) : null;
     } : undefined,
   );
+  if (context && options.lightAtStart) timeline.lightByBeach = lightByBeach;
   if (context) {
     const candidates = Object.entries(timeline.partitionsByBeach).flatMap(([beachId, partitions]) =>
       partitions.flatMap((partition, index) => partition?.conditionScore == null ? [] : [{
@@ -748,6 +785,13 @@ export async function bulkForecastHandler(
       && timelineOnlyParam !== "false"
     ) {
       return createValidationError("timelineOnly must be true or false");
+    }
+    const timelineLightParam = searchParams.get("timelineLight");
+    if (timelineLightParam !== null && timelineLightParam !== "true" && timelineLightParam !== "false") {
+      return createValidationError("timelineLight must be true or false");
+    }
+    if (timelineLightParam === "true" && !isHourlyTimeline) {
+      return createValidationError("timelineLight requires timeline=hourly");
     }
     const includeWaterQualityParam = searchParams.get("includeWaterQuality");
     if (
@@ -845,6 +889,7 @@ export async function bulkForecastHandler(
     const hourlySwellTimeline = hourlyTimelineWindow ? await buildScoredHourlySwellTimeline(
       hourlyRows, hourlyDisplayRows, timelineBeachIds, hourlyTimelineWindow, nextStartResult.nextStart,
       includeConditions ? decisionContext : undefined,
+      { lightAtStart: timelineLightParam === "true" },
     ) : undefined;
     signal.throwIfAborted();
     if (timelineResponseOnly) {
@@ -873,6 +918,7 @@ export async function bulkForecastHandler(
       windowEnd: string;
       displayWindowStart: string;
       displayWindowEnd: string;
+      currentConditionsEnd?: string;
     }> = {};
     const timelineByBeach = groupForecastsByBeach(timelineRows);
     const swellPartitionMap: Record<string, SwellPartition> = {};
@@ -963,6 +1009,7 @@ export async function bulkForecastHandler(
         const headline = resolveTodayHeadline({
           forecasts: todayForecasts,
           beach,
+          now,
           userPrefs: null,
           horizonHours: 24,
           sunTimesCache,
@@ -970,10 +1017,7 @@ export async function bulkForecastHandler(
           ...(decisionContext?.skillAware ? { boardClasses } : {}),
         });
         if (headline) {
-          const window = withDisplayWindow(
-            headline.window,
-            sunTimesCache?.get(beach.id),
-          );
+          const { window } = headline;
           todayHeadlineMap[beach.id] = {
             label: headline.display.label,
             minFt: headline.display.minFt,
@@ -983,6 +1027,7 @@ export async function bulkForecastHandler(
             windowEnd: window.end.toISOString(),
             displayWindowStart: window.displayWindowStart.toISOString(),
             displayWindowEnd: window.displayWindowEnd.toISOString(),
+            ...(window.currentConditionsEnd ? { currentConditionsEnd: window.currentConditionsEnd.toISOString() } : {}),
           };
         }
       }

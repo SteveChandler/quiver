@@ -5,6 +5,7 @@ import {
   createSuccessResponse,
 } from "@/lib/middleware/api-wrappers";
 import { getCamThumbnailUrl } from "@/lib/media/cam-thumbnail";
+import { reviewedCameraUrl } from "@/lib/media/reviewed-cam-sources";
 import { withObservedCron } from "@/lib/cron/observability";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -14,13 +15,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Upgrade YouTube thumbnails to higher quality (hqdefault = 480x360). */
-function getYouTubeHqThumbnail(
+/** Keep provider stills unchanged and upgrade YouTube posters to 480x360. */
+function getRefreshThumbnail(
   cameraUrl: string | null | undefined
 ): string | null {
-  const mq = getCamThumbnailUrl(cameraUrl);
-  if (!mq) return null;
-  return mq.replace("mqdefault.jpg", "hqdefault.jpg");
+  const thumbnail = getCamThumbnailUrl(cameraUrl);
+  return thumbnail?.replace(/mqdefault\.jpg$/, "hqdefault.jpg") ?? null;
 }
 
 async function _GET(request: Request): Promise<Response> {
@@ -77,8 +77,13 @@ async function _GET(request: Request): Promise<Response> {
     let eligible = 0;
 
     for (const row of rows) {
-      const cameraUrl = row.camera_url;
-      const thumbnailUrl = getYouTubeHqThumbnail(cameraUrl);
+      const cameraUrl = reviewedCameraUrl(row.beach_id, row.camera_url);
+      // Never attach a replacement poster to an obsolete source row.
+      if (!cameraUrl || cameraUrl !== row.camera_url) {
+        skipped++;
+        continue;
+      }
+      const thumbnailUrl = getRefreshThumbnail(cameraUrl);
       if (thumbnailUrl) eligible++;
 
       if (!thumbnailUrl) {
@@ -90,7 +95,7 @@ async function _GET(request: Request): Promise<Response> {
         .from("beach_sources")
         .update({ thumbnail_url: thumbnailUrl })
         .eq("beach_id", row.beach_id)
-        .eq("camera_url", cameraUrl!);
+        .eq("camera_url", cameraUrl);
 
       if (updateError) {
         console.error(
