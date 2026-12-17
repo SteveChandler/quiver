@@ -487,6 +487,9 @@ async function main(): Promise<void> {
       createDailyCallBodyV2Deps, loadDailyCallProfiles, runDailyCallCron, rankDayWithWeekScout, WINDOW_CLOSE_BUFFER_MS,
     } = await import("@/lib/cron/daily-call-runner");
     const { isDailyCallBestGoWindowEnabled, isDailyCallBodyV2Enabled, isDailyCallFairDayEnabled } = await import("@/lib/flags/daily-call");
+    const { isSkillAwareGoChecksOn } = await import("@/lib/flags/skill-aware-go-checks");
+    const { isHourlyBridgeEnabledForAny } = await import("@/lib/flags/tide-swing");
+    const { isEcmwfHybridScaleEnabled } = await import("@/lib/flags/ecmwf-hybrid-scale");
     const { loadSwellAlertProfiles, evaluateSwellAlertPool, orderSwellCandidatesForTomorrow, SWELL_ALERT_SEND_HOUR } = await import("@/lib/cron/swell-alert-runner");
     const { compareWeekScoutWindows, generateWeekScoutForecast, weekScoutDependenciesAt } = await import("@/lib/services/discovery/week-scout");
     const { selectDayCall } = await import("@/lib/recommendations/day-call");
@@ -584,8 +587,7 @@ async function main(): Promise<void> {
     }
     console.log(`Anchor at eveningAt (${local(eveningAt)}): ${anchorLabel(anchorAtEvening)}`);
     console.log(`preferred_session_time: ${sessionTime ?? "none"}`);
-    console.log(`Daily Call at: ${local(at)} (${at.toISOString()}); send instant: ${local(sendAt)}; preference: ${profile.dailyCallTime ?? "default"}`);
-    console.log("Home device filters are not readable here; no filters applied.");
+    console.log(`Daily Call at: ${local(at)} (${at.toISOString()}); send instant: ${local(sendAt)}; preference: ${profile.dailyCallTime ?? "default"}`);    console.log("Home device filters are not readable here; no filters applied.");
 
     const fullCallPool = await read(`loadUserPool at ${at.toISOString()}`, () => loadUserPool({
       supabase: client, userId: profile.id, homeBeachId: profile.homeBeachId,
@@ -750,9 +752,13 @@ async function main(): Promise<void> {
         anchorMilesFromHome: rankAnchor && home?.lat != null && home.lon != null
           ? round2(calculateDistanceInMiles(rankAnchor, { lat: home.lat, lon: home.lon })) : null,
         snapshotAgeHoursAtCall: Number.isFinite(capturedAt) ? round2((at.getTime() - capturedAt) / 3_600_000) : null,
-        // The replay reads these from the local environment; a value unlike prod's explains a call unlike prod's.
+        // The replay reads these from the local environment; a value unlike prod's explains a call or a rank unlike prod's.
         flags: {
           bodyV2: isDailyCallBodyV2Enabled(), fairDay: isDailyCallFairDayEnabled(), bestGoWindow: isDailyCallBestGoWindowEnabled(),
+          skillAwareGoChecks: isSkillAwareGoChecksOn(profile.id), hourlyBridge: isHourlyBridgeEnabledForAny(),
+          ecmwfHybridScale: isEcmwfHybridScaleEnabled(),
+          // Per-beach switches; the run line records only whether each is on at all.
+          directionScoring: process.env.DIRECTION_SCORING_ENABLED === "true", decayOff: process.env.DECAY_OFF_ENABLED === "true",
         },
         rankCalls: rankCalls.length,
         poolSize: call?.args.poolBeachIds.length ?? null, poolBeforeCap: cronCapture.pool?.length ?? null,
