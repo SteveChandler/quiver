@@ -130,7 +130,6 @@ interface Store {
   forecasts: any[]; // enhanced_forecasts
   forecastsError: Error | null;
   tides: any[]; // tide_forecasts
-  sessions: any[];
   queueUpserts: any[];
   ruleUpdates: Array<{ id: string; [key: string]: unknown }>;
 }
@@ -145,7 +144,6 @@ const store: Store = {
   forecasts: [],
   forecastsError: null,
   tides: [],
-  sessions: [],
   queueUpserts: [],
   ruleUpdates: [],
 };
@@ -254,8 +252,6 @@ function mockFrom(table: string) {
       return makeChain(() => store.forecasts);
     case "tide_forecasts":
       return makeChain(() => store.tides);
-    case "sessions":
-      return makeChain(() => store.sessions);
     case "alert_queue":
       return makeChain(() => [], (row) => store.queueUpserts.push(row));
     default:
@@ -386,7 +382,6 @@ beforeEach(() => {
   store.forecasts = [];
   store.forecastsError = null;
   store.tides = [];
-  store.sessions = [];
   store.queueUpserts = [];
   store.ruleUpdates = [];
 
@@ -608,10 +603,10 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     expect(mockFindMatchingWindows).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("uses the upcoming date for watched-call updates (post-window: %s)", async (postWindow) => {
+  it("uses the upcoming date for watched-call updates", async () => {
     seedSurfDay("Pacific/Honolulu", "2026-10-09T18:00:00Z", "2026-10-09T16:30:00Z");
-    const windowStart = postWindow ? "2026-10-08T18:00:00Z" : "2026-10-09T18:00:00Z";
-    const windowEnd = postWindow ? "2026-10-08T20:00:00.000Z" : "2026-10-09T20:00:00.000Z";
+    const windowStart = "2026-10-09T18:00:00Z";
+    const windowEnd = "2026-10-09T20:00:00.000Z";
     store.rules[0].preset_type = "watched_call";
     store.rules[0].conditions.watched_call = {
       version: 1, recommendationId: "recommendation-1", sourceSurface: "home_hero", mode: "best",
@@ -626,8 +621,20 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     expect(store.queueUpserts).toHaveLength(1);
     expect(store.queueUpserts[0]).toMatchObject({
       alert_date: "2026-10-09",
-      conditions_snapshot: { alert_type: "watched_call_update", payload: { category: postWindow ? "post_window" : "still_on" } },
+      conditions_snapshot: {
+        alert_type: "watched_call_update",
+        payload: { category: "still_on", alert_rule_id: store.rules[0].id },
+      },
     });
+    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
+    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
+    expect(typeof validatePayload).toBe("function");
+    expect(() =>
+      validatePayload!({
+        ...(payload as Record<string, unknown>),
+        queue_items: [{ queue_id: "queue-1", rule_id: store.rules[0].id }],
+      }),
+    ).not.toThrow();
   });
 });
 
@@ -1052,7 +1059,7 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     });
   });
 
-  it("retires a terminal watched call after an in-window session suppresses post-window delivery", async () => {
+  it("retires a watched call after its window ends without queueing a push", async () => {
     seedRule({
       preset_type: "watched_call",
       conditions: {
@@ -1076,59 +1083,12 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     });
     seedProfile();
     seedBeach();
-    store.sessions.push({ id: "session-1", status: "completed" });
 
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(200);
     expect(store.queueUpserts).toHaveLength(0);
     expect(store.ruleUpdates).toContainEqual({ id: RULE_1, enabled: false });
-  });
-
-  it("queues a post-window watched-call update with the rule id the push schema requires", async () => {
-    seedRule({
-      preset_type: "watched_call",
-      conditions: {
-        watched_call: {
-          version: 1,
-          recommendationId: "recommendation-1",
-          sourceSurface: "beach_detail",
-          mode: "beach-detail",
-          beachId: BEACH_1,
-          windowStart: "2026-04-26T09:00:00Z",
-          windowEnd: "2026-04-26T10:00:00Z",
-          forecastAt: "2026-04-26T07:00:00Z",
-          recommendationState: "ready_today",
-          conditionScore: 82,
-          personalMatchScore: 76,
-          overallScore: 80,
-          reasonType: "forecast_conditions",
-          dedupeKey: "watched-call.v1:recommendation-1",
-        },
-      },
-    });
-    seedProfile();
-    seedBeach();
-
-    const res = await GET(makeRequest());
-
-    expect(res.status).toBe(200);
-    expect(store.queueUpserts).toHaveLength(1);
-    expect(store.queueUpserts[0]).toMatchObject({
-      conditions_snapshot: {
-        alert_type: "watched_call_update",
-        payload: { category: "post_window", alert_rule_id: RULE_1 },
-      },
-    });
-    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
-    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
-    expect(typeof validatePayload).toBe("function");
-    expect(() =>
-      validatePayload!({
-        ...(payload as Record<string, unknown>),
-        queue_items: [{ queue_id: "queue-1", rule_id: RULE_1 }],
-      }),
-    ).not.toThrow();
   });
 
   it("treats alert delivery dedupe lookup failures as errors instead of queueing duplicates", async () => {
