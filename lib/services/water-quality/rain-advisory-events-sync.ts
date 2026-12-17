@@ -1,14 +1,19 @@
 import "server-only";
 
 import { resolveCountyGeneralAdvisory } from "@/lib/services/county-beach-advisories/general-streak";
-import { COUNTY_GENERAL_ADVISORY_MIN_SITES } from "@/lib/services/county-beach-advisories/types";
+import {
+  COUNTY_FEED_SOURCE_IDENTIFIER,
+  COUNTY_GENERAL_ADVISORY_MIN_SITES,
+} from "@/lib/services/county-beach-advisories/types";
 import type { WaterQualityHoldClient } from "@/lib/recommendations/major-event-hold/water-quality";
 import { COUNTY_RAIN_CLUSTER, RAIN_READING_MAX_AGE_MS } from "./rainfall-runoff";
 import {
   RAIN_ADVISORY_EVENTS_TABLE,
+  countyKeepsGeneralAdvisory,
   countyTransitions,
   metarTransitions,
   rainAdvisoryEventSchema,
+  type CountyRunSnapshot,
   type MetarRainSignal,
   type RainAdvisoryEvent,
   type RainAdvisoryTransition,
@@ -111,6 +116,32 @@ function emptyResult(): Extract<RainAdvisorySyncResult, { status: "ok" }> {
   return { status: "ok", opened: [], extended: [], ended: [] };
 }
 
+async function latestCompletedCountyRun(client: SyncClient): Promise<CountyRunSnapshot | null> {
+  const { data, error } = await client.from("county_beach_advisory_runs")
+    .select("fetched_at, advisory_count")
+    .eq("source_identifier", COUNTY_FEED_SOURCE_IDENTIFIER)
+    .eq("status", "completed")
+    .order("fetched_at", { ascending: false }).limit(1);
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Invalid County run response");
+  const raw = data[0] as Record<string, unknown> | undefined;
+  if (!raw || typeof raw.fetched_at !== "string" || typeof raw.advisory_count !== "number") return null;
+  return { fetched_at: raw.fetched_at, advisory_count: raw.advisory_count };
+}
+
+/**
+ * Read only when the timer would end a County event. A failed read is a missing
+ * signal, so the timer applies, and the other regions in this run still sync.
+ */
+async function countyKeepsGeneral(client: SyncClient, now: Date): Promise<boolean> {
+  try {
+    return countyKeepsGeneralAdvisory(await latestCompletedCountyRun(client), now);
+  } catch (error) {
+    console.warn("[rain-advisory-events] County run read failed; the 72 h timer applies:", error);
+    return false;
+  }
+}
+
 export async function syncMetarRainAdvisories(
   providedClient: unknown,
   signals: readonly MetarRainSignal[],
@@ -121,7 +152,11 @@ export async function syncMetarRainAdvisories(
   try {
     for (const signal of signals) {
       const active = await readEvent(client, signal.region, true);
-      for (const transition of metarTransitions(signal, active)) {
+      let transitions = metarTransitions(signal, active);
+      if (active?.source === "county_general" && transitions.some((transition) => transition.kind === "end")) {
+        transitions = metarTransitions(signal, active, await countyKeepsGeneral(client, now));
+      }
+      for (const transition of transitions) {
         await applyTransition(client, transition, signal.region, now, result, active, signal);
       }
     }
