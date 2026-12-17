@@ -2,8 +2,11 @@ import "server-only";
 
 import { CANDIDATE_POOL_LIMIT } from "@/lib/services/discovery/candidate-pool-builder";
 import { discoverSurfSpots } from "@/lib/services/surf-discovery-service";
+import { sanitizeSurfDiscoveryForSerializationMajorEventHold } from "@/lib/services/discovery/major-event-hold";
+import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type {
   SurfDiscoveryOptions,
+  SurfDiscoveryRecommendation,
   SurfDiscoveryResponse,
 } from "@/types/personalization";
 import { buildCanonicalDecisionFromSurfDiscovery } from "./discovery-adapter";
@@ -42,7 +45,7 @@ export async function resolveCanonicalSessionDecisionContext(
   dependencies: CanonicalSessionDecisionServiceDependencies = {},
 ): Promise<CanonicalSessionDecisionContext> {
   const discover = dependencies.discoverSurfSpots ?? discoverSurfSpots;
-  const discovery = await discover(input.userId, {
+  let discovery = await discover(input.userId, {
     ...input.discoveryOptions,
     maxResults: CANDIDATE_POOL_LIMIT,
   });
@@ -76,6 +79,36 @@ export async function resolveCanonicalSessionDecisionContext(
     },
   );
 
+  let eligible = rankedDecisionRecommendations.map(({ recommendation }) => recommendation);
+  // Surf Call consumes discovery directly, before the discover route's hold
+  // boundary. Check only its ranked scope, after the water-quality filter.
+  if (discovery.recommendationAvailability?.state !== "none" &&
+      eligible.some(({ window }) => (window?.displayWindowEnd && window.displayWindowEnd > window.end) ||
+        (window?.currentConditionsEnd && window.currentConditionsEnd > window.end) ||
+        (window?.displayWindowStart && window.displayWindowStart < window.start))) {
+    const checked = await sanitizeSurfDiscoveryForSerializationMajorEventHold(
+      { ...discovery, recommendations: eligible, includedRecommendations: undefined, recommendationsV2: undefined },
+      input.profileExperience,
+      evaluateMajorEventHoldCandidates,
+    );
+    if (checked.recommendations.length < eligible.length) {
+      // Keep the rest of discovery; drop only the ranked recommendations the
+      // boundary withheld (all of them when it is unavailable).
+      const allowed = new Set(checked.recommendations.map(({ recommendationId }) => recommendationId));
+      const withheld = new Set(eligible
+        .map(({ recommendationId }) => recommendationId)
+        .filter((recommendationId) => !allowed.has(recommendationId)));
+      const isKept = ({ recommendationId }: SurfDiscoveryRecommendation): boolean => !withheld.has(recommendationId);
+      discovery = {
+        ...discovery,
+        recommendations: discovery.recommendations.filter(isKept),
+        includedRecommendations: discovery.includedRecommendations?.filter(isKept),
+        recommendationAvailability: checked.recommendationAvailability,
+      };
+      eligible = checked.recommendations;
+    }
+  }
+
   const decision = buildCanonicalDecisionFromSurfDiscovery({
     anchorTime: input.anchorTime,
     scope: input.scope,
@@ -87,9 +120,7 @@ export async function resolveCanonicalSessionDecisionContext(
       state: "available",
       holdEpoch: "no-hold",
     },
-    recommendations: rankedDecisionRecommendations.map(
-      ({ recommendation }) => recommendation,
-    ),
+    recommendations: eligible,
     candidateRejection: input.candidateBeachIds?.length === 1
       ? rankedDecisionRecommendations.length === 0 && decisionRecommendations.length > 0
         ? waterQualityCandidateRejection(waterQualityResolution, input.candidateBeachIds[0])

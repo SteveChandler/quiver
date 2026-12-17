@@ -117,6 +117,8 @@ export class IntelGenerationService {
           now: generatedAt,
           sunTimesCache,
           localDate: forecasts.localDate,
+          // The stored payload is read after generation; keep the band end.
+          extendToCurrentConditions: false,
         }).bestDayWindow
       : null;
 

@@ -57,6 +57,7 @@ import {
   type MajorEventHoldWeekScoutResponse,
 } from '@/lib/recommendations/major-event-hold/adapters/week-scout';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
+import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import { rankBeaches } from '@/lib/recommendations/selection';
 import type { WaterQualityHoldResolution } from '@/lib/recommendations/major-event-hold/water-quality';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
@@ -235,6 +236,8 @@ export interface WeekScoutWindowResponse extends WeekScoutPersonalCall {
   end: string;
   displayWindowStart: string;
   displayWindowEnd: string;
+  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  currentConditionsEnd?: string;
   peakTime: string;
   beachId: string;
   isBeachDayBest: boolean;
@@ -847,6 +850,7 @@ function buildDraftWindow(args: {
       end: window.end.toISOString(),
       displayWindowStart: window.displayWindowStart.toISOString(),
       displayWindowEnd: window.displayWindowEnd.toISOString(),
+      ...(window.currentConditionsEnd ? { currentConditionsEnd: window.currentConditionsEnd.toISOString() } : {}),
       peakTime: window.peakTime.toISOString(),
       beachId: args.beach.id,
       isBeachDayBest: args.isBeachDayBest,
@@ -1279,14 +1283,13 @@ async function finalizeWeekScoutDays(
   if (safeWindowIds.size === 0 && unfilteredResponse.days.some((day) => day.windows.length > 0)) {
     response = unfilteredResponse;
   }
-  const candidates: MajorEventHoldCandidate[] = response.days.flatMap((day) =>
-    day.windows.map((window) => ({
-      candidateId: window.id,
-      beachId: window.beachId,
-      startsAt: window.start,
-      endsAt: window.end,
-    })),
-  );
+  const windows = response.days.flatMap((day) => day.windows);
+  const candidates: MajorEventHoldCandidate[] = windows.map((window) => ({
+    candidateId: window.id,
+    beachId: window.beachId,
+    startsAt: window.start,
+    endsAt: window.end,
+  }));
   // The hold boundary fails closed on an empty list, which read as "can't
   // confirm beach safety" for a surfer with no beach in range.
   let heldResponse: MajorEventHoldWeekScoutResponse = noBeachesInScope
@@ -1295,7 +1298,12 @@ async function finalizeWeekScoutDays(
       response,
       candidates,
       await evaluateMajorEventHoldCandidates({
-        candidates,
+        candidates: candidates.map((candidate, index) =>
+          withDisplayHoldCoverage(candidate, {
+            start: windows[index].displayWindowStart,
+            end: windows[index].displayWindowEnd,
+            currentConditionsEnd: windows[index].currentConditionsEnd,
+          })),
         profileExperience: ratingSkillLevel,
         applyWaterQualityHolds: true,
       }, waterQualityResolution ? {
@@ -1479,6 +1487,7 @@ async function generateWeekScoutForecastScoped(
       candidate.id,
       selectBeachDayWindows({
         forecasts: forecastsByBeach.get(candidate.id) ?? [],
+        storedForecasts: bridgeHourly ? fetchedForecastsByBeach.get(candidate.id) : undefined,
         beach: candidate,
         userPrefs,
         sunTimesCache: sunTimes,
