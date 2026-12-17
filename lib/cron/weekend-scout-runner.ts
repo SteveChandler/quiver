@@ -35,7 +35,8 @@ import type { Beach } from '@/types/database';
 export interface WeekendScoutCronProfile {
   id: string;
   notifPushEnabled: boolean | null;
-  notifReminders: boolean | null;
+  /** profiles.notif_forecast_alerts: the toggle the registry gates weekend_window on. */
+  notifForecastAlerts: boolean | null;
   location: WeekendScoutLocation | null;
   homeBeachId: string | null;
   /** profiles.timezone; the slot date reads it as the Daily Call does. */
@@ -155,7 +156,7 @@ function defaultDependencies(now: Date): WeekendScoutCronDependencies {
         .select(`
           id,
           notif_push_enabled,
-          notif_reminders,
+          notif_forecast_alerts,
           timezone,
           home_beach_id,
           home_beach:beaches!profiles_home_beach_id_fkey(id, name, lat, lon, timezone, deleted_at, is_private),
@@ -171,7 +172,7 @@ function defaultDependencies(now: Date): WeekendScoutCronDependencies {
         return {
           id: row.id,
           notifPushEnabled: row.notif_push_enabled,
-          notifReminders: row.notif_reminders,
+          notifForecastAlerts: row.notif_forecast_alerts,
           homeBeachId: row.home_beach_id,
           timezone: row.timezone ?? null,
           location: joined ? {
@@ -360,7 +361,7 @@ export async function runWeekendScoutCron(
 
     for (const profile of profiles) {
       summary.evaluated += 1;
-      if (profile.notifPushEnabled === false || profile.notifReminders === false) {
+      if (profile.notifPushEnabled === false || profile.notifForecastAlerts === false) {
         increment(summary, 'disabledPrefs');
         continue;
       }

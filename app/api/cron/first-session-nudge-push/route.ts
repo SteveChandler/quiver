@@ -142,6 +142,7 @@ interface RunSummary {
     no_email_confirmed: number;
     no_profile: number;
     push_disabled: number;
+    reminders_disabled: number;
     no_token: number;
     send_failed: number;
     log_failed: number;
@@ -401,6 +402,7 @@ async function _GET(request: Request): Promise<Response> {
         no_email_confirmed: 0,
         no_profile: 0,
         push_disabled: 0,
+        reminders_disabled: 0,
         no_token: 0,
         send_failed: 0,
         log_failed: 0,
@@ -546,10 +548,12 @@ async function _GET(request: Request): Promise<Response> {
       );
     }
 
-    // 5. Push-enabled filter via profiles.notif_push_enabled.
+    // 5. Push-enabled filter via profiles.notif_push_enabled, then the "Session reminders"
+    //    toggle the registry gates this type on. Skip here so a user who turned it off is not
+    //    logged as nudged.
     const { data: pushPrefs, error: prefsError } = await supabase
       .from("profiles")
-      .select("id, notif_push_enabled")
+      .select("id, notif_push_enabled, notif_reminders")
       .in("id", confirmedIds);
 
     if (prefsError) {
@@ -557,10 +561,18 @@ async function _GET(request: Request): Promise<Response> {
     }
 
     const pushEnabledIds = new Set<string>();
+    let pushOnCount = 0;
     for (const row of pushPrefs ?? []) {
-      if (row.notif_push_enabled === true) pushEnabledIds.add(row.id);
+      if (row.notif_push_enabled !== true) continue;
+      pushOnCount++;
+      // Same rule as the worker: only an explicit false turns the type off.
+      if (row.notif_reminders === false) {
+        summary.skipped.reminders_disabled++;
+        continue;
+      }
+      pushEnabledIds.add(row.id);
     }
-    summary.skipped.push_disabled = confirmedIds.length - pushEnabledIds.size;
+    summary.skipped.push_disabled = confirmedIds.length - pushOnCount;
 
     if (pushEnabledIds.size === 0) {
       summary.durationMs = Date.now() - startTime;

@@ -764,7 +764,8 @@ export const NOTIFICATION_REGISTRY = {
     channels: ["push"],
     prefs: {
       master: { push: "notif_push_enabled" },
-      perType: { push: "notif_reminders" },
+      // A surf plan push, so the forecast alerts toggle owns it; the weekend runner reads the same column.
+      perType: { push: "notif_forecast_alerts" },
     },
     suppressSelfNotify: false,
     // One-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it. A processed or
@@ -902,7 +903,7 @@ export const NOTIFICATION_REGISTRY = {
     channels: ["push"],
     prefs: {
       master: { push: "notif_push_enabled" },
-      perType: {},
+      perType: { push: "notif_reminders" },
     },
     suppressSelfNotify: false,
     quietHours: NO_QUIET,

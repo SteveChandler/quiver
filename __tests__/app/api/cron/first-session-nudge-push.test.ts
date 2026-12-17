@@ -422,6 +422,39 @@ describe("First-Session-Nudge Push Cron", () => {
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
+    it("skips users with session reminders off, counts the skip and writes no log row", async () => {
+      seedWindow("profiles", [
+        { id: "u-rem-off", first_name: null, home_beach_id: null },
+        { id: "u-rem-null", first_name: null, home_beach_id: null },
+      ]);
+      seedIn("activation_push_log", []);
+      seedIn("sessions", []);
+      mockGetUserById.mockImplementation((id: string) => confirmedAuthUser(id));
+      seedIn("profiles", [
+        { id: "u-rem-off", notif_push_enabled: true, notif_reminders: false },
+        { id: "u-rem-null", notif_push_enabled: true, notif_reminders: null },
+      ]);
+      seedIn("user_devices", [
+        { user_id: "u-rem-off", device_token: "tok-off" },
+        { user_id: "u-rem-null", device_token: "tok-null" },
+      ]);
+      seedIn("user_entitlements", []);
+
+      const response = await GET(
+        mockRequest({ authorization: "Bearer test-cron-secret" }),
+      );
+      const data = await response.json();
+
+      expect(data.success).toBe(true);
+      expect(data.data.summary.skipped.reminders_disabled).toBe(1);
+      expect(data.data.summary.skipped.push_disabled).toBe(0);
+      expect(data.data.summary.sent).toBe(1);
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueNotification.mock.calls[0][0].recipientUserId).toBe("u-rem-null");
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      expect(mockInsert.mock.calls[0][1]).toMatchObject({ user_id: "u-rem-null" });
+    });
+
     it("skips users with no device tokens AND does NOT write a log row", async () => {
       seedWindow("profiles", [
         { id: "u-notok", first_name: null, home_beach_id: null },

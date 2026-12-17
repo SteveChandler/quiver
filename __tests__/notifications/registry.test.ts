@@ -231,13 +231,21 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     });
   });
 
-  it("weekend_window is registered as a push-only reminder", () => {
+  it("weekend_window is a push-only surf push behind the forecast alerts toggle", () => {
     const def = NOTIFICATION_REGISTRY.weekend_window;
     expect(def.channels).toEqual(["push"]);
     expect(def.prefs.master.push).toBe("notif_push_enabled");
-    expect(def.prefs.perType.push).toBe("notif_reminders");
+    expect(def.prefs.perType.push).toBe("notif_forecast_alerts");
     expect(def.quietHours.mode).toBe("defer");
     expect(def.suppressSelfNotify).toBe(false);
+  });
+
+  it("log_session_nudge is gated by the session reminders toggle", () => {
+    const def = NOTIFICATION_REGISTRY.log_session_nudge;
+    expect(def.prefs).toEqual({
+      master: { push: "notif_push_enabled" },
+      perType: { push: "notif_reminders" },
+    });
   });
 
   it("weekend_window rejects location and full-ranking data", () => {
