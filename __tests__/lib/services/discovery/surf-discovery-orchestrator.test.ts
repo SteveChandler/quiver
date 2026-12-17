@@ -11,6 +11,7 @@
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { SurfDiscoveryRecommendation } from '@/types/personalization';
+import type { BoardSession } from '@/lib/scoring/personal-board';
 import { deriveDisplayWindow } from '@/lib/services/discovery/window-authority';
 
 // Mock beach data
@@ -88,6 +89,8 @@ const mockState = {
     name: string;
     board_type: string;
     volume?: number | null;
+    dimensions?: unknown;
+    sessions?: BoardSession[];
     session_count?: number | null;
     updated_at?: string | null;
     created_at?: string | null;
@@ -493,6 +496,7 @@ jest.mock('@/lib/services/discovery/personalization-layer', () => ({
 
 // Import after mocks
 import { discoverSurfSpots, fetchUserBoardContext } from '@/lib/services/discovery/surf-discovery-orchestrator';
+import { recommendBoard } from '@/lib/scoring/personal-board';
 import { selectBestWindow, selectBestWindows, scoreWindowConditionScore } from '@/lib/services/discovery/window-selector';
 import { resolveRecommendationLabel } from '@/lib/services/discovery/recommendation-label';
 import { getConditionCharacterDetails } from '@/lib/domains/scoring';
@@ -1056,6 +1060,27 @@ describe('discoverSurfSpots - Favorites Merging', () => {
     expect(penaltyFor('beach-3')).toBeLessThan(0);
   });
 
+  test('keeps the 3959 mi earth radius for recommendation distances', async () => {
+    // Frozen pre-refactor body: discovery distances must stay bit-identical.
+    const legacyMiles = (from: { lat: number; lon: number }, to: { lat: number; lon: number }): number => {
+      const dLat = ((to.lat - from.lat) * Math.PI) / 180;
+      const dLon = ((to.lon - from.lon) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((from.lat * Math.PI) / 180) *
+          Math.cos((to.lat * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      return 3959 * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    };
+
+    const result = await discoverSurfSpots(testUserId, { userLocation: defaultUserLocation, maxResults: 5 });
+    expect(result.recommendations.length).toBeGreaterThan(0);
+    for (const rec of result.recommendations) {
+      expect(rec.distanceMiles).toBe(legacyMiles(defaultUserLocation, { lat: rec.beach.lat || 0, lon: rec.beach.lon || 0 }));
+    }
+  });
+
   test('handles empty favorites gracefully', async () => {
     mockState.favoriteBeaches = [];
 
@@ -1463,6 +1488,42 @@ describe('discoverSurfSpots - Favorites Merging', () => {
     await fetchUserBoardContext({ from: mockSupabaseFrom } as never, 'user-1');
     const query = mockSupabaseFrom.mock.results.find((_, i) => mockSupabaseFrom.mock.calls[i][0] === 'boards')!.value;
     expect(query.is).toHaveBeenCalledWith('retired_at', null);
+  });
+
+  test('keeps the board length, so the pick can size up a long fish', async () => {
+    mockState.boards = [
+      { id: 'twin', name: 'Twin', board_type: 'fish', dimensions: "6'4 x 19 x 2.4" },
+      { id: 'no-size', name: 'Chip', board_type: 'fish' },
+      { id: 'null-size', name: 'Egg', board_type: 'fish', dimensions: null },
+      { id: 'bad-size', name: 'Keel', board_type: 'fish', dimensions: 76 },
+    ];
+
+    const { boardsForPicks } = await fetchUserBoardContext({ from: mockSupabaseFrom } as never, 'user-1');
+
+    expect(boardsForPicks.map((board) => board.dimensions)).toEqual([
+      "6'4 x 19 x 2.4",
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  test('picks the long twin over a favored mid-length on a head-high clean hour', async () => {
+    const reef = { id: 'reef-1', name: 'Reef', break_type: 'reef', skill_level: 'intermediate', preferred_tide_ft_min: 0, preferred_tide_ft_max: 4, lat: 33.02, lon: -117.29, wind_offshore_deg: 70 } as Beach;
+    const hour = { beach_id: 'reef-1', confidence_score: 82, forecast_at: '2026-12-05T21:00:00Z', data_source: 'OPEN_METEO', wave_height: '4.9 ft', wave_period: '9s', wave_period_om: 9.85, wind_speed: '0 mph', tide_height: '1.4 ft', tide_status: 'Rising', swell_1_height: '2.7 ft', swell_1_period: '9s', swell_1_direction: 'WNW', swell_2_height: '1.1 ft', swell_2_period: '15s', swell_2_direction: 'WNW' } as EnhancedForecastEntity;
+    const likedSession = (id: string): BoardSession => ({
+      id, status: 'completed', deleted_at: null, rating: 4, session_board_fit: 'right', arrival_time: '2026-11-20T16:00:00Z', beaches: reef,
+      session_forecast_snapshots: [{ forecast_snapshot: { wave_height: '4.9', wave_period: '9s', wind_speed: '0 mph', tide_height: '1.4 ft', tide_status: 'incoming' } }],
+    });
+    mockState.boards = [
+      { id: 'mid', name: 'Mid', board_type: 'midlength', dimensions: "6'8 x 20 x 2.5", sessions: Array.from({ length: 6 }, (_, i) => likedSession(`mid-${i}`)) },
+      { id: 'twin', name: 'Twin', board_type: 'fish', dimensions: "6'4 x 19 x 2.4" },
+    ];
+
+    const { boardsForPicks } = await fetchUserBoardContext({ from: mockSupabaseFrom } as never, 'user-1');
+
+    // Without its length the 6'4 twin scores as a 5'6 fish and loses to the history nudge on the mid-length.
+    expect(recommendBoard(boardsForPicks, hour, reef, 'advanced')?.id).toBe('twin');
   });
 
   describe('board class order under skill-aware go checks', () => {

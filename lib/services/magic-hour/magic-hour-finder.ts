@@ -26,8 +26,32 @@ import {
   DEFAULT_SEARCH_WINDOW_MS,
   DAYLIGHT_START_HOUR,
   DAYLIGHT_END_HOUR,
+  WINDOW_HALF_SIZE_MS,
 } from "./constants";
 import { findWeightedPeak } from "./scoring";
+import { formatTime } from "./interpolation";
+import {
+  usableLightIntervalForDate,
+  type BeachSunTimes,
+} from "@/lib/services/discovery/daylight-eligibility";
+import { getLocalDateStr } from "@/lib/services/discovery/window-selector/time-slot-utils";
+
+/**
+ * Replaces the fixed 6 AM-8 PM band with Discovery's usable-light rule
+ * (sunrise -30 min to sunset +20 min; 06:00-18:00 local without sun data).
+ */
+interface UsableLightRule {
+  timezone: string;
+  sunTimes?: BeachSunTimes;
+}
+
+interface FindMagicHourOptions {
+  weights?: WeightConfig;
+  targetDate?: Date;
+  /** Exclusive end of the search; defaults to targetDate + 48 h. */
+  searchEnd?: Date;
+  usableLight?: UsableLightRule;
+}
 
 /**
  * Finds the "Magic Hour" - optimal surf window for a beach within forecast period.
@@ -59,7 +83,7 @@ import { findWeightedPeak } from "./scoring";
 export function findMagicHour(
   forecasts: EnhancedForecastEntity[],
   beach: BeachMetadata,
-  options: { weights?: WeightConfig; targetDate?: Date } = {}
+  options: FindMagicHourOptions = {}
 ): MagicHourResult {
   // Convert to forecast slots
   const slots = convertToSlots(forecasts);
@@ -70,14 +94,20 @@ export function findMagicHour(
 
   // Filter to next 48 hours (or target date window)
   const now = options.targetDate ?? new Date();
+  const searchEnd = options.searchEnd;
   const windowEnd = new Date(now.getTime() + DEFAULT_SEARCH_WINDOW_MS);
 
-  const windowedSlots = slots.filter(
-    (slot) => slot.local_time >= now && slot.local_time <= windowEnd
+  const windowedSlots = slots.filter((slot) =>
+    slot.local_time >= now &&
+    (searchEnd ? slot.local_time < searchEnd : slot.local_time <= windowEnd)
   );
 
   if (windowedSlots.length === 0) {
     return nullResult();
+  }
+
+  if (options.usableLight) {
+    return findLitMagicHour(windowedSlots, beach, options.usableLight, options.weights);
   }
 
   // Filter to daylight hours only (6 AM - 8 PM) in the beach's local timezone
@@ -105,6 +135,48 @@ export function findMagicHour(
     peakTime: peak.peakTime,
     windowStart: peak.windowStart,
     windowEnd: peak.windowEnd,
+    confidence: peak.confidence,
+    swellMatch: peak.swellMatch,
+    windQuality: peak.windQuality,
+    tideInRange: peak.tideInRange,
+  };
+}
+
+/**
+ * Only slots inside usable light can rank, so a stronger dark slot never wins;
+ * the winner's ±30 min window is then clipped to that light and labelled in the
+ * beach zone.
+ */
+function findLitMagicHour(
+  slots: ForecastSlot[],
+  beach: BeachMetadata,
+  rule: UsableLightRule,
+  weights?: WeightConfig
+): MagicHourResult {
+  const lightOf = (at: Date): { start: Date; end: Date } =>
+    usableLightIntervalForDate(getLocalDateStr(at, rule.timezone), rule.timezone, rule.sunTimes);
+
+  const litSlots = slots.filter((slot) => {
+    const light = lightOf(slot.local_time);
+    return slot.local_time >= light.start && slot.local_time < light.end;
+  });
+
+  const peak = findWeightedPeak(litSlots, beach, weights);
+  if (!peak) return nullResult();
+
+  const light = lightOf(peak.peakTime);
+  const startMs = Math.max(peak.peakTime.getTime() - WINDOW_HALF_SIZE_MS, light.start.getTime());
+  const endMs = Math.min(peak.peakTime.getTime() + WINDOW_HALF_SIZE_MS, light.end.getTime());
+  const windowStartAt = new Date(startMs);
+  const windowEndAt = new Date(endMs);
+
+  return {
+    found: true,
+    peakTime: peak.peakTime,
+    windowStart: formatTime(windowStartAt, rule.timezone),
+    windowEnd: formatTime(windowEndAt, rule.timezone),
+    windowStartAt,
+    windowEndAt,
     confidence: peak.confidence,
     swellMatch: peak.swellMatch,
     windQuality: peak.windQuality,

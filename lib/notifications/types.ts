@@ -143,6 +143,12 @@ export interface NotificationTypeDef<P = Record<string, unknown>> {
    * lower-priority event before either is delivered.
    */
   surfAlertPriority?: 1 | 2 | 3;
+  /**
+   * The enqueue wait applies only to an event that can take the slot (a YYYY-MM-DD `alert_date`).
+   * weekend_window sets it: with WEEKEND_WINDOW_BODY_V2_ENABLED off its payload has no `alert_date`,
+   * so it is delivered with no wait, as before it had a priority.
+   */
+  surfAlertHoldNeedsAlertDate?: true;
   quietHours: QuietHoursConfig;
   /**
    * Phase 5e: validate (and parse) the producer-supplied payload at enqueue

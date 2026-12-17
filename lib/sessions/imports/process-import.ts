@@ -249,14 +249,16 @@ export async function processImport(
       throw new TrackFileError("unsupported_format", "The track format does not match the import origin");
     }
     const summary = summarizeTrack(track);
-    const startMs = Date.parse(summary.inWaterStart);
-    const endMs = Date.parse(summary.inWaterEnd);
+    // The session span sets what the user sees and matches phone saves; waves and track stats use the wave span.
+    const startMs = Date.parse(summary.sessionStart);
+    const endMs = Date.parse(summary.sessionEnd);
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs)
       || startMs < Date.parse("2015-01-01T00:00:00Z") || startMs > now.getTime() || endMs < startMs) {
       throw new TrackFileError("bad_time", "The track has an implausible in-water time");
     }
 
     const spanS = (endMs - startMs) / 1000;
+    const waveSpanS = (Date.parse(summary.inWaterEnd) - Date.parse(summary.inWaterStart)) / 1000;
     if (isWatch && spanS < WATCH_CONTRACT.minInWaterSeconds) {
       throw new TrackFileError("too_short", "This track is too short to be a surf.");
     }
@@ -266,7 +268,7 @@ export async function processImport(
     const claimTarget: ClaimTarget | null = isWatch && !imported.session_id
       ? await findClaimTarget({ userClient, serviceClient }, {
         userId, importId, deviceId: imported.device_id ?? null,
-        inWaterStart: summary.inWaterStart, inWaterEnd: summary.inWaterEnd,
+        sessionStart: summary.sessionStart, sessionEnd: summary.sessionEnd,
       })
       : null;
     const claimBeach = claimTarget?.beachId && !beachOverride
@@ -277,7 +279,7 @@ export async function processImport(
         ? { status: "resolved" as const, beach: claimBeach, source: "logged_session" as const, attachTarget: null }
         : noGps
           ? await resolveNoGpsBeach(serviceClient, userId,
-            { start: summary.inWaterStart, end: summary.inWaterEnd, importId }, track.meta.startedAt, track.meta.endedAt)
+            { start: summary.sessionStart, end: summary.sessionEnd, importId }, track.meta.startedAt, track.meta.endedAt)
           : await resolveImportBeach(userClient, summary.centroid!);
     if (resolution.status === "needs_beach" && claimBeach) {
       resolution = { status: "resolved", beach: claimBeach };
@@ -336,7 +338,7 @@ export async function processImport(
       && "attachTarget" in resolution && resolution.attachTarget) {
       target = resolution.attachTarget as NonNullable<typeof target>;
     } else {
-      target = await findAttachTarget(userClient, userId, beach, summary.inWaterStart, summary.inWaterEnd);
+      target = await findAttachTarget(userClient, userId, beach, summary.sessionStart, summary.sessionEnd);
     }
     if (target?.hasTrack && target.trackImportId !== importId) {
       if (!isWatch) return duplicate(target.sessionId);
@@ -377,7 +379,7 @@ export async function processImport(
     checkError(claimError);
 
     const watchWaves = isWatch && !noGps ? detectWaves(track, summary, beach) : null;
-    const timing = { arrival_time: summary.inWaterStart, duration_minutes: Math.round((endMs - startMs) / 60000) };
+    const timing = { arrival_time: summary.sessionStart, duration_minutes: Math.round((endMs - startMs) / 60000) };
     let sessionTimingUpdate: (Partial<typeof timing> & { status?: "completed" }) | null = null;
     let sessionId: string;
     let sessionBeachId: string | null = beach.id;
@@ -403,14 +405,14 @@ export async function processImport(
       if (attached && isWatch && target !== claimTarget) {
         const outcome = await claimForTimeAttach(serviceClient, {
           userId, sessionId: session.id, importId, deviceId: imported.device_id ?? null,
-          inWaterStart: summary.inWaterStart, inWaterEnd: summary.inWaterEnd,
+          sessionStart: summary.sessionStart, sessionEnd: summary.sessionEnd,
         }, now);
         if (outcome !== "other") heldClaim = { sessionId: session.id, inserted: outcome === "inserted" };
       }
     } else {
       const { data: session, error } = await userClient.from("sessions").insert({
         user_id: userId, status: "completed",
-        is_public: isWatch && !noGps && spanS >= 600
+        is_public: isWatch && !noGps && waveSpanS >= 600
           && (watchWaves?.some(wave => wave.confidence >= COUNT_MIN_CONFIDENCE) ?? false),
         source: isWatch ? "garmin_watch" : "file_import",
         ...(isWatch ? { rating: track.extras?.rating ?? null, wave_height_ft: track.extras?.waveHeightFt ?? null } : {}),

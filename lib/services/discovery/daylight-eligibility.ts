@@ -230,6 +230,17 @@ export function nextFirstLight(
   return null;
 }
 
+/** The next usable-light interval that starts after `after`: next first light to that day's last light. */
+export function nextUsableLight(
+  after: Date,
+  timezone: string,
+  sunTimes?: BeachSunTimes,
+): UsableLightInterval | null {
+  const start = nextFirstLight(after, timezone, sunTimes);
+  if (!start) return null;
+  return usableLightIntervalForDate(getLocalDateStr(start, timezone), timezone, sunTimes);
+}
+
 export interface LightInterval {
   start: Date;
   end: Date;

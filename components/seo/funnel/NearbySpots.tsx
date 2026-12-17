@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { MapPinned } from "lucide-react";
 
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
 import type { SeoSpotLink } from "@/lib/seo/funnel-pages";
 
 interface NearbySpotsProps {
@@ -31,6 +32,7 @@ export function NearbySpots({
           <Link
             key={`${spot.href}-${spot.label}`}
             href={spot.href}
+            rel={getMapLinkRel(spot.href)}
             className="group relative flex min-h-[150px] overflow-hidden rounded-lg border border-gray-200 bg-gray-900 p-4 shadow-sm transition hover:border-ocean-blue/40 hover:shadow-md"
           >
             {spot.imageSrc ? (

@@ -20,8 +20,6 @@ export { findMagicHour } from "./magic-hour-finder";
 export type {
   ForecastSlot,
   BeachMetadata,
-  MagicHourResult,
-  WeightConfig,
 } from "./types";
 
 // Direction utilities (CRITICAL: circular math)

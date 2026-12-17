@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Thermometer } from "lucide-react";
 import { cityToSlug } from "@/lib/utils/beach-url-utils";
+import type { WaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 import type { BeachWaterTemp } from "@/actions/forecast/intent-forecast-actions";
 
 interface BeachTempComparisonProps {
@@ -10,6 +11,7 @@ interface BeachTempComparisonProps {
   stateSlug: string;
   /** Display city name; used to derive canonical (non-collision) slug for beach links */
   cityName: string;
+  display: WaterTempComparisonDisplay;
 }
 
 /** Color-code temperature: cold blue to warm amber with paper-safe contrast. */
@@ -34,7 +36,8 @@ export function BeachTempComparison({
   citySlug,
   stateSlug,
   cityName,
-}: BeachTempComparisonProps) {
+  display: { intro, stationTags },
+}: BeachTempComparisonProps): React.JSX.Element | null {
   if (beachTemps.length === 0) return null;
   const beachUrlCitySlug = cityToSlug(cityName) || citySlug;
 
@@ -44,11 +47,13 @@ export function BeachTempComparison({
         Beach Water Temperatures
       </h2>
       <p className="text-sm text-gray-600 mb-6">
-        Current water temperatures at each surf spot. Temperatures can vary
-        based on local conditions, currents, and depth.
+        {typeof intro === "string" ? intro : (
+          <>{intro.prefix}<time dateTime={intro.time.dateTime}>{intro.time.label}</time>{intro.suffix}</>
+        )}
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {beachTemps.map((beach) => {
+        {beachTemps.map((beach, index) => {
+          const stationTag = stationTags[index];
           const colorClass = getTempColor(beach.tempF);
           const bgGradient = getTempBgGradient(beach.tempF);
           const href = beach.beachSlug
@@ -96,6 +101,11 @@ export function BeachTempComparison({
                   {beach.wetsuitThickness}
                 </p>
               </div>
+              {stationTag && (
+                <p className="truncate px-3 pb-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink">
+                  {stationTag}
+                </p>
+              )}
             </div>
           );
 

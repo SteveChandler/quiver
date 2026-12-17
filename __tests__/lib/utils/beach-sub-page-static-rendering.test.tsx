@@ -8,6 +8,7 @@ import { render, screen } from "@testing-library/react";
 import { headers } from "next/headers";
 
 import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
+import { SUB_PAGE_DATA_UNKNOWN } from "@/lib/seo/sub-page-data-availability";
 import { getTideMetaData } from "@/lib/seo/tide-meta-data";
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection";
@@ -117,9 +118,9 @@ describe("renderBeachSubPage static rendering", () => {
 
   it.each([
     [true, null, true],
-    [false, null, false],
+    [false, null, true],
     [true, 67, false],
-  ])("shows the no-reading line only when protected (%s) and no reading (%s)", async (protectedPage, tempF, showLine) => {
+  ])("shows the no-reading stamp when there is no reading regardless of protection (%s, %s)", async (protectedPage, tempF, showLine) => {
     jest.mocked(getBeachBySlugOrId).mockResolvedValue({ ...beach, slug: "huntington-state-beach", name: "Huntington State Beach", city: "Huntington Beach" });
     const beachPath = "/ca/huntington-beach/huntington-state-beach";
     expect(isGscPerformanceProtected(`${beachPath}/water-temp`)).toBe(true);
@@ -128,9 +129,12 @@ describe("renderBeachSubPage static rendering", () => {
 
     const page = await renderBeachSubPage({ beachSlug: "huntington-state-beach", pageType: "water-temp", beachPath }) as PageTreeElement;
 
-    expect(getPageChildren(page).some((child) =>
-      child.type === "p" && (child.props as { children?: ReactNode }).children === "No live water temperature reading right now. Check back for the next update.",
-    )).toBe(showLine);
+    const detail = getPageChildren(page).find((child) => child.type === BeachDetailClient);
+    const hero = (detail?.props as { heroSummarySlot?: ReactElement } | undefined)?.heroSummarySlot;
+    if (!hero) throw new Error("Expected a water temperature summary");
+    render(hero);
+    expect(screen.queryByText("No water reading near this break right now.") !== null).toBe(showLine);
+    expect(screen.queryByText("no data") !== null).toBe(showLine);
   });
 
   describe("when the sub-page data read is unknown", () => {
@@ -168,6 +172,32 @@ describe("renderBeachSubPage static rendering", () => {
       await expect(
         renderBeachSubPage({ beachSlug: row.slug!, pageType: "water-temp", beachPath, expectedMexicoLocation }),
       ).rejects.toMatchObject({ name: "SubPageDataUnknownError" });
+    });
+
+    it("rejects an unknown reading on a protected beach before rendering the no-data stamp", async () => {
+      const protectedBeach = {
+        ...beach,
+        slug: "huntington-state-beach",
+        name: "Huntington State Beach",
+        city: "Huntington Beach",
+      };
+      const beachPath = "/ca/huntington-beach/huntington-state-beach";
+      expect(isGscPerformanceProtected(`${beachPath}/water-temp`)).toBe(true);
+      jest.mocked(getBeachBySlugOrId).mockResolvedValue(protectedBeach);
+      jest.mocked(getWaterTempMetaData).mockResolvedValue({
+        tempF: null,
+        wetsuitRec: null,
+        availability: SUB_PAGE_DATA_UNKNOWN,
+      });
+
+      await expect(renderBeachSubPage({
+        beachSlug: protectedBeach.slug,
+        pageType: "water-temp",
+        beachPath,
+      })).rejects.toMatchObject({
+        name: "SubPageDataUnknownError",
+        message: "[renderBeachSubPage:water-temp] sub-page data unknown; not storing this render",
+      });
     });
 
     it.each(cases)("renders the %s page when the read found no data", async (_label, row, beachPath, expectedMexicoLocation) => {
@@ -337,6 +367,33 @@ describe("renderBeachSubPage static rendering", () => {
     expect((heroSummarySlot?.props as { seasonalTrendsHref?: string }).seasonalTrendsHref).toBeUndefined();
   });
 
+  it("adds the state suffix to the seasonal-trends link for a city name shared by two states", async () => {
+    // /water-temp/ocean-city has no page; only /water-temp/ocean-city-md and -nj exist.
+    jest.mocked(getBeachBySlugOrId).mockResolvedValue({
+      ...beach,
+      slug: "8th-street-ocean-city-md",
+      name: "8th Street",
+      city: "Ocean City",
+      state: "MD",
+    });
+    (getWaterTempMetaData as jest.MockedFunction<typeof getWaterTempMetaData>)
+      .mockResolvedValue({ tempF: 54, wetsuitRec: "4/3mm fullsuit" });
+
+    const page = await renderBeachSubPage({
+      beachSlug: "8th-street-ocean-city-md",
+      pageType: "water-temp",
+      beachPath: "/md/ocean-city/8th-street-ocean-city-md",
+    }) as PageTreeElement;
+    const beachDetail = getPageChildren(page).find(
+      (child) => child.type === BeachDetailClient,
+    );
+    const heroSummarySlot = (beachDetail?.props as { heroSummarySlot?: ReactElement } | undefined)
+      ?.heroSummarySlot;
+
+    expect((heroSummarySlot?.props as { seasonalTrendsHref?: string }).seasonalTrendsHref)
+      .toBe("/water-temp/ocean-city-md#seasonal-trends");
+  });
+
   it("keeps the crawl-copy H1 and tide companion link when temperature is unavailable", async () => {
     const page = await renderBeachSubPage({
       beachSlug: "blacks",
@@ -369,6 +426,6 @@ describe("renderBeachSubPage static rendering", () => {
       screen.getByRole("link", { name: /watch the tide window/i }),
     ).toHaveAttribute("href", "/ca/san-diego/blacks/tides");
     expect(beachDetailProps).toMatchObject({ heroHeadingLevel: "h2" });
-    expect(beachDetailProps?.heroSummarySlot).toBeUndefined();
+    expect(beachDetailProps?.heroSummarySlot).toMatchObject({ type: WaterTempSummaryHero });
   });
 });

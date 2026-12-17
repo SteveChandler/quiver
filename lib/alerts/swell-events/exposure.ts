@@ -2,6 +2,8 @@ import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { FALLBACK_FORECAST_DATA_SOURCE } from "@/lib/utils/forecast-row-source";
 
 export const SWELL_EVENT_DETECTOR_VERSION = "swell-events.v1";
+/** Storm-class events (STORM_EVENT_THRESHOLDS) that the Home Swell Watch card shows; stored apart so swell readers never see them. */
+export const SWELL_STORM_EVENT_DETECTOR_VERSION = "swell-events-storm.v1";
 
 /** Slots no wave model covers yet; never a forecast of the sea. */
 export const SYNTHETIC_FORECAST_DATA_SOURCE = FALLBACK_FORECAST_DATA_SOURCE;

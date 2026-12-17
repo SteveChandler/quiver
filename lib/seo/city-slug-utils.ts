@@ -5,6 +5,13 @@
  */
 
 import { slugifyAscii } from "@/lib/utils/text-utils";
+import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
+
+export function getCitySeoName(cityName: string, state: string): string {
+  return COLLISION_CITY_MAP.has(slugifyAscii(cityName))
+    ? `${cityName}, ${state.toUpperCase()}`
+    : cityName;
+}
 
 /**
  * US state abbreviations mapped to slugs.

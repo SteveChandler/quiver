@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   withAuth,
   withRateLimit,
   type AuthenticatedHandler,
-  type RouteHandler,
 } from "@/lib/middleware/api-wrappers";
+import {
+  jsonPlainNoStore,
+  withPlainNoStore,
+} from "@/lib/middleware/api-wrappers/cache-wrappers";
 import { confirmAppleRecovery } from "@/lib/auth/apple-recovery";
 
 export const runtime = "nodejs";
@@ -17,13 +19,6 @@ const bodySchema = z.object({
 }).strict();
 const idempotencySchema = z.string().min(8).max(128);
 
-function jsonNoStore(body: unknown, status: number): NextResponse {
-  return NextResponse.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
-}
-
 export const confirmHandler: AuthenticatedHandler = async (
   request,
   { user },
@@ -33,7 +28,7 @@ export const confirmHandler: AuthenticatedHandler = async (
     request.headers.get("Idempotency-Key"),
   );
   if (!parsedBody.success || !parsedIdempotency.success) {
-    return jsonNoStore(
+    return jsonPlainNoStore(
       { status: "unavailable", reason: "invalid_request" },
       400,
     );
@@ -54,17 +49,9 @@ export const confirmHandler: AuthenticatedHandler = async (
           ? 503
           : 200;
 
-  return jsonNoStore(result, status);
+  return jsonPlainNoStore(result, status);
 };
 
-function withNoStore(handler: RouteHandler): RouteHandler {
-  return async (request: NextRequest, context) => {
-    const response = await handler(request, context);
-    response.headers.set("Cache-Control", "no-store");
-    return response;
-  };
-}
-
-export const POST = withNoStore(
+export const POST = withPlainNoStore(
   withRateLimit(withAuth(confirmHandler), "account-recovery"),
 );

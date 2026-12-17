@@ -20,6 +20,39 @@ const mockMetadata: CityMetadata = {
 };
 
 describe("buildIntentPageContent", () => {
+  it.each(["MD", "NJ"])("qualifies Ocean City, %s in every intent title and description without changing page copy", (state) => {
+    const metadata: CityMetadata = {
+      ...mockMetadata,
+      cityName: "Ocean City",
+      state,
+      stateName: state === "MD" ? "Maryland" : "New Jersey",
+    };
+
+    for (const intent of ["beginner", "least-crowded", "tide", "water-temp", "longboard", "dawn-patrol", "sunset"] as const) {
+      const content = buildIntentPageContent(intent, metadata, {
+        waterTempData: { currentTemp: 54, source: "coops" },
+      });
+
+      expect(content.title).toContain(`Ocean City, ${state}`);
+      expect(content.metaDescription).toContain(`Ocean City, ${state}`);
+      expect(content.title.length).toBeLessThanOrEqual(60);
+      expect(content.metaDescription.length).toBeLessThanOrEqual(160);
+      expect(content.heading).not.toContain(`Ocean City, ${state}`);
+      expect(content.intro).not.toContain(`Ocean City, ${state}`);
+    }
+  });
+
+  it("keeps non-collision city metadata unchanged", () => {
+    const content = buildIntentPageContent("water-temp", mockMetadata, {
+      waterTempData: { currentTemp: 62, source: "coops" },
+    });
+
+    expect(content.title).toBe("Santa Cruz Water Temperature Today: 62°F");
+    expect(content.metaDescription).toContain("Santa Cruz water temperature today is 62°F");
+    expect(content.title).not.toContain("Santa Cruz, CA");
+    expect(content.metaDescription).not.toContain("Santa Cruz, CA");
+  });
+
   it("generates beginner page content", () => {
     const content = buildIntentPageContent("beginner", mockMetadata);
 
@@ -97,12 +130,12 @@ describe("buildIntentPageContent", () => {
     });
 
     it.each([
-      ["ndbc", "Updated hourly with live buoy data."],
-      ["ioos", "Updated hourly with observed station data."],
-      ["coops", "Updated hourly with observed station data."],
-      ["latitude", "Updated hourly."],
-      [null, "Updated hourly."],
-    ] as const)("uses a truthful freshness suffix for %s", (source, suffix) => {
+      ["ndbc", "From a nearby NOAA buoy."],
+      ["ioos", "From a nearby water sensor."],
+      ["coops", "From a nearby NOAA station."],
+      ["latitude", "Seasonal estimate."],
+      [null, "Source not on record."],
+    ] as const)("describes the water temperature source class for %s", (source, sourceDescription) => {
       const metadata: CityMetadata = {
         ...mockMetadata,
         cityName: "Hilo",
@@ -112,8 +145,8 @@ describe("buildIntentPageContent", () => {
         waterTempData: { currentTemp: 75, source },
       });
 
-      expect(content.metaDescription.endsWith(suffix)).toBe(true);
-      expect(content.metaDescription.includes("live buoy data")).toBe(source === "ndbc");
+      expect(content.metaDescription).toContain(sourceDescription);
+      expect(content.metaDescription).not.toMatch(/updated hourly|refreshed hourly|data from|observed station/i);
       expect(content.metaDescription.length).toBeLessThanOrEqual(160);
     });
 
@@ -134,7 +167,7 @@ describe("buildIntentPageContent", () => {
       });
 
       expect(content.metaDescription).toBe(
-        "San Diego water temperature today is 64°F, so it's cool. Wetsuit guide, per-beach temps & surf report links. Updated hourly with observed station data."
+        "San Diego water temperature today is 64°F, so it's cool. From a nearby NOAA station. Wetsuit guide, per-beach temps & surf report links."
       );
     });
 
@@ -145,6 +178,7 @@ describe("buildIntentPageContent", () => {
         beaches: [{ name: "Bay", slug: "bay", skillLevel: "beginner" }],
       });
 
+      expect(content.metaDescription).toContain("nearest NOAA station or water sensor");
       expect(content.metaDescription).not.toContain("buoy");
       expect(content.metaDescription.length).toBeLessThanOrEqual(160);
     });
@@ -215,14 +249,18 @@ describe("buildIntentPageContent", () => {
     ] as const;
 
     intents.forEach((intent) => {
-      it(`includes live data freshness suffix or fills 150+ chars in ${intent} meta description`, () => {
+      it(`includes the intent’s source copy or fills 150+ chars in ${intent} meta description`, () => {
         const content = buildIntentPageContent(intent, mockMetadata);
         const desc = content.metaDescription.toLowerCase();
         // Enriched descriptions may hit the 160-char truncation limit,
         // clipping the "Updated hourly..." suffix — that's expected.
         // 150-char floor ensures descriptions stay well above the original
         // 87-98 char problem range while accommodating truncation.
-        const hasSuffix = desc.includes("updated hourly");
+        const hasSuffix = intent === "water-temp"
+          ? desc.includes("nearest noaa station or water sensor")
+          : intent === "tide"
+            ? desc.includes("pick a break for its tide and surf forecast")
+            : desc.includes("updated hourly");
         const isNearMax = content.metaDescription.length >= 150;
         expect(hasSuffix || isNearMax).toBe(true);
       });
@@ -268,13 +306,95 @@ describe("buildIntentPageContent", () => {
     });
   });
 
+  describe("tide titles without a live tide time", () => {
+    const ventura: CityMetadata = {
+      ...mockMetadata,
+      cityName: "Ventura",
+      totalBeaches: 4,
+      beaches: [
+        { name: "C Street / Ventura Point", slug: "c-street", skillLevel: "intermediate" },
+        { name: "Emma Wood", slug: "emma-wood", skillLevel: "intermediate" },
+        { name: "Mondos Beach", slug: "mondos-beach", skillLevel: "beginner" },
+      ],
+    };
+    const tideData = { nextTideType: "High", nextTideTime: "7:59 AM", nextTideHeight: "4.1 ft" };
+
+    it("keeps the next tide time and height out of the title and description", () => {
+      const content = buildIntentPageContent("tide", ventura, { tideData });
+
+      expect(content.title).toBe("Ventura Tide Chart Today: High & Low Tide Times");
+      expect(content.metaDescription).toBe(
+        "Ventura, California tide chart with high and low tide times for the next 7 days. Covers 4 breaks including C Street / Ventura Point, Emma Wood, Mondos Beach."
+      );
+      for (const text of [content.title, content.metaDescription]) {
+        expect(text).not.toContain("7:59 AM");
+        expect(text).not.toContain("4.1 ft");
+        expect(text).not.toContain("Next High");
+      }
+    });
+
+    it("uses the short tide title when the long one passes 51 characters", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "North Myrtle Beach",
+        state: "SC",
+        stateName: "South Carolina",
+        totalBeaches: 2,
+      }, { tideData });
+
+      expect(content.title).toBe("North Myrtle Beach Tide Chart Today");
+    });
+
+    it("keeps the long tide title when it is exactly 51 characters", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "Pismo Beach",
+        state: "CA",
+        stateName: "California",
+        totalBeaches: 2,
+      }, { tideData });
+
+      expect(content.title).toBe("Pismo Beach Tide Chart Today: High & Low Tide Times");
+      expect(content.title.length).toBe(51);
+    });
+
+    it("fits the tide title on the city name with its state, for cities that share a name", () => {
+      const content = buildIntentPageContent("tide", {
+        ...mockMetadata,
+        cityName: "Long Beach",
+        state: "WA",
+        stateName: "Washington",
+        totalBeaches: 1,
+        beaches: [{ name: "Long Beach (Boardwalk)", slug: "long-beach-boardwalk", skillLevel: "beginner" }],
+      }, { tideData });
+
+      expect(content.title).toBe("Long Beach, WA Tide Chart Today");
+      expect(content.title.length).toBeLessThanOrEqual(51);
+      expect(content.metaDescription).toBe(
+        "Long Beach, WA tide chart with high and low tide times for the next 7 days. Covers 1 break including Long Beach (Boardwalk)."
+      );
+    });
+
+    it("keeps the no-data tide title", () => {
+      const content = buildIntentPageContent("tide", ventura);
+
+      expect(content.title).toBe("Ventura Tide Charts Today | 4 Surf Spots");
+    });
+
+    it("makes no live-data claim in the no-data tide description", () => {
+      const content = buildIntentPageContent("tide", ventura);
+
+      expect(content.metaDescription).not.toMatch(/live buoy data|Updated hourly|NOAA|High and low times/);
+    });
+  });
+
   describe("dynamic data in titles", () => {
-    it("includes tide data in tide title when available", () => {
+    it("uses the stable tide title when tide data is available", () => {
       const content = buildIntentPageContent("tide", mockMetadata, {
         tideData: { nextTideType: "High", nextTideTime: "2:30 PM", nextTideHeight: "5.2 ft" },
       });
-      expect(content.title).toContain("High");
-      expect(content.title).toContain("2:30 PM");
+      expect(content.title).toBe("Santa Cruz Tide Chart Today: High & Low Tide Times");
+      expect(content.title).not.toContain("2:30 PM");
     });
 
     it("uses fallback tide title when no tide data", () => {

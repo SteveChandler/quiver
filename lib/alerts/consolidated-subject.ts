@@ -1,12 +1,9 @@
 import type { MatchingWindow } from "@/lib/alerts/types";
 import { firstMatchPerBeach } from "@/lib/alerts/collapse-matches";
 import { decisionLabel, type PushDecisionVerdict } from "@/lib/alerts/push-formatter";
+import { finiteNumberOrNull } from "@/lib/utils/guards";
 
 const MAX_SUBJECT_LENGTH = 78;
-
-function finiteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
 
 function formatNumber(value: number): string {
   return Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1);
@@ -86,8 +83,8 @@ export function buildConsolidatedSubject(
 
   const match = sorted[0];
   const snap = match.conditions_snapshot ?? {};
-  const waveHeight = finiteNumber(snap.wave_height);
-  const period = finiteNumber(snap.swell_1_period);
+  const waveHeight = finiteNumberOrNull(snap.wave_height);
+  const period = finiteNumberOrNull(snap.swell_1_period);
   const label = timeOfDayLabel(match.window_start, match.beach_timezone);
 
   if (waveHeight === null || period === null) {

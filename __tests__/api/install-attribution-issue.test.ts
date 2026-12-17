@@ -112,6 +112,49 @@ describe("POST /api/install-attribution/issue", () => {
     );
   });
 
+  it("stores post-signup payoff clicks under the storable defaults instead of failing the token insert", async () => {
+    const { POST } = await import("@/app/api/install-attribution/issue/route");
+    const response = await POST({
+      json: async () => ({
+        source: "web_onboarding",
+        surface: "post_signup_handoff",
+        placement: "onboarding_payoff",
+        campaign: "app_first_v1",
+      }),
+    } as NextRequest);
+
+    expect(response.status).toBe(200);
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "android_beta_page",
+        surface: "android_beta",
+        placement: "direct",
+        campaign: "app_first_v1",
+      }),
+    );
+  });
+
+  it("falls back to the default attribution for unknown values", async () => {
+    const { POST } = await import("@/app/api/install-attribution/issue/route");
+    await POST({
+      json: async () => ({
+        source: "unknown_source",
+        surface: "https://example.com",
+        placement: "anything",
+        campaign: "arbitrary",
+      }),
+    } as NextRequest);
+
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "android_beta_page",
+        surface: "android_beta",
+        placement: "direct",
+        campaign: "app_first_v1",
+      }),
+    );
+  });
+
   it("stores a validated exact handoff with the existing single-use token", async () => {
     const { POST } = await import("@/app/api/install-attribution/issue/route");
     const response = await POST({

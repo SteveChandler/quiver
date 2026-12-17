@@ -26,7 +26,6 @@ import {
   scoreNativeConditionBreakdown,
 } from '@/lib/scoring/native-condition-score';
 import { toForecastForScoring } from '@/lib/scoring/types';
-import { calculateOptimalWindow } from '@/lib/scoring/window-calculator';
 import {
   calculateWindScore,
   findMagicHour,
@@ -114,28 +113,9 @@ describe('wave frequency wind penalty', () => {
   });
 });
 
-describe('board pick / window calculator (toForecastForScoring)', () => {
-  const beach = createBeach() as unknown as Beach;
-  const peakScore = (windSpeed: string | null): number | undefined => {
-    const rows = [6, 7, 8, 9].map((hour) =>
-      toForecastForScoring(forecast({
-        forecast_at: `2026-01-14T${String(hour).padStart(2, '0')}:00:00Z`,
-        wave_height: '3.5 ft',
-        wave_period: '12s',
-        wind_speed: windSpeed,
-        wind_direction: null,
-        wind_direction_deg: null,
-      })),
-    );
-    return calculateOptimalWindow(rows, beach, { minScoreThreshold: 1 })?.peakScore;
-  };
-
-  it('keeps a missing speed unknown and scores it between calm and blown out', () => {
+describe('toForecastForScoring', () => {
+  it('keeps a missing speed unknown', () => {
     expect(toForecastForScoring(forecast(noWind)).windSpeed).toBeNull();
-
-    const unknown = peakScore(null)!;
-    expect(unknown).toBeLessThan(peakScore('0 mph')!);
-    expect(unknown).toBeGreaterThan(peakScore('30 mph')!);
   });
 
   it('keeps calm as 0 mph with no direction', () => {

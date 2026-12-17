@@ -8,8 +8,13 @@ import {
 } from "react";
 
 import { InstallAppCtaSection } from "@/components/app-store/install-app-cta-section";
-import { StickySignupBar } from "@/components/ui/sticky-signup-bar";
+import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
+import { useInstallAskClaim } from "@/hooks/use-install-ask-claim";
 import { shouldShowBeachSubPageInstallCta } from "@/lib/app-store/beach-subpage-install-cta";
+import {
+  installBarOwnsInstallAsk,
+  isStandaloneDisplay,
+} from "@/lib/app-store/install-bar";
 
 interface BeachSubPageCtaSwitchProps {
   beachName: string;
@@ -47,18 +52,32 @@ export function BeachSubPageCtaSwitch({
       return;
     }
 
+    const userAgent = navigator.userAgent;
+    // One ask at a time: where the install bar owns the page (beach tides, every
+    // iPhone browser) the bar is the ask and this section stays out.
+    const barOwnsPage = installBarOwnsInstallAsk({
+      userAgent,
+      pathname,
+      isStandalone: isStandaloneDisplay(),
+    });
     setShouldRenderInstallCta(
-      shouldShowBeachSubPageInstallCta({
-        enabled: installCtaEnabled,
-        pathname,
-        userAgent: navigator.userAgent,
-      }),
+      !barOwnsPage &&
+        shouldShowBeachSubPageInstallCta({
+          enabled: installCtaEnabled,
+          pathname,
+          userAgent,
+        }),
     );
   }, [installCtaEnabled, pathname]);
 
+  // Once the cam sheet claims the visit the card steps aside; the slot then
+  // falls back to the signup bar, as it does with the flag off.
+  const claim = useInstallAskClaim();
+  const showInstallCta = shouldRenderInstallCta && claim === "none";
+
   return (
     <>
-      {shouldRenderInstallCta ? (
+      {showInstallCta ? (
         <div className="container mx-auto px-4">
           <InstallAppCtaSection
             platform="ios"
@@ -73,12 +92,15 @@ export function BeachSubPageCtaSwitch({
 
       {children}
 
-      {shouldRenderInstallCta ? null : (
-        <StickySignupBar
-          source={source}
-          ctaText={stickyCtaText}
-          supportingText={stickySupportingText}
-          searchReferralCta={searchReferralCta}
+      {showInstallCta ? null : (
+        <StickyInstallAsk
+          stickySignup={{
+            source,
+            ctaText: stickyCtaText,
+            supportingText: stickySupportingText,
+            searchReferralCta,
+          }}
+          bar={{ placeName: beachName, source }}
         />
       )}
     </>

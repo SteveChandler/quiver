@@ -201,10 +201,11 @@ function TimelineStatus({
   isExhausted,
   onRetry,
   exhaustionLabel,
+  narrowExhaustionLabel,
 }: Pick<
   SwellDayTimelineProps,
   "error" | "isLoadingMore" | "isExhausted" | "onRetry"
-> & { exhaustionLabel: string }): ReactElement | null {
+> & { exhaustionLabel: string; narrowExhaustionLabel?: string }): ReactElement | null {
   if (error) {
     return (
       <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center gap-2 text-xs font-semibold">
@@ -232,7 +233,13 @@ function TimelineStatus({
   if (isExhausted) {
     return (
       <div role="status" aria-live="polite" aria-atomic="true" className="text-xs font-semibold">
-        {exhaustionLabel}
+        {narrowExhaustionLabel ? (
+          <>
+            {/* A phone track is too short for the full label beside the time pill. */}
+            <span aria-hidden="true" className="sm:hidden">{narrowExhaustionLabel}</span>
+            <span className="sr-only sm:not-sr-only">{exhaustionLabel}</span>
+          </>
+        ) : exhaustionLabel}
       </div>
     );
   }
@@ -311,6 +318,8 @@ export function SwellDayTimeline({
   const exhaustionLabel = finalTimestamp
     ? `${daySegments.length}-day forecast · ends ${formatTimelineBubble(finalTimestamp, timezone)}`
     : "No forecast hours available";
+  const finalDayLabel = daySegments.at(-1)?.label;
+  const narrowExhaustionLabel = finalTimestamp && finalDayLabel ? `ends ${finalDayLabel}` : undefined;
   const safeIndex = clampIndex(index, timestamps.length);
   const canPlay = timestamps.length > 1;
   const hasTimestamps = timestamps.length > 0;
@@ -471,6 +480,7 @@ export function SwellDayTimeline({
                 isExhausted={isExhausted}
                 onRetry={onRetry}
                 exhaustionLabel={exhaustionLabel}
+                narrowExhaustionLabel={narrowExhaustionLabel}
               />
             </div>
           )}

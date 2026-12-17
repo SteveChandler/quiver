@@ -44,7 +44,7 @@ export function getWetsuitRecommendation(tempF: number): WetsuitRecommendation {
   if (tempF >= 62) {
     return {
       thickness: "3/2mm fullsuit",
-      description: "Standard fullsuit for mild conditions",
+      description: "Standard fullsuit for cool water",
       extras: [],
     };
   }

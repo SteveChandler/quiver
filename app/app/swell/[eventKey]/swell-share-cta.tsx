@@ -12,6 +12,7 @@ import {
   type SwellSharePlacement,
 } from "@/lib/analytics/swell-share-tracking";
 import {
+  buildAppHandoffPath,
   buildAppHandoffUrl,
   iosAppStoreUrlWithCampaign,
   type HandoffParams,
@@ -20,6 +21,7 @@ import {
   ANDROID_BETA_LANDING_PATH,
   IOS_APP_STORE_CAMPAIGNS,
 } from "@/lib/constants/app-store";
+import { isAndroidPlayHandoffEnabled } from "@/lib/flags/android-play-handoff";
 import type { SwellKind } from "@/lib/notifications/copy/swell-card-headline";
 
 // Long enough for the OS to background the page when the app opens.
@@ -111,6 +113,13 @@ export function SwellShareCta({
 
   if (platform === "desktop") {
     const appStoreUrl = iosAppStoreUrlWithCampaign(IOS_APP_STORE_CAMPAIGNS.SHARE);
+    const androidUrl = isAndroidPlayHandoffEnabled()
+      ? buildAppHandoffPath({
+          source: SWELL_SHARE_SURFACE,
+          surface: SWELL_SHARE_SURFACE,
+          placement: "desktop_android",
+        })
+      : ANDROID_BETA_LANDING_PATH;
     return (
       <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
         <div className="rounded-md bg-white p-3">
@@ -134,9 +143,9 @@ export function SwellShareCta({
             Get Quiver for iPhone
           </a>
           <a
-            href={ANDROID_BETA_LANDING_PATH}
+            href={androidUrl}
             className={SECONDARY_CLASS}
-            onClick={() => trackClick("desktop_android", ANDROID_BETA_LANDING_PATH)}
+            onClick={() => trackClick("desktop_android", androidUrl)}
           >
             <Download className="h-5 w-5" aria-hidden="true" />
             Get Quiver for Android

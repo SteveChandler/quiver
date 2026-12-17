@@ -4,17 +4,21 @@ import { runWithPublicBeachRowCache } from "@/lib/data/server/public-beach-row-c
 import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-event-hold/read-scope";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
+import { getExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { ZineNearbySpots } from "@/components/beach-detail/zine/zine-nearby-spots";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { BeachDetailInstallCta } from "@/components/app-store/beach-detail-install-cta";
 import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
+import { CamInstallSheetMount } from "@/components/app-store/cam-install-sheet-mount";
+import { selectSpotAskTomorrowHeight } from "@/lib/app-store/spot-ask-tomorrow-height";
 
 import type { Metadata } from "next";
 import { buildPageMetadata, buildDynamicBeachMetadata } from "@/lib/seo/meta";
@@ -42,6 +46,7 @@ import { createPublicReadClient } from "@/lib/supabase/server";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { LiveCamSchema } from "@/components/seo/live-cam-schema";
 import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
+import { isVerifiedLivePlayback } from "@/lib/media/cam-directory";
 import {
   getCachedBeachAmenities,
   getCachedBeachCameraUrl,
@@ -51,9 +56,11 @@ import {
 import { applyIndexabilityToMetadata } from "@/lib/seo/indexability";
 import { sanitizeBeachEditorialContent } from "@/lib/seo/editorial-integrity";
 import {
+  selectPublicDecisionWindow,
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
   selectPublicGeneralCall,
+  selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
 import {
   evaluateBeachPageIndexability,
@@ -70,16 +77,21 @@ import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 // so it must not depend on the request (cookies, user agent).
 export const dynamic = "force-dynamic";
 
-const getCachedBeachCandidates = cache(async (slug: string) => {
+const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> => {
   const { getBeachesBySlug } =
     await import("@/actions/beach/beach-query-actions");
-  return getBeachesBySlug(slug);
+  const result = await getBeachesBySlug(slug);
+  if (!result.success) {
+    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+  }
+  return result.data ?? [];
 });
 
 const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 interface PageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     intent: string; // This is actually a state slug for beach URLs (e.g., "or", "wa", "hi")
     city: string;
@@ -133,12 +145,11 @@ export default async function GenericBeachDetailPage(props: PageProps) {
   }
 
   // Fetch candidate beach rows by slug; disambiguate by state+city from URL
-  const candidatesResult = await getCachedBeachCandidates(beachSlug);
-
+  const candidates = await getCachedBeachCandidates(beachSlug);
   const beach = pickBestUsaBeachMatch({
     stateParam,
     cityParam: city,
-    beaches: candidatesResult.success ? (candidatesResult.data ?? []) : [],
+    beaches: candidates,
   });
 
   if (!beach) notFound();
@@ -195,7 +206,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     surfReportResult,
     amenitiesResult,
     waterQualityResult,
-    liveCameraUrl,
+    camera,
     beachPhoto,
   ] = await withBeachReadScope(beach, () => Promise.all([
     optionalSection("forecast", () => getSpotSurfReportPublic(beach)),
@@ -212,11 +223,12 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       // An unsampled beach can still carry a County or rainfall notice; the badge hides a bare unknown.
       return (await withRainfallNotice(await currentWaterQuality([data ?? unsampledWaterQualityRow(beach.id)]), [beach]))[0] as WaterQuality;
     }),
-    // Same rule as the cam directory and the sources API: no player, no VideoObject.
+    // A playable camera can show the install sheet even if its live status is unknown.
     optionalSection("camera", async () => {
       const url = await getCachedBeachCameraUrl(beach.id);
       if (!url) return null;
-      return (await resolveCamPlayback(url)).kind === "none" ? null : url;
+      const playback = await resolveCamPlayback(url);
+      return playback.kind === "none" ? null : { url, verifiedLive: isVerifiedLivePlayback(playback) };
     }),
     optionalSection("photo", () => getCachedBeachFeaturedPhoto(beach.id).then((photo) =>
       photo
@@ -246,11 +258,21 @@ export default async function GenericBeachDetailPage(props: PageProps) {
     selectPublicForecastContextFacts(forecastContext);
   // getSpotSurfReportPublic computes without a user: the general call.
   const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
-  const publicDecisionWindow = {
-    start: forecastContext?.displayWindowStart ?? surfCallReport?.bestWindowStart ?? null,
-    end: forecastContext?.displayWindowEnd ?? surfCallReport?.bestWindowEnd ?? null,
-  };
+  // The CDN can serve this expiry snapshot for up to 15 minutes.
+  const expiredWindow = getExpiredForecastWindow(
+    (await props.searchParams) ?? {},
+    publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
+    Date.now(),
+  );
+  const publicDecisionWindow = selectPublicDecisionWindow(forecastContext, surfCallReport);
   const returnTo = buildBeachUrl(publicBeach);
+  // Copy B of the install asks: tomorrow's height from the hero's own rows,
+  // only when it is bigger than the hero's figure today. Null means copy A.
+  const askTomorrowHeight = selectSpotAskTomorrowHeight({
+    today: forecastContext,
+    heroIsTomorrow: surfCallIsTomorrow,
+    tomorrow: surfReportResult?.tomorrowAsk,
+  });
 
   return (
     <div className="min-h-screen">
@@ -304,16 +326,16 @@ export default async function GenericBeachDetailPage(props: PageProps) {
       />
 
       {/* VideoObject + BroadcastEvent for live cam — earns LIVE badge in SERPs */}
-      {liveCameraUrl && (
+      {camera?.verifiedLive && (
         <LiveCamSchema
           beachName={beach.name}
-          cameraUrl={liveCameraUrl}
+          cameraUrl={camera.url}
           pageUrl={buildBeachUrl(beach)}
         />
       )}
 
       {/* Client detail component with auth tracking */}
-      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id}>
+      <AuthenticatedForecastDecisionProvider beachId={publicBeach.id} expiredWindow={expiredWindow}>
         <BeachDetailClient
           beach={publicBeach}
           slug={beachSlug}
@@ -387,6 +409,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                     : undefined
                 }
               />
+              <BeachStay22Link beach={beach} />
               <Suspense fallback={null}>
                 <DeferredZineNearbySpots
                   beach={beach}
@@ -417,14 +440,19 @@ export default async function GenericBeachDetailPage(props: PageProps) {
         }}
         bar={{
           placeName: beach.name,
-          valueLabel:
-            forecastContext?.waveHeightRangeLabel ??
-            forecastContext?.waveHeight ??
-            null,
-          isTomorrow: surfCallIsTomorrow,
+          tomorrowHeight: askTomorrowHeight,
           source: `beach-detail-${beachSlug}`,
         }}
       />
+
+      {camera ? (
+        <CamInstallSheetMount
+          spotName={beach.name}
+          tomorrowHeight={askTomorrowHeight}
+          source={`beach-detail-${beachSlug}`}
+          target={`beach:${beachSlug}`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -500,12 +528,12 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     };
   }
 
+  const candidates = await getCachedBeachCandidates(beachSlug);
   try {
-    const candidatesResult = await getCachedBeachCandidates(beachSlug);
     const beach = pickBestUsaBeachMatch({
       stateParam,
       cityParam: params.city,
-      beaches: candidatesResult.success ? (candidatesResult.data ?? []) : [],
+      beaches: candidates,
     });
 
     // Beach not found — return noindex metadata immediately so no canonical or
@@ -539,14 +567,6 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       beach,
       () => getSpotSurfReportPublic(beach),
     );
-    const forecastContext = surfReportResult?.forecastContext ?? null;
-    const forecastData = forecastContext
-      ? {
-          wave_height:
-            forecastContext.waveHeightRangeLabel ?? forecastContext.waveHeight,
-          dayLabel: surfReportResult?.isTomorrow ? "tomorrow" as const : "today" as const,
-        }
-      : null;
 
     // Extract first sentence of beach description for meta tags
     const descriptionExcerpt = beach.description
@@ -557,6 +577,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
         name: beach.name,
+        slug: beach.slug,
         city: beach.city,
         state: beach.state,
         break_type: beach.break_type,
@@ -567,7 +588,13 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         average_rating: beach.average_rating,
         review_count: beach.review_count,
       },
-      forecast: forecastData,
+      forecast: {
+        wave_height: selectPublicHeadlineWaveHeight(
+          surfReportResult?.forecastContext,
+          surfReportResult?.report,
+        ),
+        dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
+      },
     });
 
     const metadata = buildPageMetadata({

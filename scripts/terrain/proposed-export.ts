@@ -9,6 +9,7 @@ import type {
   TerrainProposedExportBeach,
 } from './types'
 import type { TerrainAnalysisParams } from '../../types/terrain'
+import { isRecord } from '../../lib/utils/guards'
 
 const TERRAIN_PROPOSED_SCHEMA_VERSION = 1
 const MAX_GENERATED_AT_FUTURE_SKEW_MS = 5 * 60 * 1000
@@ -486,10 +487,6 @@ function validateFailureRows(
       findings.push(`Terrain proposed failure ${id} is missing error.`)
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isNonEmptyString(value: unknown): value is string {

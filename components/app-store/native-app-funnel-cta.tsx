@@ -45,6 +45,7 @@ export function NativeAppFunnelCta({
         surface={surface}
         placement={placement}
         className={className}
+        publicPlayHandoff
       >
         {androidLabel}
       </AndroidWaitlistCta>

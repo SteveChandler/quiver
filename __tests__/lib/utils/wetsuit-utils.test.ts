@@ -8,6 +8,17 @@ import {
 } from "@/lib/utils/wetsuit-utils";
 
 describe("getWetsuitRecommendation", () => {
+  it.each([72, 66, 63, 58, 54, 48, 47])("agrees with the feel label at %i°F", (tempF) => {
+    const { description } = getWetsuitRecommendation(tempF);
+    const feel = describeWaterFeel(tempF);
+    const describedFeels = description.toLowerCase().match(/\b(warm|mild|cool(?:er)?|cold|frigid)\b/g) ?? [];
+
+    const normalizedFeels = describedFeels.map((word) =>
+      word === "frigid" ? "cold" : word === "cooler" ? "cool" : word,
+    );
+    expect(normalizedFeels.filter((word) => word !== feel)).toEqual([]);
+  });
+
   describe("temperature boundary values", () => {
     it("returns boardshorts for 72°F and above", () => {
       const result72 = getWetsuitRecommendation(72);

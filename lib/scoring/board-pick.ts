@@ -44,7 +44,7 @@ export interface BoardForPick {
   volume?: number | null;
 }
 
-export interface BoardPickResult {
+interface BoardPickResult {
   boardId: string;
   boardName: string;
   boardType: string;

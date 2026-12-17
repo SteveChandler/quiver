@@ -68,7 +68,8 @@ export type IndexabilityReason =
   | "forecast-incomplete"
   | "forecast-stale"
   | "invalid-canonical"
-  | "forecast-integrity-quarantined";
+  | "forecast-integrity-quarantined"
+  | "city-hub-data";
 
 interface EditorialQualityResult {
   approved: boolean;
@@ -112,7 +113,7 @@ function hasSources(sources: EditorialSource[] | null | undefined): boolean {
   );
 }
 
-export function parseEditorialSources(value: unknown): EditorialSource[] {
+function parseEditorialSources(value: unknown): EditorialSource[] {
   if (Array.isArray(value)) return value as EditorialSource[];
   if (typeof value !== "string") return [];
 
@@ -385,6 +386,62 @@ export function evaluateCityDataIntentIndexability(
   }
 
   return { indexable: true, reason: "forecast-approved" };
+}
+
+/** A US city hub with at least this many beaches earns indexability on data. */
+export const CITY_HUB_DATA_INDEX_MIN_BEACHES = 3;
+
+interface CityHubCoverage {
+  /** Beaches the hub page lists. The sitemap must pass the same number. */
+  beachCount: number;
+  /**
+   * A single-city US hub. Metro aggregates and island-split pages count their
+   * beaches in a way the sitemap does not reproduce, so they stay editorial.
+   */
+  usCityHub: boolean;
+  /**
+   * The editorial lookup failed. A rejection could be hidden, so the data rule
+   * does not apply and the hub keeps its editorial decision.
+   */
+  editorialReadFailed?: boolean;
+}
+
+/**
+ * A US city hub that lists several beaches is a live surf report for that
+ * town, so it earns indexability from its beach count rather than from the
+ * editorial review queue. An explicit editorial rejection still wins - a human
+ * pulling a page must not be overridden by the presence of data.
+ * CITY_HUB_DATA_INDEX=false turns the data rule off without a code change.
+ */
+export function evaluateCityHubIndexability(
+  input: CityIntentEditorialInput | null,
+  canonicalPath: string,
+  hub: CityHubCoverage,
+): IndexabilityDecision {
+  const editorial = evaluateCityEditorialIndexability(
+    input,
+    null,
+    canonicalPath,
+    hub.beachCount > 0,
+  );
+  if (
+    editorial.indexable ||
+    editorial.reason === "editorial-rejected" ||
+    editorial.reason === "insufficient-data"
+  ) {
+    return editorial;
+  }
+
+  if (
+    !hub.usCityHub ||
+    hub.editorialReadFailed ||
+    process.env.CITY_HUB_DATA_INDEX?.trim() === "false" ||
+    hub.beachCount < CITY_HUB_DATA_INDEX_MIN_BEACHES
+  ) {
+    return editorial;
+  }
+
+  return { indexable: true, reason: "city-hub-data" };
 }
 
 /**

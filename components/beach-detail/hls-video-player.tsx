@@ -2,6 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CameraOff, Loader2 } from "lucide-react";
+import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
+
+const HDRELAY_PROXY_PREFIX = "/api/hls-proxy/watch.hdrelay.io/live/";
+
+// GET /api/beaches/[id]/sources returns the proxy path as an absolute
+// same-origin URL, and cam-resolve gives a relative one; accept both.
+function toDirectHdRelaySource(src: string): string {
+  let url: URL;
+  let page: URL;
+  try {
+    page = new URL(document.baseURI);
+    url = new URL(src, page);
+  } catch {
+    return src;
+  }
+  if (url.origin !== page.origin) return src;
+  if (!url.pathname.startsWith(HDRELAY_PROXY_PREFIX)) return src;
+  return `https://watch.hdrelay.io/live/${url.pathname.slice(HDRELAY_PROXY_PREFIX.length)}${url.search}`;
+}
 
 interface HLSVideoPlayerProps {
   src: string;
@@ -16,6 +35,8 @@ export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerPr
   onErrorRef.current = onError;
   const [error, setError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  // Feeds the cam install sheet's playback clock; stream setup is unchanged.
+  useCamPlaybackReport(videoRef, src);
 
   // Propagate error to parent (stable ref avoids re-render loops)
   useEffect(() => {
@@ -61,7 +82,9 @@ export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerPr
           }
         });
 
-        hls.loadSource(src);
+        // HDRelay supports CORS and serves the original playlist to hls.js.
+        // Native HLS uses the proxy's AVPlayer-compatible playlist below.
+        hls.loadSource(toDirectHdRelaySource(src));
         hls.attachMedia(video);
         hlsRef.current = hls;
 

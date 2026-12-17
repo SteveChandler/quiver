@@ -130,7 +130,7 @@ describe("California sea-level offset", () => {
     mockFetch.mockReset();
   });
 
-  it("raises California predictions by 1.5 ft and leaves other stations alone", async () => {
+  it("raises California predictions by 0.9 ft and leaves other stations alone", async () => {
     const predictions = { predictions: [{ t: "2026-11-01 20:48", v: "4.924", type: "H" }] };
     const station = { stations: [{ name: "Test Station" }] };
     for (const stationId of ["9410230", "9435380"]) {
@@ -143,7 +143,7 @@ describe("California sea-level offset", () => {
     const california = await fetchAllStationData("9410230", 1);
     const oregon = await fetchAllStationData("9435380", 1);
 
-    expect(california.tideData.map((t) => t.height)).toEqual([6.424]);
+    expect(california.tideData.map((t) => t.height)).toEqual([5.824]);
     expect(oregon.tideData.map((t) => t.height)).toEqual([4.924]);
   });
 
@@ -161,8 +161,8 @@ describe("California sea-level offset", () => {
     const losPatos = await fetchAllStationData("TWC0427", 1);
     const yaquina = await fetchAllStationData("9435385", 1);
 
-    expect(losPatos.tideData.map((t) => t.height)).toEqual([5.316]);
-    expect(yaquina.tideData.map((t) => t.height)).toEqual([5.316]);
+    expect(losPatos.tideData.map((t) => t.height)).toEqual([4.716]);
+    expect(yaquina.tideData.map((t) => t.height)).toEqual([4.716]);
   });
 });
 

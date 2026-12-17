@@ -15,21 +15,22 @@ import type { Metadata } from "next";
 import { AuthAwareLandingWrapper } from "@/components/landing-page/auth-aware-landing-wrapper";
 import { LandingPageSSRSection } from "@/components/landing-page/landing-page-ssr-section";
 import { buildAppHandoffUrl } from "@/lib/constants/app-handoff";
+import { ANDROID_APP_PACKAGE } from "@/lib/constants/app-store";
 
 // ISR: Revalidate every 10 minutes (aligns with featured beaches cache)
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Quiver for iPhone | Surf Forecast App",
+  title: "Quiver | Surf Forecast App for iPhone and Android",
   description:
-    "Open Quiver's current iPhone App Store listing. Know where to paddle out with clean surf forecasts, beach context, and session tracking.",
+    "Know where to paddle out. Clean surf forecasts, beach context, and session tracking. Free on the App Store and Google Play.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Quiver for iPhone",
+    title: "Quiver for iPhone and Android",
     description:
-      "Know where to paddle out. Quiver brings surf forecasts, beach context, and session tracking to iPhone.",
+      "Know where to paddle out. Quiver brings surf forecasts, beach context, and session tracking to iPhone and Android.",
     url: "/",
     siteName: "Quiver",
     type: "website",
@@ -38,15 +39,15 @@ export const metadata: Metadata = {
         url: "/images/hero/quiver-landing-hero-social.jpg",
         width: 1200,
         height: 630,
-        alt: "Quiver iPhone surf forecast app launch preview",
+        alt: "Quiver surf forecast app preview",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Quiver for iPhone",
+    title: "Quiver for iPhone and Android",
     description:
-      "Know where to paddle out. Surf forecasts, beach context, and session tracking for iPhone.",
+      "Know where to paddle out. Surf forecasts, beach context, and session tracking for iPhone and Android.",
     images: ["/images/hero/quiver-landing-hero-social.jpg"],
   },
   appLinks: {
@@ -58,6 +59,14 @@ export const metadata: Metadata = {
       }),
       app_store_id: "6759300320",
       app_name: "Surf Forecast: Quiver",
+    },
+    android: {
+      url: buildAppHandoffUrl({
+        source: "app_links",
+        surface: "metadata",
+        placement: "android_app_link",
+      }),
+      package: ANDROID_APP_PACKAGE,
     },
   },
 };

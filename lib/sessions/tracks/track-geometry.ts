@@ -1,14 +1,11 @@
+import { EARTH_RADIUS_M, haversineCentralAngle } from "@/lib/utils/geo-utils";
+
 type Point = { lat: number; lon: number };
 
-const EARTH_RADIUS_M = 6_371_000;
 const toRadians = (degrees: number): number => degrees * Math.PI / 180;
 
 export function haversineM(a: Point, b: Point): number {
-  const deltaLat = toRadians(b.lat - a.lat);
-  const deltaLon = toRadians(b.lon - a.lon);
-  const arc = Math.sin(deltaLat / 2) ** 2
-    + Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(deltaLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(arc)));
+  return EARTH_RADIUS_M * haversineCentralAngle(a.lat, a.lon, b.lat, b.lon);
 }
 
 export function bearingDeg(a: Point, b: Point): number {

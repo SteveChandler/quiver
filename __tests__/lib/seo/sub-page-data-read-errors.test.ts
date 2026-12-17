@@ -186,6 +186,7 @@ describe("getWaterTempMetaData", () => {
     expect(await waterTemp.getWaterTempMetaData("beach-a")).toEqual({
       tempF: 64,
       wetsuitRec: "3/2mm fullsuit",
+      source: null,
     });
     expect(db.from).toHaveBeenCalledTimes(1);
     expect(db.from).toHaveBeenCalledWith("enhanced_forecasts");
@@ -197,6 +198,30 @@ describe("getWaterTempMetaData", () => {
     expect(db.waterTempQuery.limit).toHaveBeenCalledWith(1);
     expect(db.waterTempQuery.maybeSingle).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["ioos", "coops", "ndbc", "latitude", "unverified", null])(
+    "selects and normalizes %s provenance from the same beach row as the value",
+    async (source) => {
+      const { waterTemp, createClient } = freshModules();
+      const db = client([{ data: { water_temp: "71.8", water_temp_source: source }, error: null }]);
+      createClient.mockResolvedValue(db);
+
+      expect(await waterTemp.getWaterTempMetaData("beach-a")).toMatchObject({
+        tempF: 72,
+        wetsuitRec: "Boardshorts",
+        source: source === "unverified" ? null : source,
+      });
+      expect(db.waterTempQuery.select.mock.calls[0][0].split(",").map((field: string) => field.trim())).toEqual([
+        "water_temp",
+        "water_temp_source:raw_forecast->>water_temp_source",
+        "water_temp_station_id:raw_forecast->>water_temp_station_id",
+        "water_temp_station_name:raw_forecast->>water_temp_station_name",
+        "water_temp_station_km:raw_forecast->>water_temp_station_km",
+        "water_temp_station_bearing:raw_forecast->>water_temp_station_bearing",
+        "water_temp_observed_at:raw_forecast->>water_temp_observed_at",
+      ]);
+    },
+  );
 
   it("does not look for an older value after selecting an unparseable newest value", async () => {
     const { waterTemp, createClient, captureException } = freshModules();

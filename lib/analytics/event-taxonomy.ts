@@ -1,4 +1,5 @@
 import { FollowTopic } from '@/types/beach-follow';
+import { isRecord } from '@/lib/utils/guards';
 
 // =============================================================================
 // Event Configuration
@@ -359,10 +360,6 @@ const BFR_ONLY_EVENT_SET = new Set<string>([
   ...BFR_WEB_EVENT_TYPES,
   BFR_EXACT_CALL_HANDOFF_EVENTS.resolved,
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function hasOnlyKeys(
   value: Record<string, unknown>,
@@ -883,7 +880,10 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'android_install_cta_click',
   'android_waitlist_cta_click',
   'android_waitlist_cta_view',
+  'cam_install_sheet_dismiss',
+  'cam_install_sheet_view',
   'forecast_alerts_enabled',
+  'forecast_link_expired',
   'install_bar_dismiss',
   'install_bar_view',
   'install_pwa',
@@ -892,6 +892,8 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'ios_app_cta_view',
   'iphone_app_banner_click',
   'iphone_app_banner_dismiss',
+  // Guest home page v2 header links. PostHog only; never a user_events row.
+  'landing_nav_click',
   'login_started',
   'magic_link_sent',
   'post_beach_intel',

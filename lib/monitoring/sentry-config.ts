@@ -87,18 +87,15 @@ export function getSentryServerDsn(env: EnvSource = process.env): string {
 export function getSentryRuntimeEnvironment(
   env: EnvSource = process.env
 ): QuiverSentryEnvironment {
-  const vercelEnv = env.NEXT_PUBLIC_VERCEL_ENV || env.VERCEL_ENV;
+  if (env.VERCEL_ENV === "production") return "vercel-production";
+  if (env.VERCEL_ENV === "preview") return "preview";
 
-  if (vercelEnv === "production") return "vercel-production";
-  if (vercelEnv === "preview") return "preview";
-  if (vercelEnv) return "development";
-
-  return env.NODE_ENV === "production" ? "production" : "development";
+  // A local `next start` also sets NODE_ENV to production.
+  return "development";
 }
 
 export function isSentryRuntimeEnabled(env: EnvSource = process.env): boolean {
-  const environment = getSentryRuntimeEnvironment(env);
-  return environment === "production" || environment === "vercel-production";
+  return getSentryRuntimeEnvironment(env) === "vercel-production";
 }
 
 export function getSentryRelease(env: EnvSource = process.env): string | undefined {

@@ -1,18 +1,22 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { saveHomeBeach, searchBeaches, getPopularBeaches, getNearbyBeaches, type BeachBasicInfo } from './actions';
+import { saveHomeBeach, getPopularBeaches, getNearbyBeaches, type BeachBasicInfo } from './actions';
+import { useBeachAutocomplete } from '@/hooks/use-beach-autocomplete';
+import { useBeachSearchOutcome } from '@/hooks/use-beach-search-outcome';
+import {
+  BeachSearchCorrectionLine,
+  BeachSearchStatePanel,
+  placePickerHeader,
+} from '@/components/beach-search/beach-search-states';
 
 function HomeBeachPickerContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
 
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<BeachBasicInfo[]>([]);
   const [nearbyBeaches, setNearbyBeaches] = useState<BeachBasicInfo[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,23 +50,29 @@ function HomeBeachPickerContent() {
     loadBeaches();
   }, []);
 
-  // Debounced search
-  const search = useCallback(async (q: string) => {
-    if (q.length < 2) {
-      setResults([]);
-      return;
-    }
-
-    setIsSearching(true);
-    const beaches = await searchBeaches(q);
-    setResults(beaches);
-    setIsSearching(false);
-  }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => search(query), 300);
-    return () => clearTimeout(timer);
-  }, [query, search]);
+  // The shared web search (#889). A pick keeps the text, so it sends no new search.
+  const {
+    query,
+    debouncedQuery,
+    suggestions: results,
+    place,
+    spellingSuggestion,
+    loading,
+    error: searchError,
+    retry,
+    setQuery,
+  } = useBeachAutocomplete({ maxResults: 10 });
+  const isSearching = loading || debouncedQuery !== query;
+  const searchOutcome = useBeachSearchOutcome({
+    source: 'prefs_home_beach',
+    query: debouncedQuery,
+    isLoading: isSearching,
+    isError: Boolean(searchError),
+    resultCount: results.length,
+    suggestion: spellingSuggestion,
+    setQuery,
+  });
+  const showResults = searchOutcome.viewState === 'results';
 
   const handleSelect = async (beach: BeachBasicInfo) => {
     if (!token) {
@@ -70,6 +80,7 @@ function HomeBeachPickerContent() {
       return;
     }
 
+    if (query.trim()) searchOutcome.markPicked();
     setIsSaving(true);
     setSelectedBeach(beach);
     setError(null);
@@ -142,12 +153,15 @@ function HomeBeachPickerContent() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              searchOutcome.clearCorrection();
+              setQuery(e.target.value);
+            }}
             placeholder="Search beaches..."
             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             disabled={isSaving}
           />
-          {isSearching && (
+          {isSearching && query.trim().length >= 2 && (
             <div className="absolute right-3 top-3 text-gray-400 text-sm">
               Searching...
             </div>
@@ -169,10 +183,11 @@ function HomeBeachPickerContent() {
         )}
 
         {/* Search results */}
-        {results.length > 0 && (
+        {showResults && (
           <div className="mb-6">
+            <BeachSearchCorrectionLine tone="stage" outcome={searchOutcome} shownText={query} />
             <h2 className="text-sm font-medium text-gray-500 mb-2">
-              Search Results
+              {place ? placePickerHeader(place) : 'Search Results'}
             </h2>
             <ul className="bg-white rounded-lg shadow divide-y divide-gray-100">
               {results.map((beach) => (
@@ -222,12 +237,14 @@ function HomeBeachPickerContent() {
           </div>
         )}
 
-        {/* No results */}
-        {query.length >= 2 && !isSearching && results.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
-            No beaches found matching &quot;{query}&quot;
-          </div>
-        )}
+        {/* Loading, error, Did you mean and no match: the shared states. */}
+        <BeachSearchStatePanel
+          tone="stage"
+          outcome={searchOutcome}
+          query={debouncedQuery}
+          onRetry={() => void retry()}
+          testIdPrefix="prefs-beach-search"
+        />
       </div>
     </div>
   );

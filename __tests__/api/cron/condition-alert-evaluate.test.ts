@@ -82,9 +82,13 @@ jest.mock("@/lib/alerts/entitlements", () => ({
     premium: { beaches: 10, rulesPerBeach: 5, totalRules: 50 },
   },
 }));
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockGetFoundingAccessSettings = jest.fn<
+  Promise<{ enabled: boolean; accountsCreatedBefore: Date | null }>,
+  []
+>();
 jest.mock("@/lib/flags/founding-access", () => ({
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  getFoundingAccessSettings: () => mockGetFoundingAccessSettings(),
+  foundingAccessAppliesTo: jest.requireActual("@/lib/flags/founding-access").foundingAccessAppliesTo,
 }));
 jest.mock("@/lib/alerts/actionable-window-selector", () => ({
   selectActionableAlertWindow: (...args: any[]) =>
@@ -126,7 +130,6 @@ interface Store {
   forecasts: any[]; // enhanced_forecasts
   forecastsError: Error | null;
   tides: any[]; // tide_forecasts
-  sessions: any[];
   queueUpserts: any[];
   ruleUpdates: Array<{ id: string; [key: string]: unknown }>;
 }
@@ -141,7 +144,6 @@ const store: Store = {
   forecasts: [],
   forecastsError: null,
   tides: [],
-  sessions: [],
   queueUpserts: [],
   ruleUpdates: [],
 };
@@ -250,8 +252,6 @@ function mockFrom(table: string) {
       return makeChain(() => store.forecasts);
     case "tide_forecasts":
       return makeChain(() => store.tides);
-    case "sessions":
-      return makeChain(() => store.sessions);
     case "alert_queue":
       return makeChain(() => [], (row) => store.queueUpserts.push(row));
     default:
@@ -382,7 +382,6 @@ beforeEach(() => {
   store.forecasts = [];
   store.forecastsError = null;
   store.tides = [];
-  store.sessions = [];
   store.queueUpserts = [];
   store.ruleUpdates = [];
 
@@ -398,8 +397,8 @@ beforeEach(() => {
     end: "2026-04-27T00:00:00.000Z",
   });
   mockResolveEntitlement.mockReturnValue("free");
-  mockIsFoundingAccessEnabled.mockReset();
-  mockIsFoundingAccessEnabled.mockResolvedValue(false);
+  mockGetFoundingAccessSettings.mockReset();
+  mockGetFoundingAccessSettings.mockResolvedValue({ enabled: false, accountsCreatedBefore: null });
   mockResolveNotificationMajorEventHold.mockResolvedValue({
     status: "allowed",
     candidate: null,
@@ -604,10 +603,10 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     expect(mockFindMatchingWindows).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("uses the upcoming date for watched-call updates (post-window: %s)", async (postWindow) => {
+  it("uses the upcoming date for watched-call updates", async () => {
     seedSurfDay("Pacific/Honolulu", "2026-10-09T18:00:00Z", "2026-10-09T16:30:00Z");
-    const windowStart = postWindow ? "2026-10-08T18:00:00Z" : "2026-10-09T18:00:00Z";
-    const windowEnd = postWindow ? "2026-10-08T20:00:00.000Z" : "2026-10-09T20:00:00.000Z";
+    const windowStart = "2026-10-09T18:00:00Z";
+    const windowEnd = "2026-10-09T20:00:00.000Z";
     store.rules[0].preset_type = "watched_call";
     store.rules[0].conditions.watched_call = {
       version: 1, recommendationId: "recommendation-1", sourceSurface: "home_hero", mode: "best",
@@ -622,8 +621,20 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     expect(store.queueUpserts).toHaveLength(1);
     expect(store.queueUpserts[0]).toMatchObject({
       alert_date: "2026-10-09",
-      conditions_snapshot: { alert_type: "watched_call_update", payload: { category: postWindow ? "post_window" : "still_on" } },
+      conditions_snapshot: {
+        alert_type: "watched_call_update",
+        payload: { category: "still_on", alert_rule_id: store.rules[0].id },
+      },
     });
+    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
+    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
+    expect(typeof validatePayload).toBe("function");
+    expect(() =>
+      validatePayload!({
+        ...(payload as Record<string, unknown>),
+        queue_items: [{ queue_id: "queue-1", rule_id: store.rules[0].id }],
+      }),
+    ).not.toThrow();
   });
 });
 
@@ -789,7 +800,7 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     ["ON", true, 5],
     ["OFF", false, 3],
   ])("founding access %s sets a free user's delivery cap", async (_name, switchOn, evaluated) => {
-    mockIsFoundingAccessEnabled.mockResolvedValue(switchOn);
+    mockGetFoundingAccessSettings.mockResolvedValue({ enabled: switchOn, accountsCreatedBefore: null });
     mockResolveEntitlement.mockImplementation(
       (_userId: string, _row: unknown, foundingAccess: boolean) => (foundingAccess ? "premium" : "free"),
     );
@@ -804,11 +815,49 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     const body = await res.json();
 
     expect(body.evaluated).toBe(evaluated);
-    expect(mockIsFoundingAccessEnabled).toHaveBeenCalledTimes(1);
+    expect(mockGetFoundingAccessSettings).toHaveBeenCalledTimes(1);
     expect(mockResolveEntitlement).toHaveBeenCalledWith(USER_A, null, switchOn);
     // Delivery caps the rule count only. Presets are gated at creation, so the
     // premium glass_off preset still delivers on the free tier, as for a lapsed Pro user today.
     expect(store.rules.every((rule) => rule.preset_type === "glass_off")).toBe(true);
+  });
+
+  it.each([
+    ["before", "2026-11-20T10:00:00Z", true, 5],
+    ["after", "2026-12-09T05:00:00Z", false, 3],
+  ])("signup cutoff: an account made %s the cutoff (%s) gets founding caps = %s", async (_when, createdAt, founding, evaluated) => {
+    const profileSelects: string[] = [];
+    mockSupabase.from.mockImplementation((table: string) => {
+      const chain = mockFrom(table);
+      if (table === "profiles") {
+        chain.select.mockImplementation((columns: string) => {
+          profileSelects.push(columns);
+          return chain;
+        });
+      }
+      return chain;
+    });
+    mockGetFoundingAccessSettings.mockResolvedValue({
+      enabled: true,
+      accountsCreatedBefore: new Date("2026-12-09T02:00:00Z"),
+    });
+    mockResolveEntitlement.mockImplementation(
+      (_userId: string, _row: unknown, foundingAccess: boolean) => (foundingAccess ? "premium" : "free"),
+    );
+    for (let i = 1; i <= 5; i++) {
+      seedRule({ id: `00000000-0000-0000-0000-0000000000c${i}`, created_at: `2026-04-0${i}T00:00:00Z` });
+    }
+    seedProfile({ created_at: createdAt });
+    seedBeach();
+    seedForecast();
+
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(body.evaluated).toBe(evaluated);
+    // A real select returns only the named columns, so the cutoff needs created_at named.
+    expect(profileSelects.some((columns) => columns.split(/,\s*/).includes("created_at"))).toBe(true);
+    expect(mockResolveEntitlement).toHaveBeenCalledWith(USER_A, null, founding);
   });
 
   it("2b. excludes similarity_match rules from the generic condition evaluator", async () => {
@@ -1010,7 +1059,7 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     });
   });
 
-  it("retires a terminal watched call after an in-window session suppresses post-window delivery", async () => {
+  it("retires a watched call after its window ends without queueing a push", async () => {
     seedRule({
       preset_type: "watched_call",
       conditions: {
@@ -1034,59 +1083,12 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     });
     seedProfile();
     seedBeach();
-    store.sessions.push({ id: "session-1", status: "completed" });
 
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(200);
     expect(store.queueUpserts).toHaveLength(0);
     expect(store.ruleUpdates).toContainEqual({ id: RULE_1, enabled: false });
-  });
-
-  it("queues a post-window watched-call update with the rule id the push schema requires", async () => {
-    seedRule({
-      preset_type: "watched_call",
-      conditions: {
-        watched_call: {
-          version: 1,
-          recommendationId: "recommendation-1",
-          sourceSurface: "beach_detail",
-          mode: "beach-detail",
-          beachId: BEACH_1,
-          windowStart: "2026-04-26T09:00:00Z",
-          windowEnd: "2026-04-26T10:00:00Z",
-          forecastAt: "2026-04-26T07:00:00Z",
-          recommendationState: "ready_today",
-          conditionScore: 82,
-          personalMatchScore: 76,
-          overallScore: 80,
-          reasonType: "forecast_conditions",
-          dedupeKey: "watched-call.v1:recommendation-1",
-        },
-      },
-    });
-    seedProfile();
-    seedBeach();
-
-    const res = await GET(makeRequest());
-
-    expect(res.status).toBe(200);
-    expect(store.queueUpserts).toHaveLength(1);
-    expect(store.queueUpserts[0]).toMatchObject({
-      conditions_snapshot: {
-        alert_type: "watched_call_update",
-        payload: { category: "post_window", alert_rule_id: RULE_1 },
-      },
-    });
-    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
-    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
-    expect(typeof validatePayload).toBe("function");
-    expect(() =>
-      validatePayload!({
-        ...(payload as Record<string, unknown>),
-        queue_items: [{ queue_id: "queue-1", rule_id: RULE_1 }],
-      }),
-    ).not.toThrow();
   });
 
   it("treats alert delivery dedupe lookup failures as errors instead of queueing duplicates", async () => {

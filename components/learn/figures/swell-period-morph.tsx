@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { classifyPeriod } from "./period-classification";
 import { FigureFrame } from "./figure-frame";
+import { getMapLinkRel } from "@/lib/seo/map-link-rel";
+
+const MAP_HREF = "/map?source=learn_groundswell_figure";
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const pseudo = (i: number, k: number) => (Math.sin(i * 12.9898 + k * 4.14159) * 43758.5453) % 1;
@@ -154,7 +157,8 @@ export default function SwellPeriodMorph() {
       </div>
 
       <Link
-        href="/map?source=learn_groundswell_figure"
+        href={MAP_HREF}
+        rel={getMapLinkRel(MAP_HREF)}
         className="mt-4 block rounded-md bg-[#11100D] px-3 py-2.5 text-[13px] leading-snug text-[#F4EBD8]"
       >
         On a Quiver forecast, this is the <b className="text-[#F78E42]">Period</b> number — the fastest read on whether it&apos;s worth paddling out.{" "}

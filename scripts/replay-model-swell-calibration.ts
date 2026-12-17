@@ -45,6 +45,7 @@ import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { parseOpendapAscii } from "../lib/services/cdip-mop/mop-client";
+import { haversineDistance } from "../lib/utils/geo-utils";
 import {
   transformToFaceHeightDecomposed,
   transformToFaceHeightWithMetadata,
@@ -118,14 +119,6 @@ interface Beach {
  * "217" is Onslow Bay NC for County Line, "71" is Harvest for Ocean Beach SF).
  */
 const MAX_BUOY_DISTANCE_KM = 100;
-
-function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const rad = Math.PI / 180;
-  const a =
-    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(a));
-}
 
 interface LogRow {
   predicted_at: string;
@@ -354,7 +347,7 @@ async function main(): Promise<void> {
       continue;
     }
     if (position) {
-      const km = distanceKm(beach.lat, beach.lon, position.lat, position.lon);
+      const km = haversineDistance(beach.lat, beach.lon, position.lat, position.lon);
       if (km > MAX_BUOY_DISTANCE_KM) {
         farBuoy.push(`${beach.name} (CDIP ${beach.cdip_station}, ${Math.round(km)} km)`);
         continue;

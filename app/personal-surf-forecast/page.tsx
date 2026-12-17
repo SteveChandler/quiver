@@ -19,6 +19,7 @@ import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
@@ -69,14 +70,14 @@ const DECISION_ITEMS: DecisionItem[] = [
     label: "Use the free forecast",
     title: "You need the physical conditions",
     description:
-      "Check forecasts, conditions, and tides for 280+ breaks. Free access also includes one watched beach with up to three alert rules.",
+      `Check forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks. Free access also includes one watched beach with up to three alert rules.`,
     icon: <CloudSun className="h-5 w-5" aria-hidden />,
   },
   {
     label: "Log rated sessions",
     title: "You want to build useful history",
     description:
-      "A free account can capture and rate sessions. Five eligible rated sessions are required before Quiver presents a learned profile instead of a starter read.",
+      "Log and rate sessions with a free account. With Pro, Quiver matches the forecast to your history after five rated sessions. Before that, the match comes from your profile and the spot.",
     icon: <ClipboardCheck className="h-5 w-5" aria-hidden />,
   },
   {
@@ -97,7 +98,7 @@ const CAPABILITY_ITEMS: CapabilityItem[] = [
   },
   {
     capability: "Break coverage",
-    details: "Forecasts, conditions, and tides for 280+ breaks",
+    details: `Forecasts, conditions, and tides for ${PUBLIC_BREAK_COUNT_LABEL} breaks`,
     access: "Free",
   },
   {
@@ -143,7 +144,7 @@ const MECHANISM_ITEMS: MechanismItem[] = [
     step: "03",
     title: "Cross the learning threshold",
     description:
-      "Below five eligible rated sessions, Quiver gives an explicit starter read. At five or more qualifying sessions, it can use learned condition ranges.",
+      "Below five eligible rated sessions, the match comes from your profile and the spot. At five or more qualifying sessions, it can use condition ranges learned from your own history.",
     icon: <BrainCircuit className="h-5 w-5" aria-hidden />,
   },
   {
@@ -169,7 +170,7 @@ const FAQ_ITEMS = [
   {
     question: "How many sessions does Quiver need to learn my preferences?",
     answer:
-      "Quiver requires at least five eligible rated sessions before it presents a learned profile. Below that threshold, it labels the result as a starter read instead of implying that your history has produced a learned match.",
+      "Quiver requires at least five eligible rated sessions before it presents a learned profile. Below that threshold, the match comes from your profile and the spot, and Quiver does not present it as learned from your history.",
   },
   {
     question: "What conditions does the personal-fit layer use?",
@@ -332,8 +333,8 @@ export default function PersonalSurfForecastPage(): ReactElement {
                       History ranks the fit. It does not change the waves.
                     </p>
                     <p className="mt-2 text-sm font-semibold leading-6 text-[#252D6B]">
-                      Learned after five eligible rated sessions; starter read
-                      before then.
+                      Learned after five eligible rated sessions. Before then,
+                      your profile and the spot.
                     </p>
                   </div>
                 </div>

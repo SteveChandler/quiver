@@ -126,9 +126,8 @@ function add(facts: StoryCandidate[], id: string, slot: string, text: string, ga
 
 export function sizePhrase(range: FaceRange | null, sizes: SizeWord[]): string | null {
   if (!range || sizes.length === 0) return null;
-  const words = sizes.filter((word) => word !== "shoulder" || !sizes.includes("chest"));
-  const low = words[0];
-  const high = words[words.length - 1];
+  const low = sizes[0];
+  const high = sizes[sizes.length - 1];
   const single = (word: SizeWord): string => word.includes("overhead") ? word : `${word}-high`;
   if (low === high) return single(low);
   if (high.includes("overhead")) return `${single(low)} to ${single(high)}`;

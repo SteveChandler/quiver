@@ -79,3 +79,28 @@ export async function getNearbyBeaches(
     };
   }
 }
+
+/** map_globe_intro: the beaches of one map region set, nearest its centre first. */
+export async function getMapRegionSetBeaches(
+  setId: string,
+  signal?: AbortSignal,
+): Promise<BeachClientResult> {
+  try {
+    const params = new URLSearchParams({ set: setId });
+    const response = await fetch(`/api/map/region-verdicts?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+      ...(signal ? { signal } : {}),
+    });
+    const payload = (await response.json()) as { data?: { beaches?: Beach[] }; error?: string };
+    const beaches = payload.data?.beaches;
+    if (!response.ok || !Array.isArray(beaches)) {
+      return { success: false, error: payload.error ?? "Failed to fetch region beaches" };
+    }
+    return { success: true, data: beaches };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to fetch region beaches",
+    };
+  }
+}

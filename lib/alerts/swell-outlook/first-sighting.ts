@@ -10,6 +10,7 @@ import {
   type MajorSwellNotificationPayload,
 } from '@/lib/notifications/types/major-swell';
 import type { OutlookSwell } from '@/lib/services/discovery/swell-outlook-types';
+import type { BoardClass } from '@/lib/domains/rideability';
 import { getLocalDateString, getLocalHour } from '@/lib/utils/timezone-utils';
 import { surfHoliday } from '@/lib/utils/us-holidays';
 
@@ -19,11 +20,16 @@ export const FIRST_SIGHTING_BODY_MAX_CHARS = 300;
 
 export type FirstSightingHazard = 'high_surf' | 'high_rip_current' | 'tropical_cyclone';
 
-const HAZARD_SENTENCES: Record<FirstSightingHazard, string> = {
+export const HAZARD_SENTENCES: Record<FirstSightingHazard, string> = {
   high_surf: 'NWS high surf advisory in effect.',
   high_rip_current: 'NWS beach hazards statement out for rip currents.',
   tropical_cyclone: 'NWS tropical storm alert in effect.',
 };
+
+/** The board line a push carries when the size sits in that board's ideal band. */
+export function boardSizeSentence(board: BoardClass): string {
+  return `Good size for your ${board}.`;
+}
 
 /** Listed for the first time and in range for this user, biggest first; sticky and arrived entries never push. */
 export function selectFirstSightingCandidates(args: {
@@ -265,7 +271,7 @@ export function renderFirstSightingBody(args: {
   }
   const orientation = orientationSentence(swell);
   if (orientation) sentences.push({ text: orientation, priority: 2 });
-  if (swell.fit.boards.length === 1) sentences.push({ text: `Good size for your ${swell.fit.boards[0]}.`, priority: 3 });
+  if (swell.fit.boards.length === 1) sentences.push({ text: boardSizeSentence(swell.fit.boards[0]), priority: 3 });
   if (hazard) sentences.push({ text: HAZARD_SENTENCES[hazard], priority: 1 });
 
   const kept = [...sentences];

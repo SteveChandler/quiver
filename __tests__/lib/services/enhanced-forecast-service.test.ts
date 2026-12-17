@@ -1,4 +1,41 @@
 import { EnhancedForecastService } from "@/lib/services/enhanced-forecast-service";
+import { fetchWaterTemperature } from "@/lib/services/noaa-coops/api-client";
+import { getStationDistanceKm } from "@/lib/services/noaa-coops/station-resolver";
+import { bearingFromTo } from "@/lib/utils/distance-utils";
+import type { Beach } from "@/types/database";
+import { TOTAL_FORECASTS, type EnhancedForecastEntity } from "@/types/forecast";
+import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
+
+jest.mock("@/lib/services/noaa-coops/api-client", () => ({
+  fetchWaterTemperature: jest.fn(),
+}));
+
+jest.mock("@/lib/services/open-meteo-cloud-service", () => ({
+  ...jest.requireActual("@/lib/services/open-meteo-cloud-service"),
+  fetchHourlyCloudCover: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock("@/lib/services/forecast/calibration-v5", () => ({
+  ...jest.requireActual("@/lib/services/forecast/calibration-v5"),
+  getActiveCalibration: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock("@/lib/services/forecast/trusted-forecast-adjustment", () => ({
+  ...jest.requireActual("@/lib/services/forecast/trusted-forecast-adjustment"),
+  isTrustedForecastAdjustmentEnabled: () => false,
+}));
+
+jest.mock("@/lib/utils/distance-utils", () => {
+  const actual = jest.requireActual("@/lib/utils/distance-utils");
+  return { ...actual, bearingFromTo: jest.fn(actual.bearingFromTo) };
+});
+
+const defaultIOOSStations = { data: [{ station_id: "station-a" }], error: null };
+const mockIOOSStationQuery = {
+  select: jest.fn().mockReturnThis(),
+  eq: jest.fn().mockReturnThis(),
+  limit: jest.fn().mockResolvedValue(defaultIOOSStations),
+};
 // Mock external services and supabase client used internally
 const upsertMock: jest.Mock<any, any> = jest.fn(async () => ({
   data: [],
@@ -17,9 +54,7 @@ const mockIOOSQuery = {
 jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServiceRoleClient: async () => ({
     from: (table: string) => {
-      if (table === "ioos_stations") {
-        return { select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: [{ station_id: "station-a" }], error: null }) }) }) }) };
-      }
+      if (table === "ioos_stations") return mockIOOSStationQuery;
       if (table === "ioos_observations") return mockIOOSQuery;
       return {
         select: () => ({
@@ -224,7 +259,7 @@ describe("IOOS water temperature query", () => {
       mockIOOSQuery.maybeSingle.mockResolvedValue({
         data: { water_temp_c: "17.5", observed_at: "2026-09-01T12:00:00Z" }, error: null,
       });
-      expect(await (service as any).fetchIOOSWaterTemp(beach)).toBe(17.5);
+      expect((await (service as any).fetchIOOSWaterTemp(beach)).tempC).toBe(17.5);
       expect(mockIOOSQuery.in).toHaveBeenCalledWith("station_id", ["station-a"]);
       expect(mockIOOSQuery.gte).toHaveBeenCalledWith("observed_at", "2026-09-01T12:00:00.000Z");
       expect(mockIOOSQuery.order).toHaveBeenCalledWith("observed_at", { ascending: false });
@@ -238,5 +273,298 @@ describe("IOOS water temperature query", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+});
+
+describe("observed water temperature station fields", () => {
+  const now = new Date("2026-09-03T12:00:00.000Z");
+  const beach = {
+    id: "beach-a",
+    name: "San Diego Bay",
+    lat: 32.7157,
+    lon: -117.1611,
+  } as Beach;
+  const ioosStation = {
+    station_id: "station-b",
+    name: "Test Pier",
+    latitude: 32.8157,
+    longitude: -117.1611,
+  };
+  const ioosObservedAt = "2026-09-03T09:15:00-02:00";
+  const coopsObservedAt = "2026-09-03T11:30Z";
+  const expectedIOOS = {
+    water_temp_source: "ioos",
+    water_temp_station_id: "station-b",
+    water_temp_station_name: "Test Pier",
+    water_temp_station_km: 11.1,
+    water_temp_station_bearing: "N",
+    water_temp_observed_at: "2026-09-03T11:15:00.000Z",
+  };
+  const expectedCOOPS = {
+    water_temp_source: "coops",
+    water_temp_station_id: "9410170",
+    water_temp_station_name: "San Diego (Broadway), CA",
+    water_temp_station_km: Number(getStationDistanceKm("9410170", beach.lat!, beach.lon!)!.toFixed(1)),
+    water_temp_station_bearing: "W",
+    water_temp_observed_at: "2026-09-03T11:30:00.000Z",
+  };
+  const stationKeys = Object.keys(expectedIOOS).filter((key) => key !== "water_temp_source");
+
+  let service: EnhancedForecastService;
+
+  function mockIOOS(observedAt: string): void {
+    mockIOOSQuery.maybeSingle.mockResolvedValue({
+      data: { station_id: "station-b", water_temp_c: "26", observed_at: observedAt },
+      error: null,
+    });
+  }
+
+  function mockCOOPS(observedAt: string): void {
+    jest.mocked(fetchWaterTemperature).mockResolvedValue({ tempC: 20, observedAt });
+  }
+
+  function readWaterTempRows(rows: EnhancedForecastEntity[]): Array<Record<string, unknown>> {
+    return rows.map(({ water_temp, raw_forecast }) => ({
+      water_temp,
+      water_temp_source: raw_forecast?.water_temp_source,
+      ...Object.fromEntries(Object.entries(raw_forecast ?? {}).filter(([key]) => stationKeys.includes(key))),
+    }));
+  }
+
+  function expectedRows(
+    waterTemp: string,
+    fields: Record<string, string | number>,
+  ): Array<Record<string, unknown>> {
+    return Array.from({ length: TOTAL_FORECASTS }, () => ({ water_temp: waterTemp, ...fields }));
+  }
+
+  beforeEach(() => {
+    jest.spyOn(Date, "now").mockReturnValue(now.getTime());
+    service = new EnhancedForecastService();
+    const upstream = service as any;
+    jest.spyOn(upstream, "fetchWaveDataWithRetry").mockResolvedValue(null);
+    jest.spyOn(upstream, "fetchTidalDataWithRetry").mockResolvedValue(null);
+    jest.spyOn(upstream, "fetchWeatherDataWithRetry").mockResolvedValue([]);
+    jest.spyOn(upstream, "fetchCDIPDataWithRetry").mockResolvedValue({
+      data: null,
+      stationId: null,
+      skipReason: "cdip_unavailable",
+    });
+    mockIOOSStationQuery.limit.mockResolvedValue({
+      data: [
+        { ...ioosStation, station_id: "station-a", name: "Other Station", latitude: 33 },
+        ioosStation,
+      ],
+      error: null,
+    });
+    mockIOOSQuery.maybeSingle.mockResolvedValue({ data: null, error: null });
+    jest.mocked(fetchWaterTemperature).mockReset().mockResolvedValue(null);
+    jest.mocked(bearingFromTo).mockReset().mockImplementation(
+      jest.requireActual("@/lib/utils/distance-utils").bearingFromTo,
+    );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockIOOSStationQuery.limit.mockResolvedValue(defaultIOOSStations);
+  });
+
+  function build(targetBeach = beach): Promise<EnhancedForecastEntity[]> {
+    return service.generateComprehensiveForecast(targetBeach, null, null, now);
+  }
+
+  it("carries the selected IOOS observation and its station across all forecast hours", async () => {
+    mockIOOS(ioosObservedAt);
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("79°F", expectedIOOS));
+    expect(mockIOOSStationQuery.select).toHaveBeenCalledWith("station_id, name, latitude, longitude");
+    expect(mockIOOSQuery.select).toHaveBeenCalledWith("station_id, water_temp_c, observed_at");
+  });
+
+  it("carries the CO-OPS observation and its resolved station across all forecast hours", async () => {
+    mockCOOPS(coopsObservedAt);
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", expectedCOOPS));
+    expect(fetchWaterTemperature).toHaveBeenCalledTimes(1);
+    expect(fetchWaterTemperature).toHaveBeenCalledWith("9410170");
+  });
+
+  it("uses the IOOS station fields when both sources return temperatures", async () => {
+    mockIOOS(ioosObservedAt);
+    mockCOOPS(coopsObservedAt);
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("79°F", expectedIOOS));
+  });
+
+  it("leaves out station fields for latitude when both observations are stale", async () => {
+    mockIOOS("2026-09-01T11:59:59Z");
+    mockCOOPS("2026-09-01T11:59:59Z");
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+
+    mockCOOPS("2026-09-01T12:00:00Z");
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", {
+      ...expectedCOOPS,
+      water_temp_observed_at: "2026-09-01T12:00:00.000Z",
+    }));
+  });
+
+  it("uses CO-OPS when the IOOS observation query returns an error", async () => {
+    mockIOOSQuery.maybeSingle.mockResolvedValue({
+      data: null,
+      error: { message: "IOOS read failed" },
+    });
+    mockCOOPS(coopsObservedAt);
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", expectedCOOPS));
+  });
+
+  it("applies the 200 km CO-OPS limit before rounding the saved distance", async () => {
+    mockCOOPS(coopsObservedAt);
+    const inside = { ...beach, lat: 34.514 };
+    const outside = { ...beach, lat: 34.5144 };
+    expect(getStationDistanceKm("9410170", inside.lat, inside.lon!)).toBeLessThan(200);
+    expect(getStationDistanceKm("9410170", outside.lat, outside.lon!)).toBeGreaterThan(200);
+    expect(readWaterTempRows(await build(outside))).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+    expect(fetchWaterTemperature).not.toHaveBeenCalled();
+
+    expect(readWaterTempRows(await build(inside))).toStrictEqual(expectedRows("68°F", {
+      ...expectedCOOPS,
+      water_temp_station_km: 200,
+      water_temp_station_bearing: "S",
+    }));
+  });
+
+  describe("when the tide station has no water reading", () => {
+    // Huntington Beach Pier resolves to Newport Bay Entrance, which has no water sensor.
+    const hbPier = { ...beach, id: "hb-pier", name: "Huntington Beach Pier", lat: 33.655118, lon: -118.004126 } as Beach;
+
+    beforeEach(() => {
+      const manager = (service as any).dataSourceManager;
+      const coops = manager.getCOOPSService();
+      coops.getStationForLocation = jest.fn(() => "9410580");
+      manager.getCOOPSService.mockReturnValue(coops);
+    });
+
+    it("saves the fallback station's reading and its own station fields in every row", async () => {
+      jest.mocked(fetchWaterTemperature).mockImplementation(async (stationId: string) =>
+        stationId === "9410230" ? { tempC: 21.5, observedAt: coopsObservedAt } : null,
+      );
+
+      expect(readWaterTempRows(await build(hbPier))).toStrictEqual(expectedRows("71°F", {
+        water_temp_source: "coops",
+        water_temp_station_id: "9410230",
+        water_temp_station_name: "La Jolla (Scripps Institution Wharf), CA",
+        water_temp_station_km: Number(getStationDistanceKm("9410230", hbPier.lat!, hbPier.lon!)!.toFixed(1)),
+        water_temp_station_bearing: "SE",
+        water_temp_observed_at: "2026-09-03T11:30:00.000Z",
+      }));
+      expect(jest.mocked(fetchWaterTemperature).mock.calls.map(([id]) => id)).toEqual(["9410580", "9410230"]);
+    });
+
+    it("keeps the estimate and reads no fallback when the tide station fetch throws", async () => {
+      jest.mocked(fetchWaterTemperature).mockImplementation(async (stationId: string) => {
+        if (stationId === "9410580") throw new TypeError("socket hang up");
+        return { tempC: 21.5, observedAt: coopsObservedAt };
+      });
+
+      expect(readWaterTempRows(await build(hbPier))).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+      expect(jest.mocked(fetchWaterTemperature).mock.calls.map(([id]) => id)).toEqual(["9410580"]);
+      expectConsoleErrors([/socket hang up/]);
+    });
+  });
+
+  it("keeps the IOOS temperature and location when the station has no name", async () => {
+    mockIOOSStationQuery.limit.mockResolvedValue({ data: [{ ...ioosStation, name: null }], error: null });
+    mockIOOS(ioosObservedAt);
+    const { water_temp_station_name, ...known } = expectedIOOS;
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("79°F", known));
+  });
+
+  it("keeps the IOOS temperature and station identity when coordinates are missing", async () => {
+    mockIOOSStationQuery.limit.mockResolvedValue({ data: [{ ...ioosStation, longitude: null }], error: null });
+    mockIOOS(ioosObservedAt);
+    const { water_temp_station_km, water_temp_station_bearing, ...known } = expectedIOOS;
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("79°F", known));
+  });
+
+  it.each(["ioos", "coops"] as const)("keeps the %s temperature when its time is unparseable", async (source) => {
+    const { water_temp_observed_at, ...known } = source === "ioos" ? expectedIOOS : expectedCOOPS;
+    if (source === "ioos") {
+      mockIOOS("invalid");
+    } else {
+      mockCOOPS("invalid");
+    }
+    expect(readWaterTempRows(await build())).toStrictEqual(expectedRows(source === "ioos" ? "79°F" : "68°F", known));
+  });
+
+  it("propagates an unexpected bearing error even when optional IOOS metadata is missing", async () => {
+    mockIOOSStationQuery.limit.mockResolvedValue({ data: [{ ...ioosStation, name: null }], error: null });
+    mockIOOS("invalid");
+    const error = new Error("bearing computation failed");
+    jest.mocked(bearingFromTo).mockImplementationOnce(() => { throw error; });
+
+    await expect((service as any).fetchIOOSWaterTemp(beach)).rejects.toBe(error);
+  });
+
+  it.each([
+    ["N", 33, -117, 34, -117],
+    ["NE", 33, -117, 34, -116],
+    ["E", 33, -117, 33, -116],
+    ["SE", 33, -117, 32, -116],
+    ["S", 33, -117, 32, -117],
+    ["SW", 33, -117, 32, -118],
+    ["W", 33, -117, 33, -118],
+    ["NW", 33, -117, 34, -118],
+    ["E across the antimeridian", 33, 179, 33, -179],
+  ])("saves the beach-to-station bearing %s", async (direction, lat, lon, latitude, longitude) => {
+    mockIOOSStationQuery.limit.mockResolvedValue({ data: [{ ...ioosStation, latitude, longitude }], error: null });
+    mockIOOS(ioosObservedAt);
+
+    const observation = await (service as any).fetchIOOSWaterTemp({ ...beach, lat, lon });
+    expect(observation).toMatchObject({
+      station: { water_temp_station_bearing: direction.split(" ")[0] },
+    });
+  });
+
+  describe("when only the mapped NDBC buoy has a reading", () => {
+    const buoyStation = {
+      water_temp_station_id: "44099",
+      water_temp_station_name: "Cape Henry, VA",
+      water_temp_station_km: 23.5,
+      water_temp_station_bearing: "NE",
+      water_temp_observed_at: "2026-09-03T11:26:00.000Z",
+    };
+
+    it("saves the buoy reading and its own station fields in every row", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("57°F", {
+        water_temp_source: "ndbc",
+        ...buoyStation,
+      }));
+    });
+
+    it("keeps a CO-OPS reading and its station over the buoy", async () => {
+      mockCOOPS(coopsObservedAt);
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockResolvedValue({ tempC: 13.9, station: buoyStation });
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("68°F", expectedCOOPS));
+    });
+
+    it("logs a failed buoy read and keeps the estimate", async () => {
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockRejectedValue(new Error("wave_station_observations read failed"));
+
+      expect(readWaterTempRows(await build())).toStrictEqual(expectedRows("62°F", { water_temp_source: "latitude" }));
+      expectConsoleErrors([/wave_station_observations read failed/]);
+    });
+
+    it("logs a failed buoy read with beach id and ndbc_water_temp data source", async () => {
+      const errorLog = jest.spyOn(console, "error");
+      jest.spyOn(service as any, "fetchNDBCWaterTemp").mockRejectedValue(new Error("wave_station_observations read failed"));
+
+      await build();
+
+      expect(errorLog).toHaveBeenCalledWith(
+        "[Error] wave_station_observations read failed",
+        expect.objectContaining({ beachId: beach.id, dataSource: "ndbc_water_temp" }),
+      );
+      expectConsoleErrors([/wave_station_observations read failed/]);
+    });
   });
 });

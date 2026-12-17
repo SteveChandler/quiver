@@ -164,26 +164,26 @@ describe("California sea-level adjustment on station pages", () => {
   const base = { reference_station_id: null as string | null };
 
   it("leaves 941* stations to the NOAA service, which already adds it", () => {
-    expect(californiaAdjustment({ ...base, source_station_id: "9410230" })).toEqual({ appliedByServiceFt: 1.5, extraFt: 0 });
+    expect(californiaAdjustment({ ...base, source_station_id: "9410230" })).toEqual({ appliedByServiceFt: 0.9, extraFt: 0 });
   });
 
   it("gives a California subordinate station its reference station's adjustment", () => {
     expect(
       californiaAdjustment({ ...base, source_station_id: "TWC9999", reference_station_id: "9410660" })
-    ).toEqual({ appliedByServiceFt: 0, extraFt: 1.5 });
+    ).toEqual({ appliedByServiceFt: 0, extraFt: 0.9 });
   });
 
   it("adds a known subordinate station's adjustment once, through the NOAA service", () => {
     for (const source_station_id of ["TWC0427", "TWC0439"]) {
       const { appliedByServiceFt, extraFt } = californiaAdjustment({ source_station_id, reference_station_id: "9410660" });
-      expect({ appliedByServiceFt, extraFt }).toEqual({ appliedByServiceFt: 1.5, extraFt: 0 });
+      expect({ appliedByServiceFt, extraFt }).toEqual({ appliedByServiceFt: 0.9, extraFt: 0 });
     }
   });
 
   it("carries it to an Oregon or Baja subordinate station whose reference station is in California", () => {
     expect(
       californiaAdjustment({ source_station_id: "9431011", reference_station_id: "9419750" })
-    ).toEqual({ appliedByServiceFt: 0, extraFt: 1.5 });
+    ).toEqual({ appliedByServiceFt: 0, extraFt: 0.9 });
   });
 
   it("adds nothing when the reference station has no adjustment", () => {

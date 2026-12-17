@@ -6,8 +6,48 @@ In words: a web CTA creates a fresh UUID, sends the user to
 `https://go.quiversurf.app/app/handoff`, and records the same `handoff_id` in
 the web click event. Installed iOS builds open the universal link and emit
 `app_handoff_native_open`. Without the app, the web handoff page records the
-redirect and sends iOS visitors to the App Store (or Android visitors to the
-Android beta page). Desktop visitors see the QR/email handoff page.
+redirect and sends iOS visitors to the App Store. Android visitors on a public
+journey get the Google Play handoff page regardless of country; the Play storefront
+controls whether the app can be installed. Invite, partner,
+redeem and tester journeys keep the `/android-beta` page. Desktop visitors see
+the QR/email handoff page.
+
+### Android destination (2026-12-03)
+
+Quiver for Android is in U.S. production. On 2026-12-08, the
+[U.S. Google Play listing](https://play.google.com/store/apps/details?id=app.quiversurf.surf&hl=en_US&gl=US)
+showed **Install**, five screenshots, and the public **10+ downloads** bucket
+(not an exact count). A recheck on 2026-12-15 found the U.S. web listing still
+public in the same bucket. Mexico was configured for pre-registration at the
+last Play Console check and is not confirmed as production. On 2026-12-15 the
+Mexico web listing (`gl=MX`, opened from a U.S. session) showed an install
+button and no pre-register button, which does not settle it; verify the public
+CTA with an eligible Mexico Play account before promoting it
+([native #849](https://github.com/SteveChandler/quiver-native/issues/849), open).
+`/app` (`app/app/page.tsx`) picks
+the Android destination with `isAndroidPlayHandoffEligible`
+(`lib/flags/android-play-handoff.ts`):
+
+- `NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED=true` and a public journey: the
+  `AndroidPlayHandoff` page, whose button opens the Play listing and fires
+  `android_install_cta_click`. There is no country rule in the web handoff;
+  the event is a click, not an install or registration. Before 2026-12-03 only
+  US visitors got this page.
+- A beta-only `target` (`android_beta`, `invite`, `partner`, `redeem`), `surface`
+  or `campaign`: `/android-beta`, with the flag on or off.
+- Flag off: each Android journey goes to `/android-beta`. This is the switch
+  that turns the public Play handoff off. Public copy says "iPhone and Android"
+  with the flag on or off, so turn the flag off only for a Play outage.
+
+For the `android-play-handoff` factory signal (web PR #1609), count
+`android_install_cta_click` in PostHog with `pathname = "/app"` and
+`destination_type = "google_play_store_listing"`. The beta install button
+uses the same event on `/android-beta`. Include both `attributed_outbound` and
+`unattributed_outbound` clicks. This measures taps on the public Play button.
+
+To read demand by country, break down `android_install_cta_click`,
+`android_waitlist_cta_click` and `ios_app_cta_click` by `$geoip_country_code`
+in PostHog.
 
 The join key across web click, web redirect, and native open is `handoff_id`.
 
@@ -34,7 +74,7 @@ rg -n -S --glob '!node_modules/**' --glob '!__tests__/**' --glob '!e2e/**' \
 | Safari Smart App Banner | `app/layout.tsx` → `apple-itunes-app` | Platform limitation retained | `app-argument` is now `https://go.quiversurf.app/app/handoff?...&surface=smart_banner`; Safari controls the click and cannot carry a per-click ID. |
 | App Links metadata | `app/page.tsx` → `appLinks.ios.url` | Fixed in W5 | Points at a go-host handoff URL with `surface=metadata`; metadata itself cannot mint a click ID, while a request to the URL is handled by the tracked route. |
 | Comparison-page Quiver source link | `/best-surf-forecast-app` | Fixed in W5 | Visible source link uses `/app-store` compatibility routing; JSON-LD keeps the canonical App Store listing URL for search metadata. |
-| Android handoff/install | `AndroidWaitlistCta`, `/app/handoff` Android branch, `/android-beta` | Preserved | Handoff lands on `/android-beta`; the install action calls `/api/install-attribution/issue` and adds the existing short-lived token as Play `referrer`. |
+| Android handoff/install | `AndroidWaitlistCta`, `/app/handoff` Android branch, `/android-beta` | Preserved; public journeys changed 2026-11-30 and 2026-12-03 (see "Android destination") | Beta-only journeys land on `/android-beta`; the install action calls `/api/install-attribution/issue` and adds the existing short-lived token as Play `referrer`. |
 | Android tester group and closed-test opt-in | `/android-beta`, Android beta email | Intentional exception | These are prerequisite Google Group/closed-test links, not the final Play install listing; they remain direct so tester access continues to work. The final install link remains tokenized. |
 | Partner/invite QR landing pages | `/p/[partnerCode]`, `/invite/[token]` | iOS path fixed in W5 | QR opens the landing page; its iOS CTA uses the shared go-host builder. The “already have the app” action remains a route-specific `quiver://` deep link so partner/invite context is not lost. |
 | Route-specific native links | invite/partner deep links, session bridge, offer/settings links | Preserved intentionally | These carry native-only payloads (`invite`, partner code, session data, or settings). Replacing them with generic `/app/handoff` would drop context; changing them requires a native handoff payload contract. |

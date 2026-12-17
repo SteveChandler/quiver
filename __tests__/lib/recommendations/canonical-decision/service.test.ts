@@ -9,6 +9,10 @@ jest.mock("@/lib/recommendations/selection", () => ({
   rankBeaches: jest.fn(async (beaches: Array<{ id: string }>) => beaches),
 }));
 
+jest.mock("@/lib/recommendations/major-event-hold/service", () => ({
+  evaluateMajorEventHoldCandidates: jest.fn(),
+}));
+
 function loadService(): CanonicalServiceModule {
   return require("@/lib/recommendations/canonical-decision/service") as CanonicalServiceModule;
 }
@@ -240,5 +244,89 @@ describe("canonical session decision service", () => {
     expect(result.decision.selection?.candidateId).toBe(
       "beach:shores:2026-07-23T15:00:00.000Z",
     );
+  });
+
+  it("removes only the held recommendation from the discovery it returns", async () => {
+    const { resolveCanonicalSessionDecisionContext } = loadService();
+    const { evaluateMajorEventHoldCandidates } = jest.requireMock(
+      "@/lib/recommendations/major-event-hold/service",
+    ) as { evaluateMajorEventHoldCandidates: jest.Mock };
+    const holdEpoch = "hold-epoch-1";
+    // The hold boundary accepts only UUID beach ids.
+    const shoresId = "11111111-1111-4111-8111-111111111111";
+    const shores = { id: shoresId, name: "La Jolla Shores", skill_level: "beginner" };
+    const held = {
+      ...discoveryRecommendation(),
+      recommendationId: `beach:${shoresId}:2026-07-23T15:00:00.000Z`,
+      beach: shores,
+      window: {
+        start: new Date("2026-07-23T15:00:00.000Z"),
+        end: new Date("2026-07-23T18:00:00.000Z"),
+        displayWindowStart: new Date("2026-07-23T15:00:00.000Z"),
+        displayWindowEnd: new Date("2026-07-23T20:00:00.000Z"),
+        timezone: "America/Los_Angeles",
+      },
+    };
+    const kept = {
+      ...discoveryRecommendation(),
+      recommendationId: `beach:${shoresId}:2026-07-23T21:00:00.000Z`,
+      beach: shores,
+      window: {
+        start: new Date("2026-07-23T21:00:00.000Z"),
+        end: new Date("2026-07-23T23:00:00.000Z"),
+        timezone: "America/Los_Angeles",
+      },
+    };
+    const otherBeach = {
+      ...discoveryRecommendation(),
+      recommendationId: "beach:22222222-2222-4222-8222-222222222222:2026-07-23T15:00:00.000Z",
+      beach: { id: "22222222-2222-4222-8222-222222222222", name: "Windansea", skill_level: "advanced" },
+    };
+    const recommendationsV2 = { state: "ready", hero: null, items: [], watch_window: null };
+    evaluateMajorEventHoldCandidates.mockImplementationOnce(
+      async ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+        candidates.map(({ candidateId }) => (candidateId === held.recommendationId
+          ? {
+              candidateId,
+              evaluation: {
+                outcome: "explicit_none", reasonCode: "major_event_hold", holdIds: ["hold-1"],
+                expiresAt: "2026-07-24T00:00:00.000Z", holdEpoch,
+              },
+              recommendationAvailability: {
+                state: "none", reasonCode: "major_event_hold",
+                expiresAt: "2026-07-24T00:00:00.000Z", holdEpoch,
+              },
+            }
+          : {
+              candidateId,
+              evaluation: { outcome: "allow", holdIds: [], holdEpoch },
+              recommendationAvailability: { state: "available", holdEpoch },
+            })),
+    );
+    const discovery = {
+      recommendations: [held, otherBeach],
+      includedRecommendations: [kept],
+      recommendationsV2,
+      recommendationAvailability: { state: "available", holdEpoch: "discovery-epoch" },
+    };
+    const discoverSurfSpots = jest.fn().mockResolvedValue(discovery);
+
+    const result = (await resolveCanonicalSessionDecisionContext({
+      userId: "user-1",
+      profileExperience: "intermediate",
+      anchorTime: "2026-07-22T18:00:00.000Z",
+      scope: { kind: "plan_next_session", windowStart: "2026-07-22T18:00:00.000Z", windowEnd: "2026-07-24T00:00:00.000Z", timezone: "America/Los_Angeles" },
+      candidateBeachIds: [shoresId],
+      discoveryOptions: { includeBeachIds: [shoresId], horizonHours: 24 },
+    }, { discoverSurfSpots })) as {
+      decision: { selection: { candidateId: string } | null };
+      discovery: Record<string, unknown>;
+    };
+
+    expect(result.decision.selection?.candidateId).toBe(kept.recommendationId);
+    expect(result.discovery.recommendations).toEqual([otherBeach]);
+    expect(result.discovery.includedRecommendations).toEqual([kept]);
+    expect(result.discovery.recommendationsV2).toBe(recommendationsV2);
+    expect(result.discovery.recommendationAvailability).toEqual({ state: "available", holdEpoch });
   });
 });

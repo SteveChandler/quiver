@@ -12,10 +12,10 @@ const mockFetchUserBoardContext = jest.fn();
 const mockGetProfileExperienceLevel = jest.fn();
 const mockRecommendBoard = jest.fn();
 let entitlementRow: Record<string, unknown> | null = { is_pro: true };
-const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, []>();
+const mockIsFoundingAccessEnabled = jest.fn<Promise<boolean>, [string]>();
 
 jest.mock("@/lib/flags/founding-access", () => ({
-  isFoundingAccessEnabled: () => mockIsFoundingAccessEnabled(),
+  isFoundingAccessEnabled: (userId: string) => mockIsFoundingAccessEnabled(userId),
 }));
 
 jest.mock("@/lib/services/discovery/surf-discovery-orchestrator", () => ({
@@ -264,7 +264,7 @@ describe("GET /api/personalization/match-score", () => {
 
   it("returns starter prior scores through the authenticated route", async () => {
     const body =
-      "A starter read from your skill and this spot's setup. It gets more personal as you rate sessions.";
+      "Your forecast gets more personal as you rate sessions.";
     rpc.mockResolvedValue({
       data: {
         state: "starter",

@@ -1,3 +1,4 @@
+import { EARTH_RADIUS_M, haversineCentralAngle } from "@/lib/utils/geo-utils";
 import {
   COUNTY_ADVISORY_TYPES,
   COUNTY_FEED_SOURCE_IDENTIFIER,
@@ -10,25 +11,13 @@ import {
   type CountyNotificationResponse,
 } from "./types";
 
-function toRadians(value: number): number {
-  return (value * Math.PI) / 180;
-}
-
 export function distanceMeters(
   latitudeA: number,
   longitudeA: number,
   latitudeB: number,
   longitudeB: number,
 ): number {
-  const earthRadiusMeters = 6_371_000;
-  const latitudeDelta = toRadians(latitudeB - latitudeA);
-  const longitudeDelta = toRadians(longitudeB - longitudeA);
-  const a =
-    Math.sin(latitudeDelta / 2) ** 2 +
-    Math.cos(toRadians(latitudeA)) *
-      Math.cos(toRadians(latitudeB)) *
-      Math.sin(longitudeDelta / 2) ** 2;
-  return earthRadiusMeters * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_M * haversineCentralAngle(latitudeA, longitudeA, latitudeB, longitudeB);
 }
 
 function nearestBeach(

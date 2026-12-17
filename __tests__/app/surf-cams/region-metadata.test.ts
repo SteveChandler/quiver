@@ -5,8 +5,8 @@
 jest.mock("@/actions/beach/cam-actions", () => ({
   getBeachesWithCameras: jest.fn(),
 }));
-jest.mock("@/app/cams/[region]/page", () => ({ CamsRegionDirectoryPage: () => null }));
-jest.mock("@/components/seo/funnel/SeoLocationPage", () => ({ SeoLocationPage: () => null }));
+jest.mock("@/components/seo/funnel/CamRegionPage", () => ({ CamRegionPage: () => null }));
+jest.mock("@/lib/services/cam-region-headlines", () => ({ loadCamRegionCams: jest.fn() }));
 
 import { getBeachesWithCameras } from "@/actions/beach/cam-actions";
 import { generateMetadata } from "@/app/surf-cams/[region]/page";
@@ -47,5 +47,35 @@ describe("/surf-cams/[region] metadata", () => {
     expect(String(metadata.title)).toContain(`${region!.name} Surf Cams`);
     expect(String(metadata.title)).not.toMatch(/\b0\b/);
     expect(String(metadata.description)).not.toMatch(/\b0\b/);
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
+  });
+
+  it("keeps a directory region indexable when it has a live cam", async () => {
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([cam("inline")]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: region!.slug }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("keeps a directory region indexable when the camera list is empty", async () => {
+    jest.mocked(getBeachesWithCameras).mockResolvedValueOnce([]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: region!.slug }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("keeps curated cam metadata indexable without directory cams", async () => {
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ region: "san-diego" }) });
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+  });
+
+  it("takes a funnel region with no live cam out of the index, and keeps it in when the cam read is empty", async () => {
+    const funnel = CAM_REGIONS.find((r) => getSeoFunnelPageByTypeAndSlug("surf-cams", r.slug)) ?? { slug: "orange-county" };
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([cam("none")]);
+    const offline = await generateMetadata({ params: Promise.resolve({ region: funnel.slug }) });
+    expect(offline.robots).toMatchObject({ index: false, follow: true });
+
+    (getBeachesWithCameras as jest.Mock).mockResolvedValue([]);
+    const failedRead = await generateMetadata({ params: Promise.resolve({ region: funnel.slug }) });
+    expect(failedRead.robots).not.toMatchObject({ index: false });
   });
 });

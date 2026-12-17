@@ -108,7 +108,7 @@ export const SURF_INTENTS: Record<SurfIntentSlug, SurfIntentDefinition> = {
     titleTemplate: ({ cityName }) =>
       `${cityName} Water Temperature & Wetsuit Guide`,
     heading: ({ cityName }) =>
-      `Live water temps and wetsuit planner for ${cityName}`,
+      `Water temps and wetsuit planner for ${cityName}`,
     metaDescription: ({ cityName, topSpots }) =>
       `Stay warm and surf longer in ${cityName}. Track water temperatures, upwelling events, and recommended wetsuit thickness for breaks like ${topSpots
         .slice(0, 3)

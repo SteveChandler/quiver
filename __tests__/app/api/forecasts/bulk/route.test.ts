@@ -173,7 +173,13 @@ jest.mock("@/lib/supabase/api-server-client", () => ({
 
 jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: jest.fn(() => mockSupabaseClient),
-  createSupabaseServiceRoleClient: jest.fn(() => ({ rpc: mockContextRpc })),
+  createSupabaseServiceRoleClient: jest.fn(() => ({
+    rpc: mockContextRpc,
+    // Founding access settings read: no flag row, so the switch is off.
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    }),
+  })),
 }));
 
 jest.mock("@/lib/services/forecast/v5-display-gate", () => ({
@@ -181,6 +187,20 @@ jest.mock("@/lib/services/forecast/v5-display-gate", () => ({
     async (forecasts: ForecastRow[]) => forecasts,
   ),
 }));
+
+const CLEAN_WATER_QUALITY = { state: "resolved", heldBeachIds: [], waterQualityStatusByBeachId: {}, epoch: "clean" };
+const mockResolveWaterQualityHolds = jest.fn();
+// Lazy: the real module is part of an import cycle, so it cannot be spread at mock time.
+jest.mock("@/lib/recommendations/major-event-hold/water-quality", () => {
+  let actual: Record<string | symbol, unknown> | undefined;
+  const load = (): Record<string | symbol, unknown> =>
+    (actual ??= jest.requireActual<Record<string | symbol, unknown>>("@/lib/recommendations/major-event-hold/water-quality"));
+  return new Proxy({}, {
+    get: (_target, key) => key === "__esModule" ? true
+      : key === "resolveWaterQualityHolds" ? (...args: unknown[]) => mockResolveWaterQualityHolds(...args)
+      : load()[key],
+  });
+});
 
 jest.mock("@/lib/recommendations/major-event-hold/service", () => ({
   evaluateMajorEventHoldCandidates: (input: unknown) =>
@@ -239,6 +259,10 @@ jest.mock("@/lib/services/forecast/today-headline", () => ({
         window: {
           start: new Date(forecast.forecast_at),
           end: new Date(
+            new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
+          ),
+          displayWindowStart: new Date(forecast.forecast_at),
+          displayWindowEnd: new Date(
             new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
           ),
           waveHeight: forecast.wave_height,
@@ -598,6 +622,7 @@ describe("/api/forecasts/bulk", () => {
           candidates.map(({ candidateId }) => majorEventDecision(candidateId)),
         ),
     );
+    mockResolveWaterQualityHolds.mockResolvedValue(CLEAN_WATER_QUALITY);
     mockSupabaseClient.from = jest.fn(() =>
       queryChain({ data: null, error: null }),
     ) as any;
@@ -1121,6 +1146,10 @@ describe("/api/forecasts/bulk", () => {
           window: {
             start: new Date(forecast.forecast_at),
             end: new Date(
+              new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
+            ),
+            displayWindowStart: new Date(forecast.forecast_at),
+            displayWindowEnd: new Date(
               new Date(forecast.forecast_at).getTime() + 60 * 60 * 1000,
             ),
             waveHeight: forecast.wave_height,
@@ -2494,6 +2523,10 @@ describe("/api/forecasts/bulk", () => {
         end: new Date(
           Date.parse(selectedScoreRow.forecast_at) + 60 * 60 * 1000,
         ),
+        displayWindowStart: new Date(selectedScoreRow.forecast_at),
+        displayWindowEnd: new Date(
+          Date.parse(selectedScoreRow.forecast_at) + 60 * 60 * 1000,
+        ),
         waveHeight: selectedScoreRow.wave_height,
         sourceForecast: selectedScoreRow,
       },
@@ -2727,5 +2760,222 @@ describe("/api/forecasts/bulk", () => {
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+  describe("water-quality status beside the rating", () => {
+    const RAIN_ADVISORY = { startedAt: "2026-07-07T10:00:00.000Z", lastRainAt: "2026-07-07T12:00:00.000Z", expiresAt: "2026-07-10T12:00:00.000Z" };
+
+    async function bulkFor(beachIds: string[], ip: string) {
+      const response = await GET(
+        createMockRequest(
+          "GET",
+          `http://localhost:3000/api/forecasts/bulk?beachIds=${beachIds.join(",")}&includeWaterQuality=true`,
+          { headers: { "x-forwarded-for": ip } },
+        ),
+      );
+      return expectSuccessResponse<any>(response, 200);
+    }
+
+    it("sends the rating and the water status for advisory and closure beaches", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1), forecastRow(BOUND_BEACH_ID_TWO, "2.5", -1), forecastRow(BOUND_BEACH_ID_THREE, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID), beachRow(BOUND_BEACH_ID_TWO), beachRow(BOUND_BEACH_ID_THREE)],
+      });
+      mockResolveWaterQualityHolds.mockResolvedValue({
+        state: "resolved",
+        heldBeachIds: [BOUND_BEACH_ID_TWO],
+        waterQualityStatusByBeachId: { [BOUND_BEACH_ID_TWO]: "closure" },
+        waterQualityEvidenceByBeachId: { [BOUND_BEACH_ID_TWO]: { source: "county", countyKind: "site", checkedAt: "2026-07-07T17:00:00.000Z" } },
+        waterQualityNoticeByBeachId: { [BOUND_BEACH_ID]: { source: "rain", rainAdvisory: RAIN_ADVISORY } },
+        epoch: "wq",
+      });
+
+      const body = await bulkFor([BOUND_BEACH_ID, BOUND_BEACH_ID_TWO, BOUND_BEACH_ID_THREE], "203.0.113.250");
+
+      expect(body.data.waterQuality).toEqual({
+        [BOUND_BEACH_ID]: { status: "advisory", source: "rain", rainAdvisory: RAIN_ADVISORY },
+        [BOUND_BEACH_ID_TWO]: { status: "closure", source: "county", countyKind: "site", checkedAt: "2026-07-07T17:00:00.000Z" },
+        [BOUND_BEACH_ID_THREE]: null,
+      });
+      for (const beachId of [BOUND_BEACH_ID, BOUND_BEACH_ID_TWO]) {
+        expect(body.data.conditionScores[beachId]).toBe(72);
+        expect(body.data.conditionSummaries[beachId]).not.toBe("UNKNOWN");
+        expect(body.data.recommendationLabels[beachId]).not.toBeNull();
+      }
+      expect(body.data.recommendationHolds).toEqual({});
+      // Live reads, as /api/surf/call: the RPC snapshot has no rain events.
+      expect(mockResolveWaterQualityHolds).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ beachId: BOUND_BEACH_ID })]),
+        {},
+      );
+    });
+
+    it("keeps the default request as it was: no field and no water-quality read", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID)],
+      });
+      const response = await GET(
+        createMockRequest("GET", `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}`, { headers: { "x-forwarded-for": "203.0.113.254" } }),
+      );
+      const body = await expectSuccessResponse<any>(response, 200);
+      expect(body.data).not.toHaveProperty("waterQuality");
+      expect(mockResolveWaterQualityHolds).not.toHaveBeenCalled();
+    });
+
+    it("rejects an includeWaterQuality value that is not true or false", async () => {
+      const response = await GET(
+        createMockRequest("GET", `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&includeWaterQuality=yes`, { headers: { "x-forwarded-for": "203.0.113.249" } }),
+      );
+      expect(response.status).toBe(400);
+    });
+
+    it("leaves out a beach whose County feed is stale", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1), forecastRow(BOUND_BEACH_ID_TWO, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID), beachRow(BOUND_BEACH_ID_TWO)],
+      });
+      mockResolveWaterQualityHolds.mockResolvedValue({ ...CLEAN_WATER_QUALITY, unverifiedBeachIds: [BOUND_BEACH_ID_TWO, BOUND_BEACH_ID_THREE] });
+
+      const body = await bulkFor([BOUND_BEACH_ID, BOUND_BEACH_ID_TWO], "203.0.113.251");
+
+      expect(body.data.waterQuality).toEqual({ [BOUND_BEACH_ID]: null });
+    });
+
+    it("still shows a rain notice on a beach whose County feed is stale", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID)],
+      });
+      mockResolveWaterQualityHolds.mockResolvedValue({
+        ...CLEAN_WATER_QUALITY,
+        unverifiedBeachIds: [BOUND_BEACH_ID],
+        waterQualityNoticeByBeachId: { [BOUND_BEACH_ID]: { source: "rain", rainAdvisory: RAIN_ADVISORY } },
+      });
+
+      const body = await bulkFor([BOUND_BEACH_ID], "203.0.113.246");
+
+      expect(body.data.waterQuality).toEqual({ [BOUND_BEACH_ID]: { status: "advisory", source: "rain", rainAdvisory: RAIN_ADVISORY } });
+    });
+
+    it("keeps the holds an unresolved read knows and leaves out the rest", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1), forecastRow(BOUND_BEACH_ID_TWO, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID), beachRow(BOUND_BEACH_ID_TWO)],
+      });
+      mockResolveWaterQualityHolds.mockResolvedValue({
+        ...CLEAN_WATER_QUALITY,
+        state: "unresolved",
+        heldBeachIds: [BOUND_BEACH_ID_TWO],
+        waterQualityEvidenceByBeachId: { [BOUND_BEACH_ID_TWO]: { source: "hold" } },
+      });
+
+      const body = await bulkFor([BOUND_BEACH_ID, BOUND_BEACH_ID_TWO], "203.0.113.248");
+
+      expect(body.data.waterQuality).toEqual({ [BOUND_BEACH_ID_TWO]: { status: "hold", source: "hold" } });
+      expect(body.data.conditionScores[BOUND_BEACH_ID_TWO]).toBe(72);
+    });
+
+    it("rejects includeWaterQuality on a timeline-only request", async () => {
+      const response = await GET(
+        createMockRequest("GET", `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timeline=hourly&timelineOnly=true&includeWaterQuality=true`, { headers: { "x-forwarded-for": "203.0.113.247" } }),
+      );
+      expect(response.status).toBe(400);
+      expect(mockResolveWaterQualityHolds).not.toHaveBeenCalled();
+    });
+
+    it("omits the water status but keeps the rating when the read fails", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID)],
+      });
+      mockResolveWaterQualityHolds.mockRejectedValue(new Error("water quality down"));
+      const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const body = await bulkFor([BOUND_BEACH_ID], "203.0.113.252");
+        expect(body.data).not.toHaveProperty("waterQuality");
+        expect(body.data.conditionScores[BOUND_BEACH_ID]).toBe(72);
+        expect(body.data.recommendationLabels[BOUND_BEACH_ID]).not.toBeNull();
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    it("still fails the request on an unrelated error", async () => {
+      mockBulkQueries({
+        forecastRows: [forecastRow(BOUND_BEACH_ID, "2.5", -1)],
+        beachRows: [beachRow(BOUND_BEACH_ID)],
+      });
+      mockResolveWaterQualityHolds.mockRejectedValue(new Error("water quality down"));
+      mockEvaluateMajorEventHoldCandidates.mockImplementationOnce(() => {
+        throw new Error("hold service broke");
+      });
+      const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = await GET(
+          createMockRequest("GET", `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&includeWaterQuality=true`, { headers: { "x-forwarded-for": "203.0.113.253" } }),
+        );
+        expect(response.status).toBe(500);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("timelineLight (map region dots)", () => {
+    const night = "2026-07-07T06:00:00.000Z"; // 23:00 in San Diego
+    const nightRows = [
+      hourlyTimelineRow(BOUND_BEACH_ID, "2", "2026-07-07T06:00:00.000Z"),
+      hourlyTimelineRow(BOUND_BEACH_ID, "3", "2026-07-07T09:00:00.000Z"),
+    ];
+    const lightUrl = (extra: string): string =>
+      `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timeline=hourly&timelineOnly=true&includeConditions=true&timelineStart=${night}&timelineHours=1${extra}`;
+
+    it("adds no light without the param", async () => {
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: nightRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(lightUrl("")));
+      expect(response.status).toBe(200);
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      expect(timeline).not.toHaveProperty("lightByBeach");
+    });
+
+    it("gives the daylight gate at the first hour and the next usable light", async () => {
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: nightRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(lightUrl("&timelineLight=true")));
+      expect(response.status).toBe(200);
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      // No sun rows: the daylight module's 06:00-18:00 local fallback, as the label gate uses.
+      expect(timeline.lightByBeach).toEqual({
+        [BOUND_BEACH_ID]: {
+          outsideLight: true,
+          nextLightStart: "2026-07-07T13:00:00.000Z",
+          nextLightEnd: "2026-07-08T01:00:00.000Z",
+        },
+      });
+      expect(timeline.partitionsByBeach[BOUND_BEACH_ID][0].recommendationLabel).toBe("Skip");
+    });
+
+    it("reports a lit first hour with no next light", async () => {
+      const dayRows = [hourlyTimelineRow(BOUND_BEACH_ID, "2", "2026-07-07T18:00:00.000Z")];
+      mockBulkQueries({ extensionOnly: true, hourlyTimelineRows: dayRows, beachRows: [beachRow(BOUND_BEACH_ID)] });
+      const response = await GET(createHourlyTimelineRequest(
+        `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timeline=hourly&timelineOnly=true&includeConditions=true&timelineStart=2026-07-07T18:00:00.000Z&timelineHours=1&timelineLight=true`,
+      ));
+      const timeline = (await response.json()).data.hourlySwellTimeline;
+      expect(timeline.lightByBeach).toEqual({
+        [BOUND_BEACH_ID]: { outsideLight: false, nextLightStart: null, nextLightEnd: null },
+      });
+    });
+
+    it("rejects a bad timelineLight value and timelineLight without the hourly timeline", async () => {
+      const bad = await GET(createHourlyTimelineRequest(lightUrl("&timelineLight=yes")));
+      expect(bad.status).toBe(400);
+      await expect(bad.json()).resolves.toMatchObject({ error: "timelineLight must be true or false" });
+      const noTimeline = await GET(createMockRequest(
+        "GET",
+        `http://localhost:3000/api/forecasts/bulk?beachIds=${BOUND_BEACH_ID}&timelineLight=true`,
+      ));
+      expect(noTimeline.status).toBe(400);
+      await expect(noTimeline.json()).resolves.toMatchObject({ error: "timelineLight requires timeline=hourly" });
+    });
   });
 });

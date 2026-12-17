@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * Email type enum matching the email_send_log_email_type_check constraint.
- * Last widened by migration 20260821140000 (trial invitation).
+ * Last widened by migration 20261201150000 (android launch).
  */
 export type EmailType =
   | "welcome"
@@ -19,7 +19,8 @@ export type EmailType =
   | "trial_ending"
   | "trial_ended"
   | "trial_invitation"
-  | "founder_story";
+  | "founder_story"
+  | "android_launch";
 
 /**
  * Email log entry with all optional fields for flexibility
