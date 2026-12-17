@@ -745,6 +745,30 @@ describe("First-Session-Nudge Push Cron", () => {
       expect(call.payload.beach_name).toBe("Cardiff-by-the-Sea — North");
     });
 
+    it.each([
+      ["Andrew Molera State Beach (river mouth)", "Heading to Andrew Molera State Beach?"],
+      ["Huntington Beach Pier Northside", "Heading to your home break?"],
+      ["Padre Island National Seashore – South Beach", "Heading to your home break?"],
+    ])("high-confidence title for %s stays inside 40 characters", async (beachName, title) => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      setupBase("u-fhf-long", {
+        home_beach_id: "11111111-1111-4111-8111-111111111111",
+        entitlement: { is_pro: false, is_trialing: false },
+        beachName,
+        beachTimezone: "America/Los_Angeles",
+        confidenceScore: 82,
+        confidenceForecastAt: "2026-07-17T16:00:00.000Z",
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const call = mockEnqueueNotification.mock.calls[0][0];
+      expect(call.payload.title).toBe(title);
+      expect([...call.payload.title].length).toBeLessThanOrEqual(40);
+      // The tap still opens the log form on the full beach name.
+      expect(call.payload.beach_name).toBe(beachName);
+    });
+
     it("suppresses high-confidence home copy at producer time when the current hold blocks it", async () => {
       jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
       setupBase("u-held", {

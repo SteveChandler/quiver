@@ -38,6 +38,7 @@ import { isUuid } from "@/lib/utils/validation";
 
 import { enqueueNotification } from "@/lib/notifications/enqueue";
 import { pushTitle } from "@/lib/notifications/copy/push-title";
+import { TITLE_MAX_CHARS } from "@/lib/notifications/copy/select-title";
 import { buildNotificationRelevanceMetadata } from "@/lib/notifications/relevance";
 import {
   createErrorResponse,
@@ -297,6 +298,16 @@ function trialDaysLeft(trialEndsAt: string | null, now: Date): number | null {
   return Math.floor((endsMs - now.getTime()) / DAY_MS);
 }
 
+/**
+ * "Heading to {break}?" inside the push title limit. A trailing "(...)" is dropped, as the
+ * Daily Call title does; a name still too long gives the unnamed question, and the tap
+ * still opens the log form on that break.
+ */
+function headingToTitle(beachName: string): string {
+  const named = pushTitle(`Heading to ${beachName.replace(/\s+\([^()]*\)\s*$/, "")}?`);
+  return [...named].length <= TITLE_MAX_CHARS ? named : "Heading to your home break?";
+}
+
 async function resolveCohort(
   supabase: ReturnType<typeof createSupabaseServiceRoleClient>,
   candidate: Candidate,
@@ -360,7 +371,7 @@ async function resolveCohort(
     // nothing about whether the user surfed or will.
     return {
       cohort: HIGH_CONFIDENCE_HOME_COHORT,
-      title: pushTitle(`Heading to ${beachName}?`),
+      title: headingToTitle(beachName),
       body: "Log the session when you're back. It takes a few seconds.",
       beach_id: candidate.home_beach_id,
       beach_name: beachName,
