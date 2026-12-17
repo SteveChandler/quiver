@@ -365,7 +365,9 @@ async function resolveCohort(
   );
   if (
     confidence !== null &&
-    confidence.confidenceScore >= FORECAST_CONFIDENCE_THRESHOLD
+    confidence.confidenceScore >= FORECAST_CONFIDENCE_THRESHOLD &&
+    // The caller skips a nameless home beach; this guard only narrows the type for the title.
+    beachName !== null
   ) {
     // A question about plans: the send is a fixed 17:00 UTC, and forecast confidence says
     // nothing about whether the user surfed or will.
