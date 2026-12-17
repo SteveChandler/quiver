@@ -28,7 +28,7 @@ const vars: TitleVars = {
   rarity: "Best this month",
   call: "Your call: Blacks, grab your 7'2.",
   tide: "Rising tide",
-  wind: "Offshore wind",
+  wind_clause: " with offshore wind",
   high_time: "8:15",
   turn_time: "9:00",
   home_beach: "OB",
@@ -156,7 +156,7 @@ describe("selectTitle", () => {
         window: "10 AM to 12:10 PM",
         lead: "",
         swell: "2-3 ft",
-        wind: "light wind",
+        wind_clause: " with light wind",
         limit: "Wind picks up at 2 PM.",
       },
     });
@@ -313,6 +313,13 @@ describe("surf title pool", () => {
       expect([...renderTemplate(entry.title, vars)].length).toBeLessThanOrEqual(
         TITLE_MAX_CHARS,
       );
+    }
+  });
+
+  it("leaves the wind out of every daily body when the wind is unknown", () => {
+    for (const entry of titlePool.daily) {
+      expect(renderTemplate(entry.body, { ...vars, wind_clause: "" }))
+        .toBe("4–5 ft at 14s SW. Best before the wind picks up around 8 AM.");
     }
   });
 });
