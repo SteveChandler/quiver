@@ -138,7 +138,9 @@ jest.mock("@/lib/recommendations/major-event-hold/service", () => ({
 }));
 // The page picks Pleasure Point's best window at 13:00 PT (21:00Z), a 5.1 ft row.
 const mockSelectBestWindow = jest.fn();
+// Keep the real scorers: the headline display reads the current run with them.
 jest.mock("@/lib/services/discovery/window-selector", () => ({
+  ...jest.requireActual("@/lib/services/discovery/window-selector"),
   selectBestWindow: (...args: unknown[]) => mockSelectBestWindow(...args),
 }));
 

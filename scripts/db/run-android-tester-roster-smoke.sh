@@ -15,6 +15,8 @@ if [[ "$source_url" == *"?"* ]]; then
   exit 2
 fi
 
+source "$(dirname "${BASH_SOURCE[0]}")/pg-password-env.sh"
+
 smoke_db="android_tester_roster_smoke_$$"
 smoke_url="${source_url%/*}/${smoke_db}"
 claims_dir="$(mktemp -d)"

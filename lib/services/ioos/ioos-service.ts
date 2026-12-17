@@ -49,13 +49,26 @@ import {
  * const obs = await service.fetchObservation(stationId);
  * ```
  */
+const TRANSIENT_NETWORK_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND"]);
+
+function hasTransientNetworkCode(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || !("code" in value)) return false;
+  return typeof value.code === "string" && TRANSIENT_NETWORK_CODES.has(value.code);
+}
+
 function isTransientErddapError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
+  if (!(error instanceof Error || error instanceof DOMException) || error instanceof SyntaxError) {
+    return false;
+  }
+
   return (
     /^ERDDAP API error: (5\d\d|408|429)/.test(error.message) ||
     error.name === "AbortError" ||
     error.name === "TimeoutError" ||
-    /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(error.message)
+    (error instanceof TypeError && error.message === "fetch failed") ||
+    hasTransientNetworkCode(error) ||
+    // undici (Node fetch) puts the socket error code on `cause`, not on the error itself.
+    hasTransientNetworkCode((error as Error).cause)
   );
 }
 
@@ -408,8 +421,7 @@ export class IOOSService {
         console.warn(`[IOOS] Station ${stationId} returned 404 from ERDDAP`);
         this.stationsReturning404.add(stationId);
       } else if (isTransientErddapError(error)) {
-        // Dead or flapping ERDDAP datasets answer 5xx for weeks; the station is simply skipped.
-        console.warn(`[IOOS] Observation unavailable for ${stationId}:`, error instanceof Error ? error.message : error);
+        console.warn(`[IOOS] Observation unavailable for ${stationId}:`, String(error));
       } else {
         console.error(`[IOOS] Error fetching observation for ${stationId}:`, error);
       }
@@ -461,7 +473,11 @@ export class IOOSService {
 
       return { availableVariables, variableMap };
     } catch (error) {
-      console.error(`[IOOS] Error fetching variables for ${stationId}:`, error);
+      if (isTransientErddapError(error)) {
+        console.warn(`[IOOS] Variables unavailable for ${stationId}:`, String(error));
+      } else {
+        console.error(`[IOOS] Error fetching variables for ${stationId}:`, error);
+      }
       return null;
     }
   }
