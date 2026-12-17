@@ -220,7 +220,7 @@
     },
     {
       "path": "/api/cron/weekly-streak-reminder",
-      "schedule": "0 17 * * 0"
+      "schedule": "22 * * * 0"
     },
     {
       "path": "/api/cron/sitemap-health",
