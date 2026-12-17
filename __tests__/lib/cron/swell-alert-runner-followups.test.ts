@@ -141,6 +141,8 @@ function dependencies(overrides: Partial<Deps> = {}): Deps {
     markAlertEnqueued: jest.fn(async () => undefined),
     recordForecast: jest.fn(async () => ({ inserted: true })),
     resolveHeldBeaches: jest.fn(async () => new Map()),
+    isSurfSlotTaken: jest.fn(async () => false),
+    releaseRedundantAlerts: jest.fn(async () => 0),
     isFollowupEnabled: jest.fn(() => true),
     isFollowupUserAllowed: jest.fn(() => true),
     loadFollowupStates: jest.fn(async () => [pinnedState()]),
@@ -342,7 +344,7 @@ describe("swell follow-ups", () => {
     const deps = dependencies();
 
     const result = await runSwellAlertCron({
-      now: new Date("2026-09-20T14:00:00.000Z"),
+      now: new Date("2026-09-20T16:00:00.000Z"),
       deps: { ...deps, evaluatePinned: jest.fn(async () => pinned()) },
     });
 
@@ -424,20 +426,20 @@ describe("swell follow-ups", () => {
     expect(deps.enqueue).not.toHaveBeenCalled();
   });
 
-  it("sends no follow-ups when the allowlist is empty", async () => {
+  it("sends follow-ups to everyone when the allowlist is empty", async () => {
     const original = process.env.SWELL_ALERT_USER_ALLOWLIST;
     process.env.SWELL_ALERT_USER_ALLOWLIST = "";
     try {
-      // The real flag function: an empty allowlist admits everyone to first alerts, nobody to follow-ups.
+      // The real flag function: an empty allowlist admits everyone, to first alerts and to follow-ups.
       const { isFollowupUserAllowed: _stub, ...rest } = dependencies();
       const deps = rest as Deps;
 
       const result = await runSwellAlertCron({ now: MORNING, deps });
 
-      expect(result.sent).toBe(0);
-      expect(result.followupsEvaluated).toBe(0);
-      expect(deps.evaluatePinned).not.toHaveBeenCalled();
-      expect(deps.enqueue).not.toHaveBeenCalled();
+      expect(result.sent).toBe(1);
+      expect(result.followupsEvaluated).toBe(1);
+      expect(deps.evaluatePinned).toHaveBeenCalledTimes(1);
+      expect(deps.enqueue).toHaveBeenCalledTimes(1);
     } finally {
       if (original === undefined) delete process.env.SWELL_ALERT_USER_ALLOWLIST;
       else process.env.SWELL_ALERT_USER_ALLOWLIST = original;
@@ -555,7 +557,7 @@ describe("tide-aware follow-up revisions", () => {
   it.each([
     { kind: "smaller", now: MORNING, state: pinnedState({ lastFaceHeightFt: 9, serious: true }), event: { peakFaceHeightFt: 6 } },
     { kind: "moved", now: MORNING, state: pinnedState(), event: { peakAt: "2026-09-21T15:00:00.000Z" } },
-    { kind: "arrived", now: new Date("2026-09-20T14:00:00.000Z"), state: pinnedState(), event: { peakFaceHeightFt: 5 } },
+    { kind: "arrived", now: new Date("2026-09-20T16:00:00.000Z"), state: pinnedState(), event: { peakFaceHeightFt: 5 } },
   ] as const)("adds a window to a $kind follow-up", async ({ kind, now, state, event }) => {
     process.env.SWELL_OUTLOOK_TIDE_WINDOW_ENABLED = "true";
     const loadSurfWindow = jest.fn(async () => window);

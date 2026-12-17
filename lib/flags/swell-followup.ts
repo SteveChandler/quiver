@@ -6,7 +6,11 @@ export function isSwellFollowupEnabled(): boolean {
   return process.env[SWELL_FOLLOWUP_ENABLED_FLAG] === "true";
 }
 
-/** Shares SWELL_ALERT_USER_ALLOWLIST, but an empty list means nobody: follow-ups roll out by name. */
+/**
+ * Shares SWELL_ALERT_USER_ALLOWLIST and its rule: an empty list means everyone, as for first alerts.
+ * SWELL_FOLLOWUP_ENABLED stays the switch that turns follow-ups on or off.
+ */
 export function isSwellFollowupUserAllowed(userId: string): boolean {
-  return getSwellAlertAllowlist().has(userId);
+  const allowlist = getSwellAlertAllowlist();
+  return allowlist.size === 0 || allowlist.has(userId);
 }

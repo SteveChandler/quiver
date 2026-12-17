@@ -264,8 +264,12 @@ function skipKey(
 }
 
 /** The Daily Call's slot date for this surfer, so the two pushes meet in one slot on the same local day. */
-async function slotDate(deps: WeekendScoutCronDependencies, profile: WeekendScoutCronProfile): Promise<string> {
-  const home = profile.homeBeachId ? await deps.fetchHomeBeach(profile.homeBeachId) : null;
+async function slotDate(
+  deps: WeekendScoutCronDependencies,
+  profile: WeekendScoutCronProfile,
+  loadHomeBeach: () => Promise<HomeBeach>,
+): Promise<string> {
+  const home = await loadHomeBeach();
   const coordinate = (value: unknown): number | null => {
     const parsed = Number(value);
     return value === null || value === undefined || !Number.isFinite(parsed) ? null : parsed;
@@ -349,7 +353,7 @@ export async function runWeekendScoutCron(
     return respond(summary);
   }
 
-  // Read once: off sends today's payload with no alert_date, so the event takes no slot and does not wait.
+  // Read once: off sends today's body. The alert_date (the one-surf-push-a-day slot) goes out either way.
   const bodyV2On = deps.isBodyV2Enabled?.() === true;
   if (bodyV2On) summary.bodyV2Fallback = 0;
 
@@ -368,10 +372,14 @@ export async function runWeekendScoutCron(
         increment(summary, 'notInAllowlist');
         continue;
       }
+      // One home beach read per surfer: the origin and the slot date share it.
+      let homeBeachRead: Promise<HomeBeach> | undefined;
+      const loadHomeBeach = (): Promise<HomeBeach> => {
+        homeBeachRead ??= profile.homeBeachId ? deps.fetchHomeBeach(profile.homeBeachId) : Promise.resolve(null);
+        return homeBeachRead;
+      };
       try {
-        const resolved = await resolveWeekendScoutOrigin(profile.location, deps.now, async () => (
-          profile.homeBeachId ? deps.fetchHomeBeach(profile.homeBeachId) : null
-        ));
+        const resolved = await resolveWeekendScoutOrigin(profile.location, deps.now, loadHomeBeach);
         if (resolved.status !== 'ready') {
           increment(summary, skipKey(resolved.status));
           continue;
@@ -466,7 +474,7 @@ export async function runWeekendScoutCron(
                 ends_at: bestWindow.end,
               },
               // The slot date is the send's local date where the surfer is, the Daily Call's alert_date.
-              ...(bodyV2On ? { alert_date: await slotDate(deps, profile) } : {}),
+              alert_date: await slotDate(deps, profile, loadHomeBeach),
               ...(v2 ? { title: v2.title, body: v2.body, body_version: 'v2' as const } : {}),
             },
           });

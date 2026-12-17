@@ -16,8 +16,12 @@ export const SWELL_FOLLOWUP_THRESHOLDS = {
   minExposure: 0.25,
   /** At most one follow-up per user per event in this many hours. */
   minHoursBetweenFollowups: 24,
-  /** Follow-ups are only evaluated in these local hours, so none waits out the night in the queue. */
-  earliestLocalHour: 6,
+  /**
+   * Follow-ups (and outlook first sightings) are only evaluated in these local hours, so none waits out the
+   * night in the queue. The morning belongs to the Daily Call (05:00–08:00 or sunrise): a swell push sent
+   * first would take the day's one surf push slot from it.
+   */
+  earliestLocalHour: 9,
   latestLocalHour: 21,
   /** A pinned event stops being tracked this long after its last-told peak. */
   expireAfterPeakHours: 24,
