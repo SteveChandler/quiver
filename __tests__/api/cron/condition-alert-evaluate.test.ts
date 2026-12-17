@@ -26,7 +26,6 @@ if (typeof (globalThis as any).Response?.json !== "function") {
 
 import { GET } from "@/app/api/cron/condition-alert-evaluate/route";
 import { readFileSync } from "fs";
-import { getRegistryEntry } from "@/lib/notifications/registry";
 
 // ---- Mocks ----
 
@@ -62,7 +61,6 @@ const mockSelectActionableAlertWindow = jest.fn<any, any[]>(
   (windows: any[]) => windows[0] ?? null
 );
 const mockResolveNotificationMajorEventHold = jest.fn();
-const mockDiscoverSurfSpots = jest.fn();
 
 jest.mock("@/lib/alerts/window-finder", () => ({
   findMatchingWindows: (...args: any[]) => mockFindMatchingWindows(...args),
@@ -107,9 +105,6 @@ jest.mock("@/lib/utils/surf-call-logic", () => {
 jest.mock("@/lib/recommendations/major-event-hold/adapters/notification", () => ({
   resolveNotificationMajorEventHold: (...args: unknown[]) =>
     mockResolveNotificationMajorEventHold(...args),
-}));
-jest.mock("@/lib/services/surf-discovery-service", () => ({
-  discoverSurfSpots: (...args: unknown[]) => mockDiscoverSurfSpots(...args),
 }));
 
 // ---- Store + mock Supabase ----
@@ -403,7 +398,6 @@ beforeEach(() => {
     status: "allowed",
     candidate: null,
   });
-  mockDiscoverSurfSpots.mockResolvedValue({ recommendations: [] });
   mockSelectActionableAlertWindow.mockImplementation(
     (windows: any[]) => windows[0] ?? null
   );
@@ -601,40 +595,6 @@ describe("condition-alert-evaluate — upcoming local surf day", () => {
     await expect(res.json()).resolves.toMatchObject({ evaluated: 0, queued: 0, errors: 0 });
     expect(store.queueUpserts).toHaveLength(0);
     expect(mockFindMatchingWindows).not.toHaveBeenCalled();
-  });
-
-  it("uses the upcoming date for watched-call updates", async () => {
-    seedSurfDay("Pacific/Honolulu", "2026-10-09T18:00:00Z", "2026-10-09T16:30:00Z");
-    const windowStart = "2026-10-09T18:00:00Z";
-    const windowEnd = "2026-10-09T20:00:00.000Z";
-    store.rules[0].preset_type = "watched_call";
-    store.rules[0].conditions.watched_call = {
-      version: 1, recommendationId: "recommendation-1", sourceSurface: "home_hero", mode: "best",
-      beachId: BEACH_1, windowStart, windowEnd, forecastAt: windowStart,
-      recommendationState: "ready_today", conditionScore: 82, personalMatchScore: 76,
-      overallScore: 80, reasonType: "forecast_conditions", dedupeKey: "watched-call.v1:recommendation-1",
-    };
-
-    const res = await GET(makeRequest());
-
-    await expect(res.json()).resolves.toMatchObject({ evaluated: 1, queued: 1, errors: 0 });
-    expect(store.queueUpserts).toHaveLength(1);
-    expect(store.queueUpserts[0]).toMatchObject({
-      alert_date: "2026-10-09",
-      conditions_snapshot: {
-        alert_type: "watched_call_update",
-        payload: { category: "still_on", alert_rule_id: store.rules[0].id },
-      },
-    });
-    const { payload } = store.queueUpserts[0].conditions_snapshot as { payload: unknown };
-    const validatePayload = getRegistryEntry("watched_call_update").validatePayload;
-    expect(typeof validatePayload).toBe("function");
-    expect(() =>
-      validatePayload!({
-        ...(payload as Record<string, unknown>),
-        queue_items: [{ queue_id: "queue-1", rule_id: store.rules[0].id }],
-      }),
-    ).not.toThrow();
   });
 });
 
@@ -964,7 +924,40 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     expect(store.ruleUpdates).toHaveLength(0);
   });
 
-  it("does not let generic beach delivery dedupe suppress a watched-call update", async () => {
+  it("still retires a passed watched call on a day its beach already had an alert", async () => {
+    seedRule({
+      preset_type: "watched_call",
+      conditions: {
+        watched_call: {
+          version: 1,
+          recommendationId: "recommendation-1",
+          sourceSurface: "home_hero",
+          mode: "best",
+          beachId: BEACH_1,
+          windowStart: "2026-04-26T09:00:00Z",
+          windowEnd: "2026-04-26T10:00:00Z",
+          forecastAt: "2026-04-26T07:00:00Z",
+          recommendationState: "ready_today",
+          conditionScore: 82,
+          personalMatchScore: 76,
+          overallScore: 80,
+          reasonType: "forecast_conditions",
+          dedupeKey: "watched-call.v1:recommendation-1",
+        },
+      },
+    });
+    seedProfile();
+    seedBeach();
+    store.deliveries.push({ user_id: USER_A, beach_id: BEACH_1, alert_date: "2026-04-26" });
+
+    const res = await GET(makeRequest());
+
+    expect(res.status).toBe(200);
+    expect(store.queueUpserts).toHaveLength(0);
+    expect(store.ruleUpdates).toContainEqual({ id: RULE_1, enabled: false });
+  });
+
+  it("queues no push for a watched call inside its window, even when a window matches", async () => {
     seedRule({
       preset_type: "watched_call",
       conditions: {
@@ -991,72 +984,29 @@ describe("condition-alert-evaluate — A4.2 flat queries", () => {
     seedBeach();
     seedForecast();
     seedMatchingWindow(0.81);
-    store.deliveries.push({ user_id: USER_A, beach_id: BEACH_1, alert_date: "2026-04-26" });
 
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({ evaluated: 1, queued: 1 });
-    expect(store.queueUpserts[0]).toMatchObject({
-      conditions_snapshot: {
-        alert_type: "watched_call_update",
-        payload: { category: "still_on", recommendation_id: "recommendation-1" },
-      },
-    });
+    await expect(res.json()).resolves.toMatchObject({ evaluated: 1, queued: 0, errors: 0 });
+    expect(store.queueUpserts).toHaveLength(0);
+    // The watch stays on until its window ends.
+    expect(store.ruleUpdates).toHaveLength(0);
+    expect(mockFindMatchingWindows).not.toHaveBeenCalled();
   });
 
-  it("feeds a materially stronger discovery candidate into the watched-call evaluator", async () => {
-    seedRule({
-      preset_type: "watched_call",
-      conditions: {
-        swell_height_min: 2,
-        watched_call: {
-          version: 1,
-          recommendationId: "recommendation-1",
-          sourceSurface: "home_hero",
-          mode: "best",
-          beachId: BEACH_1,
-          windowStart: "2026-04-26T14:00:00Z",
-          windowEnd: "2026-04-26T16:00:00Z",
-          forecastAt: "2026-04-26T10:00:00Z",
-          recommendationState: "ready_today",
-          conditionScore: 80,
-          personalMatchScore: 70,
-          overallScore: 80,
-          reasonType: "forecast_conditions",
-          dedupeKey: "watched-call.v1:recommendation-1",
-        },
-      },
-    });
+  it("queues no push for a watched_call rule without its watched window", async () => {
+    seedRule({ preset_type: "watched_call", conditions: { swell_height_min: 2 } });
     seedProfile();
     seedBeach();
     seedForecast();
     seedMatchingWindow(0.81);
-    mockDiscoverSurfSpots.mockResolvedValueOnce({
-      recommendations: [{
-        recommendationId: "nearby-1",
-        beach: { id: BEACH_2, name: "Nearby Beach" },
-        window: {
-          start: new Date("2026-04-26T14:30:00Z"),
-          end: new Date("2026-04-26T16:30:00Z"),
-        },
-        forecast: { forecast_at: "2026-04-26T12:00:00Z" },
-        score: 95,
-        recommendationLabel: "Worth it",
-        similarity: { state: "ready", score: 8.5 },
-      }],
-    });
 
     const res = await GET(makeRequest());
 
     expect(res.status).toBe(200);
-    expect(store.queueUpserts[0]).toMatchObject({
-      beach_id: BEACH_2,
-      conditions_snapshot: {
-        alert_type: "watched_call_update",
-        payload: { category: "better_nearby", recommendation_id: "nearby-1" },
-      },
-    });
+    await expect(res.json()).resolves.toMatchObject({ evaluated: 1, queued: 0, errors: 0 });
+    expect(store.queueUpserts).toHaveLength(0);
   });
 
   it("retires a watched call after its window ends without queueing a push", async () => {
@@ -1548,43 +1498,6 @@ describe("condition-alert-evaluate — skill-aware go checks (SKILL_AWARE_GO_CHE
       expect(body.queued).toBe(1);
     },
   );
-
-  it("rates a flagged no-skill user as beginner in the watched-call hold", async () => {
-    process.env.SKILL_AWARE_GO_CHECKS_ENABLED = "true";
-    process.env.SKILL_AWARE_GO_CHECKS_USER_ALLOWLIST = USER_A;
-    seedRule({
-      preset_type: "watched_call",
-      conditions: {
-        swell_height_min: 2,
-        watched_call: {
-          version: 1,
-          recommendationId: "recommendation-1",
-          sourceSurface: "home_hero",
-          mode: "best",
-          beachId: BEACH_1,
-          windowStart: "2026-04-26T14:00:00Z",
-          windowEnd: "2026-04-26T16:00:00Z",
-          forecastAt: "2026-04-26T10:00:00Z",
-          recommendationState: "ready_today",
-          conditionScore: 82,
-          personalMatchScore: 76,
-          overallScore: 80,
-          reasonType: "forecast_conditions",
-          dedupeKey: "watched-call.v1:recommendation-1",
-        },
-      },
-    });
-    seedProfile({ experience_level: null });
-    seedBeach({ skill_level: "advanced" });
-    seedForecast();
-    seedMatchingWindow(0.81);
-
-    const res = await GET(makeRequest());
-
-    expect(res.status).toBe(200);
-    expect(store.queueUpserts).toHaveLength(1);
-    expect(holdSkills()).toEqual(["beginner"]);
-  });
 
   it.each([
     { name: "flag off", enabled: undefined, allowlist: undefined },
