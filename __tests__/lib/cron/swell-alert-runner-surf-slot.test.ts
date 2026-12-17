@@ -534,8 +534,10 @@ describe("releaseRedundantSwellAlerts", () => {
       id,
       user_id: USER_ID,
       event_key: `outlook-${id}`,
+      peak_date: "2026-09-19",
       created_at: createdAt,
       payload: { event_key: `${BEACH_ID}:${id}` },
+      profiles: { timezone: "America/Los_Angeles" },
       notification_events: { status, cancel_reason: cancelReason },
     };
   }
@@ -613,6 +615,30 @@ describe("releaseRedundantSwellAlerts", () => {
 
     expect(tables.swell_event_alerts.map(({ id }) => id)).toEqual(["reached"]);
     expect(tables.swell_event_user_state.map(({ event_key: key }) => key)).toEqual([`${BEACH_ID}:reached`]);
+  });
+
+  it("keeps a redundant alert whose swell peaked before the user's today, so a stale swell never re-sends", async () => {
+    // NOW is 10:00 on 2026-09-18 in Los Angeles and 07:00 on 2026-09-19 in Kiritimati.
+    const past = { ...alert("past", "cancelled", "skipped_redundant"), peak_date: "2026-09-17" };
+    const today = { ...alert("today", "cancelled", "skipped_redundant"), peak_date: "2026-09-18" };
+    const pastThere = {
+      ...alert("past-there", "cancelled", "skipped_redundant"),
+      peak_date: "2026-09-18",
+      profiles: { timezone: "Pacific/Kiritimati" },
+    };
+    const tables: Record<string, Row[]> = {
+      swell_event_alerts: [past, today, pastThere],
+      swell_event_user_state: [pin("past", null), pin("today", null), pin("past-there", null)],
+    };
+    const { client } = memoryClient(tables);
+
+    await expect(releaseRedundantSwellAlerts(client, NOW)).resolves.toBe(1);
+
+    expect(tables.swell_event_alerts.map(({ id }) => id)).toEqual(["past", "past-there"]);
+    expect(tables.swell_event_user_state.map(({ event_key: key }) => key)).toEqual([
+      `${BEACH_ID}:past`,
+      `${BEACH_ID}:past-there`,
+    ]);
   });
 
   it("throws when the read fails", async () => {

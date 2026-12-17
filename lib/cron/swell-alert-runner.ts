@@ -688,7 +688,7 @@ export async function readSurfSlotTaken(client: ServiceClient, userId: string, a
 export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Date): Promise<number> {
   const { data, error } = await client
     .from("swell_event_alerts")
-    .select("id, user_id, payload, notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
+    .select("id, user_id, peak_date, payload, profiles(timezone), beaches(timezone), notification_events!inner(status, cancel_reason, notification_delivery_attempts(status))")
     .eq("notification_events.status", "cancelled")
     .eq("notification_events.cancel_reason", "skipped_redundant")
     .gte("created_at", new Date(now.getTime() - REDUNDANT_RELEASE_LOOKBACK_DAYS * DAY_MS).toISOString());
@@ -699,6 +699,11 @@ export async function releaseRedundantSwellAlerts(client: ServiceClient, now: Da
     const attempts = (row.notification_events as { notification_delivery_attempts?: Array<{ status?: unknown }> | null } | null)
       ?.notification_delivery_attempts ?? [];
     if (attempts.some((attempt) => attempt.status === "sent")) continue;
+    // A swell that peaked before the user's today is old news: keep it told, so it never re-sends.
+    const zone = (row.profiles as { timezone?: string | null } | null)?.timezone
+      ?? (row.beaches as { timezone?: string | null } | null)?.timezone
+      ?? "America/Los_Angeles";
+    if (row.peak_date < getLocalDateString(now, zone)) continue;
     const pinKey = (row.payload as { event_key?: unknown } | null)?.event_key;
     if (typeof pinKey === "string" && !(await releaseSwellFirstTold(client, { userId: row.user_id, eventKey: pinKey }))) {
       continue;
