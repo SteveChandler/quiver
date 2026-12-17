@@ -9,10 +9,11 @@ import type { WaterQualityHoldClient } from "@/lib/recommendations/major-event-h
 import { COUNTY_RAIN_CLUSTER, RAIN_READING_MAX_AGE_MS } from "./rainfall-runoff";
 import {
   RAIN_ADVISORY_EVENTS_TABLE,
-  countyKeepsGeneralAdvisory,
+  countyGeneralSignal,
   countyTransitions,
   metarTransitions,
   rainAdvisoryEventSchema,
+  type CountyGeneralSignal,
   type CountyRunSnapshot,
   type MetarRainSignal,
   type RainAdvisoryEvent,
@@ -130,15 +131,15 @@ async function latestCompletedCountyRun(client: SyncClient): Promise<CountyRunSn
 }
 
 /**
- * Read only when the timer would end a County event. A failed read is a missing
- * signal, so the timer applies, and the other regions in this run still sync.
+ * Read only when the timer would end a County event. A failed read is an unknown
+ * signal: the event holds and the next run reads again, and the other regions in this run still sync.
  */
-async function countyKeepsGeneral(client: SyncClient, now: Date): Promise<boolean> {
+async function readCountyGeneralSignal(client: SyncClient, now: Date): Promise<CountyGeneralSignal> {
   try {
-    return countyKeepsGeneralAdvisory(await latestCompletedCountyRun(client), now);
+    return countyGeneralSignal(await latestCompletedCountyRun(client), now);
   } catch (error) {
-    console.warn("[rain-advisory-events] County run read failed; the 72 h timer applies:", error);
-    return false;
+    console.warn("[rain-advisory-events] County run read failed; the County signal is unknown:", error);
+    return "unknown";
   }
 }
 
@@ -154,7 +155,7 @@ export async function syncMetarRainAdvisories(
       const active = await readEvent(client, signal.region, true);
       let transitions = metarTransitions(signal, active);
       if (active?.source === "county_general" && transitions.some((transition) => transition.kind === "end")) {
-        transitions = metarTransitions(signal, active, await countyKeepsGeneral(client, now));
+        transitions = metarTransitions(signal, active, await readCountyGeneralSignal(client, now));
       }
       for (const transition of transitions) {
         await applyTransition(client, transition, signal.region, now, result, active, signal);
