@@ -208,8 +208,10 @@ export function redactStream(stream: { write: (...args: never[]) => boolean }): 
   const write = stream.write.bind(stream) as (chunk: unknown, ...rest: unknown[]) => boolean;
   stream.write = ((chunk: unknown, ...rest: unknown[]): boolean => {
     if (typeof chunk === "string") return write(redactIds(chunk), ...rest);
-    if (chunk instanceof Uint8Array) return write(redactIds(Buffer.from(chunk).toString("utf8")), ...rest);
-    return write(chunk, ...rest);
+    if (!(chunk instanceof Uint8Array)) return write(chunk, ...rest);
+    // The bytes become UTF-8 text, so an encoding given for the bytes no longer applies.
+    const [first, ...others] = rest;
+    return write(redactIds(Buffer.from(chunk).toString("utf8")), ...(typeof first === "string" ? others : rest));
   }) as never;
 }
 
@@ -217,11 +219,14 @@ export function redactStream(stream: { write: (...args: never[]) => boolean }): 
  * Which rule named the day pick. Week Scout replaces bestWindowId with the session pick before it
  * returns and keeps the day's own best as preSessionBestWindowId; sessionOverrode is null on a
  * response from before that field, where a change on a sessionAligned day can come from either rule.
+ * preSessionBestWindowId is taken after the preferred-session-time choice, so sessionOverrode=false
+ * does not rule out that choice. Compaction can drop that window: preSessionInWindows says so.
  */
 export function describeDaySession(day: WeekScoutDayResponse | undefined, sessionCandidateId: string | null): {
   windowCount: number;
   bestWindowId: string | null;
   preSessionBestWindowId: string | null;
+  preSessionInWindows: boolean | null;
   sessionOverrode: boolean | null;
   sessionOnDayD: boolean;
   sessionAligned: boolean;
@@ -233,11 +238,42 @@ export function describeDaySession(day: WeekScoutDayResponse | undefined, sessio
     windowCount: day?.windows.length ?? 0,
     bestWindowId: day?.bestWindowId ?? null,
     preSessionBestWindowId: preSession ?? null,
+    preSessionInWindows: preSession ? Boolean(day?.windows.some(({ id }) => id === preSession)) : null,
     sessionOverrode: day === undefined || preSession === undefined ? null : preSession !== day.bestWindowId,
     sessionOnDayD,
     sessionAligned: sessionOnDayD && day?.bestWindowId === sessionCandidateId,
     exclusionReasons: [...(day?.exclusionReasons ?? [])],
   };
+}
+
+export type CandidateInputs = (ForecastInputs & { readBy: "cron" | "after" }) | { readBy: "after"; error: string };
+
+/**
+ * The cron reads day rows only for its pick; the other candidates' rows are read after its pass. A
+ * failed read is recorded on that beach, so one timeout does not discard the whole sample.
+ */
+export async function readCandidateInputs(args: {
+  beachIds: readonly string[];
+  fromCron: ReadonlyMap<string, ForecastInputs>;
+  loadRows: (beachId: string) => Promise<ReadonlyArray<Readonly<Record<string, unknown>>> | null>;
+  isFatal: (error: unknown) => boolean;
+}): Promise<Map<string, CandidateInputs>> {
+  const inputs = new Map<string, CandidateInputs>();
+  for (const beachId of args.beachIds) {
+    const fromCron = args.fromCron.get(beachId);
+    if (fromCron) {
+      inputs.set(beachId, { ...fromCron, readBy: "cron" });
+      continue;
+    }
+    try {
+      const rows = await args.loadRows(beachId);
+      if (rows) inputs.set(beachId, { ...describeForecastInputs(rows), readBy: "after" });
+    } catch (error) {
+      if (args.isFatal(error)) throw error;
+      inputs.set(beachId, { readBy: "after", error: error instanceof Error ? error.message.slice(0, 160) : String(error) });
+    }
+  }
+  return inputs;
 }
 
 /** session_decision is z.unknown() in the payload schema, so its two fields are read defensively. */
@@ -316,9 +352,6 @@ export function describeAnchor(
   const ageMs = snapshotCapturedAt ? at.getTime() - Date.parse(snapshotCapturedAt) : NaN;
   return `${source} ${coordinates}; snapshot age ${Number.isFinite(ageMs) ? `${(ageMs / 3_600_000).toFixed(2)} h` : "none"}`;
 }
-
-/** Mirrors WINDOW_CLOSE_BUFFER_MS in lib/cron/daily-call-runner.ts (not exported), so "open" and the day call match the cron. */
-const CRON_CLOSE_BUFFER_MS = 30 * 60 * 1000;
 
 const READ_ONLY_RPCS = new Set([
   // STABLE SELECT of eligible beaches: 20260902093602_add_humboldt_surf_beaches.sql.
@@ -450,7 +483,10 @@ async function main(): Promise<void> {
     };
     process.env.LOG_LEVEL ??= "warn";
 
-    const { createDailyCallBodyV2Deps, loadDailyCallProfiles, runDailyCallCron, rankDayWithWeekScout } = await import("@/lib/cron/daily-call-runner");
+    const {
+      createDailyCallBodyV2Deps, loadDailyCallProfiles, runDailyCallCron, rankDayWithWeekScout, WINDOW_CLOSE_BUFFER_MS,
+    } = await import("@/lib/cron/daily-call-runner");
+    const { isDailyCallBestGoWindowEnabled, isDailyCallBodyV2Enabled, isDailyCallFairDayEnabled } = await import("@/lib/flags/daily-call");
     const { loadSwellAlertProfiles, evaluateSwellAlertPool, orderSwellCandidatesForTomorrow, SWELL_ALERT_SEND_HOUR } = await import("@/lib/cron/swell-alert-runner");
     const { compareWeekScoutWindows, generateWeekScoutForecast, weekScoutDependenciesAt } = await import("@/lib/services/discovery/week-scout");
     const { selectDayCall } = await import("@/lib/recommendations/day-call");
@@ -525,7 +561,7 @@ async function main(): Promise<void> {
       : getDaylightWindow(lat, lon, localDateTimeToUTC(date, "12:00:00", timezone)).sunrise;
     const sendAt = resolveSendInstant({ pref: parseDailyCallTime(profile.dailyCallTime), localDate: date, timezone, sunrise });
     // The cron evaluates the surfer in its :08 run, so its window-open checks read that clock, not the send instant.
-    const at = candidateMode ? cronRunInstant(sendAt) : sendAt;
+    const at = cronRunInstant(sendAt);
     const eveningAt = localDateTimeToUTC(date, `${String(SWELL_ALERT_SEND_HOUR).padStart(2, "0")}:00:00`, timezone);
     const anchorAtCall = resolveLocationAnchor(profile.location, at, profile.homeBeach, DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS);
     const anchorAtEvening = resolveLocationAnchor(profile.location, eveningAt, profile.homeBeach);
@@ -548,14 +584,15 @@ async function main(): Promise<void> {
     }
     console.log(`Anchor at eveningAt (${local(eveningAt)}): ${anchorLabel(anchorAtEvening)}`);
     console.log(`preferred_session_time: ${sessionTime ?? "none"}`);
-    console.log(`Daily Call at: ${local(at)} (${at.toISOString()}); preference: ${profile.dailyCallTime ?? "default"}`);
+    console.log(`Daily Call at: ${local(at)} (${at.toISOString()}); send instant: ${local(sendAt)}; preference: ${profile.dailyCallTime ?? "default"}`);
     console.log("Home device filters are not readable here; no filters applied.");
 
     const fullCallPool = await read(`loadUserPool at ${at.toISOString()}`, () => loadUserPool({
       supabase: client, userId: profile.id, homeBeachId: profile.homeBeachId,
       location: anchorAtCall.anchor, maxDriveMinutes: profile.maxDriveMinutes,
     }));
-    const { pool } = capNearbyPool(fullCallPool);
+    // The cron's skill-first cap, so the replayed cron ranks the pool the cron ranks.
+    const { pool } = capNearbyPool(fullCallPool, { experienceLevel: profile.experienceLevel });
     console.log(`Daily Call pool for D at ${local(at)}: ${pool.length} beaches (${fullCallPool.length} before cap)`);
     for (const { beach, relation } of pool) {
       const miles = anchorAtCall.anchor ? calculateDistanceInMiles(anchorAtCall.anchor, { lat: beach.lat, lon: beach.lon }).toFixed(2) : "n/a";
@@ -683,7 +720,7 @@ async function main(): Promise<void> {
       const rankAnchor = call ? call.args.anchor : anchorAtCall.anchor;
       const poolById = new Map((cronCapture.pool ?? fullCallPool).map(({ beach }) => [beach.id, beach]));
       const rows = dayD ? describeDayCandidates({
-        day: dayD, sessionCandidateId, now: at, closeBufferMs: CRON_CLOSE_BUFFER_MS, limit: args.candidates!,
+        day: dayD, sessionCandidateId, now: at, closeBufferMs: WINDOW_CLOSE_BUFFER_MS, limit: args.candidates!,
         beachName: (id) => poolById.get(id)?.name,
         distanceMiles: (id) => {
           const beach = poolById.get(id);
@@ -691,20 +728,19 @@ async function main(): Promise<void> {
         },
         compareWindows: compareWeekScoutWindows,
       }) : [];
-      // The cron reads day rows only for its pick; the other candidates' rows are read now, right after its pass.
       const beachOfWindow = new Map((dayD?.windows ?? []).map((window) => [window.id, window.beachId]));
-      const inputs = new Map<string, ForecastInputs & { readBy: "cron" | "after" }>();
-      for (const beachId of new Set(rows.map((row) => beachOfWindow.get(row.windowId) ?? ""))) {
-        const fromCron = cronCapture.inputs.get(beachId);
-        if (fromCron) {
-          inputs.set(beachId, { ...fromCron, readBy: "cron" });
-          continue;
-        }
-        const beach = poolById.get(beachId);
-        if (!beach) continue;
-        const day = await read(`loadBeachDay ${beachId.slice(0, 8)}`, () => beachDayLoader({ beach, timezone, localDate: date }));
-        inputs.set(beachId, { ...describeForecastInputs(day.forecasts as unknown as Array<Record<string, unknown>>), readBy: "after" });
-      }
+      const inputs = await readCandidateInputs({
+        beachIds: [...new Set(rows.map((row) => beachOfWindow.get(row.windowId) ?? ""))],
+        fromCron: cronCapture.inputs,
+        loadRows: async (beachId) => {
+          const beach = poolById.get(beachId);
+          if (!beach) return null;
+          const day = await read(`loadBeachDay ${beachId.slice(0, 8)}`, () => beachDayLoader({ beach, timezone, localDate: date }));
+          return day.forecasts as unknown as Array<Record<string, unknown>>;
+        },
+        // A read-only breach must still stop the run; an ordinary read failure is recorded on its beach.
+        isFatal: (error) => error instanceof ReadOnlyViolation || violation !== undefined,
+      });
       const inputsReadAt = new Date();
       const home = profile.homeBeach;
       const capturedAt = profile.location ? Date.parse(profile.location.captured_at) : NaN;
@@ -714,13 +750,20 @@ async function main(): Promise<void> {
         anchorMilesFromHome: rankAnchor && home?.lat != null && home.lon != null
           ? round2(calculateDistanceInMiles(rankAnchor, { lat: home.lat, lon: home.lon })) : null,
         snapshotAgeHoursAtCall: Number.isFinite(capturedAt) ? round2((at.getTime() - capturedAt) / 3_600_000) : null,
+        // The replay reads these from the local environment; a value unlike prod's explains a call unlike prod's.
+        flags: {
+          bodyV2: isDailyCallBodyV2Enabled(), fairDay: isDailyCallFairDayEnabled(), bestGoWindow: isDailyCallBestGoWindowEnabled(),
+        },
         rankCalls: rankCalls.length,
         poolSize: call?.args.poolBeachIds.length ?? null, poolBeforeCap: cronCapture.pool?.length ?? null,
         ...describeDaySession(dayD, sessionCandidateId),
         sessionCandidateId,
+        // Rank 1 can be a window that is not a beach's day best; these ranks place the windows that can be the pick.
         rankOneWindowId: rows[0]?.windowId ?? null,
-        newestInputUpdatedAt: [...inputs.values()].map((value) => value.newestUpdatedAt)
-          .filter((value): value is string => value !== null).sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null,
+        bestWindowRank: rows.find((row) => row.isNominated)?.rank ?? null,
+        preSessionBestRank: rows.find((row) => row.isPreSessionBest)?.rank ?? null,
+        newestInputUpdatedAt: [...inputs.values()].flatMap((value) => ("newestUpdatedAt" in value && value.newestUpdatedAt ? [value.newestUpdatedAt] : []))
+          .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null,
         inputsReadAt: inputsReadAt.toISOString(),
       })}`);
       for (const row of rows) emit(`CANDIDATE ${JSON.stringify({ ...row, inputs: inputs.get(beachOfWindow.get(row.windowId) ?? "") ?? null })}`);

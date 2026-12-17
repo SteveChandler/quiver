@@ -7,7 +7,7 @@ import type { WeekScoutDayResponse, WeekScoutWindowResponse } from "@/lib/servic
 import {
   cronRunInstant, describeAnchor, describeCandidateCall, describeDayCandidates, describeDaySession, describeForecastInputs,
   describeSentDecision, HOME_REPLAY_LABELS, homeReplayUserLocation, missingParityEnv, parseParityArgs, rankDayAt,
-  redactIds, redactStream,
+  readCandidateInputs, redactIds, redactStream,
 } from "@/scripts/check-call-parity";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -163,16 +163,25 @@ describe("describeDayCandidates", () => {
   it("reports a session-aligned day, and leaves the rule unknown on a response without the pre-session best", () => {
     const day = dayOf([windowOf("w-1", FAR, 90), windowOf("w-2", NEAR, 70)], "w-2");
     expect(describeDaySession(day, "w-2")).toEqual({
-      windowCount: 2, bestWindowId: "w-2", preSessionBestWindowId: null, sessionOverrode: null,
+      windowCount: 2, bestWindowId: "w-2", preSessionBestWindowId: null, preSessionInWindows: null, sessionOverrode: null,
       sessionOnDayD: true, sessionAligned: true, exclusionReasons: [],
     });
     expect(describeDaySession(day, "w-other-day")).toMatchObject({ sessionOnDayD: false, sessionAligned: false });
     expect(describeDaySession(dayOf([windowOf("w-1", FAR, 90), windowOf("w-2", NEAR, 70)], "w-1"), "w-2"))
       .toMatchObject({ sessionOnDayD: true, sessionAligned: false });
     expect(describeDaySession(undefined, null)).toEqual({
-      windowCount: 0, bestWindowId: null, preSessionBestWindowId: null, sessionOverrode: null,
+      windowCount: 0, bestWindowId: null, preSessionBestWindowId: null, preSessionInWindows: null, sessionOverrode: null,
       sessionOnDayD: false, sessionAligned: false, exclusionReasons: [],
     });
+  });
+
+  it("says whether the pre-session window is still in the compacted windows", () => {
+    const windows = [windowOf("w-1", FAR, 90), windowOf("w-2", NEAR, 70)];
+    const kept = { ...dayOf(windows, "w-2"), preSessionBestWindowId: "w-1" } as WeekScoutDayResponse;
+    const dropped = { ...dayOf(windows, "w-2"), preSessionBestWindowId: "w-compacted" } as WeekScoutDayResponse;
+    expect(describeDaySession(kept, "w-2").preSessionInWindows).toBe(true);
+    expect(describeDaySession(dropped, "w-2")).toMatchObject({ preSessionInWindows: false, sessionOverrode: true });
+    expect(describeDaySession({ ...dayOf([], null), preSessionBestWindowId: null } as WeekScoutDayResponse, null).preSessionInWindows).toBeNull();
   });
 
   it("tells a session override from a day best that the day rank kept", () => {
@@ -262,6 +271,43 @@ describe("log redaction", () => {
       '[daily-call] ranking_verdict_mismatch {"userId":"00000000"}\n',
       "Call parity failed: No active profile found for 00000000\n",
     ]);
+  });
+
+  it("drops an encoding given for bytes once they are UTF-8 text, and keeps the callback", () => {
+    const calls: unknown[][] = [];
+    const stream = { write: (...args: unknown[]): boolean => { calls.push(args); return true; } };
+    redactStream(stream as never);
+    const done = (): void => undefined;
+    (stream.write as (...args: unknown[]) => boolean)(Buffer.from(`id ${USER_ID}`), "base64", done);
+    (stream.write as (...args: unknown[]) => boolean)(`id ${USER_ID}`, "utf8", done);
+    expect(calls).toEqual([["id 00000000", done], ["id 00000000", "utf8", done]]);
+  });
+});
+
+describe("readCandidateInputs", () => {
+  const ROWS = [{ forecast_at: "2026-12-09T18:00:00Z", updated_at: "2026-12-09T13:50:00Z", wave_height: "3-4" }];
+  const FROM_CRON = new Map([["beach-cron", { rows: 1, newestUpdatedAt: "2026-12-09T13:50:00Z", digest: "aaaaaaaaaaaa" }]]);
+
+  it("keeps the cron's own read, reads the other beaches, and records a failed read on its beach", async () => {
+    const loadRows = jest.fn(async (beachId: string) => {
+      if (beachId === "beach-504") throw new Error("Failed to load daily-call forecasts: 504");
+      return beachId === "beach-unknown" ? null : ROWS;
+    });
+    const inputs = await readCandidateInputs({
+      beachIds: ["beach-cron", "beach-after", "beach-504", "beach-unknown"], fromCron: FROM_CRON, loadRows, isFatal: () => false,
+    });
+    expect(loadRows).not.toHaveBeenCalledWith("beach-cron");
+    expect(inputs.get("beach-cron")).toEqual({ ...FROM_CRON.get("beach-cron"), readBy: "cron" });
+    expect(inputs.get("beach-after")).toMatchObject({ rows: 1, newestUpdatedAt: "2026-12-09T13:50:00Z", readBy: "after" });
+    expect(inputs.get("beach-504")).toEqual({ readBy: "after", error: "Failed to load daily-call forecasts: 504" });
+    expect(inputs.has("beach-unknown")).toBe(false);
+  });
+
+  it("stops on a fatal error instead of recording it", async () => {
+    const fatal = new Error("ReadOnlyViolation: POST /rest/v1/profiles");
+    await expect(readCandidateInputs({
+      beachIds: ["beach-after"], fromCron: new Map(), loadRows: async () => { throw fatal; }, isFatal: (error) => error === fatal,
+    })).rejects.toBe(fatal);
   });
 });
 
