@@ -20,9 +20,10 @@ const RUNOFF = "runoff raises bacteria near storm drains, creeks and river mouth
 describe("waterSentence", () => {
   const notice = (rain: RegionWaterNotice["rain"], closedBeaches: string[] = []): RegionWaterNotice => ({ rain, closedBeaches });
 
-  it("says the County advisory, its end and a closure in one sentence (mock A)", () => {
+  it("says the County advisory and a closure in one sentence, with no end time (mock A)", () => {
+    // The County ends its own general advisory, so the 72-hour timer is not its end.
     expect(waterSentence(notice({ county: true, endsAt: "2026-11-17T12:00:00Z" }, ["Tijuana Sloughs"]), today, LA))
-      .toBe(`County rain advisory until early Tuesday if it stays dry: ${RUNOFF}, and Tijuana Sloughs is closed.`);
+      .toBe(`County rain advisory: ${RUNOFF}, and Tijuana Sloughs is closed.`);
   });
 
   it("says a gauge advisory without the County (mock B)", () => {
@@ -117,7 +118,7 @@ describe("loadRegionWaterNotice", () => {
     mockRain.mockImplementation(async (rows: unknown[]) => rows);
   });
 
-  it("reads what the beach cards show: latest future end, County closures only", async () => {
+  it("reads what the beach cards show: no end beside a County advisory, County closures only", async () => {
     mockRain.mockImplementation(async () => [
       { beach_id: "tj", status: "closure", county_advisory_status: "closure" },
       { beach_id: "ib", status: "advisory", county_advisory_status: "advisory", county_advisory_kind: "general",
@@ -128,7 +129,8 @@ describe("loadRegionWaterNotice", () => {
     ]);
     const db = client([{ beach_id: "tj", status: "unknown" }]);
     const notice = await loadRegionWaterNotice(db as never, "San Diego", beaches, now);
-    expect(notice).toEqual({ rain: { county: false, endsAt: "2026-11-17T13:00:00Z" }, closedBeaches: ["Tijuana Sloughs"] });
+    // The County ends its general advisory itself, so no one end holds for every rain beach.
+    expect(notice).toEqual({ rain: { county: false, endsAt: null, countyHolds: true }, closedBeaches: ["Tijuana Sloughs"] });
     // Unsampled beaches still get County and rain status.
     expect(mockCurrent.mock.calls[0][0]).toEqual([
       { beach_id: "tj", status: "unknown" },
@@ -147,7 +149,17 @@ describe("loadRegionWaterNotice", () => {
       { beach_id: "venice", status: "advisory", rain_runoff: { stations: [], expires_at: "2026-11-17T11:00:00Z" } },
     ]);
     const notice = await loadRegionWaterNotice(client([]) as never, "Orange County", beaches, now);
-    expect(notice.rain).toEqual({ county: false, endsAt: "2026-11-17T12:00:00Z" });
+    expect(notice.rain).toEqual({ county: false, endsAt: null, countyHolds: true });
+    expect(waterSentence(notice, today, LA)).toBe(`Rain advisory: ${RUNOFF}.`);
+  });
+
+  it("names the latest future gauge end when the County is silent", async () => {
+    mockRain.mockImplementation(async () => [
+      { beach_id: "ob", status: "advisory", rain_runoff: { stations: [], expires_at: "2026-11-17T13:00:00Z" } },
+      { beach_id: "venice", status: "advisory", rain_runoff: { stations: [], expires_at: "2026-11-17T11:00:00Z" } },
+    ]);
+    const notice = await loadRegionWaterNotice(client([]) as never, "Los Angeles", beaches, now);
+    expect(notice).toEqual({ rain: { county: false, endsAt: "2026-11-17T13:00:00Z" }, closedBeaches: [] });
   });
 
   it("says County rain advisory when the County speaks for every rain beach", async () => {
@@ -158,7 +170,8 @@ describe("loadRegionWaterNotice", () => {
       { beach_id: "ob", status: "advisory", county_advisory_status: "advisory", county_advisory_kind: "site" },
     ]);
     const notice = await loadRegionWaterNotice(client([]) as never, "San Diego", beaches, now);
-    expect(notice).toEqual({ rain: { county: true, endsAt: "2026-11-17T12:00:00Z" }, closedBeaches: ["Tijuana Sloughs"] });
+    expect(notice).toEqual({ rain: { county: true, endsAt: null, countyHolds: true }, closedBeaches: ["Tijuana Sloughs"] });
+    expect(waterSentence(notice, today, LA)).toBe(`County rain advisory: ${RUNOFF}, and Tijuana Sloughs is closed.`);
   });
 
   it("keeps a County general advisory past the 72 hour timer and names no end", async () => {
