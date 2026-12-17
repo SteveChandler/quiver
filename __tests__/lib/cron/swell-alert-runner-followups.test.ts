@@ -426,20 +426,20 @@ describe("swell follow-ups", () => {
     expect(deps.enqueue).not.toHaveBeenCalled();
   });
 
-  it("sends no follow-ups when the allowlist is empty", async () => {
+  it("sends follow-ups to everyone when the allowlist is empty", async () => {
     const original = process.env.SWELL_ALERT_USER_ALLOWLIST;
     process.env.SWELL_ALERT_USER_ALLOWLIST = "";
     try {
-      // The real flag function: an empty allowlist admits everyone to first alerts, nobody to follow-ups.
+      // The real flag function: an empty allowlist admits everyone, to first alerts and to follow-ups.
       const { isFollowupUserAllowed: _stub, ...rest } = dependencies();
       const deps = rest as Deps;
 
       const result = await runSwellAlertCron({ now: MORNING, deps });
 
-      expect(result.sent).toBe(0);
-      expect(result.followupsEvaluated).toBe(0);
-      expect(deps.evaluatePinned).not.toHaveBeenCalled();
-      expect(deps.enqueue).not.toHaveBeenCalled();
+      expect(result.sent).toBe(1);
+      expect(result.followupsEvaluated).toBe(1);
+      expect(deps.evaluatePinned).toHaveBeenCalledTimes(1);
+      expect(deps.enqueue).toHaveBeenCalledTimes(1);
     } finally {
       if (original === undefined) delete process.env.SWELL_ALERT_USER_ALLOWLIST;
       else process.env.SWELL_ALERT_USER_ALLOWLIST = original;
