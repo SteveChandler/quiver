@@ -2728,7 +2728,8 @@ describe("daily call copy on the real title pool", () => {
     const payload = await send([go(torrey, { ...torreyForecast, wind_speed: null, wind_direction: null }, 82)]);
 
     expect(payload.wind_label).toBe("Wind unknown");
-    expect(payload.reason).toBe("4–5 ft at 15s WSW with wind unknown. Best before the tide drops around 11 AM.");
+    // An unknown wind is left out of the body, never printed as a stand-in.
+    expect(payload.reason).toBe("4–5 ft at 15s WSW. Best before the tide drops around 11 AM.");
   });
 
   it("labels calm as 0mph", async () => {

@@ -151,6 +151,33 @@ export async function saveSwellFirstTold(
 }
 
 /**
+ * Deletes the pin of a first alert that the worker cancelled before it was sent. False, with the pin
+ * kept, when a follow-up already went out on it: the user then knows this swell.
+ */
+export async function releaseSwellFirstTold(
+  supabase: SupabaseClient<Database>,
+  args: { userId: string; eventKey: string },
+): Promise<boolean> {
+  const { data, error } = await untyped(supabase)
+    .from(SWELL_EVENT_USER_STATE_TABLE)
+    .select("last_followup_at")
+    .eq("user_id", args.userId)
+    .eq("event_key", args.eventKey)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to read swell follow-up state: ${error.message}`);
+  if (text((data as Record<string, unknown> | null)?.last_followup_at)) return false;
+
+  const { error: deleteError } = await untyped(supabase)
+    .from(SWELL_EVENT_USER_STATE_TABLE)
+    .delete()
+    .eq("user_id", args.userId)
+    .eq("event_key", args.eventKey)
+    .is("last_followup_at", null);
+  if (deleteError) throw new Error(`Failed to release swell follow-up state: ${deleteError.message}`);
+  return true;
+}
+
+/**
  * Records a follow-up as told before it is enqueued. False when another run
  * told this user something about the event first, so one change is one push.
  */

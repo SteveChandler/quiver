@@ -324,7 +324,7 @@ export function ProfilePreferences({
                 control={form.control as any}
                 name="notif_forecast_alerts"
                 label="Forecast Alerts"
-                description="Get a push when your home beach forecast matches your preferences"
+                description="Get a push when the surf looks worth it at your breaks, weekend picks included"
                 disabled={isSubmitting}
               />
 

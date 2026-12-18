@@ -11,7 +11,8 @@ type Beach = Pick<RegionBeach, "id" | "name" | "lat" | "lon">;
 
 /** What the beach cards show for each region beach, reduced to what the glance sentence says. */
 export interface RegionWaterNotice {
-  rain: { county: boolean; endsAt: string | null } | null;
+  /** countyHolds: a County general advisory is active; the County ends it, so no end is known. */
+  rain: { county: boolean; endsAt: string | null; countyHolds?: true } | null;
   closedBeaches: string[];
 }
 
@@ -40,6 +41,7 @@ async function readRegionWaterNotice(client: Client, beaches: readonly Beach[], 
   // "County" only when the County speaks for every rain beach: Orange County's south edge is in its feed, the rest is not.
   let county = true;
   let endsAt: string | null = null;
+  let countyHolds = false;
   const closedBeaches: string[] = [];
   for (const row of projected) {
     // Only a County closure: a sampled closure can be weeks old, and the approved copy names County closures.
@@ -48,16 +50,21 @@ async function readRegionWaterNotice(client: Client, beaches: readonly Beach[], 
       if (name) closedBeaches.push(name);
       continue;
     }
-    const general = row.county_advisory_kind === "general";
-    if (!general && !row.rain_runoff) continue;
-    const end = general ? row.county_rain_advisory?.expires_at : row.rain_runoff?.expires_at;
-    // An event past its end that the cron has not closed yet is over: it must not read as "72 hours after the rain".
+    // The County ends its own general advisory (county_lifted), so its 72 h timer is not an end to name.
+    if (row.county_advisory_kind === "general") {
+      raining = true;
+      countyHolds = true;
+      continue;
+    }
+    if (!row.rain_runoff) continue;
+    const end = row.rain_runoff.expires_at;
+    // A gauge event past its end that the cron has not closed yet is over: it must not read as "72 hours after the rain".
     if (end && !(Date.parse(end) > now.getTime())) continue;
     raining = true;
-    county &&= general;
+    county = false;
     if (end && (endsAt === null || Date.parse(end) > Date.parse(endsAt))) endsAt = end;
   }
-  const rain = raining ? { county, endsAt } : null;
+  const rain = !raining ? null : countyHolds ? { county, endsAt: null, countyHolds: true as const } : { county, endsAt };
   return { rain, closedBeaches: [...new Set(closedBeaches)].sort() };
 }
 
@@ -104,10 +111,11 @@ export function waterSentence(notice: RegionWaterNotice, today: string, timezone
   const closed = closedPhrase(notice.closedBeaches);
   if (!notice.rain) return closed ? `${closed} for water quality.` : null;
   const label = notice.rain.county ? "County rain advisory" : "Rain advisory";
-  const until = notice.rain.endsAt
-    ? `until ${untilWhen(notice.rain.endsAt, today, timezone)} if it stays dry`
-    : "until 72 hours after the rain stops";
-  return `${label} ${until}: ${RUNOFF}${closed ? `, and ${closed}` : ""}.`;
+  // A County advisory ends when the County lifts it, so it names no end.
+  const until = notice.rain.county || notice.rain.countyHolds ? ""
+    : notice.rain.endsAt ? ` until ${untilWhen(notice.rain.endsAt, today, timezone)} if it stays dry`
+      : " until 72 hours after the rain stops";
+  return `${label}${until}: ${RUNOFF}${closed ? `, and ${closed}` : ""}.`;
 }
 
 /** Last in the paragraph; at the cap it takes the place of the last sentence (the long-range one). */

@@ -110,6 +110,7 @@ const forecastAlertSchema = z.object({
 
 const watchedCallUpdateSchema = z
   .object({
+    // post_window is no longer produced (#1818); it stays so queued rows and old feed items still validate.
     category: z.enum(["still_on", "call_changed", "better_nearby", "post_window"]),
     cause: z.string().min(1),
     alert_rule_id: z.string().min(1),
@@ -207,8 +208,9 @@ const weekendWindowSchema = z
     variant_index: z.number().int().min(0).max(WEEKEND_WINDOW_VARIANT_COUNT - 1).optional(),
     forecast_at: z.string().datetime({ offset: true }),
     policy_context: positiveRecommendationPolicyContextSchema,
-    // WEEKEND_WINDOW_BODY_V2_ENABLED only: the slot date, and the v2 title and body.
+    // The local date of the surf slot the push claims; without it the push takes no slot.
     alert_date: weekendLocalDateSchema.optional(),
+    // WEEKEND_WINDOW_BODY_V2_ENABLED only: the v2 title and body.
     title: z.string().min(1).optional(),
     body: z.string().min(1).optional(),
     body_version: z.literal("v2").optional(),
@@ -253,6 +255,9 @@ const weekendWindowSchema = z
 const weeklyStreakReminderSchema = z.object({
   streak: z.number().int().min(1),
   period_key: z.string().optional(),
+  // The local date of the streak's last moment, against the send date. Missing on events
+  // queued before the field existed.
+  ends: z.enum(["today", "tomorrow"]).optional(),
   notification_category: z.string().optional(),
   trigger_source: z.string().optional(),
   relevance_confidence: z.enum(["high", "medium", "low", "unknown"]).optional(),
@@ -488,7 +493,8 @@ export const NOTIFICATION_REGISTRY = {
       const liker = ctx.actor?.display_name || "Someone";
       return {
         title: `${liker} liked your session`,
-        body: p.beach_name ?? "",
+        // No beach: the title alone, as follow sends; no stand-in text.
+        body: p.beach_name?.trim() ?? "",
         data: {
           type: "like",
           session_id: p.session_id,
@@ -763,10 +769,12 @@ export const NOTIFICATION_REGISTRY = {
     channels: ["push"],
     prefs: {
       master: { push: "notif_push_enabled" },
-      perType: { push: "notif_reminders" },
+      // A surf plan push, so the forecast alerts toggle owns it; the weekend runner reads the same column.
+      perType: { push: "notif_forecast_alerts" },
     },
     suppressSelfNotify: false,
-    // One-surf-push-a-day slot; only a payload with alert_date (v2 flag on) takes it. A processed or
+    // One-surf-push-a-day slot; a payload takes it only when it carries alert_date
+    // (weekend-scout-runner.ts decides when it sets one). A processed or
     // processing winner keeps the day, so whichever surf push is delivered first that day wins; a pending
     // winner gives way only to a higher priority, so on a tie with swell_watch the first claim wins.
     surfAlertPriority: 1,
@@ -901,7 +909,7 @@ export const NOTIFICATION_REGISTRY = {
     channels: ["push"],
     prefs: {
       master: { push: "notif_push_enabled" },
-      perType: {},
+      perType: { push: "notif_reminders" },
     },
     suppressSelfNotify: false,
     quietHours: NO_QUIET,
@@ -950,7 +958,10 @@ export const NOTIFICATION_REGISTRY = {
     validatePayload: (input) => watchSessionReadySchema.parse(input),
     buildPushPayload: (p) => ({
       title: "Your surf is in Quiver",
-      body: `${p.beach_name}: ${p.wave_count} ${p.wave_count === 1 ? "wave" : "waves"}`,
+      // A session with no waves counted names the beach only; "0 waves" reads as a failed upload.
+      body: p.wave_count > 0
+        ? `${p.beach_name}: ${p.wave_count} ${p.wave_count === 1 ? "wave" : "waves"}`
+        : p.beach_name,
       data: { type: "watch_session_ready", session_id: p.session_id, url: `/sessions/${p.session_id}`, deeplink: `quiver://sessions/${p.session_id}` },
     }),
   } satisfies NotificationTypeDef<WatchSessionReadyPayload>,
@@ -994,7 +1005,8 @@ export const NOTIFICATION_REGISTRY = {
     validatePayload: (input) => weeklyStreakReminderSchema.parse(input),
     buildPushPayload: (p) => ({
       title: "Keep your streak alive",
-      body: `Your ${p.streak}-week streak ends Sunday. Log a session to keep it going.`,
+      // Sent on the last local day of the streak week, before the streak the app shows ends.
+      body: `Your ${p.streak}-week streak ends ${p.ends ?? "today"}. Log a session to keep it going.`,
       data: {
         type: "weekly_streak_reminder",
         streak: p.streak,
@@ -1042,7 +1054,7 @@ export const NOTIFICATION_REGISTRY = {
       if (p.rain_advisory?.phase === "start") {
         title = `Rain advisory: ${p.beach_name}`;
         body = p.rain_advisory.source === "county_general"
-          ? "County of San Diego rain advisory. Runoff can raise bacteria for 72 h after rain."
+          ? "County of San Diego rain advisory. Runoff can raise bacteria until the County lifts it."
           : "Rain fell nearby. Runoff can raise bacteria near drains and creeks for 72 h.";
       } else if (p.rain_advisory?.phase === "end") {
         title = `All clear: ${p.beach_name}`;

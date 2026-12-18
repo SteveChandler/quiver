@@ -251,9 +251,64 @@ describe('Forecast Health Check', () => {
     expect(sunLatestMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { marineAge: 5.93, tideAge: 264, sunAge: 48, ioosAge: 2, expectedIssues: [] },
+    {
+      marineAge: 6.5,
+      tideAge: 296.7,
+      sunAge: 169,
+      ioosAge: 7,
+      expectedIssues: [
+        '1 beach has warning-level marine data staleness (>6h)',
+        '1 beach has warning-level tide data staleness (>288h)',
+        '1 beach has warning-level sun times data staleness (>168h)',
+        '1 beach has warning-level IOOS data staleness (>6h)',
+      ],
+    },
+  ])('reports refresh delays for marine at $marineAge h and tide at $tideAge h', async ({
+    marineAge, tideAge, sunAge, ioosAge, expectedIssues,
+  }) => {
+    const hoursAgo = (age: number): string => new Date(Date.now() - age * 60 * 60 * 1000).toISOString();
+    beachListMock.mockReturnValue([{ id: 'beach-1', name: 'Beach One' }]);
+    enhancedLatestMock.mockResolvedValueOnce({
+      data: [{ beach_id: 'beach-1', updated_at: hoursAgo(0), data_source: 'NOAA_NWS' }],
+      error: null,
+    });
+    marineLatestMock.mockResolvedValueOnce({
+      data: [{ beach_id: 'beach-1', created_at: hoursAgo(marineAge) }],
+      error: null,
+    });
+    tideLatestMock.mockResolvedValueOnce({
+      data: [{ beach_id: 'beach-1', created_at: hoursAgo(tideAge) }],
+      error: null,
+    });
+    sunLatestMock.mockResolvedValueOnce({
+      data: [{ beach_id: 'beach-1', created_at: hoursAgo(sunAge) }],
+      error: null,
+    });
+    ioosStationsMock.mockResolvedValueOnce({
+      data: [{ station_id: 'station-1', nearest_beach_id: 'beach-1', last_seen_at: hoursAgo(ioosAge) }],
+      error: null,
+    });
+
+    const metrics = await checkForecastHealth();
+
+    const warnings = expectedIssues.length > 0 ? 1 : 0;
+    expect(metrics.healthStatus).toBe(warnings ? 'degraded' : 'healthy');
+    expect(metrics.issues).toEqual(expectedIssues);
+    for (const source of ['marine', 'tide', 'sun', 'ioos'] as const) {
+      expect(metrics.sources[source]).toMatchObject({
+        available: true,
+        beachesWithData: 1,
+        beachesWithWarningStaleData: warnings,
+        beachesWithCriticalStaleData: 0,
+      });
+    }
+  });
+
   it('does not mark overall status as critical when only marine/tide are critical', async () => {
     const nowIso = new Date('2025-12-12T12:00:00Z').toISOString();
-    const sevenHoursAgo = new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString();
+    const eightHoursAgo = new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
     const fifteenDaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
 
     // Enhanced is fresh
@@ -266,12 +321,12 @@ describe('Forecast Health Check', () => {
       error: null,
     });
 
-    // Marine is critical-stale (>6h)
+    // Marine is critical-stale (>7h)
     marineLatestMock.mockResolvedValueOnce({
       data: [
-        { beach_id: 'beach-1', created_at: sevenHoursAgo, ts: sevenHoursAgo, source: 'ndbc', is_observed: true },
-        { beach_id: 'beach-2', created_at: sevenHoursAgo, ts: sevenHoursAgo, source: 'cdip', is_observed: true },
-        { beach_id: 'beach-3', created_at: sevenHoursAgo, ts: sevenHoursAgo, source: 'cdip_persistence', is_observed: false },
+        { beach_id: 'beach-1', created_at: eightHoursAgo, ts: eightHoursAgo, source: 'ndbc', is_observed: true },
+        { beach_id: 'beach-2', created_at: eightHoursAgo, ts: eightHoursAgo, source: 'cdip', is_observed: true },
+        { beach_id: 'beach-3', created_at: eightHoursAgo, ts: eightHoursAgo, source: 'cdip_persistence', is_observed: false },
       ],
       error: null,
     });

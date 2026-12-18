@@ -15,6 +15,18 @@ jest.mock("next/og", () => ({
   }),
 }));
 
+// The session card finds a beach by name; the test gives it none so no read leaves the process.
+jest.mock("@/lib/supabase/server", () => {
+  const beachQuery = {
+    select: () => beachQuery,
+    eq: () => beachQuery,
+    is: () => beachQuery,
+    abortSignal: () => beachQuery,
+    limit: async () => ({ data: [], error: null }),
+  };
+  return { createPublicReadClient: () => ({ from: () => beachQuery }) };
+});
+
 function capturedProps(): Record<string, unknown> {
   if (!isValidElement(mockCapturedImageElement)) {
     throw new Error("Expected captured ImageResponse element");
@@ -26,6 +38,14 @@ describe("install-style OG share cards", () => {
   beforeEach(() => {
     mockCapturedImageElement = null;
     mockCapturedOptions = null;
+    // The session card reads its fonts and pictures from the site; the jest.setup fetch stub has no body.
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL | string) =>
+      String(url).endsWith(".jpg") || String(url).endsWith(".png")
+        ? new Response(new Uint8Array(require("node:fs").readFileSync("public/og-image.png")), {
+            headers: { "content-type": "image/png" },
+          })
+        : new Response(new Uint8Array([0, 1, 0, 0])),
+    );
   });
 
   it("renders session share cards with the session-card anatomy and share footer", async () => {
@@ -50,7 +70,8 @@ describe("install-style OG share cards", () => {
         windSpeed: "7 mph",
         tagline: "Clean morning waves",
         bg: "https://cdn.quiversurf.app/session.jpg",
-        footer: expect.stringContaining("quiversurf.app/sessions/session-abc"),
+        // Intended change: the card has no footer prop; the surfer's photo leads the card.
+        hero: expect.objectContaining({ kind: "photo", src: expect.stringMatching(/^data:image\/jpeg;base64,/) }),
         qrImageSrc: expect.stringContaining("data:image/svg+xml"),
       }),
     );

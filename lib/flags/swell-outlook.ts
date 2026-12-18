@@ -19,7 +19,7 @@ export function getSwellOutlookAllowlist(): Set<string> {
   );
 }
 
-/** An empty list means nobody: the outlook rolls out by name (like swell follow-ups). */
+/** An empty list means nobody: the outlook rolls out by name. */
 export function isSwellOutlookUserAllowed(userId: string): boolean {
   return getSwellOutlookAllowlist().has(userId);
 }

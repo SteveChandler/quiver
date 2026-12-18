@@ -13,9 +13,9 @@ import { isUuid } from "@/lib/utils/validation";
  * The two are additive and non-overlapping on (cohort, channel, lifecycle).
  *
  * Cohort branching (5-way):
- *   - Trialing + home beach             → "Unlock your Quiver"
+ *   - Trialing + home beach             → "5 rated sessions unlock personal match"
  *   - Trialing + no home beach          → "Set your home break"
- *   - Free + home + data confidence>=70 → "Out at your home break today?"
+ *   - Free + home + data confidence>=70 → "Heading to {home break}?"
  *   - Free + home                       → "Start your surf log"
  *   - Free + no home                    → "Been out this week?"
  *
@@ -37,6 +37,8 @@ import { isUuid } from "@/lib/utils/validation";
  */
 
 import { enqueueNotification } from "@/lib/notifications/enqueue";
+import { pushTitle } from "@/lib/notifications/copy/push-title";
+import { TITLE_MAX_CHARS } from "@/lib/notifications/copy/select-title";
 import { buildNotificationRelevanceMetadata } from "@/lib/notifications/relevance";
 import {
   createErrorResponse,
@@ -142,6 +144,7 @@ interface RunSummary {
     no_email_confirmed: number;
     no_profile: number;
     push_disabled: number;
+    reminders_disabled: number;
     no_token: number;
     send_failed: number;
     log_failed: number;
@@ -295,6 +298,29 @@ function trialDaysLeft(trialEndsAt: string | null, now: Date): number | null {
   return Math.floor((endsMs - now.getTime()) / DAY_MS);
 }
 
+/**
+ * "Heading to {break}?" inside the push title limit. A trailing "(...)" is dropped, as the
+ * Daily Call title does; a name still too long gives the unnamed question, and the tap
+ * still opens the log form on that break.
+ */
+function headingToTitle(beachName: string): string {
+  const named = pushTitle(`Heading to ${beachName.replace(/\s+\([^()]*\)\s*$/, "")}?`);
+  return [...named].length <= TITLE_MAX_CHARS ? named : "Heading to your home break?";
+}
+
+// Past this the lock screen cuts the body, and the trial clause at its end is lost.
+const BODY_MAX_CHARS = 150;
+
+function trialingHomeBody(beachName: string, daysLeft: number | null): string {
+  const build = (place: string): string => {
+    const logNext = `Log your next session at ${place} when you paddle out`;
+    // The trial clause names a fixed 7 days; state it only when that is the real count.
+    return daysLeft === 7 ? `${logNext} — 7 days left in your trial` : `${logNext}.`;
+  };
+  const named = build(beachName);
+  return [...named].length <= BODY_MAX_CHARS ? named : build("your home break");
+}
+
 async function resolveCohort(
   supabase: ReturnType<typeof createSupabaseServiceRoleClient>,
   candidate: Candidate,
@@ -308,14 +334,13 @@ async function resolveCohort(
 
   if (candidate.is_trialing) {
     if (candidate.home_beach_id && beachName) {
-      // The trial clause names a fixed 7 days; state it only when that is the real count.
+      // A trial has Pro, and personal match leaves its starter state at 5 rated sessions
+      // (compute_user_match_scores); the native log form requires a rating.
       return {
         cohort: "trialing_home",
-        title: "Unlock your Quiver",
-        body: trialDaysLeft(candidate.trial_ends_at, now) === 7
-          ? "Add your first session when you paddle out — 7 days left in your trial"
-          : "Add your first session when you paddle out.",
-        beach_id: null,
+        title: "5 rated sessions unlock personal match",
+        body: trialingHomeBody(beachName, trialDaysLeft(candidate.trial_ends_at, now)),
+        beach_id: candidate.home_beach_id,
         beach_name: beachName,
         confidence_score: null,
       };
@@ -349,13 +374,17 @@ async function resolveCohort(
   );
   if (
     confidence !== null &&
-    confidence.confidenceScore >= FORECAST_CONFIDENCE_THRESHOLD
+    confidence.confidenceScore >= FORECAST_CONFIDENCE_THRESHOLD &&
+    // The caller skips a nameless home beach; this guard only narrows the type for the title.
+    beachName !== null
   ) {
+    // A question about plans: the send is a fixed 17:00 UTC, and forecast confidence says
+    // nothing about whether the user surfed or will.
     return {
       cohort: HIGH_CONFIDENCE_HOME_COHORT,
-      title: "Out at your home break today?",
+      title: headingToTitle(beachName),
       body: "Log the session when you're back. It takes a few seconds.",
-      beach_id: null,
+      beach_id: candidate.home_beach_id,
       beach_name: beachName,
       confidence_score: confidence.confidenceScore,
       policy_context: confidence.policyContext,
@@ -366,7 +395,7 @@ async function resolveCohort(
     cohort: "free_home",
     title: "Start your surf log",
     body: "Add your first session when you paddle out.",
-    beach_id: null,
+    beach_id: candidate.home_beach_id,
     beach_name: beachName,
     confidence_score: null,
   };
@@ -401,6 +430,7 @@ async function _GET(request: Request): Promise<Response> {
         no_email_confirmed: 0,
         no_profile: 0,
         push_disabled: 0,
+        reminders_disabled: 0,
         no_token: 0,
         send_failed: 0,
         log_failed: 0,
@@ -546,10 +576,12 @@ async function _GET(request: Request): Promise<Response> {
       );
     }
 
-    // 5. Push-enabled filter via profiles.notif_push_enabled.
+    // 5. Push-enabled filter via profiles.notif_push_enabled, then the "Session reminders"
+    //    toggle the registry gates this type on. Skip here so a user who turned it off is not
+    //    logged as nudged.
     const { data: pushPrefs, error: prefsError } = await supabase
       .from("profiles")
-      .select("id, notif_push_enabled")
+      .select("id, notif_push_enabled, notif_reminders")
       .in("id", confirmedIds);
 
     if (prefsError) {
@@ -557,10 +589,18 @@ async function _GET(request: Request): Promise<Response> {
     }
 
     const pushEnabledIds = new Set<string>();
+    let pushOnCount = 0;
     for (const row of pushPrefs ?? []) {
-      if (row.notif_push_enabled === true) pushEnabledIds.add(row.id);
+      if (row.notif_push_enabled !== true) continue;
+      pushOnCount++;
+      // Same rule as the worker: only an explicit false turns the type off.
+      if (row.notif_reminders === false) {
+        summary.skipped.reminders_disabled++;
+        continue;
+      }
+      pushEnabledIds.add(row.id);
     }
-    summary.skipped.push_disabled = confirmedIds.length - pushEnabledIds.size;
+    summary.skipped.push_disabled = confirmedIds.length - pushOnCount;
 
     if (pushEnabledIds.size === 0) {
       summary.durationMs = Date.now() - startTime;
@@ -687,7 +727,8 @@ async function _GET(request: Request): Promise<Response> {
         for (const b of beaches ?? []) {
           beachById.set(b.id, {
             id: b.id,
-            name: b.name,
+            // A blank name counts as missing, so the skip below catches it.
+            name: b.name?.trim() || null,
             timezone: b.timezone ?? null,
           });
         }
@@ -706,11 +747,13 @@ async function _GET(request: Request): Promise<Response> {
         const resolved = await resolveCohort(supabase, candidate, beachById, now);
         summary.cohorts[resolved.cohort]++;
 
+        // The id and name come from the same beach row, so the tap prefills the break the text names.
         const payload = {
           cohort: resolved.cohort,
           title: resolved.title,
           body: resolved.body,
-          beach_id: null,
+          beach_id: resolved.beach_id,
+          ...(resolved.beach_name ? { beach_name: resolved.beach_name } : {}),
           ...(resolved.policy_context
             ? { policy_context: resolved.policy_context }
             : {}),

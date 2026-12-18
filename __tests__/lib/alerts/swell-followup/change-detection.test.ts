@@ -99,7 +99,7 @@ describe("detectSwellFollowupKind", () => {
   });
 
   it("reports arrived when the peak's local date is today", () => {
-    expect(detect({ now: new Date("2026-09-26T14:00:00.000Z") })).toBe("arrived");
+    expect(detect({ now: new Date("2026-09-26T16:00:00.000Z") })).toBe("arrived");
   });
 
   it("uses the local date, not the UTC date, for arrived", () => {
@@ -118,12 +118,12 @@ describe("detectSwellFollowupKind", () => {
   });
 
   describe("priority: dropped, arrived, moved, bigger / smaller", () => {
-    const peakDay = new Date("2026-09-26T14:00:00.000Z");
+    const peakDay = new Date("2026-09-26T16:00:00.000Z");
 
     it("prefers dropped over everything", () => {
       expect(detect({
         current: { exposure: 0, faceHeightFt: 9, peakAt: "2026-09-25T20:00:00.000Z" },
-        now: new Date("2026-09-25T15:00:00.000Z"),
+        now: new Date("2026-09-25T16:00:00.000Z"),
       })).toBe("dropped");
     });
 
@@ -206,10 +206,12 @@ describe("detectSwellFollowupKind", () => {
       expect(detect({ told: { status: "passed" }, current: null })).toBeNull();
     });
 
-    it("only evaluates between 06:00 and 21:59 local", () => {
+    it("only evaluates between 09:00 and 21:59 local, so the morning belongs to the Daily Call", () => {
       const change = { faceHeightFt: 9 };
-      expect(detect({ current: change, now: new Date("2026-09-24T12:59:00.000Z") })).toBeNull();
-      expect(detect({ current: change, previous: { event: current(change) }, now: new Date("2026-09-24T13:00:00.000Z") })).toBe("bigger");
+      const confirmed = { event: current(change) };
+      expect(detect({ current: change, previous: confirmed, now: new Date("2026-09-24T13:00:00.000Z") })).toBeNull();
+      expect(detect({ current: change, previous: confirmed, now: new Date("2026-09-24T15:59:00.000Z") })).toBeNull();
+      expect(detect({ current: change, previous: { event: current(change) }, now: new Date("2026-09-24T16:00:00.000Z") })).toBe("bigger");
       expect(detect({ current: change, now: new Date("2026-09-25T04:59:00.000Z") })).toBe("bigger");
       expect(detect({ current: change, now: new Date("2026-09-25T05:00:00.000Z") })).toBeNull();
     });

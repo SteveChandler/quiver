@@ -97,8 +97,7 @@ export function WaterQualityBadge({ waterQuality, beachState }: WaterQualityBadg
   const formattedSampleDate = waterQuality.latest_sample_date
     ? new Date(waterQuality.latest_sample_date).toLocaleDateString()
     : null;
-  const countyEndsLabel = waterQuality.county_rain_advisory
-    ? rainAdvisoryEndsLabel(waterQuality.county_rain_advisory.expires_at, new Date()) : null;
+  // The County ends its own general advisory, so its 72 h timer is not shown as an end.
   const rainEndsLabel = rainRunoff?.expires_at
     ? rainAdvisoryEndsLabel(rainRunoff.expires_at, new Date()) : null;
 
@@ -137,7 +136,7 @@ export function WaterQualityBadge({ waterQuality, beachState }: WaterQualityBadg
         <CardContent className="space-y-3 pt-4 text-sm text-ink">
           {waterQuality.county_advisory_status === "advisory" && (
             <p>{waterQuality.county_advisory_kind === "general"
-              ? `County rain advisory · ${countyEndsLabel ?? "runoff after rain"}`
+              ? "County rain advisory · runoff after rain"
               : `San Diego County advisory${waterQuality.county_checked_at ? ` · checked ${new Date(waterQuality.county_checked_at).toLocaleString()}` : ""}`}</p>
           )}
           {waterQuality.county_advisory_status === "closure" && (

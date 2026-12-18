@@ -57,6 +57,8 @@ const baseSchema = z.object({
   region_event_key: z.string().min(1).optional(),
   story_key: z.string().min(1).optional(),
   body_source: z.enum(["written", "code", "template"]).optional(),
+  // The surfer's local date at send: the worker's one-surf-push-a-day slot key, shared with the Daily Call.
+  alert_date: z.string().date().optional(),
 });
 
 const physicalEventSchema = {
