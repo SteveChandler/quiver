@@ -60,13 +60,13 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
       return pickBeachBySlug(result.success ? result.data ?? [] : [], slug);
     })
   );
+  const shownWindow = selectPublicDecisionWindow(surfReportResult?.forecastContext, report);
   // The internal YES / MAYBE / NO verdict is never copy: show the rating and
-  // its call, as native does.
+  // its call, as native does. The phrase keys on the start that the card prints.
   const call =
     hasLiveData && report?.verdict
-      ? getSurfCallVerdictCall(report.verdict, report.score, "now", { beachId: beach?.id, instantIso: report.bestWindowStart ?? report.peakTime })
+      ? getSurfCallVerdictCall(report.verdict, report.score, "now", { beachId: beach?.id, instantIso: shownWindow.start ?? report.peakTime })
       : null;
-  const shownWindow = selectPublicDecisionWindow(surfReportResult?.forecastContext, report);
   const bestWindow = hasLiveData
     ? formatTimeRangeInTimezone(
         shownWindow.start,
