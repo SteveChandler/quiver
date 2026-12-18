@@ -947,7 +947,7 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
   });
 
   it.each([
-    ["start", "county_general", null, "Rain advisory: Ocean Beach", "County of San Diego rain advisory. Runoff can raise bacteria for 72 h after rain."],
+    ["start", "county_general", null, "Rain advisory: Ocean Beach", "County of San Diego rain advisory. Runoff can raise bacteria until the County lifts it."],
     ["start", "metar_runoff", null, "Rain advisory: Ocean Beach", "Rain fell nearby. Runoff can raise bacteria near drains and creeks for 72 h."],
     ["end", "county_general", "dry_72h", "All clear: Ocean Beach", "72 h since the last rain at Ocean Beach. The rain advisory has ended."],
     ["end", "county_general", "county_lifted", "All clear: Ocean Beach", "The County lifted its rain advisory for Ocean Beach."],
