@@ -59,14 +59,14 @@ const INK_SOFT = "#2B2822";
 const INK_MUTED = "#4A463D";
 const ORANGE_INK = "#AA4918";
 
-const WORDMARK_PATH = "/images/share-cards/quiver-wordmark.png";
+const WORDMARK_FILE = "quiver-wordmark.png";
 
 const FONT_FILES = [
-  { name: "SpaceGrotesk", path: "/fonts/SpaceGrotesk/SpaceGrotesk-Bold.ttf", weight: 700 },
-  { name: "SpaceGrotesk", path: "/fonts/SpaceGrotesk/SpaceGrotesk-Medium.ttf", weight: 500 },
-  { name: "DMSans", path: "/fonts/DMSans/DMSans-Regular.ttf", weight: 400 },
-  { name: "SpaceMono", path: "/fonts/SpaceMono/SpaceMono-Regular.ttf", weight: 400 },
-  { name: "SpaceMono", path: "/fonts/SpaceMono/SpaceMono-Bold.ttf", weight: 700 },
+  { name: "SpaceGrotesk", file: "SpaceGrotesk/SpaceGrotesk-Bold.ttf", weight: 700 },
+  { name: "SpaceGrotesk", file: "SpaceGrotesk/SpaceGrotesk-Medium.ttf", weight: 500 },
+  { name: "DMSans", file: "DMSans/DMSans-Regular.ttf", weight: 400 },
+  { name: "SpaceMono", file: "SpaceMono/SpaceMono-Regular.ttf", weight: 400 },
+  { name: "SpaceMono", file: "SpaceMono/SpaceMono-Bold.ttf", weight: 700 },
 ] as const;
 
 type ShareFont = {
@@ -92,10 +92,21 @@ function isFetchFailure(error: unknown): boolean {
   return error instanceof TypeError && (error.message === "fetch failed" || error.message === "terminated");
 }
 
-/** A file under public/, read from the function bundle (next.config.mjs traces these for this route). */
-async function readPublicFile(publicPath: string, faults: ReadFaults): Promise<Buffer | null> {
+/**
+ * Files the card reads from the function bundle. Each read keeps a fixed folder in its path, so the
+ * build traces only that folder; a path made from "public" and a variable would trace all of public/.
+ */
+function fontFilePath(file: string): string {
+  return path.join(process.cwd(), "public", "fonts", file);
+}
+
+function shareCardFilePath(file: string): string {
+  return path.join(process.cwd(), "public", "images", "share-cards", path.basename(file));
+}
+
+async function readBundledFile(file: string, faults: ReadFaults): Promise<Buffer | null> {
   try {
-    return await readFile(path.join(process.cwd(), "public", publicPath));
+    return await readFile(file);
   } catch (error) {
     // A file the bundle lacks is left out; a code fault still fails the card.
     if (isProgrammingError(error)) throw error;
@@ -107,7 +118,7 @@ async function readPublicFile(publicPath: string, faults: ReadFaults): Promise<B
 async function loadFonts(faults: ReadFaults): Promise<ShareFont[]> {
   const loaded = await Promise.all(
     FONT_FILES.map(async (font): Promise<ShareFont | null> => {
-      const bytes = await readPublicFile(font.path, faults);
+      const bytes = await readBundledFile(fontFilePath(font.file), faults);
       if (!bytes) return null;
       const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       return { name: font.name, data, weight: font.weight, style: "normal" };
@@ -168,13 +179,10 @@ async function readRemoteImage(url: string, faults: ReadFaults, cover?: CoverSiz
   return imageDataUri(bytes, response.headers.get("content-type") ?? "", cover);
 }
 
-function publicImageType(publicPath: string): string {
-  return publicPath.endsWith(".png") ? "image/png" : "image/jpeg";
-}
-
-async function readPublicImage(publicPath: string, faults: ReadFaults, cover?: CoverSize): Promise<string | null> {
-  const bytes = await readPublicFile(publicPath, faults);
-  return bytes ? imageDataUri(bytes, publicImageType(publicPath), cover) : null;
+/** A checked break photo or the wordmark, from public/images/share-cards/. */
+async function readShareCardImage(file: string, faults: ReadFaults, cover?: CoverSize): Promise<string | null> {
+  const bytes = await readBundledFile(shareCardFilePath(file), faults);
+  return bytes ? imageDataUri(bytes, file.endsWith(".png") ? "image/png" : "image/jpeg", cover) : null;
 }
 
 const TRUSTED_IMAGE_HOSTS = new Set(["cdn.quiversurf.app"]);
@@ -649,7 +657,7 @@ async function resolveHero(params: {
   if (ownPhoto) return { kind: "photo", src: ownPhoto, alt: "", credit: "" };
 
   const photo = checkedSharePhoto(params.shareBeach?.id);
-  const checkedPhoto = photo ? await readPublicImage(photo.src, params.faults, cover) : null;
+  const checkedPhoto = photo ? await readShareCardImage(photo.src, params.faults, cover) : null;
   if (photo && checkedPhoto) {
     return { kind: "photo", src: checkedPhoto, alt: photo.alt, credit: sharePhotoCredit(photo) };
   }
@@ -731,7 +739,7 @@ async function renderSessionShareCard(request: NextRequest): Promise<Response> {
       createQrCodeDataUri(qrValue),
       resolveHero({ bg, shareBeach, day, faults }),
       loadFonts(faults),
-      readPublicImage(WORDMARK_PATH, faults),
+      readShareCardImage(WORDMARK_FILE, faults),
     ]);
 
     const response = new ImageResponse(

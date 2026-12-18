@@ -63,7 +63,8 @@ const nextConfig = {
     "/api/og/surf-call": ["node_modules/sharp/**", "node_modules/@img/**"],
   },
   // The session share card reads its fonts, wordmark and checked break photos from disk, so it
-  // never depends on which host (or which build) serves public/.
+  // never depends on which host (or which build) serves public/. The route keeps a fixed folder in
+  // each read path; this list keeps the files in the bundle if the build stops finding those reads.
   outputFileTracingIncludes: {
     "/api/og/session": [
       "./public/fonts/SpaceGrotesk/*.ttf",
