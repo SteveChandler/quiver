@@ -1,3 +1,4 @@
+import { isProgrammingError } from "@/lib/seo/sub-page-data-availability";
 import { formatWindSpeed } from "@/lib/formatters/surf-data";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { sessionRatingStars } from "@/lib/share/session-rating";
@@ -13,6 +14,18 @@ interface PublicSessionShareRecord {
   windSpeed: string;
   tagline: string;
   hasBoard: boolean;
+  /** The beach row, for the checked photo and the tide line; null for a session with no beach row. */
+  shareBeach: ShareBeach | null;
+  /** The stored start instant, used only to find the local day; the card prints no time. */
+  arrivalIso: string | null;
+}
+
+/** Public beach facts (beaches are readable by anyone): id, city and time zone. */
+export interface ShareBeach {
+  id: string;
+  city: string;
+  state: string;
+  timeZone: string | null;
 }
 
 type PublicSessionShareLookup =
@@ -30,7 +43,7 @@ type PublicSessionShareLookup =
  * The logged height range is not on that page, so it is not read here.
  */
 const PUBLIC_SESSION_SHARE_COLUMNS =
-  "rating, beach_name, arrival_time, wave_height_ft, wind_direction, wind_speed_mph, notes, description, board_id, beach:beaches(name, timezone)";
+  "rating, beach_name, arrival_time, wave_height_ft, wind_direction, wind_speed_mph, notes, description, board_id, beach:beaches(id, name, timezone, city, state)";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOOKUP_TIMEOUT_MS = 1500;
@@ -116,7 +129,24 @@ interface SessionShareRow {
   notes: string | null;
   description: string | null;
   board_id: string | null;
-  beach: { name: string | null; timezone: string | null } | null;
+  beach: {
+    id?: string | null;
+    name: string | null;
+    timezone: string | null;
+    city?: string | null;
+    state?: string | null;
+  } | null;
+}
+
+function toShareBeach(row: SessionShareRow["beach"]): ShareBeach | null {
+  const id = trimmed(row?.id);
+  if (!row || !id) return null;
+  return {
+    id,
+    city: trimmed(row.city),
+    state: trimmed(row.state),
+    timeZone: trimmed(row.timezone) || null,
+  };
 }
 
 function toRecord(row: SessionShareRow): PublicSessionShareRecord {
@@ -135,6 +165,8 @@ function toRecord(row: SessionShareRow): PublicSessionShareRecord {
     tagline: trimmed(row.description) || trimmed(row.notes),
     // boards are owner-only under RLS, so the name stays from the URL; the id says whether one was logged.
     hasBoard: Boolean(row.board_id),
+    shareBeach: toShareBeach(row.beach),
+    arrivalIso: trimmed(row.arrival_time) || null,
   };
 }
 
@@ -173,4 +205,30 @@ export async function lookupPublicSessionShare(
 ): Promise<PublicSessionShareLookup> {
   const first = await lookupOnce(sessionId);
   return first.status === "error" ? lookupOnce(sessionId) : first;
+}
+
+/**
+ * A private session gives the card only the beach name from the URL. The name finds a public
+ * beach only when exactly one live, non-private beach has it; otherwise the card shows no
+ * beach photo or tide, because it cannot tell which beach the surfer meant.
+ */
+export async function lookupShareBeachByName(name: string): Promise<ShareBeach | null> {
+  const trimmedName = name.trim();
+  if (!trimmedName) return null;
+  try {
+    const { data, error } = await createPublicReadClient()
+      .from("beaches")
+      .select("id, name, timezone, city, state")
+      .eq("name", trimmedName)
+      .eq("is_private", false)
+      .is("deleted_at", null)
+      .abortSignal(AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+      .limit(2);
+    if (error || !data || data.length !== 1) return null;
+    return toShareBeach(data[0] as SessionShareRow["beach"]);
+  } catch (error) {
+    // A failed read gives the card no beach; a code fault is not hidden.
+    if (isProgrammingError(error)) throw error;
+    return null;
+  }
 }
