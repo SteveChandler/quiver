@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import {
-  countyTransitions, formatRainAdvisoryTime, metarTransitions, rainEventRegion,
+  countyGeneralSignal, countyTransitions, formatRainAdvisoryTime, metarTransitions, rainEventRegion,
   rainAdvisoryEndsLabel, rainAdvisoryExpiresAt,
   type RainAdvisoryEvent,
 } from "@/lib/services/water-quality/rain-advisory-events";
@@ -57,6 +57,57 @@ it("keeps San Diego County owned and preserves its 72 hour streak floor", () => 
     .toMatchObject({ kind: "open", event: { started_at: "2026-10-14T19:00:00.000Z",
       sources: { county: { reopened_after_event_id: id } } } });
   expect(rainAdvisoryExpiresAt("county_general", day2, day0)).toBe("2026-10-17T18:00:00.000Z");
+});
+
+it("ends a County event on the 72 hour timer only when the County no longer keeps it", () => {
+  const county = active({ region: "san_diego", source: "county_general", last_rain_at: null });
+  const due = { region: "san_diego", windowEnd: county.expires_at, totalIn: 0, lastRainAt: null,
+    dryConfirmed: true, stations: ["KSAN"] };
+  expect(metarTransitions(due, county, "keeps")).toEqual([]);
+  // The County lifted it, so the all-clear names the County.
+  expect(metarTransitions(due, county, "lifted")).toEqual([
+    { kind: "end", id, ended_at: county.expires_at, end_reason: "county_lifted" },
+  ]);
+  // New rain still extends a held event.
+  expect(metarTransitions({ ...due, totalIn: 0.1, lastRainAt: day2, dryConfirmed: false }, county, "keeps"))
+    .toEqual([{ kind: "extend", id, last_rain_at: day2, expires_at: "2026-10-17T18:00:00.000Z" }]);
+  // Every other region ends on the timer, whatever the County says.
+  const metar = active();
+  expect(metarTransitions({ ...due, region: metar.region, windowEnd: metar.expires_at }, metar, "keeps")).toEqual([
+    { kind: "end", id, ended_at: metar.expires_at, end_reason: "dry_72h" },
+  ]);
+});
+
+it("holds a County event on an unknown County signal for 24 hours past its timer, then ends it", () => {
+  const county = active({ region: "san_diego", source: "county_general", last_rain_at: null });
+  const hoursPast = (hours: number): string =>
+    new Date(Date.parse(county.expires_at) + hours * 60 * 60_000).toISOString();
+  const dryAt = (windowEnd: string) => ({ region: "san_diego", windowEnd, totalIn: 0, lastRainAt: null,
+    dryConfirmed: true, stations: ["KSAN"] });
+  expect(metarTransitions(dryAt(hoursPast(0)), county, "unknown")).toEqual([]);
+  expect(metarTransitions(dryAt(hoursPast(23.9)), county, "unknown")).toEqual([]);
+  expect(metarTransitions(dryAt(hoursPast(24)), county, "unknown")).toEqual([
+    { kind: "end", id, ended_at: hoursPast(24), end_reason: "dry_72h" },
+  ]);
+  // A current run that keeps the advisory has no such bound: the County ends it.
+  expect(metarTransitions(dryAt(hoursPast(48)), county, "keeps")).toEqual([]);
+});
+
+it("reads the County signal as keeps or lifted only from a current run", () => {
+  const now = new Date("2026-10-15T18:00:00.000Z");
+  const run = (minutesAgo: number, advisoryCount = 40) => ({
+    fetched_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(), advisory_count: advisoryCount,
+  });
+  expect(countyGeneralSignal(run(30), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(119), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(120), now)).toBe("unknown");
+  expect(countyGeneralSignal(run(-4), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(-6), now)).toBe("unknown");
+  expect(countyGeneralSignal(run(30, 30), now)).toBe("keeps");
+  expect(countyGeneralSignal(run(30, 29), now)).toBe("lifted");
+  expect(countyGeneralSignal(run(120, 29), now)).toBe("unknown");
+  expect(countyGeneralSignal({ fetched_at: "not a time", advisory_count: 40 }, now)).toBe("unknown");
+  expect(countyGeneralSignal(null, now)).toBe("unknown");
 });
 
 it("formats advisory times in California time", () => {

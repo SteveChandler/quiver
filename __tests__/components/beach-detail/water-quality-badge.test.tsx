@@ -57,6 +57,27 @@ it("names a County general advisory as rain runoff, not elevated bacteria", () =
   expect(screen.queryByRole("link", { name: /County of San Diego/ })).not.toBeInTheDocument();
 });
 
+it("names no end time for a County general advisory, before or after its 72 hour timer", () => {
+  // The County ends its own general advisory, so the 72 hour timer is not its end.
+  for (const expiresAt of ["2099-10-25T11:00:00Z", "2026-10-15T18:00:00Z"]) {
+    const { unmount } = render(<WaterQualityBadge waterQuality={{ ...sample, status: "advisory",
+      county_advisory_status: "advisory", county_advisory_kind: "general",
+      county_checked_at: "2026-10-12T18:00:00Z",
+      county_rain_advisory: { started_at: "2026-10-12T18:00:00Z", last_rain_at: null, expires_at: expiresAt },
+    }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Rain Advisory/ }));
+    expect(screen.getByText("County rain advisory · runoff after rain")).toBeInTheDocument();
+    expect(screen.queryByText(/if dry/)).not.toBeInTheDocument();
+    unmount();
+  }
+  // A gauge advisory keeps its 72 hour end.
+  render(<WaterQualityBadge waterQuality={{ ...sample, status: "advisory", status_reason: "Runoff after rain nearby.",
+    rain_runoff: { stations: ["KLGB"], started_at: "2099-10-22T12:00:00Z", last_rain_at: "2099-10-22T11:00:00Z",
+      expires_at: "2099-10-25T11:00:00Z" } }} />);
+  fireEvent.click(screen.getByRole("button", { name: /Rain runoff advisory/ }));
+  expect(screen.getByText(/Rain advisory since .* · ends Sun 4 AM if dry/)).toBeInTheDocument();
+});
+
 it("keeps an expired general-only County advisory hidden despite fresh wet rainfall", () => {
   const now = new Date("2026-10-14T20:30:43Z");
   const expired: WaterQuality = { ...sample, status: "unknown", county_general_expired: true };
