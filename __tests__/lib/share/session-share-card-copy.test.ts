@@ -36,6 +36,18 @@ describe("shareCardNote", () => {
     expect(shareCardNote(note)).toBe(note.trim());
   });
 
+  it("keeps a sentence that ends on the last character that fits", () => {
+    const first = "Small and clean at the pier this morning.";
+    // The second sentence ends exactly on character 240, and more text follows it.
+    const second = `${`${first} ${"Sets kept rolling through on the push ".repeat(6)}`
+      .slice(0, SHARE_NOTE_MAX_CHARS - 1)
+      .trimEnd()
+      .padEnd(SHARE_NOTE_MAX_CHARS - 1, "o")}.`;
+    const note = `${second} Then the wind came up and it was over by ten.`;
+    expect(second).toHaveLength(SHARE_NOTE_MAX_CHARS);
+    expect(shareCardNote(note)).toBe(second);
+  });
+
   it("gives an empty string for no note", () => {
     expect(shareCardNote(null)).toBe("");
     expect(shareCardNote("   ")).toBe("");
@@ -45,9 +57,10 @@ describe("shareCardNote", () => {
 describe("share card dates", () => {
   it("reads the date the apps send", () => {
     expect(parseShareDate("December 17, 2026")).toEqual({ year: 2026, month: 12, day: 17 });
+    expect(parseShareDate("Dec 17, 2026")).toEqual({ year: 2026, month: 12, day: 17 });
   });
 
-  it.each(["February 30, 2026", "2026-12-17", "Smarch 3, 2026", ""])(
+  it.each(["February 30, 2026", "2026-12-17", "Smarch 3, 2026", "Mayhem 5, 2026", "May 5, 0099", "Decem 17, 2026", ""])(
     "gives no day for %p",
     (value) => {
       expect(parseShareDate(value)).toBeNull();

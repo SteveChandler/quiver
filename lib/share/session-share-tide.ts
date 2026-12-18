@@ -9,7 +9,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const TIDE_READ_TIMEOUT_MS = 1500;
 
 export interface ShareTidePoint {
-  /** Hours after local midnight, 0 to 24. */
+  /** Hours after local midnight: 0 to 24, or 23 or 25 on a day with a clock change. */
   hour: number;
   heightFt: number;
 }
@@ -18,6 +18,18 @@ export interface ShareTideDay {
   points: ShareTidePoint[];
   /** Highs and lows inside the day, in order. */
   turns: Array<ShareTidePoint & { kind: "high" | "low" }>;
+  /** Length of the local day in hours (23 or 25 when the clocks change). */
+  hours: number;
+  /** Hours after midnight of local 12 AM, 6 AM, 12 PM, 6 PM and the next 12 AM. */
+  clock: [number, number, number, number, number];
+}
+
+/** The tide read took longer than the card waits; the card shows no tide and is not cached. */
+export class ShareTideTimeoutError extends Error {
+  constructor() {
+    super("Share card tide read timed out");
+    this.name = "ShareTideTimeoutError";
+  }
 }
 
 function timeZoneOffsetMs(instantMs: number, timeZone: string): number {
@@ -44,11 +56,19 @@ export function localMidnightMs(day: CalendarDay, timeZone: string): number {
   return guess - timeZoneOffsetMs(first, timeZone);
 }
 
+/** Hours after local midnight of a local clock hour; one hour off on the far side of a clock change. */
+function localClockHour(startMs: number, clockHour: number, timeZone: string): number {
+  const guess = startMs + clockHour * HOUR_MS;
+  const shift = timeZoneOffsetMs(guess, timeZone) - timeZoneOffsetMs(startMs, timeZone);
+  return (guess - shift - startMs) / HOUR_MS;
+}
+
 /** The hourly samples of one local day as hours after midnight, with the highs and lows between. */
 export function buildShareTideDay(
   samples: readonly TideSeriesSample[],
   startMs: number,
   endMs: number,
+  timeZone: string,
 ): ShareTideDay | null {
   const points = samples
     .map((sample) => ({ ms: Date.parse(sample.ts), heightFt: sample.heightFt }))
@@ -67,10 +87,21 @@ export function buildShareTideDay(
     if (here >= before && here > after) turns.push({ ...points[index], kind: "high" });
     if (here <= before && here < after) turns.push({ ...points[index], kind: "low" });
   }
-  return { points, turns };
+  const hours = (endMs - startMs) / HOUR_MS;
+  const clock: ShareTideDay["clock"] = [
+    0,
+    localClockHour(startMs, 6, timeZone),
+    localClockHour(startMs, 12, timeZone),
+    localClockHour(startMs, 18, timeZone),
+    hours,
+  ];
+  return { points, turns, hours, clock };
 }
 
-/** The tide of the beach for the local day of the session, or null when there is not enough data. */
+/**
+ * The tide of the beach for the local day of the session, or null when there is not enough data.
+ * A read slower than the card waits rejects with ShareTideTimeoutError.
+ */
 export async function loadShareTideDay(
   client: TideSeriesClient,
   beachId: string,
@@ -90,17 +121,17 @@ export async function loadShareTideDay(
     new Date(endMs + HOUR_MS).toISOString(),
   );
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), TIDE_READ_TIMEOUT_MS);
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ShareTideTimeoutError()), TIDE_READ_TIMEOUT_MS);
   });
-  let series: Awaited<typeof read> | null;
+  let series: Awaited<typeof read>;
   try {
     series = await Promise.race([read, timeout]);
   } finally {
     clearTimeout(timer);
   }
-  const samples = series?.get(beachId);
-  return samples ? buildShareTideDay(samples, startMs, endMs) : null;
+  const samples = series.get(beachId);
+  return samples ? buildShareTideDay(samples, startMs, endMs, timeZone) : null;
 }
 
 /** A smooth path through the points (Catmull-Rom as cubic Béziers), in a box of width × height. */

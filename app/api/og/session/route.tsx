@@ -1,4 +1,6 @@
 import { jpegResponse } from "@/lib/seo/og-image";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { type NextRequest, type NextResponse } from "next/server";
@@ -74,23 +76,41 @@ type ShareFont = {
   style: "normal";
 };
 
-/** Node fetch reports a failed network read as this TypeError; other TypeErrors are code faults. */
-function isFetchFailure(error: unknown): boolean {
-  return error instanceof TypeError && error.message === "fetch failed";
+/**
+ * A read that failed for a reason that can pass (network, timeout, a file missing from the
+ * bundle). The card still renders, but it is not cached, so the next request can get it whole.
+ */
+interface ReadFaults {
+  count: number;
 }
 
-async function loadFonts(assetBaseUrl: string): Promise<ShareFont[]> {
+/**
+ * Node fetch reports a failed connection as "fetch failed" and a body cut off mid-read as
+ * "terminated"; other TypeErrors are code faults.
+ */
+function isFetchFailure(error: unknown): boolean {
+  return error instanceof TypeError && (error.message === "fetch failed" || error.message === "terminated");
+}
+
+/** A file under public/, read from the function bundle (next.config.mjs traces these for this route). */
+async function readPublicFile(publicPath: string, faults: ReadFaults): Promise<Buffer | null> {
+  try {
+    return await readFile(path.join(process.cwd(), "public", publicPath));
+  } catch (error) {
+    // A file the bundle lacks is left out; a code fault still fails the card.
+    if (isProgrammingError(error)) throw error;
+    faults.count += 1;
+    return null;
+  }
+}
+
+async function loadFonts(faults: ReadFaults): Promise<ShareFont[]> {
   const loaded = await Promise.all(
     FONT_FILES.map(async (font): Promise<ShareFont | null> => {
-      try {
-        const response = await fetch(new URL(font.path, assetBaseUrl));
-        if (!response.ok) return null;
-        return { name: font.name, data: await response.arrayBuffer(), weight: font.weight, style: "normal" };
-      } catch (error) {
-        // A font that cannot be read is left out; a code fault still fails the card.
-        if (isProgrammingError(error) && !isFetchFailure(error)) throw error;
-        return null;
-      }
+      const bytes = await readPublicFile(font.path, faults);
+      if (!bytes) return null;
+      const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      return { name: font.name, data, weight: font.weight, style: "normal" };
     }),
   );
   return loaded.filter((font): font is ShareFont => font !== null);
@@ -99,25 +119,16 @@ async function loadFonts(assetBaseUrl: string): Promise<ShareFont[]> {
 const IMAGE_READ_TIMEOUT_MS = 5000;
 const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
+type CoverSize = { width: number; height: number };
+
 /**
- * Reads a picture into a data URI before rendering, so a missing or broken file drops to the
- * next picture instead of breaking the image stream. A cover size crops and re-encodes it.
+ * A picture as a data URI, so a missing or broken file drops to the next picture instead of
+ * breaking the image stream. A cover size crops and re-encodes it.
  */
-async function readImageDataUri(
-  url: string,
-  cover?: { width: number; height: number },
-): Promise<string | null> {
+async function imageDataUri(bytes: Buffer, type: string, cover?: CoverSize): Promise<string | null> {
+  if (bytes.length === 0 || bytes.length > IMAGE_MAX_BYTES) return null;
+  if (!cover) return `data:${type};base64,${bytes.toString("base64")}`;
   try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(IMAGE_READ_TIMEOUT_MS),
-      redirect: "error",
-    });
-    const type = response.headers.get("content-type") ?? "";
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (!response.ok || !type.startsWith("image/") || length > IMAGE_MAX_BYTES) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length === 0 || bytes.length > IMAGE_MAX_BYTES) return null;
-    if (!cover) return `data:${type};base64,${bytes.toString("base64")}`;
     const jpeg = await sharp(bytes, { limitInputPixels: 40_000_000 })
       .rotate()
       .resize(cover.width, cover.height, { fit: "cover" })
@@ -125,10 +136,45 @@ async function readImageDataUri(
       .toBuffer();
     return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   } catch (error) {
-    // A file that cannot be read or decoded gives no picture; a code fault still fails the card.
-    if (isProgrammingError(error) && !isFetchFailure(error)) throw error;
+    // A file that cannot be decoded gives no picture; a code fault still fails the card.
+    if (isProgrammingError(error)) throw error;
     return null;
   }
+}
+
+/** The surfer's own photo, read from storage. A missing file (404, not a picture) is no fault. */
+async function readRemoteImage(url: string, faults: ReadFaults, cover?: CoverSize): Promise<string | null> {
+  let response: Response;
+  let bytes: Buffer;
+  try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(IMAGE_READ_TIMEOUT_MS),
+      redirect: "error",
+    });
+    if (response.status >= 500) {
+      faults.count += 1;
+      return null;
+    }
+    const type = response.headers.get("content-type") ?? "";
+    const length = Number(response.headers.get("content-length") ?? 0);
+    if (!response.ok || !type.startsWith("image/") || length > IMAGE_MAX_BYTES) return null;
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    // A network failure or timeout gives no picture; a code fault still fails the card.
+    if (isProgrammingError(error) && !isFetchFailure(error)) throw error;
+    faults.count += 1;
+    return null;
+  }
+  return imageDataUri(bytes, response.headers.get("content-type") ?? "", cover);
+}
+
+function publicImageType(publicPath: string): string {
+  return publicPath.endsWith(".png") ? "image/png" : "image/jpeg";
+}
+
+async function readPublicImage(publicPath: string, faults: ReadFaults, cover?: CoverSize): Promise<string | null> {
+  const bytes = await readPublicFile(publicPath, faults);
+  return bytes ? imageDataUri(bytes, publicImageType(publicPath), cover) : null;
 }
 
 const TRUSTED_IMAGE_HOSTS = new Set(["cdn.quiversurf.app"]);
@@ -171,7 +217,14 @@ function trustedBackgroundUrl(value: string | null): string {
   return "";
 }
 
+/** The install card for a fault. Never cached, so the next request can render the session card. */
 function renderFallback(): ImageResponse {
+  const response = renderFallbackImage();
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+function renderFallbackImage(): ImageResponse {
   return new ImageResponse(
     (
       <div
@@ -273,7 +326,7 @@ function TideHero({ tide, label }: { tide: ShareTideDay; label: string }) {
   const min = Math.min(...heights);
   const max = Math.max(...heights);
   const pad = Math.max(0.3, (max - min) * 0.12);
-  const x = (hour: number): number => left + (hour / 24) * (right - left);
+  const x = (hour: number): number => left + (hour / tide.hours) * (right - left);
   const y = (heightFt: number): number =>
     bottom - ((heightFt - (min - pad)) / (max + pad - (min - pad))) * (bottom - top);
   const line = shareTidePath(tide.points, { x, y });
@@ -336,12 +389,12 @@ function TideHero({ tide, label }: { tide: ShareTideDay; label: string }) {
           {`${turn.heightFt.toFixed(1)} ft`}
         </div>
       ))}
-      {[0, 6, 12, 18, 24].map((hour) => (
+      {[0, 6, 12, 18, 24].map((hour, index) => (
         <div
           key={`hour-${hour}`}
           style={{
             position: "absolute",
-            left: x(hour) - 40,
+            left: x(tide.clock[index]) - 40,
             top: bottom + 16,
             width: 80,
             display: "flex",
@@ -589,16 +642,14 @@ async function resolveHero(params: {
   bg: string;
   shareBeach: ShareBeach | null;
   day: ReturnType<typeof parseShareDate>;
-  assetBaseUrl: string;
+  faults: ReadFaults;
 }): Promise<ShareHero> {
   const cover = { width: HERO_INNER_WIDTH, height: HERO_INNER_HEIGHT };
-  const ownPhoto = params.bg ? await readImageDataUri(params.bg, cover) : null;
+  const ownPhoto = params.bg ? await readRemoteImage(params.bg, params.faults, cover) : null;
   if (ownPhoto) return { kind: "photo", src: ownPhoto, alt: "", credit: "" };
 
   const photo = checkedSharePhoto(params.shareBeach?.id);
-  const checkedPhoto = photo
-    ? await readImageDataUri(new URL(photo.src, params.assetBaseUrl).toString(), cover)
-    : null;
+  const checkedPhoto = photo ? await readPublicImage(photo.src, params.faults, cover) : null;
   if (photo && checkedPhoto) {
     return { kind: "photo", src: checkedPhoto, alt: photo.alt, credit: sharePhotoCredit(photo) };
   }
@@ -617,8 +668,9 @@ async function resolveHero(params: {
     const monthDay = shareCardDateStamp(params.day).split(" · ")[1];
     return { kind: "tide", tide, label: `TIDE · ${monthDay}` };
   } catch (error) {
-    // A failed tide read leaves the card without a picture, never with a stand-in.
+    // A failed or slow tide read leaves the card without a picture, never with a stand-in.
     if (isProgrammingError(error)) throw error;
+    params.faults.count += 1;
     return null;
   }
 }
@@ -628,12 +680,7 @@ async function renderSessionShareCard(request: NextRequest): Promise<Response> {
   const useJpeg = searchParams.get("format") === "jpeg";
   try {
     const param = (name: string): string => searchParams.get(name) || "";
-    const requestUrl = new URL(request.url);
-    const requestHost = requestUrl.host;
-    const assetBaseUrl =
-      process.env.NODE_ENV === "production"
-        ? process.env.NEXT_PUBLIC_APP_URL || "https://quiversurf.app"
-        : `${requestUrl.protocol}//${requestUrl.host}`;
+    const requestHost = new URL(request.url).host;
     const sessionId = sessionIdFromShareUrl(
       searchParams.get("shareUrl"),
       requestHost,
@@ -679,11 +726,12 @@ async function renderSessionShareCard(request: NextRequest): Promise<Response> {
       target: "download",
       utm_content: "session_card",
     });
+    const faults: ReadFaults = { count: 0 };
     const [qrImageSrc, hero, fonts, wordmarkSrc] = await Promise.all([
       createQrCodeDataUri(qrValue),
-      resolveHero({ bg, shareBeach, day, assetBaseUrl }),
-      loadFonts(assetBaseUrl),
-      readImageDataUri(new URL(WORDMARK_PATH, assetBaseUrl).toString()),
+      resolveHero({ bg, shareBeach, day, faults }),
+      loadFonts(faults),
+      readPublicImage(WORDMARK_PATH, faults),
     ]);
 
     const response = new ImageResponse(
@@ -708,10 +756,10 @@ async function renderSessionShareCard(request: NextRequest): Promise<Response> {
 
     response.headers.set(
       "Cache-Control",
-      !lookup
-        ? URL_ONLY_CACHE
-        : lookup.status === "error"
-          ? "no-store"
+      faults.count > 0 || lookup?.status === "error"
+        ? "no-store"
+        : !lookup
+          ? URL_ONLY_CACHE
           : SESSION_CACHE,
     );
     return useJpeg ? await jpegResponse(response) : response;

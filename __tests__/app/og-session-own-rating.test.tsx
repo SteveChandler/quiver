@@ -8,6 +8,24 @@ import { NextRequest } from "next/server";
 let mockCapturedImageElement: unknown = null;
 let mockCapturedOptions: { fonts?: Array<{ name: string; weight: number }> } | null = null;
 
+// The card reads its fonts, wordmark and checked photos from public/; a test can make one fail.
+const mockMissingFiles = new Set<string>();
+const mockFileErrors = new Map<string, Error>();
+jest.mock("node:fs/promises", () => {
+  const actual = jest.requireActual("node:fs/promises");
+  return {
+    ...actual,
+    readFile: jest.fn(async (file: unknown, ...rest: unknown[]) => {
+      const name = String(file);
+      for (const [suffix, error] of mockFileErrors) if (name.endsWith(suffix)) throw error;
+      for (const suffix of mockMissingFiles) {
+        if (name.endsWith(suffix)) throw Object.assign(new Error(`ENOENT: ${name}`), { code: "ENOENT" });
+      }
+      return actual.readFile(file, ...rest);
+    }),
+  };
+});
+
 jest.mock("next/og", () => ({
   ImageResponse: jest.fn((element: unknown, options: unknown) => {
     mockCapturedImageElement = element;
@@ -81,6 +99,9 @@ const storedRow = {
   },
 };
 
+/** The right edge of the tide chart: the hero inner width (946 less two 8 px borders) less 44 px. */
+const HERO_RIGHT = 930 - 44;
+
 const OCEAN_BEACH_PIER = {
   id: "65d177de-e75a-4ad8-aa0d-48a67c0851b0",
   name: "Ocean Beach Pier",
@@ -132,7 +153,7 @@ beforeAll(async () => {
   );
 });
 
-/** The site and CDN as the card reads them: font files, and pictures unless marked missing. */
+/** Storage as the card reads the surfer's own photo: a picture, unless marked missing. */
 async function siteFetch(url: URL | string): Promise<Response> {
   const href = String(url);
   // A CDN can answer a missing file with a placeholder picture and a 404 status.
@@ -142,11 +163,16 @@ async function siteFetch(url: URL | string): Promise<Response> {
   if (/\.(jpg|png)$/.test(href)) {
     return new Response(testJpeg, { headers: { "content-type": "image/jpeg" } });
   }
-  return new Response(new Uint8Array([0, 1, 0, 0]));
+  return new Response("not found", { status: 404 });
 }
 
 function fetchedUrls(): string[] {
   return (global.fetch as jest.Mock).mock.calls.map(([url]) => String(url));
+}
+
+async function readFiles(): Promise<string[]> {
+  const { readFile } = jest.requireMock("node:fs/promises") as { readFile: jest.Mock };
+  return readFile.mock.calls.map(([file]) => String(file));
 }
 
 beforeEach(() => {
@@ -154,7 +180,9 @@ beforeEach(() => {
   mockCapturedImageElement = null;
   mockCapturedOptions = null;
   missingImages.clear();
-  // The card reads its fonts and pictures from the site; the jest.setup fetch stub has no body.
+  mockMissingFiles.clear();
+  mockFileErrors.clear();
+  // The card reads the surfer's own photo from storage; the jest.setup fetch stub has no body.
   (global.fetch as jest.Mock).mockImplementation(siteFetch);
   mockQuery.maybeSingle.mockResolvedValue({ data: null, error: null });
   mockBeachQuery.limit.mockResolvedValue({ data: [], error: null });
@@ -469,21 +497,26 @@ describe("session share card picture", () => {
     );
   });
 
-  it("leaves out a wordmark that answers with a page, not a picture", async () => {
-    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
-      String(url).endsWith("quiver-wordmark.png")
-        ? new Response("<html></html>", { headers: { "content-type": "text/html" } })
-        : siteFetch(url),
-    );
-
+  it("reads the wordmark from the bundle, not from a site", async () => {
     await render("beach=La+Fonda&stars=4");
+
+    expect(cardProps().wordmarkSrc).toMatch(/^data:image\/png;base64,/);
+    expect(await readFiles()).toContainEqual(expect.stringMatching(/public\/images\/share-cards\/quiver-wordmark\.png$/));
+    expect(fetchedUrls()).toEqual([]);
+  });
+
+  it("leaves out a wordmark the bundle lacks, and does not cache that card", async () => {
+    mockMissingFiles.add("quiver-wordmark.png");
+
+    const response = await render("beach=La+Fonda&stars=4");
 
     expect(cardProps().wordmarkSrc).toBe("");
     expect(cardProps().stars).toBe(4);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("draws the tide line when the checked photo file is missing", async () => {
-    missingImages.add("http://localhost:3000/images/share-cards/ocean-beach-pier.jpg");
+    mockMissingFiles.add("share-cards/ocean-beach-pier.jpg");
     mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
     mockTideQuery.range.mockResolvedValue({ data: tideRows(OCEAN_BEACH_PIER.id), error: null });
 
@@ -493,27 +526,58 @@ describe("session share card picture", () => {
     expect(cardMarkup()).not.toContain("Bengt Nyman");
   });
 
-  it("drops a picture the network could not fetch", async () => {
-    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
-      String(url).endsWith(".jpg") ? Promise.reject(new TypeError("fetch failed")) : siteFetch(url),
-    );
-    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+  it.each(["fetch failed", "terminated"])(
+    "uses the checked photo, and does not cache the card, when the surfer's photo read ends with %p",
+    async (message) => {
+      (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+        String(url).endsWith(".jpg") ? Promise.reject(new TypeError(message)) : siteFetch(url),
+      );
+      mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
 
-    await render("beach=Ocean+Beach+Pier&stars=3");
+      const response = await render(
+        `beach=Ocean+Beach+Pier&stars=3&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+      );
+
+      expect(cardProps().hero).toEqual(expect.objectContaining({ kind: "photo", credit: "Photo: Bengt Nyman · CC BY 3.0" }));
+      expect(cardProps().stars).toBe(3);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    },
+  );
+
+  it("does not cache a card whose own photo store answered with a server error", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response("busy", { status: 503 }));
+
+    const response = await render(
+      `beach=La+Fonda&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
 
     expect(cardProps().hero).toBeNull();
-    expect(cardProps().stars).toBe(3);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("does not hide a code fault in the picture read", async () => {
+  it("keeps the normal cache when the surfer's photo is gone for good", async () => {
+    missingImages.add("https://cdn.quiversurf.app/session.jpg");
+
+    const response = await render(
+      `beach=La+Fonda&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
+
+    expect(cardProps().hero).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe(DAY_CACHE);
+  });
+
+  it("does not hide a code fault in the picture read, and does not cache the install card", async () => {
     (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
       String(url).endsWith(".jpg") ? ({ ok: true } as unknown as Response) : siteFetch(url),
     );
     mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
 
-    await render("beach=Ocean+Beach+Pier");
+    const response = await render(
+      `beach=Ocean+Beach+Pier&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
 
     expect(cardMarkup()).toContain("Get Quiver");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("uses the checked photo of the break, with its credit, when the surfer added none", async () => {
@@ -534,7 +598,7 @@ describe("session share card picture", () => {
         }),
       }),
     );
-    expect(fetchedUrls()).toContain("http://localhost:3000/images/share-cards/ocean-beach-pier.jpg");
+    expect(await readFiles()).toContainEqual(expect.stringMatching(/public\/images\/share-cards\/ocean-beach-pier\.jpg$/));
     expect(cardMarkup()).toContain("Photo: Bengt Nyman · CC BY 3.0");
   });
 
@@ -551,14 +615,50 @@ describe("session share card picture", () => {
     expect(mockTideQuery.gte).toHaveBeenCalledWith("ts", "2026-11-07T08:00:00.000Z");
   });
 
-  it("shows no picture, and no stand-in, when the tide read fails", async () => {
+  it("keeps the tide line inside the chart on the day the clocks go back", async () => {
+    const beach = { ...OCEAN_BEACH_PIER, id: "4a0f2c1e-0000-4000-8000-00000000fd02", name: "Pipes" };
+    mockQuery.maybeSingle.mockResolvedValue({
+      data: { ...storedRow, beach_name: "Pipes", arrival_time: "2026-11-01T16:00:00Z", beach },
+      error: null,
+    });
+    // 26 hourly rows from local midnight: the day has 25 hours.
+    const start = Date.parse("2026-11-01T07:00:00Z");
+    mockTideQuery.range.mockResolvedValue({
+      data: tideRows(beach.id).map((row, index) => ({ ...row, ts: new Date(start + index * 3_600_000).toISOString() })),
+      error: null,
+    });
+
+    await render(`beach=Pipes&shareUrl=${SHARE_URL}`);
+
+    const hero = cardProps().hero as { kind: string; tide: { hours: number } };
+    expect(hero.kind).toBe("tide");
+    expect(hero.tide.hours).toBe(25);
+    const markup = cardMarkup();
+    const line = markup.match(/<path d="(M[^"]+)" fill="none"/)?.[1] ?? "";
+    const xs = [...line.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => Number(match[1]));
+    expect(xs.length).toBeGreaterThan(20);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(HERO_RIGHT + 0.5);
+  });
+
+  it("shows no picture, no stand-in, and no cache, when the tide read fails", async () => {
     mockQuery.maybeSingle.mockResolvedValue({ data: storedRow, error: null });
     mockTideQuery.range.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
 
-    await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
+    const response = await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
 
     expect(cardProps().hero).toBeNull();
     expect(cardMarkup()).not.toMatch(/share-cards\/[a-z-]+\.jpg/);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("does not cache a card whose tide read was too slow", async () => {
+    mockQuery.maybeSingle.mockResolvedValue({ data: storedRow, error: null });
+    mockTideQuery.range.mockReturnValue(new Promise(() => undefined));
+
+    const response = await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
+
+    expect(cardProps().hero).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("does not hide a code fault in the tide read as a missing tide", async () => {
@@ -609,24 +709,29 @@ describe("session share card picture", () => {
 });
 
 describe("session share card fonts", () => {
-  it("draws the card without a font file the network could not fetch", async () => {
-    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
-      String(url).includes("SpaceMono-Bold")
-        ? Promise.reject(new TypeError("fetch failed"))
-        : siteFetch(url),
-    );
+  it("reads all five fonts from the bundle and keeps the day cache", async () => {
+    const response = await render("beach=La+Fonda&stars=4");
 
-    await render("beach=La+Fonda&stars=4");
+    expect(mockCapturedOptions?.fonts).toHaveLength(5);
+    expect(response.headers.get("Cache-Control")).toBe(DAY_CACHE);
+  });
+
+  it("draws the card without a font file the bundle lacks, and does not cache it", async () => {
+    mockMissingFiles.add("SpaceMono-Bold.ttf");
+
+    const response = await render("beach=La+Fonda&stars=4");
 
     expect(cardProps().stars).toBe(4);
     expect(mockCapturedOptions?.fonts).toHaveLength(4);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("does not hide a code fault in the font read", async () => {
-    (global.fetch as jest.Mock).mockImplementation(async () => ({ ok: true }));
+    mockFileErrors.set("SpaceMono-Bold.ttf", new TypeError("path must be a string"));
 
-    await render("beach=La+Fonda&stars=4");
+    const response = await render("beach=La+Fonda&stars=4");
 
     expect(cardMarkup()).toContain("Get Quiver");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 });

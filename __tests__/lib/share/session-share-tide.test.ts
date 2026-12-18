@@ -2,6 +2,7 @@ import {
   buildShareTideDay,
   loadShareTideDay,
   localMidnightMs,
+  ShareTideTimeoutError,
   shareTidePath,
 } from "@/lib/share/session-share-tide";
 import type { TideSeriesClient, TideSeriesRow } from "@/lib/services/tide-series-loader";
@@ -62,16 +63,44 @@ describe("buildShareTideDay", () => {
       rows.map((row) => ({ ts: row.ts, heightFt: row.tide_ft as number })),
       start,
       end,
+      "America/Los_Angeles",
     );
     expect(day?.points[0].hour).toBe(0);
     expect(day?.points[day.points.length - 1].hour).toBe(24);
     expect(day?.turns.map((turn) => turn.kind)).toEqual(["high", "low", "high", "low"]);
+    expect(day?.hours).toBe(24);
+    expect(day?.clock).toEqual([0, 6, 12, 18, 24]);
+  });
+
+  it.each([
+    // Clocks go back at 2 AM: 25 hours, and 6 AM comes 7 hours after midnight.
+    ["fall back", { year: 2026, month: 11, day: 1 }, 25, [0, 7, 13, 19, 25]],
+    // Clocks go forward at 2 AM: 23 hours, and 6 AM comes 5 hours after midnight.
+    ["spring forward", { year: 2026, month: 3, day: 8 }, 23, [0, 5, 11, 17, 23]],
+  ] as const)("keeps the %s day inside its own length, with the clock hours where they fall", (_, date, hours, clock) => {
+    const dayStart = localMidnightMs(date, "America/Los_Angeles");
+    const nextDay = localMidnightMs({ ...date, day: date.day + 1 }, "America/Los_Angeles");
+    const rows = hourlyRows(new Date(dayStart).toISOString(), hours + 1);
+    const day = buildShareTideDay(
+      rows.map((row) => ({ ts: row.ts, heightFt: row.tide_ft as number })),
+      dayStart,
+      nextDay,
+      "America/Los_Angeles",
+    );
+    expect(day?.hours).toBe(hours);
+    expect(day?.points[day.points.length - 1].hour).toBe(hours);
+    expect(day?.clock).toEqual(clock);
   });
 
   it("draws nothing for a day with gaps", () => {
     const rows = hourlyRows("2026-12-17T08:00:00Z", 19);
     expect(
-      buildShareTideDay(rows.map((row) => ({ ts: row.ts, heightFt: row.tide_ft as number })), start, end),
+      buildShareTideDay(
+        rows.map((row) => ({ ts: row.ts, heightFt: row.tide_ft as number })),
+        start,
+        end,
+        "America/Los_Angeles",
+      ),
     ).toBeNull();
   });
 });
@@ -81,6 +110,13 @@ describe("loadShareTideDay", () => {
     const client = stubClient(async () => ({ data: hourlyRows("2026-12-17T08:00:00Z", 26), error: null }));
     const day = await loadShareTideDay(client, BEACH_ID, DEC_17, "America/Los_Angeles");
     expect(day?.points).toHaveLength(25);
+  });
+
+  it("rejects with a timeout when the read is slower than the card waits", async () => {
+    const client = stubClient(() => new Promise(() => undefined));
+    await expect(loadShareTideDay(client, BEACH_ID, DEC_17, "America/Los_Angeles")).rejects.toBeInstanceOf(
+      ShareTideTimeoutError,
+    );
   });
 
   it("passes a failed read to the caller", async () => {

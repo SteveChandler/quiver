@@ -62,6 +62,16 @@ const nextConfig = {
   outputFileTracingExcludes: {
     "/api/og/surf-call": ["node_modules/sharp/**", "node_modules/@img/**"],
   },
+  // The session share card reads its fonts, wordmark and checked break photos from disk, so it
+  // never depends on which host (or which build) serves public/.
+  outputFileTracingIncludes: {
+    "/api/og/session": [
+      "./public/fonts/SpaceGrotesk/*.ttf",
+      "./public/fonts/DMSans/*.ttf",
+      "./public/fonts/SpaceMono/*.ttf",
+      "./public/images/share-cards/*",
+    ],
+  },
 
   // Power pack optimizations
   poweredByHeader: false, // Remove X-Powered-By header
