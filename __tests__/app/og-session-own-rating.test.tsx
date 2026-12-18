@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 
 let mockCapturedImageElement: unknown = null;
+let mockCapturedOptions: { fonts?: Array<{ name: string; weight: number }> } | null = null;
 
 jest.mock("next/og", () => ({
-  ImageResponse: jest.fn((element: unknown) => {
+  ImageResponse: jest.fn((element: unknown, options: unknown) => {
     mockCapturedImageElement = element;
+    mockCapturedOptions = options as typeof mockCapturedOptions;
     return new Response(new Uint8Array([0]), {
       headers: { "content-type": "image/png" },
     });
@@ -23,7 +25,27 @@ const mockQuery = {
   abortSignal: jest.fn().mockReturnThis(),
   maybeSingle: jest.fn(),
 };
-const mockFrom = jest.fn(() => mockQuery);
+// A private or URL-only card finds its beach by name.
+const mockBeachQuery = {
+  select: jest.fn().mockReturnThis(),
+  eq: jest.fn().mockReturnThis(),
+  is: jest.fn().mockReturnThis(),
+  abortSignal: jest.fn().mockReturnThis(),
+  limit: jest.fn(),
+};
+const mockTideQuery = {
+  select: jest.fn().mockReturnThis(),
+  in: jest.fn().mockReturnThis(),
+  gte: jest.fn().mockReturnThis(),
+  lt: jest.fn().mockReturnThis(),
+  order: jest.fn().mockReturnThis(),
+  range: jest.fn(),
+};
+const mockFrom = jest.fn((table: string) => {
+  if (table === "beaches") return mockBeachQuery;
+  if (table === "tide_forecasts") return mockTideQuery;
+  return mockQuery;
+});
 
 jest.mock("@/lib/supabase/server", () => ({
   createPublicReadClient: jest.fn(() => ({ from: mockFrom })),
@@ -50,8 +72,36 @@ const storedRow = {
   notes: "4-5ft, Fun",
   description: null,
   board_id: null,
-  beach: { name: "La Fonda", timezone: "America/Tijuana" },
+  beach: {
+    id: "4a0f2c1e-0000-4000-8000-00000000fd01",
+    name: "La Fonda",
+    timezone: "America/Tijuana",
+    city: "La Misión",
+    state: "BC",
+  },
 };
+
+const OCEAN_BEACH_PIER = {
+  id: "65d177de-e75a-4ad8-aa0d-48a67c0851b0",
+  name: "Ocean Beach Pier",
+  timezone: "America/Los_Angeles",
+  city: "San Diego",
+  state: "CA",
+};
+
+/** 26 hourly rows from local midnight of Nov 7 2026 in Tijuana (UTC-8). */
+function tideRows(beachId: string = storedRow.beach.id): Array<Record<string, unknown>> {
+  const start = Date.parse("2026-11-07T08:00:00Z");
+  return Array.from({ length: 26 }, (_, index) => ({
+    beach_id: beachId,
+    ts: new Date(start + index * 3_600_000).toISOString(),
+    tide_ft: 2.5 + 2 * Math.sin((index / 12.4) * 2 * Math.PI),
+    tide_height_m: null,
+    source: "noaa_hilo_interpolated",
+    station_id: "9410170",
+    created_at: "2026-11-01T00:00:00Z",
+  }));
+}
 
 function cardMarkup(): string {
   if (!isValidElement(mockCapturedImageElement)) {
@@ -72,10 +122,43 @@ async function render(query: string): Promise<Response> {
   return GET(new NextRequest(`http://localhost:3000/api/og/session?${query}`));
 }
 
+let testJpeg: Uint8Array<ArrayBuffer>;
+const missingImages = new Set<string>();
+
+beforeAll(async () => {
+  const sharp = (await import("sharp")).default;
+  testJpeg = new Uint8Array(
+    await sharp({ create: { width: 8, height: 6, channels: 3, background: "#336699" } }).jpeg().toBuffer(),
+  );
+});
+
+/** The site and CDN as the card reads them: font files, and pictures unless marked missing. */
+async function siteFetch(url: URL | string): Promise<Response> {
+  const href = String(url);
+  // A CDN can answer a missing file with a placeholder picture and a 404 status.
+  if (missingImages.has(href)) {
+    return new Response(testJpeg, { status: 404, headers: { "content-type": "image/jpeg" } });
+  }
+  if (/\.(jpg|png)$/.test(href)) {
+    return new Response(testJpeg, { headers: { "content-type": "image/jpeg" } });
+  }
+  return new Response(new Uint8Array([0, 1, 0, 0]));
+}
+
+function fetchedUrls(): string[] {
+  return (global.fetch as jest.Mock).mock.calls.map(([url]) => String(url));
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCapturedImageElement = null;
+  mockCapturedOptions = null;
+  missingImages.clear();
+  // The card reads its fonts and pictures from the site; the jest.setup fetch stub has no body.
+  (global.fetch as jest.Mock).mockImplementation(siteFetch);
   mockQuery.maybeSingle.mockResolvedValue({ data: null, error: null });
+  mockBeachQuery.limit.mockResolvedValue({ data: [], error: null });
+  mockTideQuery.range.mockResolvedValue({ data: [], error: null });
 });
 
 describe("session share card shows only the surfer's own rating", () => {
@@ -97,12 +180,11 @@ describe("session share card shows only the surfer's own rating", () => {
     expect(cardMarkup()).not.toContain("Waist-Chest");
   });
 
-  it("names the rating from the star number only, never from the URL text", async () => {
+  it("shows the rating as stars from the star number only, never the URL text", async () => {
     await render("beach=Del+Mar&rating=Fair&stars=4&size=3.5");
 
-    const markup = cardMarkup();
-    expect(markup).toContain("Great session");
-    expect(markup).not.toContain("Fair");
+    expect(cardProps().stars).toBe(4);
+    expect(cardMarkup()).not.toContain("Fair");
   });
 
   it("shows no stand-in beach and no doubled word when the beach is missing", async () => {
@@ -265,7 +347,7 @@ describe("session share card for a stored session", () => {
       `beach=La+Fonda&stars=4&shareUrl=${encodeURIComponent(`https://evil.example/sessions/${SESSION_ID}`)}`,
     );
 
-    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockFrom).not.toHaveBeenCalledWith("sessions");
     expect(cardProps().stars).toBe(4);
     expect(response.headers.get("Cache-Control")).toBe(DAY_CACHE);
   });
@@ -281,67 +363,259 @@ describe("session share card for a stored session", () => {
       `beach=La+Fonda&stars=4&shareUrl=${encodeURIComponent("https://www.quiversurf.app/sessions/not-a-uuid")}`,
     );
 
-    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockFrom).not.toHaveBeenCalledWith("sessions");
     expect(cardProps().stars).toBe(4);
   });
 });
 
-describe("session share card footer address", () => {
-  const footerFor = async (shareUrl: string): Promise<unknown> => {
+describe("session share card footer", () => {
+  it("prints the site address and never footer text from the URL", async () => {
     await render(
-      `beach=La+Fonda&stars=4&shareUrl=${encodeURIComponent(shareUrl)}`,
+      `beach=La+Fonda&stars=4&footer=${encodeURIComponent("Open this session at evil.example")}&shareUrl=${encodeURIComponent("https://evil.example/sessions/abc")}`,
     );
-    return cardProps().footer;
-  };
 
-  it("prints the address of a Quiver share URL", async () => {
-    expect(await footerFor("https://www.quiversurf.app/sessions/abc")).toBe(
-      "Open this session at quiversurf.app/sessions/abc",
-    );
-  });
-
-  it.each([
-    ["a foreign host", "https://evil.example/sessions/abc"],
-    [
-      "a look-alike host with the Quiver name first",
-      "https://quiversurf.app.evil.example/sessions/abc",
-    ],
-    [
-      "a look-alike host that ends in the Quiver name",
-      "https://evilquiversurf.app/sessions/abc",
-    ],
-    ["a malformed URL", "not a url"],
-  ])("prints no address for %s", async (_label, shareUrl) => {
-    const footer = await footerFor(shareUrl);
-
-    expect(footer).toBe("");
     const markup = cardMarkup();
-    expect(markup).toContain("Open this session on Quiver");
-    expect(markup).not.toMatch(/evil|not a url/);
-  });
-});
-
-describe("session share card footer text with no share URL", () => {
-  it("prints the app's known footer text", async () => {
-    await render("beach=La+Fonda&stars=4&footer=Logged+on+Quiver");
-    expect(cardProps().footer).toBe("Logged on Quiver");
+    expect(markup).toContain("quiversurf.app");
+    expect(markup).not.toMatch(/evil/);
   });
 
-  it("prints the default line, never unknown footer text", async () => {
-    await render(`beach=La+Fonda&stars=4&footer=${encodeURIComponent("Open this session at evil.example")}`);
-    expect(cardProps().footer).toBe("Free surf forecasts and session tracking by Quiver");
-    expect(cardMarkup()).not.toMatch(/evil\.example/);
-  });
-});
+  it("keeps the two t letters of a note apart, so no gap opens after the word", async () => {
+    await render("beach=La+Fonda&tagline=Would+have+been+better+on+a+mid");
 
-describe("session share card subtitle line", () => {
-  it("prints no subtitle line for a card with no beach and no size", async () => {
-    await render("stars=5");
-    expect(cardMarkup()).not.toMatch(/epic rating/i);
+    expect(cardMarkup()).toContain("bet\u200Cter on a mid");
   });
 
-  it("keeps the subtitle when the card has a beach", async () => {
+  it("prints no rating word, only stars", async () => {
     await render("beach=La+Fonda&stars=5");
-    expect(cardMarkup()).toContain("La Fonda session — epic rating");
+
+    expect(cardMarkup()).not.toMatch(/epic|great|session —/i);
+  });
+});
+
+describe("session share card picture", () => {
+  it("uses the surfer's own photo first", async () => {
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render(
+      `beach=Ocean+Beach+Pier&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
+
+    expect(cardProps().hero).toEqual({
+      kind: "photo",
+      src: expect.stringMatching(/^data:image\/jpeg;base64,/),
+      alt: "",
+      credit: "",
+    });
+    expect(fetchedUrls()).toContain("https://cdn.quiversurf.app/session.jpg");
+  });
+
+  it("uses a session photo stored through the app's custom Supabase domain", async () => {
+    const photo =
+      "https://auth.quiversurf.app/storage/v1/object/public/session-media/session-1/user-1/01.jpg";
+
+    await render(`beach=La+Fonda&bg=${encodeURIComponent(photo)}`);
+
+    expect(cardProps().hero).toEqual(expect.objectContaining({ kind: "photo", credit: "" }));
+    expect(fetchedUrls()).toContain(photo);
+  });
+
+  it("does not use a file from another bucket on the custom Supabase domain", async () => {
+    const photo = "https://auth.quiversurf.app/storage/v1/object/public/beach-photos/la-fonda.jpg";
+
+    await render(`beach=La+Fonda&bg=${encodeURIComponent(photo)}`);
+
+    expect(cardProps().hero).toBeNull();
+    expect(fetchedUrls()).not.toContain(photo);
+  });
+
+  it("uses the checked photo when the surfer's own photo is missing", async () => {
+    missingImages.add("https://cdn.quiversurf.app/session.jpg");
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render(
+      `beach=Ocean+Beach+Pier&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
+
+    expect(cardProps().hero).toEqual(
+      expect.objectContaining({ kind: "photo", credit: "Photo: Bengt Nyman · CC BY 3.0" }),
+    );
+  });
+
+  it("skips a photo address that answers with a page, not a picture", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+      String(url) === "https://cdn.quiversurf.app/session.jpg"
+        ? new Response("<html></html>", { headers: { "content-type": "text/html" } })
+        : siteFetch(url),
+    );
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render(
+      `beach=Ocean+Beach+Pier&bg=${encodeURIComponent("https://cdn.quiversurf.app/session.jpg")}`,
+    );
+
+    expect(cardProps().hero).toEqual(
+      expect.objectContaining({ kind: "photo", credit: "Photo: Bengt Nyman · CC BY 3.0" }),
+    );
+  });
+
+  it("leaves out a wordmark that answers with a page, not a picture", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+      String(url).endsWith("quiver-wordmark.png")
+        ? new Response("<html></html>", { headers: { "content-type": "text/html" } })
+        : siteFetch(url),
+    );
+
+    await render("beach=La+Fonda&stars=4");
+
+    expect(cardProps().wordmarkSrc).toBe("");
+    expect(cardProps().stars).toBe(4);
+  });
+
+  it("draws the tide line when the checked photo file is missing", async () => {
+    missingImages.add("http://localhost:3000/images/share-cards/ocean-beach-pier.jpg");
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+    mockTideQuery.range.mockResolvedValue({ data: tideRows(OCEAN_BEACH_PIER.id), error: null });
+
+    await render("beach=Ocean+Beach+Pier&date=November+7%2C+2026");
+
+    expect((cardProps().hero as { kind: string }).kind).toBe("tide");
+    expect(cardMarkup()).not.toContain("Bengt Nyman");
+  });
+
+  it("drops a picture the network could not fetch", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+      String(url).endsWith(".jpg") ? Promise.reject(new TypeError("fetch failed")) : siteFetch(url),
+    );
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render("beach=Ocean+Beach+Pier&stars=3");
+
+    expect(cardProps().hero).toBeNull();
+    expect(cardProps().stars).toBe(3);
+  });
+
+  it("does not hide a code fault in the picture read", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+      String(url).endsWith(".jpg") ? ({ ok: true } as unknown as Response) : siteFetch(url),
+    );
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render("beach=Ocean+Beach+Pier");
+
+    expect(cardMarkup()).toContain("Get Quiver");
+  });
+
+  it("uses the checked photo of the break, with its credit, when the surfer added none", async () => {
+    mockQuery.maybeSingle.mockResolvedValue({
+      data: { ...storedRow, beach_name: "Ocean Beach Pier", beach: OCEAN_BEACH_PIER },
+      error: null,
+    });
+
+    await render(`beach=Ocean+Beach+Pier&shareUrl=${SHARE_URL}`);
+
+    expect(cardProps()).toEqual(
+      expect.objectContaining({
+        place: "San Diego, CA",
+        hero: expect.objectContaining({
+          kind: "photo",
+          src: expect.stringMatching(/^data:image\/jpeg;base64,/),
+          credit: "Photo: Bengt Nyman · CC BY 3.0",
+        }),
+      }),
+    );
+    expect(fetchedUrls()).toContain("http://localhost:3000/images/share-cards/ocean-beach-pier.jpg");
+    expect(cardMarkup()).toContain("Photo: Bengt Nyman · CC BY 3.0");
+  });
+
+  it("draws the tide of the session day for a break with no checked photo", async () => {
+    mockQuery.maybeSingle.mockResolvedValue({ data: storedRow, error: null });
+    mockTideQuery.range.mockResolvedValue({ data: tideRows(), error: null });
+
+    await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
+
+    const hero = cardProps().hero as { kind: string; label: string; tide: { points: unknown[] } };
+    expect(hero.kind).toBe("tide");
+    expect(hero.label).toBe("TIDE · NOV 7");
+    expect(hero.tide.points).toHaveLength(25);
+    expect(mockTideQuery.gte).toHaveBeenCalledWith("ts", "2026-11-07T08:00:00.000Z");
+  });
+
+  it("shows no picture, and no stand-in, when the tide read fails", async () => {
+    mockQuery.maybeSingle.mockResolvedValue({ data: storedRow, error: null });
+    mockTideQuery.range.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
+
+    expect(cardProps().hero).toBeNull();
+    expect(cardMarkup()).not.toMatch(/share-cards\/[a-z-]+\.jpg/);
+  });
+
+  it("does not hide a code fault in the tide read as a missing tide", async () => {
+    mockQuery.maybeSingle.mockResolvedValue({ data: storedRow, error: null });
+    mockTideQuery.range.mockRejectedValue(new TypeError("rows.map is not a function"));
+
+    await render(`beach=La+Fonda&shareUrl=${SHARE_URL}`);
+
+    // The fault reaches the route's last guard, which draws the install card instead.
+    expect(cardMarkup()).toContain("Get Quiver");
+  });
+
+  it("finds the beach of a private session by its name only when one public beach has it", async () => {
+    mockBeachQuery.limit.mockResolvedValue({ data: [OCEAN_BEACH_PIER], error: null });
+
+    await render("beach=Ocean+Beach+Pier&date=December+17%2C+2026");
+
+    expect(mockBeachQuery.eq).toHaveBeenCalledWith("name", "Ocean Beach Pier");
+    expect(mockBeachQuery.eq).toHaveBeenCalledWith("is_private", false);
+    expect(mockBeachQuery.is).toHaveBeenCalledWith("deleted_at", null);
+    expect(cardProps()).toEqual(
+      expect.objectContaining({
+        place: "San Diego, CA",
+        dateStamp: "THU · DEC 17 · 2026",
+        hero: expect.objectContaining({ kind: "photo" }),
+      }),
+    );
+  });
+
+  it("shows no beach picture when two beaches share the name", async () => {
+    mockBeachQuery.limit.mockResolvedValue({
+      data: [OCEAN_BEACH_PIER, { ...OCEAN_BEACH_PIER, id: "11111111-1111-4111-8111-111111111111" }],
+      error: null,
+    });
+
+    await render("beach=Ocean+Beach+Pier&date=December+17%2C+2026");
+
+    expect(cardProps()).toEqual(expect.objectContaining({ place: "", hero: null }));
+  });
+
+  it("does not hide a code fault in the beach lookup", async () => {
+    mockBeachQuery.limit.mockRejectedValue(new TypeError("cannot read properties of undefined"));
+
+    await render("beach=Ocean+Beach+Pier");
+
+    expect(cardMarkup()).toContain("Get Quiver");
+  });
+});
+
+describe("session share card fonts", () => {
+  it("draws the card without a font file the network could not fetch", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: URL) =>
+      String(url).includes("SpaceMono-Bold")
+        ? Promise.reject(new TypeError("fetch failed"))
+        : siteFetch(url),
+    );
+
+    await render("beach=La+Fonda&stars=4");
+
+    expect(cardProps().stars).toBe(4);
+    expect(mockCapturedOptions?.fonts).toHaveLength(4);
+  });
+
+  it("does not hide a code fault in the font read", async () => {
+    (global.fetch as jest.Mock).mockImplementation(async () => ({ ok: true }));
+
+    await render("beach=La+Fonda&stars=4");
+
+    expect(cardMarkup()).toContain("Get Quiver");
   });
 });
