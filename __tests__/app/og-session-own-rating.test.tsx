@@ -419,6 +419,17 @@ describe("session share card picture", () => {
     expect(fetchedUrls()).toContain(photo);
   });
 
+  it("finds a beach with a long name by its whole name, and prints it whole", async () => {
+    const padre = { ...OCEAN_BEACH_PIER, id: "padre-1", name: "Padre Island National Seashore – South Beach", city: "Corpus Christi", state: "TX" };
+    mockBeachQuery.limit.mockResolvedValue({ data: [padre], error: null });
+
+    await render(`beach=${encodeURIComponent(padre.name)}&stars=4`);
+
+    expect(mockBeachQuery.eq).toHaveBeenCalledWith("name", padre.name);
+    expect(cardProps().place).toBe("Corpus Christi, TX");
+    expect(cardMarkup()).toContain("Padre Island National Seashore – South Beach");
+  });
+
   it("does not use a file from another bucket on the custom Supabase domain", async () => {
     const photo = "https://auth.quiversurf.app/storage/v1/object/public/beach-photos/la-fonda.jpg";
 

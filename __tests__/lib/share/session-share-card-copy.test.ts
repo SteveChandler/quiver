@@ -1,6 +1,7 @@
 import {
   SHARE_NOTE_MAX_CHARS,
   breakTtLigature,
+  shareCardBeachName,
   localDayOf,
   parseShareDate,
   shareCardDateStamp,
@@ -18,16 +19,21 @@ describe("shareCardNote", () => {
 
   it("ends a long note at its last full sentence", () => {
     const note =
-      "Glassy and head high on the sets for the first hour. Then the wind came up from the west and it fell apart fast, so we paddled in and got tacos.";
+      "Glassy and head high on the sets for the first hour. Then the wind came up from the west and it fell apart fast, so we paddled in, sat on the wall for a while watching the last few closeouts roll through, and then walked up the hill for tacos.";
     expect(note.length).toBeGreaterThan(SHARE_NOTE_MAX_CHARS);
     expect(shareCardNote(note)).toBe("Glassy and head high on the sets for the first hour.");
   });
 
   it("ends a long note with no sentence end at a word, never mid-word", () => {
-    const note = `${"wave ".repeat(40)}end`;
+    const note = `${"wave ".repeat(60)}end`;
     const cut = shareCardNote(note);
     expect(cut.length).toBeLessThanOrEqual(SHARE_NOTE_MAX_CHARS);
     expect(cut.endsWith("wave…")).toBe(true);
+  });
+
+  it("keeps a 236-character note whole, the longest logged before the card", () => {
+    const note = `${"Long lines all morning and nobody out. ".repeat(6)}Sick.`.slice(0, 236);
+    expect(shareCardNote(note)).toBe(note.trim());
   });
 
   it("gives an empty string for no note", () => {
@@ -99,5 +105,19 @@ describe("breakTtLigature", () => {
     expect(breakTtLigature("Would have been better on a mid")).toBe("Would have been bet\u200Cter on a mid");
     expect(breakTtLigature("Pottstown attttack")).toBe("Pot\u200Ctstown at\u200Ct\u200Ct\u200Ctack");
     expect(breakTtLigature("Sunset Cliffs TT")).toBe("Sunset Cliffs TT");
+  });
+});
+
+describe("shareCardBeachName", () => {
+  it("keeps the longest real beach name whole", () => {
+    expect(shareCardBeachName("Padre Island National Seashore – South Beach")).toBe(
+      "Padre Island National Seashore – South Beach",
+    );
+  });
+
+  it("cuts a name longer than any real one at a word", () => {
+    const cut = shareCardBeachName(`${"Long Name ".repeat(8)}End`);
+    expect(cut.endsWith("Name…") || cut.endsWith("Long…")).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(60);
   });
 });

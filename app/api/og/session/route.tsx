@@ -11,6 +11,7 @@ import {
   shareCardDateStamp,
   shareCardFacts,
   shareCardNote,
+  shareCardBeachName,
   breakTtLigature,
   shareCardWaveSize,
 } from "@/lib/share/session-share-card-copy";
@@ -375,8 +376,10 @@ function SessionShareCard({
 }: SessionShareCardProps) {
   const waveSize = shareCardWaveSize(size);
   const facts = shareCardFacts({ windLabel, windSpeed, board });
-  const titleSize = beach.length > 20 ? 76 : 91;
-  const noteSize = tagline.length > 100 ? 38 : 43;
+  const titleSize = hero
+    ? beach.length > 34 ? 60 : beach.length > 20 ? 76 : 91
+    : beach.length > 20 ? 88 : 120;
+  const noteSize = tagline.length > 180 ? 34 : tagline.length > 100 ? 38 : 43;
 
   return (
     <div
@@ -471,7 +474,7 @@ function SessionShareCard({
               display: "flex",
               fontFamily: "SpaceGrotesk",
               fontWeight: 700,
-              fontSize: hero ? titleSize : 120,
+              fontSize: titleSize,
               lineHeight: 1.02,
               letterSpacing: -1.3,
             }}
@@ -645,7 +648,7 @@ async function renderSessionShareCard(request: NextRequest): Promise<Response> {
       : lookup?.status === "error"
         ? null
         : sessionRatingStars(searchParams.get("stars"));
-    const beach = truncate(stored?.beach || param("beach"), 38);
+    const beach = shareCardBeachName(stored?.beach || param("beach"));
     const size = truncate(stored ? stored.waveHeight : param("size"), 24);
     const board = truncate(
       stored && !stored.hasBoard ? "" : param("board"),

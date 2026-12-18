@@ -1,7 +1,8 @@
 import { formatShareWaveSize } from "@/lib/share/session-share-card-details";
 
 /** The longest note the card prints. A longer note is cut at the last sentence or word that fits. */
-export const SHARE_NOTE_MAX_CHARS = 140;
+/** Room for every logged note up to Dec 2026 (the longest was 236 characters). */
+export const SHARE_NOTE_MAX_CHARS = 240;
 
 const MONTHS = [
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -31,6 +32,18 @@ export function shareCardNote(value: string | null | undefined): string {
 }
 
 /** "3.5 ft" → { value: "3.5", unit: "ft" }; a range keeps an en dash. Feet only, as the apps log it. */
+/** The longest beach name the card prints whole; the longest public name in Dec 2026 had 44 characters. */
+const SHARE_BEACH_MAX_CHARS = 60;
+
+/** The beach name, whole. Only a name longer than any real one is cut, and then at a word. */
+export function shareCardBeachName(value: string | null | undefined): string {
+  const name = (value ?? "").replace(/\s+/g, " ").trim();
+  if (name.length <= SHARE_BEACH_MAX_CHARS) return name;
+  const wordEnd = name.lastIndexOf(" ", SHARE_BEACH_MAX_CHARS - 1);
+  const cut = wordEnd > 0 ? name.slice(0, wordEnd) : name.slice(0, SHARE_BEACH_MAX_CHARS - 1);
+  return `${cut.replace(/[\s,;:.\u2013\u2014-]+$/, "")}…`;
+}
+
 /**
  * Space Grotesk joins "tt" into one glyph, and the card renderer measures that glyph too wide,
  * which leaves a gap after words like "better". A zero-width non-joiner keeps the two letters apart.
