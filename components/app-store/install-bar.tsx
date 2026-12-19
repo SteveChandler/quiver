@@ -27,6 +27,11 @@ import {
   type InstallBarSurface,
   isInstallAskInView,
 } from "@/lib/app-store/install-bar";
+import {
+  buildBeachAppLandingPath,
+  createBeachAppLandingLink,
+  type BeachAppHandoffTarget,
+} from "@/lib/app-store/beach-app-handoff";
 import { buildAppHandoffUrl } from "@/lib/constants/app-handoff";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +43,22 @@ interface InstallBarProps {
   source: string;
   pathname: string;
   onDismiss: () => void;
+  /**
+   * From `getBeachHandoffRef` on a page about one beach. The tap then opens that
+   * beach's landing (Open in Quiver or the App Store); otherwise the bar keeps
+   * the generic App Store handoff.
+   */
+  beachRef?: string | null;
+}
+
+/** Only the bar surfaces about one spot may hand off to a beach. */
+function beachHandoffFor(
+  surface: InstallBarSurface,
+  beachRef: string | null,
+): BeachAppHandoffTarget | null {
+  if (!beachRef) return null;
+  if (surface !== "beach_detail" && surface !== "beach_tides") return null;
+  return { ref: beachRef, entrySurface: surface };
 }
 
 /**
@@ -56,6 +77,7 @@ export function InstallBar({
   source,
   pathname,
   onDismiss,
+  beachRef = null,
 }: InstallBarProps): ReactElement {
   const auth = useOptionalAuth();
   // A signed-in hero can show a personal value; B's number is the public one.
@@ -74,14 +96,25 @@ export function InstallBar({
       }),
     [surface, placeName, isAnonymous, tomorrowHeight],
   );
+  const beachHandoff = useMemo(
+    () => beachHandoffFor(surface, beachRef),
+    [beachRef, surface],
+  );
   const href = useMemo(
     () =>
+      (beachHandoff
+        ? buildBeachAppLandingPath(beachHandoff.ref, {
+            source,
+            surface: beachHandoff.entrySurface,
+            placement: INSTALL_BAR_PLACEMENT,
+          })
+        : null) ??
       buildAppHandoffUrl({
         source,
         surface,
         placement: INSTALL_BAR_PLACEMENT,
       }),
-    [source, surface],
+    [beachHandoff, source, surface],
   );
 
   useEffect(() => {
@@ -130,11 +163,18 @@ export function InstallBar({
 
   const handleClick = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
-      const handoff = createClientAppHandoffLink({
-        source,
-        surface,
-        placement: INSTALL_BAR_PLACEMENT,
-      });
+      const handoff =
+        (beachHandoff
+          ? createBeachAppLandingLink(beachHandoff, {
+              source,
+              placement: INSTALL_BAR_PLACEMENT,
+            })
+          : null) ??
+        createClientAppHandoffLink({
+          source,
+          surface,
+          placement: INSTALL_BAR_PLACEMENT,
+        });
       event.currentTarget.href = handoff.url;
       trackInstallBarClick({
         surface,
@@ -146,7 +186,7 @@ export function InstallBar({
         variant: copy.variant,
       });
     },
-    [copy.cta, copy.variant, pathname, source, surface],
+    [beachHandoff, copy.cta, copy.variant, pathname, source, surface],
   );
 
   const handleDismiss = useCallback(() => {

@@ -18,6 +18,8 @@ import {
 
 interface BeachSubPageCtaSwitchProps {
   beachName: string;
+  /** From `getBeachHandoffRef`; null keeps the generic install path. */
+  beachRef?: string | null;
   /** Optional wrapped content; the sub-page below-fold sections were removed. */
   children?: ReactNode;
   installCtaEnabled: boolean;
@@ -32,6 +34,7 @@ interface BeachSubPageCtaSwitchProps {
 
 export function BeachSubPageCtaSwitch({
   beachName,
+  beachRef = null,
   children,
   installCtaEnabled,
   placement,
@@ -86,6 +89,7 @@ export function BeachSubPageCtaSwitch({
             placement={placement}
             beachName={beachName}
             proof={proof}
+            beachHandoff={beachRef ? { ref: beachRef, entrySurface: "beach_subpage" } : null}
           />
         </div>
       ) : null}
@@ -100,7 +104,7 @@ export function BeachSubPageCtaSwitch({
             supportingText: stickySupportingText,
             searchReferralCta,
           }}
-          bar={{ placeName: beachName, source }}
+          bar={{ placeName: beachName, source, beachRef }}
         />
       )}
     </>

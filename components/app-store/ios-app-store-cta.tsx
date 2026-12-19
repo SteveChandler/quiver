@@ -16,6 +16,11 @@ import {
   IOS_APP_STORE_CTA,
 } from "@/lib/constants/app-store";
 import { createClientAppHandoffLink } from "@/lib/analytics/app-handoff-link";
+import {
+  buildBeachAppLandingPath,
+  createBeachAppLandingLink,
+  type BeachAppHandoffTarget,
+} from "@/lib/app-store/beach-app-handoff";
 import { buildAppHandoffUrl } from "@/lib/constants/app-handoff";
 
 interface IosAppStoreCtaProps {
@@ -24,6 +29,11 @@ interface IosAppStoreCtaProps {
   placement: string;
   className?: string;
   children?: ReactNode;
+  /**
+   * Set only by an ask about one beach. The tap opens that beach's landing,
+   * which then offers Open in Quiver or the App Store.
+   */
+  beachHandoff?: BeachAppHandoffTarget | null;
 }
 
 export function IosAppStoreCta({
@@ -32,14 +42,24 @@ export function IosAppStoreCta({
   placement,
   className,
   children,
+  beachHandoff = null,
 }: IosAppStoreCtaProps): ReactElement {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const hasTrackedView = useRef(false);
-  const iosAppHandoffUrl = buildAppHandoffUrl({
-    source,
-    surface,
-    placement,
-  });
+  const beachLandingPath = beachHandoff
+    ? buildBeachAppLandingPath(beachHandoff.ref, {
+        source,
+        surface: beachHandoff.entrySurface,
+        placement,
+      })
+    : null;
+  const iosAppHandoffUrl =
+    beachLandingPath ??
+    buildAppHandoffUrl({
+      source,
+      surface,
+      placement,
+    });
 
   useEffect(() => {
     const link = linkRef.current;
@@ -82,11 +102,15 @@ export function IosAppStoreCta({
       href={iosAppHandoffUrl}
       className={className}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        const handoff = createClientAppHandoffLink({
-          source,
-          surface,
-          placement,
-        });
+        const handoff =
+          (beachLandingPath && beachHandoff
+            ? createBeachAppLandingLink(beachHandoff, { source, placement })
+            : null) ??
+          createClientAppHandoffLink({
+            source,
+            surface,
+            placement,
+          });
         event.currentTarget.href = handoff.url;
         trackIosAppCtaClick({
           source,

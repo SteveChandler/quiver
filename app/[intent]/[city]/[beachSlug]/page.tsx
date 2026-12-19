@@ -17,6 +17,7 @@ import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { BeachDetailInstallCta } from "@/components/app-store/beach-detail-install-cta";
 import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
+import { getBeachHandoffRef } from "@/lib/app-store/beach-app-handoff";
 import { CamInstallSheetMount } from "@/components/app-store/cam-install-sheet-mount";
 import { selectSpotAskTomorrowHeight } from "@/lib/app-store/spot-ask-tomorrow-height";
 
@@ -153,6 +154,15 @@ export default async function GenericBeachDetailPage(props: PageProps) {
   });
 
   if (!beach) notFound();
+
+  // The slug opens this beach only when no other public beach shares it;
+  // otherwise every install ask hands off by id.
+  const handoffBeachRef = getBeachHandoffRef({
+    slug: beach.slug,
+    id: beach.id,
+    slugIsUnique:
+      candidates.filter((candidate) => candidate.slug === beach.slug).length === 1,
+  });
 
   // Validate the canonical location before starting beach-specific data work.
   const expectedStateSlug = stateToSlug(beach.state);
@@ -383,6 +393,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 surface="beach_detail"
                 placement="after_public_hourly_forecast"
                 target={`beach:${beachSlug}`}
+                beachRef={handoffBeachRef}
                 eyebrow={`Next window · ${beach.name}`}
                 title={`Watch the next good window at ${beach.name}.`}
                 description="The forecast is here. Quiver keeps this break on your phone so the next surfable window is easier to catch."
@@ -398,6 +409,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 pathname={`/${stateParam}/${city}/${beachSlug}`}
                 source={`beach-detail-${beachSlug}`}
                 beachName={beach.name}
+                beachRef={handoffBeachRef}
                 proof={
                   forecastContext?.waveHeightRangeLabel ??
                   forecastContext?.waveHeight
@@ -442,6 +454,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
           placeName: beach.name,
           tomorrowHeight: askTomorrowHeight,
           source: `beach-detail-${beachSlug}`,
+          beachRef: handoffBeachRef,
         }}
       />
 
@@ -451,6 +464,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
           tomorrowHeight={askTomorrowHeight}
           source={`beach-detail-${beachSlug}`}
           target={`beach:${beachSlug}`}
+          beachRef={handoffBeachRef}
         />
       ) : null}
     </div>

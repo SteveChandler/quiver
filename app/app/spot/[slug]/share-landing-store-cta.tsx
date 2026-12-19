@@ -31,6 +31,18 @@ interface ShareLandingStoreCtaProps {
   shareId: string | null;
   /** False for exact-call retries from our own handoff, which stay on the web campaign. */
   isShareLink: boolean;
+  /**
+   * Set when a Quiver beach page sent the visitor here. The tap then stays on
+   * the web campaign under that page's source, not the share campaign.
+   */
+  webEntry?: {
+    source: string;
+    beachSlug: string;
+    /** Minted by the page tap that opened the landing; reused so it joins the redirect. */
+    handoffId?: string | null;
+  } | null;
+  /** Visible text, which is also the tracked cta_text. */
+  label?: string;
   className?: string;
   children?: ReactNode;
 }
@@ -45,7 +57,16 @@ type ShareLandingTrackingFields = HandoffParams & {
 function buildTrackingFields(
   isShareLink: boolean,
   shareId: string | null,
+  webEntry: ShareLandingStoreCtaProps["webEntry"],
 ): ShareLandingTrackingFields {
+  if (webEntry) {
+    return {
+      source: webEntry.source,
+      surface: SHARE_LANDING_SURFACE,
+      placement: SHARE_LANDING_PLACEMENT,
+      target: `beach:${webEntry.beachSlug}`,
+    };
+  }
   if (!isShareLink) {
     return {
       source: EXACT_CALL_RETRY_SOURCE,
@@ -72,12 +93,14 @@ function buildTrackingFields(
 export function ShareLandingStoreCta({
   shareId,
   isShareLink,
+  webEntry = null,
+  label = IOS_APP_STORE_CTA,
   className,
   children,
 }: ShareLandingStoreCtaProps): ReactElement {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const hasTrackedView = useRef(false);
-  const trackingFields = buildTrackingFields(isShareLink, shareId);
+  const trackingFields = buildTrackingFields(isShareLink, shareId, webEntry);
   const { share_id: _shareId, ...handoffParams } = trackingFields;
   const handoffUrl = buildAppHandoffUrl(handoffParams);
 
@@ -117,17 +140,23 @@ export function ShareLandingStoreCta({
       href={handoffUrl}
       className={className}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        const handoff = createClientAppHandoffLink(handoffParams);
+        const carriedHandoffId = webEntry?.handoffId ?? null;
+        const handoff = carriedHandoffId
+          ? {
+              handoffId: carriedHandoffId,
+              url: buildAppHandoffUrl({ ...handoffParams, handoff_id: carriedHandoffId }),
+            }
+          : createClientAppHandoffLink(handoffParams);
         event.currentTarget.href = handoff.url;
         trackIosAppCtaClick({
           ...trackingFields,
-          cta_text: IOS_APP_STORE_CTA,
+          cta_text: label,
           destination_url: handoff.url,
           handoff_id: handoff.handoffId,
         });
       }}
     >
-      {children ?? IOS_APP_STORE_CTA}
+      {children ?? label}
     </a>
   );
 }

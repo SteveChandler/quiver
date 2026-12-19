@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactElement } from "react";
 
 import { NativeAppFunnelCta } from "@/components/app-store/native-app-funnel-cta";
 import { useInstallAskClaim } from "@/hooks/use-install-ask-claim";
+import type { BeachAppHandoffTarget } from "@/lib/app-store/beach-app-handoff";
 import {
   getFirstTouchPlatform,
   type FirstTouchPlatform,
@@ -22,6 +23,8 @@ interface InstallAppCtaSectionProps {
    * more than a list of claims. Omit rather than invent one.
    */
   proof?: { value: string; label: string };
+  /** The one beach this section is about; iOS taps open its landing. */
+  beachHandoff?: BeachAppHandoffTarget | null;
 }
 
 const VALUE_CHIPS = ["Dawn patrol", "Session log", "Alerts"];
@@ -42,6 +45,7 @@ export function InstallAppCtaSection({
   placement,
   beachName,
   proof,
+  beachHandoff = null,
 }: InstallAppCtaSectionProps): ReactElement | null {
   const [detectedPlatform, setDetectedPlatform] =
     useState<FirstTouchPlatform | null>(null);
@@ -99,6 +103,7 @@ export function InstallAppCtaSection({
         source={source}
         surface={surface}
         placement={placement}
+        beachHandoff={beachHandoff}
         className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#F78E42] px-6 py-3 font-sans text-sm font-bold text-[#11100D] shadow-[2px_3px_0_rgba(17,16,13,0.22)] transition hover:bg-[#FDB84B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11100D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4EBD8]"
       />
     </section>
