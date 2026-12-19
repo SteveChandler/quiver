@@ -1,4 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+import { trackIosAppCtaClick } from "@/lib/analytics/ios-app-cta-tracking";
+
+jest.mock("@/lib/analytics/ios-app-cta-tracking", () => ({
+  trackIosAppCtaClick: jest.fn(),
+  trackIosAppCtaView: jest.fn(),
+}));
 
 const mockLoadForecastWindowShareMetadata = jest.fn();
 const mockGetBeachBySlugOrId = jest.fn();
@@ -214,12 +221,14 @@ describe("/app/spot/[slug] handoff page", () => {
 
     render(page);
 
+    // Intended label change: desktop reaches the send-to-phone page, not the App Store.
     expect(
-      screen.getByRole("link", { name: /open in the app store/i }),
+      screen.getByRole("link", { name: /send quiver to your phone/i }),
     ).toHaveAttribute(
       "href",
       expect.stringContaining("https://go.quiversurf.app/app/handoff"),
     );
+    expect(screen.queryByRole("link", { name: /app store/i })).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /continue on web/i }),
     ).toHaveAttribute("href", "/beach/ocean-beach?window=window-1");
@@ -429,13 +438,13 @@ describe("/app/spot/[slug] handoff page", () => {
     });
 
     it.each([
-      ["the go host", IPHONE_UA, "go.quiversurf.app", {}],
-      ["o=1 at www", IPHONE_UA, "www.quiversurf.app", { o: "1" }],
-      ["an Android phone", ANDROID_UA, "www.quiversurf.app", {}],
-      ["a desktop browser", DESKTOP_UA, "www.quiversurf.app", {}],
+      ["the go host", IPHONE_UA, "go.quiversurf.app", {}, /get it on the app store/i],
+      ["o=1 at www", IPHONE_UA, "www.quiversurf.app", { o: "1" }, /get it on the app store/i],
+      ["an Android phone", ANDROID_UA, "www.quiversurf.app", {}, /get quiver for android|get it on google play/i],
+      ["a desktop browser", DESKTOP_UA, "www.quiversurf.app", {}, /send quiver to your phone/i],
     ])(
       "hides Open in Quiver on %s",
-      async (_label, userAgent, host, extraParams) => {
+      async (_label, userAgent, host, extraParams, storeLabel) => {
         requestAs(userAgent, host);
 
         const page = await AppSpotHandoffPage({
@@ -447,9 +456,8 @@ describe("/app/spot/[slug] handoff page", () => {
         expect(
           screen.queryByRole("link", { name: /^open in quiver$/i }),
         ).not.toBeInTheDocument();
-        expect(
-          screen.getByRole("link", { name: /open in the app store/i }),
-        ).toBeInTheDocument();
+        // Intended label change: each platform names the store it reaches.
+        expect(screen.getByRole("link", { name: storeLabel })).toBeInTheDocument();
       },
     );
 
@@ -465,6 +473,178 @@ describe("/app/spot/[slug] handoff page", () => {
       expect(
         screen.getByText(/already installed\? open quiver and search/i),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("beach page entry", () => {
+    const ENTRY = {
+      source: "surf-report-tourmaline-today",
+      surface: "surf_report_today",
+      placement: "hero",
+    };
+    const originalPlayFlag = process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+
+    beforeEach(() => {
+      mockGetBeachBySlugOrId.mockResolvedValue({
+        name: "Tourmaline Surf Park",
+        slug: "tourmaline-surf-park",
+      });
+    });
+
+    afterEach(() => {
+      if (originalPlayFlag === undefined) {
+        delete process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED;
+      } else {
+        process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED = originalPlayFlag;
+      }
+    });
+
+    async function renderEntry(searchParams: Record<string, string> = ENTRY): Promise<void> {
+      render(
+        await AppSpotHandoffPage({
+          params: Promise.resolve({ slug: "tourmaline-surf-park" }),
+          searchParams: Promise.resolve(searchParams),
+        }),
+      );
+    }
+
+    it("names the beach and keeps it through app, store and web on an iPhone", async () => {
+      requestAs(IPHONE_UA);
+      await renderEntry();
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Open Tourmaline Surf Park in Quiver.",
+      );
+      const app = new URL(
+        screen.getByRole("link", { name: /^open in quiver$/i }).getAttribute("href")!,
+      );
+      expect(app.origin).toBe("https://go.quiversurf.app");
+      expect(app.pathname).toBe("/app/spot/tourmaline-surf-park");
+      expect(app.searchParams.get("o")).toBe("1");
+      expect(app.searchParams.get("surface")).toBe("surf_report_today");
+      expect(app.searchParams.get("source")).toBe("surf-report-tourmaline-today");
+
+      const store = new URL(
+        screen.getByRole("link", { name: /get it on the app store/i }).getAttribute("href")!,
+      );
+      expect(store.pathname).toBe("/app/handoff");
+      expect(store.searchParams.get("source")).toBe("surf-report-tourmaline-today");
+      expect(store.searchParams.get("target")).toBe("beach:tourmaline-surf-park");
+      expect(store.searchParams.get("utm_campaign")).toBeNull();
+
+      expect(screen.getByRole("link", { name: /continue on web/i })).toHaveAttribute(
+        "href",
+        "/beach/tourmaline-surf-park",
+      );
+      expect(
+        screen.getByText(
+          "Just installed Quiver? Come back to this page and tap Open in Quiver to land on Tourmaline Surf Park.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/tap the message again/i)).not.toBeInTheDocument();
+      // A page entry is not a share open.
+      expect(track).not.toHaveBeenCalled();
+    });
+
+    it("reuses the page tap's handoff id on the store button and the app hop", async () => {
+      const handoffId = "33333333-3333-4333-8333-333333333333";
+      requestAs(IPHONE_UA);
+      await renderEntry({ ...ENTRY, handoff_id: handoffId });
+
+      const app = new URL(
+        screen.getByRole("link", { name: /^open in quiver$/i }).getAttribute("href")!,
+      );
+      expect(app.searchParams.get("handoff_id")).toBe(handoffId);
+
+      const store = screen.getByRole("link", { name: /get it on the app store/i });
+      store.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(store);
+      expect(new URL(store.getAttribute("href")!).searchParams.get("handoff_id")).toBe(handoffId);
+      expect(trackIosAppCtaClick).toHaveBeenCalledWith(
+        expect.objectContaining({ handoff_id: handoffId, target: "beach:tourmaline-surf-park" }),
+      );
+    });
+
+    it("mints a fresh store id when the carried id is malformed", async () => {
+      requestAs(IPHONE_UA);
+      await renderEntry({ ...ENTRY, handoff_id: "shared-campaign" });
+
+      const store = screen.getByRole("link", { name: /get it on the app store/i });
+      store.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(store);
+      const id = new URL(store.getAttribute("href")!).searchParams.get("handoff_id");
+      expect(id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(id).not.toBe("shared-campaign");
+    });
+
+    it("tells an iPhone on the go host to go back and tap again after install", async () => {
+      requestAs(IPHONE_UA, "go.quiversurf.app");
+      await renderEntry({ ...ENTRY, o: "1" });
+
+      expect(screen.queryByRole("link", { name: /^open in quiver$/i })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/search for Tourmaline Surf Park\. Just installed it\? Go back one page/),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ["true", /^get it on google play$/i],
+      ["false", /^get quiver for android$/i],
+    ])("labels the Android store button for Play handoff %s", async (flag, label) => {
+      process.env.NEXT_PUBLIC_ANDROID_PLAY_HANDOFF_ENABLED = flag;
+      requestAs(ANDROID_UA);
+      await renderEntry();
+
+      expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /^open in quiver$/i })).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Already have Quiver? Open it and search for Tourmaline Surf Park."),
+      ).toBeInTheDocument();
+    });
+
+    it("sends desktop to the phone handoff and keeps the web beach", async () => {
+      requestAs(DESKTOP_UA);
+      await renderEntry();
+
+      expect(screen.getByRole("link", { name: /send quiver to your phone/i })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /continue on web/i })).toHaveAttribute(
+        "href",
+        "/beach/tourmaline-surf-park",
+      );
+    });
+
+    it("stays neutral for an unknown or closed beach and does not guess a name", async () => {
+      mockGetBeachBySlugOrId.mockResolvedValue(null);
+      requestAs(IPHONE_UA);
+      await renderEntry();
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Check current surf conditions in Quiver.",
+      );
+      expect(screen.getByText(/land on this beach\./)).toBeInTheDocument();
+    });
+
+    it("treats a failed beach lookup like an unknown beach", async () => {
+      mockGetBeachBySlugOrId.mockRejectedValue(new Error("db down"));
+      requestAs(IPHONE_UA);
+      await renderEntry();
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Check current surf conditions in Quiver.",
+      );
+    });
+
+    it("ignores an off-contract entry surface", async () => {
+      requestAs(IPHONE_UA);
+      await renderEntry({ ...ENTRY, surface: "partner_landing" });
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Check current surf conditions in Quiver.",
+      );
+      const app = new URL(
+        screen.getByRole("link", { name: /^open in quiver$/i }).getAttribute("href")!,
+      );
+      expect(app.searchParams.has("surface")).toBe(false);
     });
   });
 });

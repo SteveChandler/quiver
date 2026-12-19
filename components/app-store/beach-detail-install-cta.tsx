@@ -13,6 +13,8 @@ interface BeachDetailInstallCtaProps {
   source: string;
   beachName: string;
   proof?: { value: string; label: string };
+  /** From `getBeachHandoffRef`; null keeps the generic install path. */
+  beachRef?: string | null;
 }
 
 /**
@@ -28,6 +30,7 @@ export function BeachDetailInstallCta({
   source,
   beachName,
   proof,
+  beachRef = null,
 }: BeachDetailInstallCtaProps): ReactElement | null {
   // null until mounted, so server and hydration markup match.
   const [bannerOwnsInstallAsk, setBannerOwnsInstallAsk] = useState<boolean | null>(null);
@@ -52,6 +55,7 @@ export function BeachDetailInstallCta({
         placement="after-tabs"
         beachName={beachName}
         proof={proof}
+        beachHandoff={beachRef ? { ref: beachRef, entrySurface: "beach_detail" } : null}
       />
     </div>
   );

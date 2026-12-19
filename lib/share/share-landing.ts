@@ -2,6 +2,7 @@ import {
   loadForecastWindowShareMetadata,
   type ForecastWindowShareMetadata,
 } from "@/lib/share/forecast-window-share";
+import type { BeachAppEntry } from "@/lib/app-store/beach-app-handoff";
 import { APP_HANDOFF_ORIGIN } from "@/lib/constants/app-handoff";
 import { isUuid } from "@/lib/utils/validation";
 
@@ -55,17 +56,26 @@ export function buildOpenInQuiverUrl({
   shareId,
   inviteToken,
   emailAttribution,
+  webEntry,
 }: {
   slug: string;
   windowValue?: string | null;
   shareId?: string | null;
   inviteToken?: string | null;
   emailAttribution?: EmailAttributionParams;
+  /** Keeps the go-host page in web-entry mode when the app does not open. */
+  webEntry?: (BeachAppEntry & { handoffId?: string | null }) | null;
 }): string {
   const search = new URLSearchParams();
   if (windowValue) search.set("window", windowValue);
   if (shareId) search.set("sid", shareId);
   if (inviteToken) search.set("invite", inviteToken);
+  if (webEntry) {
+    search.set("source", webEntry.source);
+    search.set("surface", webEntry.surface);
+    search.set("placement", webEntry.placement);
+    if (webEntry.handoffId) search.set("handoff_id", webEntry.handoffId);
+  }
   for (const key of EMAIL_ATTRIBUTION_PARAMS) {
     const value = emailAttribution?.[key]?.trim();
     if (value) search.set(key, value);

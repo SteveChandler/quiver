@@ -39,6 +39,8 @@ interface CamInstallSheetMountProps {
   tomorrowHeight: string | null;
   source: string;
   target: string;
+  /** From `getBeachHandoffRef`; the iPhone sheet opens this beach's landing. */
+  beachRef?: string | null;
 }
 
 /**
@@ -52,6 +54,7 @@ export function CamInstallSheetMount({
   tomorrowHeight,
   source,
   target,
+  beachRef = null,
 }: CamInstallSheetMountProps): ReactElement | null {
   const pathname = useRoutePathname() ?? "";
   const auth = useOptionalAuth();
@@ -117,6 +120,7 @@ export function CamInstallSheetMount({
       copy={copy}
       source={source}
       target={target}
+      beachRef={beachRef}
       pathname={pathname}
       onClose={handleClose}
     />

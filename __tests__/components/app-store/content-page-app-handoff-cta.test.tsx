@@ -197,3 +197,48 @@ describe("ContentPageAppHandoffCta", () => {
     },
   );
 });
+
+describe("ContentPageAppHandoffCta on one beach", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const BEACH = { ...CASES[0], beachRef: "blacks" };
+
+  it("opens that beach's app landing and carries the tap's handoff id", () => {
+    render(<ContentPageAppHandoffCta {...BEACH} />);
+
+    const link = screen.getByRole("link", { name: BEACH.ctaLabel });
+    const url = new URL(link.getAttribute("href")!, "https://www.quiversurf.app");
+    expect(url.pathname).toBe("/app/spot/blacks");
+    expect(url.searchParams.get("surface")).toBe("beach_detail");
+    expect(url.searchParams.get("placement")).toBe(BEACH.placement);
+    expect(url.searchParams.get("source")).toBe(BEACH.source);
+
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+
+    const click = mockTrack.mock.calls.find(([event]) => event === "cta_click")?.[1];
+    expect(click.metadata).toMatchObject({
+      cta_family: "app_handoff",
+      destination_type: "beach_app_landing",
+      target: "beach:blacks",
+      handoff_id: expect.any(String),
+    });
+    const tapped = new URL(link.getAttribute("href")!, "https://www.quiversurf.app");
+    expect(tapped.pathname).toBe("/app/spot/blacks");
+    expect(tapped.searchParams.get("handoff_id")).toBe(click.metadata.handoff_id);
+  });
+
+  it("keeps the generic handoff on surfaces that are not one beach", () => {
+    render(<ContentPageAppHandoffCta {...CASES[2]} beachRef="ocean-beach" />);
+
+    const href = screen.getByRole("link", { name: CASES[2].ctaLabel }).getAttribute("href")!;
+    expect(new URL(href).pathname).toBe("/app/handoff");
+  });
+
+  it("keeps the generic handoff for a non-canonical ref", () => {
+    render(<ContentPageAppHandoffCta {...BEACH} beachRef="Blacks Beach" />);
+
+    const href = screen.getByRole("link", { name: BEACH.ctaLabel }).getAttribute("href")!;
+    expect(new URL(href).pathname).toBe("/app/handoff");
+  });
+});
