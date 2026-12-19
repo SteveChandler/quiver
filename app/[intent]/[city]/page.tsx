@@ -4,6 +4,7 @@ import { ChevronLeft, MapPin } from "lucide-react";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { cache } from "react";
+import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 
 import {
   SURF_INTENTS,
@@ -136,7 +137,7 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
   // First try the base slug directly (e.g., "santa-cruz" or "newport-ca")
   const baseResult = await findCityBySlug(baseSlug);
   if (!baseResult.success) {
-    throw new Error(`City lookup failed for slug "${baseSlug}": ${baseResult.error ?? "unknown error"}`);
+    throw createPageLookupError("City lookup failed", baseResult.error, { slug: baseSlug });
   }
   if (baseResult.data) {
     const resolvedSlug = buildCitySlug(baseResult.data.cityName, baseResult.data.state, COLLISION_CITY_MAP);
@@ -151,7 +152,7 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
   // Find all cities matching the pattern across all states with a SINGLE query
   const citiesResult = await findCitiesMatchingPattern(baseSlug);
   if (!citiesResult.success) {
-    throw new Error(`City pattern lookup failed for slug "${baseSlug}": ${citiesResult.error ?? "unknown error"}`);
+    throw createPageLookupError("City pattern lookup failed", citiesResult.error, { slug: baseSlug });
   }
   if (!citiesResult.data || citiesResult.data.length === 0) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
@@ -177,7 +178,9 @@ const resolveCityWithStateSuffix = cache(async function resolveCityWithStateSuff
 
   const metadataResult = await getCityMetadata(topMatch.city, topMatch.state);
   if (!metadataResult.success) {
-    throw new Error(`City metadata lookup failed for slug "${resolvedSlug || baseSlug}": ${metadataResult.error ?? "unknown error"}`);
+    throw createPageLookupError("City metadata lookup failed", metadataResult.error, {
+      slug: resolvedSlug || baseSlug,
+    });
   }
   if (!metadataResult.data) {
     return { cityMetadata: null, resolvedSlug: baseSlug };
@@ -1103,7 +1106,10 @@ export default async function IntentPage(props: IntentPageParams) {
   const waterTempData: CityWaterTempData | null = params.intent === "water-temp" ? intentData as CityWaterTempData | null : null;
 
   if (!beachesResult.success) {
-    throw new Error(`Beach lookup failed for city "${resolvedSlug}" and intent "${params.intent}": ${beachesResult.error ?? "unknown error"}`);
+    throw createPageLookupError("Beach lookup failed", beachesResult.error, {
+      city: resolvedSlug,
+      intent: params.intent,
+    });
   }
   if (!beachesResult.data || beachesResult.data.length === 0) {
     // least-crowded with no light/moderate beaches should 404, not show empty state

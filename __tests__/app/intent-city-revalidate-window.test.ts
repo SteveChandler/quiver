@@ -311,11 +311,14 @@ describe("/[intent]/[city] lookup outcomes", () => {
 
   it.each(["longboard", "least-crowded"])("propagates a failed %s beach read", async (intent) => {
     jest.mocked(findCityBySlug).mockResolvedValue({ success: true, data: CITY });
-    mockBeachQueries({ data: null, error: { code: "57014", message: timeoutMessage } });
+    mockBeachQueries({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
 
     await expect(IntentPage({
       params: Promise.resolve({ intent, city: "test-harbor" }),
-    })).rejects.toThrow(timeoutMessage);
+    })).rejects.toMatchObject({
+      message: "Beach lookup failed: fetch failed",
+      cause: { city: "test-harbor", intent, detail: "TypeError: fetch failed" },
+    });
     expect(notFound).not.toHaveBeenCalled();
   });
 
