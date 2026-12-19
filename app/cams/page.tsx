@@ -33,7 +33,7 @@ const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const beaches = (await getBeachesWithCameras()).filter(isLiveCamBeach);
+  const beaches = (await getBeachesWithCameras({ prerendered: true })).filter(isLiveCamBeach);
   const camCount = beaches.length;
   const stateCount = new Set(beaches.map((b) => b.state)).size;
 
@@ -57,7 +57,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CamsHubPage() {
-  const beaches = (await getBeachesWithCameras()).filter(isLiveCamBeach);
+  const beaches = (await getBeachesWithCameras({ prerendered: true })).filter(isLiveCamBeach);
   const camCount = beaches.length;
   const stateCount = new Set(beaches.map((b) => b.state)).size;
   // Curated /surf-cams pages own the regional cam queries, so the hub must

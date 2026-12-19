@@ -505,6 +505,16 @@ describe("Sitemap Generation", () => {
       ));
     });
 
+    it("keeps a region with a pending camera check without restoring confirmed offline regions", async () => {
+      (getBeachesWithCameras as jest.Mock).mockResolvedValueOnce([
+        { regionSlug: "central-california", playback: { kind: "none", temporary: true } },
+        { regionSlug: "texas", playback: { kind: "none" } },
+      ]);
+      const urls = (await sitemap()).map((route) => route.url);
+      expect(urls).toContain(`${baseUrl}/surf-cams/central-california`);
+      expect(urls).not.toContain(`${baseUrl}/surf-cams/texas`);
+    });
+
     it("omits directory regions without live cams while keeping live and curated cam pages", async () => {
       (getBeachesWithCameras as jest.Mock).mockResolvedValue([
         { regionSlug: "central-california", playback: { kind: "none" } },

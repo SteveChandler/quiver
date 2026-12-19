@@ -219,13 +219,21 @@ export const RATE_LIMITS = {
    * Risk: SSRF, bandwidth abuse (video streaming)
    * Cost: External HTTP requests, high bandwidth per request
    *
-   * HLS streams request many segments per minute per viewer.
-   * A single viewer ~10-30 req/min. Allow moderate concurrency.
+   * Unshared playback fetches every object from the provider.
    */
   "hls-proxy": relaxForE2E({
     requestsPerMinute: 120,
     requestsPerHour: 5000,
     burstLimit: 60,
+  }),
+
+  // Two players on one IP, each reloading video and audio playlists and
+  // segments every 2s: 240/min. Reserve 25% for startup and retries.
+  "hls-relay": relaxForE2E({
+    requestsPerMinute: 300,
+    requestsPerHour: 18_000,
+    burstLimit: 40,
+    burstWindowMs: 5_000,
   }),
 
   /**
@@ -318,6 +326,8 @@ const RATE_LIMIT_MESSAGES = {
     "Webhook rate limit exceeded. Events will be retried by Resend.",
   "hls-proxy":
     "HLS proxy rate limit exceeded. Please wait before requesting more streams.",
+  "hls-relay":
+    "HLS relay rate limit exceeded. Please wait before requesting more streams.",
   "cam-resolve":
     "Camera stream resolution rate limit exceeded. Please wait before retrying.",
   "anon-alert-capture":

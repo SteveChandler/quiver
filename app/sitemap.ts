@@ -81,7 +81,7 @@ import {
 import { getBeachesForRegion } from "@/lib/utils/regional-forecast-utils";
 import { buildBuoySitemapEntries } from "@/lib/buoy-pages/sitemap-routes";
 import { listStations } from "@/lib/services/wave-stations";
-import { isLiveCamBeach } from "@/lib/media/cam-directory";
+import { linkedCamRegions } from "@/lib/media/cam-directory";
 
 const baseUrl = (
   process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
@@ -1136,9 +1136,9 @@ async function getCamRoutes(): Promise<MetadataRoute.Sitemap> {
   );
   // A failed directory read also returns an empty list.
   const cameras = await getBeachesWithCameras();
-  const liveCamRegions = new Set(cameras.filter(isLiveCamBeach).map((camera) => camera.regionSlug));
+  const regions = linkedCamRegions(cameras);
   const camRegionSlugs = getAllCamRegionSlugs().filter(
-    (slug) => !curatedCamSlugs.has(slug) && (cameras.length === 0 || liveCamRegions.has(slug)),
+    (slug) => !curatedCamSlugs.has(slug) && (cameras.length === 0 || regions.has(slug)),
   );
   for (const slug of camRegionSlugs) {
     routes.push({

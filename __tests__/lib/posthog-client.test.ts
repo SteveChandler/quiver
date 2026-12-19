@@ -9,7 +9,7 @@ jest.mock("posthog-js", () => ({
 }));
 
 import posthog from "posthog-js";
-import { applyClientPostHogTrackingStorageEvent, captureClientPostHogEvent, captureClientPostHogEventAfterConsent, captureQueuedClientPostHogSignup, flushQueuedClientPostHogEvents, identifyPostHogUser, initPostHog, queueClientPostHogSignup, setClientPostHogTrackingAllowed, _resetPostHogClientForTesting } from "@/lib/posthog-client";
+import { applyClientPostHogTrackingStorageEvent, captureClientPostHogEvent, captureClientPostHogEventAfterConsent, captureQueuedClientPostHogSignup, flushQueuedClientPostHogEvents, identifyPostHogUser, initPostHog, isClientPostHogTrackingAllowed, queueClientPostHogSignup, setClientPostHogTrackingAllowed, _resetPostHogClientForTesting } from "@/lib/posthog-client";
 
 describe("posthog-client", () => {
   const originalToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
@@ -28,6 +28,19 @@ describe("posthog-client", () => {
     } else {
       process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN = originalToken;
     }
+  });
+
+  it("only allows live playback tracking with resolved consent and a configured project", () => {
+    expect(isClientPostHogTrackingAllowed()).toBe(false);
+    setClientPostHogTrackingAllowed(true);
+    expect(isClientPostHogTrackingAllowed()).toBe(true);
+    setClientPostHogTrackingAllowed(null);
+    expect(isClientPostHogTrackingAllowed()).toBe(false);
+    setClientPostHogTrackingAllowed(false);
+    expect(isClientPostHogTrackingAllowed()).toBe(false);
+    delete process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+    setClientPostHogTrackingAllowed(true);
+    expect(isClientPostHogTrackingAllowed()).toBe(false);
   });
 
   it("fails closed before analytics consent is known", () => {
