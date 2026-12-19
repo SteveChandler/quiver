@@ -414,3 +414,98 @@ describe("glanceFromBuild", () => {
     expect(glance.flatMap((s) => s.eventKeys)).toEqual(["ahead"]);
   });
 });
+
+describe("a storm and a swell peaking on different local days (native #916)", () => {
+  // Sat Dec 19 2026, 08:00 PST. A 3 ft W 11 s swell arrives Mon Dec 21 13:00 PST and peaks 16:00 PST (Tue 00Z);
+  // a 9 ft WNW 8 s storm peaks Tue Dec 22 07:00 PST, 15 h later and 22.5° apart.
+  const decToday = "2026-12-19";
+  const decNow = new Date("2026-12-19T16:00:00Z");
+  const swellMon: RegionalSwellEvent = { directionDeg: 270, periodS: 11, kind: "swell", regionalKey: "w-mon", timezone,
+    arrivalAt: "2026-12-21T21:00:00Z", peakAt: "2026-12-22T00:00:00Z", fadeAt: "2026-12-23T00:00:00Z", confidence: "locked", minimumBeaches: 3 };
+  const stormTue: RegionalSwellEvent = { directionDeg: 292.5, periodS: 8, kind: "storm", regionalKey: "wnw-storm-tue", timezone,
+    arrivalAt: "2026-12-22T06:00:00Z", peakAt: "2026-12-22T15:00:00Z", fadeAt: "2026-12-23T12:00:00Z", confidence: "locked", minimumBeaches: 3 };
+  const facts = (e: RegionalSwellEvent): CandidateFacts => e.kind === "storm" ? sized({ min: 8, max: 10 }) : sized({ min: 2, max: 3 });
+  const glanceOf = (events: RegionalSwellEvent[], confidence: RegionalSwellEvent["confidence"] = "locked") =>
+    buildGlance({ stored: events.map((e) => ({ ...e, confidence })), tail: [], timezone, today: decToday, now: decNow,
+      todayCovered: false, factsFor: facts });
+  const selfChecks = (glance: ReturnType<typeof glanceOf>): void => {
+    for (const s of glance) {
+      expect(checkWrittenSentence(s.text, { text: s.text, facts: s.facts ?? undefined }, [], ["San Diego"])).toEqual({ ok: true });
+    }
+  };
+
+  it("keeps Monday's swell and Tuesday's storm apart, each with its own name, size, arrival and peak", () => {
+    const glance = glanceOf([stormTue, swellMon]);
+    expect(glance.map((s) => s.text)).toEqual([
+      "A west mid-period swell arrives midday Monday and peaks that afternoon, waist-high at most spots, "
+        + "then a west-northwest storm swell follows Tuesday morning.",
+    ]);
+    expect(glance[0].facts?.faceFt).toEqual({ min: 2, max: 3 });
+    expect(glance[0].eventKeys).toEqual(["w-mon", "wnw-storm-tue"]);
+    expect(JSON.parse(glance[0].fingerprint).slice(2).map((g: unknown[]) => [g[0], g[1], g[3], ...g.slice(7)])).toEqual([
+      ["west", "mid-period swell", "2026-12-21", "midday Monday", "Monday afternoon"],
+      ["west-northwest", "storm swell", "2026-12-22", "Monday night", "Tuesday morning"]]);
+    selfChecks(glance);
+  });
+
+  it("never says the storm's size on Monday when the forecast is likely", () => {
+    const glance = glanceOf([stormTue, swellMon], "likely");
+    expect(glance.map((s) => s.text)).toEqual([
+      "Monday looks likely to bring a west mid-period swell with a west-northwest storm swell behind it, waist-high at most spots."]);
+    expect(glance[0].facts?.faceFt).toEqual({ min: 2, max: 3 });
+    selfChecks(glance);
+  });
+
+  it("dates the storm alone by its own Tuesday peak and size", () => {
+    const glance = glanceOf([stormTue]);
+    expect(glance.map((s) => s.text)).toEqual([
+      "A west-northwest storm swell arrives Monday night and peaks Tuesday morning, overhead to double overhead at most spots."]);
+    selfChecks(glance);
+  });
+
+  it("still groups a storm that peaks on the swell's own local day", () => {
+    const stormMon = { ...stormTue, regionalKey: "wnw-storm-mon", arrivalAt: "2026-12-21T12:00:00Z", peakAt: "2026-12-21T20:00:00Z" };
+    const glance = glanceOf([swellMon, stormMon]);
+    expect(glance).toHaveLength(1);
+    expect(glance[0].eventKeys).toEqual(["wnw-storm-mon", "w-mon"]);
+  });
+
+  it("still groups a smaller storm on a later day, which never names or sizes the group", () => {
+    const smallStorm = { ...stormTue, regionalKey: "wnw-small-storm-tue" };
+    const glance = buildGlance({ stored: [swellMon, smallStorm], tail: [], timezone, today: decToday, now: decNow, todayCovered: false,
+      factsFor: (e) => e.kind === "storm" ? sized({ min: 1, max: 2 }) : sized({ min: 2, max: 3 }) });
+    expect(glance.map((s) => s.eventKeys)).toEqual([["w-mon", "wnw-small-storm-tue"]]);
+    expect(glance[0].text).toMatch(/^A west swell arrives midday Monday and peaks that afternoon, waist-high at most spots/);
+  });
+
+  describe("standouts from a smaller storm in the group", () => {
+    // Monday's swell has modest standouts; the small storm has big ones.
+    const standoutFacts = (e: RegionalSwellEvent): CandidateFacts =>
+      e.kind === "storm" ? sized({ min: 1, max: 2 }, { min: 8, max: 10 }) : sized({ min: 2, max: 3 }, { min: 4, max: 5 });
+    const glanceWith = (storm: RegionalSwellEvent) => buildGlance({ stored: [swellMon, storm], tail: [], timezone,
+      today: decToday, now: decNow, todayCovered: false, factsFor: standoutFacts });
+
+    it("never lends a later-day storm's standouts to Monday's copy", () => {
+      const glance = glanceWith({ ...stormTue, regionalKey: "wnw-small-storm-tue" });
+      expect(glance.map((s) => s.eventKeys)).toEqual([["w-mon", "wnw-small-storm-tue"]]);
+      expect(glance[0].facts?.standoutFt).toEqual({ min: 4, max: 5 });
+      expect(glance[0].facts?.standoutSizes).toEqual(sizeWordsFor({ min: 4, max: 5 }));
+      expect(glance[0].text).toBe(
+        "A west swell arrives midday Monday and peaks that afternoon, waist-high at most spots and shoulder-high at the standouts.");
+      expect(glance[0].text).not.toMatch(/double overhead/);
+      selfChecks(glance);
+    });
+
+    it("still lends a same-day storm's standouts", () => {
+      const glance = glanceWith({ ...stormTue, regionalKey: "wnw-small-storm-mon", arrivalAt: "2026-12-21T22:00:00Z",
+        peakAt: "2026-12-22T03:00:00Z" });
+      expect(glance.map((s) => s.eventKeys)).toEqual([["w-mon", "wnw-small-storm-mon"]]);
+      expect(glance[0].facts?.standoutFt).toEqual({ min: 8, max: 10 });
+    });
+  });
+
+  it("still groups two non-storm swells that peak on different local days", () => {
+    const swellTue = { ...stormTue, kind: "swell" as const, periodS: 14, regionalKey: "wnw-tue" };
+    expect(glanceOf([swellMon, swellTue]).map((s) => s.eventKeys)).toEqual([["w-mon", "wnw-tue"]]);
+  });
+});
