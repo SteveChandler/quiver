@@ -1,6 +1,7 @@
 "use server";
 
 import { createPublicReadClient } from "@/lib/supabase/server";
+import { summarizeLookupMessage } from "@/lib/errors/page-lookup-error";
 import { withServerAction, ServerActionResponse } from "@/lib/server-action-utils";
 import type { IntentKey } from "@/lib/constants/intent-definitions";
 import { resolveCityFromSlug } from "@/lib/seo/city-slug-utils";
@@ -85,7 +86,7 @@ export async function getCityMetadata(
       .order("name");
 
     if (error) {
-      throw new Error(error.message || "Failed to fetch city beaches");
+      throw new Error(summarizeLookupMessage(error.message || "Failed to fetch city beaches"));
     }
 
     // Return null if city doesn't exist or has no beaches
@@ -158,7 +159,7 @@ export async function findCitiesMatchingPattern(
     });
 
     if (error) {
-      throw new Error(error.message || "Failed to find cities by pattern");
+      throw new Error(summarizeLookupMessage(error.message || "Failed to find cities by pattern"));
     }
 
     if (!matches || matches.length === 0) {
@@ -194,7 +195,7 @@ async function findCityMatchBySlugEquality(
   const { data: locations, error } = await supabase.rpc("get_all_beach_locations");
 
   if (error) {
-    throw new Error(error.message || "Failed to fetch beach locations");
+    throw new Error(summarizeLookupMessage(error.message || "Failed to fetch beach locations"));
   }
 
   const wantedSlug = cityPattern.replace(/ /g, "-");
@@ -231,7 +232,7 @@ export async function findCityBySlug(
     });
 
     if (error) {
-      throw new Error(error.message || "Failed to find city by slug");
+      throw new Error(summarizeLookupMessage(error.message || "Failed to find city by slug"));
     }
 
     if (!matches || matches.length === 0) {

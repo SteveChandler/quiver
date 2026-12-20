@@ -1,4 +1,5 @@
 import { cache, Suspense } from "react";
+import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { runWithPublicBeachRowCache } from "@/lib/data/server/public-beach-row-cache";
 import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-event-hold/read-scope";
@@ -83,7 +84,7 @@ const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> =>
     await import("@/actions/beach/beach-query-actions");
   const result = await getBeachesBySlug(slug);
   if (!result.success) {
-    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+    throw createPageLookupError("Beach lookup failed", result.error, { slug });
   }
   return result.data ?? [];
 });
