@@ -35,6 +35,8 @@ interface StickyInstallAskProps {
     /** Copy B height on spot pages (see `selectSpotAskTomorrowHeight`). */
     tomorrowHeight?: string | null;
     source: string;
+    /** From `getBeachHandoffRef` on a page about one beach; omit elsewhere. */
+    beachRef?: string | null;
   };
 }
 
@@ -89,6 +91,7 @@ export function StickyInstallAsk({
         source={bar.source}
         pathname={pathname}
         onDismiss={handleDismiss}
+        beachRef={bar.beachRef ?? null}
       />
     );
   }

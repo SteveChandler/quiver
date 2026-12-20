@@ -51,6 +51,41 @@ in PostHog.
 
 The join key across web click, web redirect, and native open is `handoff_id`.
 
+### Beach pages: keep the beach (2026-12-18)
+
+A public page about one canonical beach opens that beach's app landing,
+`/app/spot/<slug>?source=…&surface=…&placement=…`, not the generic
+`/app/handoff`. `lib/app-store/beach-app-handoff.ts` builds and parses this
+contract; `surface` must be `surf_report_today` or `beach_detail`.
+
+- Covered: the `/surf-report/[slug]` Today template, hero and footer
+  (`SeoLocationPage`, any page whose `decision.primarySpotSlug` resolves to
+  exactly one public beach at render), and the beach detail
+  `ContentPageAppHandoffCta` (`beachSlug` prop).
+- No unique beach (missing, private, duplicate slug, failed lookup): the CTA
+  is "Choose a beach on the map" (`/map?search=<place>`). It never guesses.
+- The landing names the beach, offers Open in Quiver (go host) on iPhone, a
+  store button whose label names the real destination per platform, and the
+  web beach page. iOS loses the link across an App Store install, so the page
+  asks the visitor to come back and tap again. It does not promise a deferred
+  open and does not start a Watch.
+- Beach install asks: on beach detail and its tide/water-temp sub-pages, the
+  iPhone `InstallBar` (`bar.beachRef`), the iOS button of the install section
+  (`BeachDetailInstallCta`, `BeachSubPageCtaSwitch`), and the iPhone cam
+  install sheet open the same landing. `getBeachHandoffRef` gives the slug only
+  when no other public beach shares it, else the beach id; sub-pages always use
+  the id. Android, desktop, the desktop cam QR, and place pages (city hub,
+  cams, forecast region, best time, water-temp city) keep their paths.
+- Measurement: every one of these taps keeps its existing click row
+  (`cta_click`, same surface and placement) and mints a `handoff_id` that rides
+  in the landing URL. The landing's store button reuses that id on
+  `/app/handoff` (`target = beach:<ref>`), so the tap-to-redirect join holds.
+  Native does not record `app_handoff_native_open` for these non-exact
+  `/app/spot` opens.
+- Not changed: the iPhone banner (the bar owns beach pages), Safari's Smart App
+  Banner, region pages (`/beginner/*`, `/longboard/*`, `/surf-cams/*`), and
+  signup asks.
+
 ## W5 inventory (2026-09-18)
 
 The source inventory was checked with:
