@@ -1,5 +1,6 @@
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { cache } from "react";
+import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
@@ -56,7 +57,7 @@ const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> =>
   const { getBeachesBySlug } = await import("@/actions/beach/beach-query-actions");
   const result = await getBeachesBySlug(slug);
   if (!result.success) {
-    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+    throw createPageLookupError("Beach lookup failed", result.error, { slug });
   }
   return result.data ?? [];
 });

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { getBeachByIdFromDb, getBeachesBySlugFromDb } from "@/lib/services/beach-query-service";
 import type { Beach } from "@/types/database";
 import { nullsLast } from "@/lib/utils/nullable-display-utils";
@@ -36,7 +37,7 @@ export const getBeachBySlugOrId = cache(async (slug: string): Promise<Beach | nu
   // call notFound(), and ISR cached that 404 for real beaches until the next
   // revalidation. Throwing keeps the last good page (or returns a 500).
   if (!bySlugResult.success) {
-    throw new Error(`Beach lookup failed for slug "${slug}": ${bySlugResult.error ?? "unknown error"}`);
+    throw createPageLookupError("Beach lookup failed", bySlugResult.error, { slug });
   }
   const candidates = bySlugResult.data ?? [];
 
