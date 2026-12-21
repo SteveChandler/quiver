@@ -450,7 +450,6 @@ For details, see [`/components/oracle/ARCHITECTURE.md`](/components/oracle/ARCHI
 - **`hero-section.tsx`** - Video background with CTA
 - **`features-section.tsx`** - Product feature highlights
 - **`forecast-section.tsx`** - Live forecast demonstration
-- **`cta-section.tsx`** - Conversion call-to-action
 - **`footer-section.tsx`** - Site footer with links
 
 #### Marketing Components

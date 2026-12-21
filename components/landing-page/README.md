@@ -9,7 +9,6 @@ import {
   HeroSection,
   ForecastSection,
   FeaturesSection,
-  CTASection,
   FooterSection,
 } from "@/components/landing-page";
 
@@ -19,7 +18,6 @@ export default function LandingPage() {
       <HeroSection />
       <ForecastSection />
       <FeaturesSection />
-      <CTASection />
       <FooterSection />
     </div>
   );
@@ -31,7 +29,6 @@ export default function LandingPage() {
 - **HeroSection** - Video background with CTA
 - **ForecastSection** - Weather forecast cards
 - **FeaturesSection** - Product feature highlights
-- **CTASection** - Call-to-action banner
 - **FooterSection** - Site footer
 - **SectionWrapper** - Reusable section layout
 - **FeatureCard** - Individual feature card
