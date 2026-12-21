@@ -174,6 +174,7 @@ import {
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
 import { useMapTimelineConditions } from "@/components/map/use-map-timeline-conditions";
+import { useMapTimelineTracking } from "@/components/map/use-map-timeline-tracking";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -681,90 +682,13 @@ export function InteractiveMap({
     waveHeightMap,
   ]);
 
-  const trackTimelineAction = useCallback(
-    (
-      action: "timeline_scrub" | "timeline_play" | "timeline_pause" | "timeline_extend",
-      timestamp: string | undefined,
-      debounceMs: number,
-      extensionResult?: string,
-    ): void => {
-      if (!timestamp) return;
-      const firstTimestamp = expandableTimeline.timestamps[0];
-      const lastTimestamp = expandableTimeline.timestamps.at(-1);
-      const firstEpoch = Date.parse(firstTimestamp ?? "");
-      const lastEpoch = Date.parse(lastTimestamp ?? "");
-      const loadedHorizonHours = Number.isFinite(firstEpoch) && Number.isFinite(lastEpoch)
-        ? Math.max(0, (lastEpoch - firstEpoch) / (60 * 60 * 1000) + 1)
-        : 0;
-      const localParts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: timelineTimezone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        hourCycle: "h23",
-      }).formatToParts(new Date(timestamp));
-      const localPart = (type: Intl.DateTimeFormatPartTypes): string =>
-        localParts.find((part) => part.type === type)?.value ?? "";
-      track("map_interaction", {
-        metadata: {
-          action,
-          active_timestamp_utc: timestamp,
-          timezone: timelineTimezone,
-          active_local_hour: `${localPart("year")}-${localPart("month")}-${localPart("day")}T${localPart("hour")}:00`,
-          loaded_horizon_hours: loadedHorizonHours,
-          ...(extensionResult ? { extension_result: extensionResult } : {}),
-        } as never,
-        debounceMs,
-      });
-    },
-    [expandableTimeline.timestamps, timelineTimezone, track],
-  );
-  const lastTimelineLoadingRef = useRef(false);
-  const pendingTimelineExtensionRef = useRef(false);
-  useEffect(() => {
-    pendingTimelineExtensionRef.current = false;
-    lastTimelineLoadingRef.current = false;
-  }, [hourlyTimelineScopeKey]);
-  useEffect(() => {
-    const startedLoading = expandableTimeline.isLoadingMore && !lastTimelineLoadingRef.current;
-    const finishedLoading = !expandableTimeline.isLoadingMore && lastTimelineLoadingRef.current;
-    lastTimelineLoadingRef.current = expandableTimeline.isLoadingMore;
-    if (!isExpandableTimeline) {
-      pendingTimelineExtensionRef.current = false;
-      return;
-    }
-    if (startedLoading) {
-      pendingTimelineExtensionRef.current = true;
-      trackTimelineAction(
-        "timeline_extend",
-        expandableTimeline.timestamps[expandableTimeline.index],
-        0,
-        "requested",
-      );
-      return;
-    }
-    if (!finishedLoading || !pendingTimelineExtensionRef.current) return;
-    pendingTimelineExtensionRef.current = false;
-    trackTimelineAction(
-      "timeline_extend",
-      expandableTimeline.timestamps[expandableTimeline.index],
-      0,
-      expandableTimeline.error
-        ? "failure"
-        : expandableTimeline.isExhausted
-          ? "exhausted"
-          : "success",
-    );
-  }, [
-    expandableTimeline.error,
-    expandableTimeline.index,
-    expandableTimeline.isExhausted,
-    expandableTimeline.isLoadingMore,
-    expandableTimeline.timestamps,
+  const trackTimelineAction = useMapTimelineTracking({
+    expandableTimeline,
     isExpandableTimeline,
-    trackTimelineAction,
-  ]);
+    hourlyTimelineScopeKey,
+    timelineTimezone,
+    track,
+  });
 
   const { timestamps: expandableTimestamps, index: expandableIndex, setIndex: setExpandableIndex } = expandableTimeline;
   useEffect(() => {
