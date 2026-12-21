@@ -27,15 +27,11 @@ import {
   MAIL_REPLY_TO,
   getBaseUrl,
 } from "@/lib/mailer/client";
-import {
-  buildConditionsLine,
-  ConsolidatedAlertEmail,
-} from "@/lib/mailer/templates/ConsolidatedAlertEmail";
+import { ConsolidatedAlertEmail } from "@/lib/mailer/templates/ConsolidatedAlertEmail";
 import { logEmailDelivery } from "@/lib/services/email-logging-service";
 import { createResendRateLimiter } from "@/lib/utils/email-rate-limiter";
 import {
   consolidateQueueItems,
-  type AlertRevalidationBeachMeta,
   type QueueItemWithMeta,
 } from "@/lib/alerts/payload-builder";
 import { buildConsolidatedSubject } from "@/lib/alerts/consolidated-subject";
@@ -61,8 +57,6 @@ import {
 } from "@/lib/alerts/revalidate-alert-window";
 import { loadAlertTideSamples, type AlertTideClient } from "@/lib/alerts/alert-tide-samples";
 import { isAlertHourlyWindowsEnabledFor } from "@/lib/flags/alert-hourly-windows";
-import type { AlertConditions } from "@/lib/alerts/types";
-import type { MatchingWindow } from "@/lib/alerts/types";
 import { isForecastAlertDeliveryEnabled } from "@/lib/flags/forecast-alert-delivery";
 import { isAlertEmailGateEnabled } from "@/lib/flags/alert-email-gate";
 import {
@@ -71,337 +65,44 @@ import {
   decideAlertEmail,
 } from "@/lib/alerts/email-gate";
 import { selectAllPages } from "@/lib/services/wave-stations/paging";
-import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { parseSkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-aware-go-checks";
-import {
-  resolveNotificationMajorEventHold,
-  type PositiveRecommendationPolicyContext,
-} from "@/lib/recommendations/major-event-hold/adapters/notification";
-import {
-  buildCanonicalDecisionFromAlertMatches,
-  canonicalAlertCandidateId,
-  type CanonicalSessionDecision,
-} from "@/lib/recommendations/canonical-decision";
+import { resolveNotificationMajorEventHold } from "@/lib/recommendations/major-event-hold/adapters/notification";
+import { canonicalAlertCandidateId } from "@/lib/recommendations/canonical-decision";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import {
+  ALERT_MIN_DELIVERABLE_SCORE,
+  CONTEXT_TAG,
+  DEGRADED_QUEUE_MARK_REASONS,
+  HOLD_STATE_UNAVAILABLE_MAX_ATTEMPTS,
+  QUEUE_MARK_REASONS,
+  createQueueMarkedByReason,
+  type AlertQueueRefreshUpdateWithBestScore,
+  type AlertQueueRowWithBestScore,
+  type BeachEmbed,
+  type Channel,
+  type ForecastAlertShadowOutcome,
+  type QueueMarkReason,
+  type RecordedAttempt,
+  type RuleEmbed,
+} from "@/lib/alerts/condition-alert-deliver/types";
+import {
+  buildAlertSessionDecision,
+  buildRenderedMatchDetails,
+  enabledChannels,
+  hasBeginnerWindow,
+  parseQueuedBestScore,
+  policyContextForMatch,
+  resolveQuietHoursOverride,
+  resolveRuleWeeklyCap,
+  selectedAlertMatch,
+  toRevalidationBeachMeta,
+} from "@/lib/alerts/condition-alert-deliver/helpers";
 
 export const revalidate = 0;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
-
-const CONTEXT_TAG = "[condition-alert-deliver]";
-const HOLD_STATE_UNAVAILABLE_MAX_ATTEMPTS = 3;
-
-const QUEUE_MARK_REASONS = [
-  "delivered",
-  "stale",
-  "below_score_floor",
-  "major_event_hold",
-  "contact_policy_hold",
-  "canonical_safety_rejected",
-  "canonical_decision:verdict_no",
-  "shadow_withheld",
-  "delivery_disabled",
-  "allowlist_excluded",
-  "cooldown",
-  "user_cap",
-  "channel_disabled",
-  "missing_destination",
-  "deduplicated",
-  "no_enabled_channels",
-  "mixed_deliberate_skip",
-  "orphaned_profile",
-  "failed_delivery",
-  "invalid_payload",
-  "unrecorded_consumption",
-  "hold_state_unavailable_retry_exhausted",
-] as const;
-
-type QueueMarkReason = (typeof QUEUE_MARK_REASONS)[number];
-
-/**
- * Minimum best_score worth interrupting someone for. Rules match on thresholds, which
- * says a session is acceptable, not that it is worth the drive. In the 7 days after the
- * 2026-08-10 pipeline repair, 9 of 56 queued alerts scored below this — the weakest 0.09.
- */
-const ALERT_MIN_DELIVERABLE_SCORE = 0.3;
-
-type RecordedAttempt = {
-  channel: Channel;
-  status: AttemptStatus;
-  skipReason: string | null;
-};
-
-type ForecastAlertShadowOutcome = {
-  status: "shadow_withheld";
-  verdict: CanonicalSessionDecision["verdict"];
-  reason_code: CanonicalSessionDecision["reasonCode"];
-  preset_type: string | null;
-  would_use_channels: Channel[];
-};
-
-function createQueueMarkedByReason(): Record<QueueMarkReason, number> {
-  return Object.fromEntries(
-    QUEUE_MARK_REASONS.map((reason) => [reason, 0]),
-  ) as Record<QueueMarkReason, number>;
-}
-
-const DEGRADED_QUEUE_MARK_REASONS = new Set<QueueMarkReason>([
-  "orphaned_profile",
-  "failed_delivery",
-  "invalid_payload",
-  "unrecorded_consumption",
-  "hold_state_unavailable_retry_exhausted",
-]);
-
-type Channel = "email" | "push";
-
-type RuleEmbed = {
-  name: string;
-  preset_type: string | null;
-  notify_email: boolean;
-  notify_push: boolean;
-  conditions?: AlertConditions | null;
-};
-
-type BeachEmbed = {
-  id?: string;
-  name: string;
-  slug?: string | null;
-  timezone?: string | null;
-  lat?: number | null;
-  lon?: number | null;
-  wind_offshore_deg?: number | null;
-  wind_offshore_tol_deg?: number | null;
-  aspect_deg?: number | null;
-  preferred_tide_ft_min?: number | null;
-  preferred_tide_ft_max?: number | null;
-  preferred_tide_direction?: string | null;
-  swell_window_center_deg?: number | null;
-  swell_window_halfwidth_deg?: number | null;
-  break_type?: string | null;
-  skill_level?: string | null;
-};
-
-type AlertQueueRowWithBestScore = {
-  id: string;
-  user_id: string;
-  rule_id: string;
-  beach_id: string;
-  alert_date: string;
-  send_at: string;
-  window_start: string;
-  window_end: string;
-  best_hour: string;
-  best_score: number | string | null;
-  conditions_snapshot: unknown;
-  sent: boolean;
-  alert_rules: unknown;
-  beaches: unknown;
-};
-
-type AlertQueueRefreshUpdateWithBestScore = {
-  window_start: string;
-  window_end: string;
-  best_hour: string;
-  best_score: number;
-  conditions_snapshot: Record<string, unknown>;
-};
-
-function enabledChannels(item: QueueItemWithMeta): Channel[] {
-  const channels: Channel[] = [];
-  if (item.notify_email) channels.push("email");
-  if (item.notify_push) channels.push("push");
-  return channels;
-}
-
-function toRevalidationBeachMeta(
-  beachId: string,
-  beach: BeachEmbed,
-): AlertRevalidationBeachMeta | null {
-  if (
-    typeof beach.lat !== "number" ||
-    !Number.isFinite(beach.lat) ||
-    typeof beach.lon !== "number" ||
-    !Number.isFinite(beach.lon)
-  ) {
-    return null;
-  }
-
-  return {
-    id: beach.id ?? beachId,
-    name: beach.name,
-    slug: beach.slug ?? null,
-    lat: beach.lat,
-    lon: beach.lon,
-    timezone: beach.timezone ?? "America/Los_Angeles",
-    wind_offshore_deg: beach.wind_offshore_deg ?? null,
-    wind_offshore_tol_deg: beach.wind_offshore_tol_deg ?? null,
-    aspect_deg: beach.aspect_deg ?? null,
-    preferred_tide_ft_min: beach.preferred_tide_ft_min ?? null,
-    preferred_tide_ft_max: beach.preferred_tide_ft_max ?? null,
-    preferred_tide_direction: beach.preferred_tide_direction ?? null,
-    swell_window_center_deg: beach.swell_window_center_deg ?? null,
-    swell_window_halfwidth_deg: beach.swell_window_halfwidth_deg ?? null,
-    break_type: beach.break_type ?? null,
-    skill_level: beach.skill_level ?? null,
-  };
-}
-
-function parseQueuedBestScore(value: unknown): number {
-  const score =
-    typeof value === "number"
-      ? value
-      : typeof value === "string" && value.trim().length > 0
-        ? Number(value)
-        : Number.NaN;
-  if (Number.isFinite(score)) return score;
-  // Fail open so malformed queue data cannot silently mute the alert channel.
-  return ALERT_MIN_DELIVERABLE_SCORE;
-}
-
-function resolveRuleWeeklyCap(
-  conditions?: AlertConditions | null,
-): number | null {
-  const value = conditions?.max_frequency_per_week;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    return null;
-  }
-  return Math.min(value, 14);
-}
-
-function resolveQuietHoursOverride(
-  items: QueueItemWithMeta[],
-): { quiet_hours_start: number; quiet_hours_end: number } | null {
-  for (const item of items) {
-    const start =
-      typeof item.conditions?.quiet_hours_start === "number"
-        ? item.conditions.quiet_hours_start
-        : null;
-    const end =
-      typeof item.conditions?.quiet_hours_end === "number"
-        ? item.conditions.quiet_hours_end
-        : null;
-    if (
-      start !== null &&
-      end !== null &&
-      Number.isInteger(start) &&
-      Number.isInteger(end) &&
-      start >= 0 &&
-      start <= 23 &&
-      end >= 0 &&
-      end <= 23 &&
-      start !== end
-    ) {
-      return { quiet_hours_start: start, quiet_hours_end: end };
-    }
-  }
-  return null;
-}
-
-function waveLabelFromSnapshot(
-  snapshot: Record<string, unknown>,
-): string | null {
-  const value = snapshot.wave_height;
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return formatWaveHeightRange(value);
-}
-
-function buildRenderedMatchDetails(
-  matches: MatchingWindow[],
-): Array<Record<string, unknown>> {
-  return matches.map((match) => ({
-    rule_id: match.rule_id,
-    rule_name: match.rule_name,
-    beach_id: match.beach_id,
-    beach_name: match.beach_name,
-    window_start: match.window_start,
-    window_end: match.window_end,
-    best_hour: match.best_hour,
-    wave_label: waveLabelFromSnapshot(match.conditions_snapshot),
-    snapshot_summary: buildConditionsLine(match.conditions_snapshot),
-  }));
-}
-
-function buildAlertSessionDecision(args: {
-  matches: MatchingWindow[];
-  profileExperience: unknown;
-  anchorTime?: Date;
-}): CanonicalSessionDecision {
-  const anchorTime = args.anchorTime ?? new Date();
-  const starts = args.matches
-    .map((match) => Date.parse(match.window_start))
-    .filter(Number.isFinite);
-  const ends = args.matches
-    .map((match) => Date.parse(match.window_end))
-    .filter(Number.isFinite);
-  const scopeStart =
-    starts.length > 0
-      ? new Date(Math.min(...starts)).toISOString()
-      : anchorTime.toISOString();
-  const scopeEnd =
-    ends.length > 0
-      ? new Date(Math.max(...ends)).toISOString()
-      : anchorTime.toISOString();
-
-  return buildCanonicalDecisionFromAlertMatches({
-    anchorTime: anchorTime.toISOString(),
-    scope: {
-      kind: "plan_next_session",
-      windowStart: scopeStart,
-      windowEnd: scopeEnd,
-      timezone: args.matches[0]?.beach_timezone ?? "UTC",
-    },
-    profileExperience: args.profileExperience,
-    recommendationAvailability: {
-      state: "available",
-      holdEpoch: `notification:alert:${anchorTime.toISOString()}`,
-      resolutionAsOf: anchorTime.toISOString(),
-    },
-    matches: args.matches,
-  });
-}
-
-/** A beginner window is labelled "Beginner friendly" under any verdict. */
-function hasBeginnerWindow(item: QueueItemWithMeta): boolean {
-  const reason = item.conditions_snapshot.beginner_window_reason;
-  return typeof reason === "string" && reason.trim().length > 0;
-}
-
-function selectedAlertMatch(
-  matches: MatchingWindow[],
-  decision: CanonicalSessionDecision,
-): MatchingWindow | null {
-  const candidateId = decision.selection?.candidateId;
-  if (!candidateId) return null;
-  return (
-    matches.find((match) => canonicalAlertCandidateId(match) === candidateId) ??
-    null
-  );
-}
-
-function policyContextForMatch(
-  match: MatchingWindow | undefined,
-): PositiveRecommendationPolicyContext | null {
-  if (!match) return null;
-  const startsAtMs = Date.parse(match.window_start);
-  const endsAtMs = Date.parse(match.window_end);
-  if (
-    !Number.isFinite(startsAtMs) ||
-    !Number.isFinite(endsAtMs) ||
-    endsAtMs <= startsAtMs
-  ) {
-    return null;
-  }
-
-  return {
-    kind: "positive_session_recommendation",
-    beach_id: match.beach_id,
-    starts_at: match.window_start,
-    ends_at: match.window_end,
-  };
-}
 
 async function handleGet(request: Request): Promise<NextResponse> {
   if (!validateCronRequest(request)) {
