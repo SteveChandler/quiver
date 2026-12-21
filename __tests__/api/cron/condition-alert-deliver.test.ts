@@ -2760,7 +2760,7 @@ describe("condition-alert-deliver — push branch enqueues via notifications pip
     const body = await res.json();
 
     expect(body.errors).toBe(1);
-    expect(body.pushSent).toBe(0);
+    expect(body.pushSent).toBe(1);
     expectConsoleWarnings([/degraded queue consumption/]);
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(store.deliveryInserts).toHaveLength(1);
@@ -2768,6 +2768,69 @@ describe("condition-alert-deliver — push branch enqueues via notifications pip
       store.attemptInserts.find((a) => a.channel === "push"),
     ).toBeUndefined();
     expect(store.queueUpdates).toEqual([{ ids: [QUEUE_1], sent: true }]);
+  });
+
+  describe("push accepted by the queue, alert_deliveries insert failed", () => {
+    beforeEach(() => {
+      store.deliveryInsertError = new Error("dedupe insert failed");
+      seedQueueRow({
+        alert_rules: { name: "Test rule", notify_email: false, notify_push: true },
+      });
+      seedProfile({ notif_email_enabled: false });
+    });
+
+    it("counts and logs the push and reports the insert error", async () => {
+      const res = await GET(makeRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body).toMatchObject({ status: "degraded", pushSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(consoleLogSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`Push enqueued for user ${USER_A} (event evt-mock)`),
+      );
+      expectConsoleErrors([/alert_deliveries insert failed.*dedupe insert failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not enqueue again after the worker sent it when the queue row also stays unsent", async () => {
+      store.queueConsumeError = { message: "queue update failed" };
+      await GET(makeRequest());
+      // The notifications worker writes this row once the push is delivered.
+      store.seededAttempts.push({
+        queue_id: QUEUE_1, rule_id: RULE_1, user_id: USER_A, channel: "push",
+        status: "sent", skip_reason: "sent", attempted_at: new Date().toISOString(),
+      });
+      store.queueConsumeError = null;
+      jest.setSystemTime(new Date("2026-04-26T18:00:00Z"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expect(body).toMatchObject({ pushSent: 0, errors: 0 });
+      expect(body.queue_marked_by_reason.cooldown).toBe(1);
+      expectConsoleErrors([
+        /alert_deliveries insert failed/,
+        /Failed to mark queue items consumed/,
+      ]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it.each(["internal_error", "invalid_payload", "duplicate"])(
+      "does not count a push that the enqueue refuses: %s",
+      async (reason) => {
+        mockEnqueueNotification.mockResolvedValue({ enqueued: false, reason });
+
+        const body = await (await GET(makeRequest())).json();
+
+        expect(body.pushSent).toBe(0);
+        expect(store.deliveryInserts).toEqual([]);
+        expect(consoleLogSpy).not.toHaveBeenCalledWith(expect.stringContaining("Push enqueued"));
+        if (reason === "duplicate") return;
+        expectConsoleErrors([/enqueue failed for user/]);
+        expectConsoleWarnings([/degraded queue consumption/]);
+      },
+    );
   });
 
   it("records skipped_dedup_collision when enqueue returns duplicate", async () => {
