@@ -81,6 +81,7 @@ export async function loadRecipientProfiles(
 /**
  * Fetches recent 'sent' attempts once for cooldown (per-rule, 24h) and
  * weekly cap (per-user, 7d) decisions. The 7d window covers both.
+ * Reads every page: a capped response would hide sends from both gates.
  */
 export async function loadRecentSentAttempts(
   supabase: ServiceRoleClient,
@@ -88,22 +89,29 @@ export async function loadRecentSentAttempts(
   const sinceWeek = new Date(
     Date.now() - 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
-  const { data: recentSentRaw, error: recentSentError } = await supabase
-    .from("alert_delivery_attempts")
-    .select("rule_id, user_id, attempted_at, skip_reason")
-    .eq("status", "sent")
-    .gte("attempted_at", sinceWeek);
-  if (recentSentError) throw recentSentError;
-
-  const recentSent = (recentSentRaw ?? []).map(
-    (r: { rule_id: string; user_id: string; attempted_at: string; skip_reason?: string | null }) => ({
-      rule_id: r.rule_id,
-      user_id: r.user_id,
-      attempted_at: new Date(r.attempted_at),
-      skip_reason: r.skip_reason ?? null,
-    }),
+  // Oldest first: a send recorded during the read lands on the last page and shifts no row.
+  const recentSentRows = await selectAllPages<{
+    rule_id: string;
+    user_id: string;
+    attempted_at: string;
+    skip_reason: string | null;
+  }>((from, to) =>
+    supabase
+      .from("alert_delivery_attempts")
+      .select("rule_id, user_id, attempted_at, skip_reason")
+      .eq("status", "sent")
+      .gte("attempted_at", sinceWeek)
+      .order("attempted_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
   );
-  return recentSent;
+
+  return recentSentRows.map((r) => ({
+    rule_id: r.rule_id,
+    user_id: r.user_id,
+    attempted_at: new Date(r.attempted_at),
+    skip_reason: r.skip_reason ?? null,
+  }));
 }
 
 /**
