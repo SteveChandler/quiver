@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CameraOff, Loader2 } from "lucide-react";
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
+import { captureClientPostHogEvent } from "@/lib/posthog-client";
 
 const HDRELAY_PROXY_PREFIX = "/api/hls-proxy/watch.hdrelay.io/live/";
 
@@ -28,6 +29,10 @@ interface HLSVideoPlayerProps {
   onError?: () => void;
 }
 
+function capturePlaybackStart(): void {
+  captureClientPostHogEvent("surf_cam_hls_playback_started");
+}
+
 export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<{ destroy: () => void } | null>(null);
@@ -35,8 +40,7 @@ export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerPr
   onErrorRef.current = onError;
   const [error, setError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  // Feeds the cam install sheet's playback clock; stream setup is unchanged.
-  useCamPlaybackReport(videoRef, src);
+  useCamPlaybackReport(videoRef, src, capturePlaybackStart);
 
   // Propagate error to parent (stable ref avoids re-render loops)
   useEffect(() => {

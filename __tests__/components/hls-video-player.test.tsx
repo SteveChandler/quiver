@@ -14,7 +14,12 @@
  */
 
 import React from "react";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
+import { captureClientPostHogEvent } from "@/lib/posthog-client";
+
+jest.mock("@/lib/posthog-client", () => ({
+  captureClientPostHogEvent: jest.fn(),
+}));
 
 // =============================================================================
 // MOCK SETUP
@@ -172,6 +177,32 @@ describe("HLSVideoPlayer Component", () => {
   });
 
   describe("hls.js Playback (Chrome/Firefox)", () => {
+    it("captures one playback start after the live video clock advances", async () => {
+      const { default: HLSVideoPlayer } = await import(
+        "@/components/beach-detail/hls-video-player"
+      );
+      const { rerender } = render(<HLSVideoPlayer src={hdRelayProxyUrl} title="Live Cam" />);
+      const video = screen.getByTitle("Live Cam");
+      await waitFor(() => expect(mockHlsInstance.attachMedia).toHaveBeenCalledWith(video));
+
+      fireEvent.timeUpdate(video, { target: { currentTime: 99 } });
+      Object.defineProperty(video, "paused", { configurable: true, value: false });
+      fireEvent.timeUpdate(video, { target: { currentTime: 100 } });
+      fireEvent.timeUpdate(video, { target: { currentTime: 130 } });
+      expect(captureClientPostHogEvent).not.toHaveBeenCalled();
+
+      fireEvent.timeUpdate(video, { target: { currentTime: 130.25 } });
+      fireEvent.timeUpdate(video, { target: { currentTime: 130.5 } });
+      expect(captureClientPostHogEvent).toHaveBeenCalledTimes(1);
+      expect(captureClientPostHogEvent).toHaveBeenCalledWith("surf_cam_hls_playback_started");
+
+      rerender(<HLSVideoPlayer src="https://example.com/next.m3u8" title="Live Cam" />);
+      await waitFor(() => expect(mockHlsInstance.loadSource).toHaveBeenLastCalledWith("https://example.com/next.m3u8"));
+      fireEvent.timeUpdate(video, { target: { currentTime: 200 } });
+      fireEvent.timeUpdate(video, { target: { currentTime: 200.25 } });
+      expect(captureClientPostHogEvent).toHaveBeenCalledTimes(2);
+    });
+
     it("should create Hls instance with correct config", async () => {
       const { default: HLSVideoPlayer } = await import(
         "@/components/beach-detail/hls-video-player"

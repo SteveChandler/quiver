@@ -15,18 +15,25 @@ import {
 export function useCamPlaybackReport(
   videoRef: RefObject<HTMLVideoElement | null>,
   key?: unknown,
+  onPlaybackStart?: () => void,
 ): void {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
     let previousTime: number | null = null;
+    let reportedStart = false;
     const isPlaying = (): boolean => !video.paused && !video.seeking && !video.ended;
 
     const onTimeUpdate = (): void => {
       const current = video.currentTime;
-      reportCamPlayback(playbackDeltaSeconds(previousTime, current, isPlaying()));
+      const delta = playbackDeltaSeconds(previousTime, current, isPlaying());
+      reportCamPlayback(delta);
       previousTime = isPlaying() ? current : null;
+
+      if (delta <= 0 || reportedStart || !onPlaybackStart) return;
+      reportedStart = true;
+      onPlaybackStart();
     };
     const onBreak = (): void => {
       previousTime = null;
@@ -45,5 +52,5 @@ export function useCamPlaybackReport(
       video.removeEventListener("waiting", onBreak);
       video.removeEventListener("error", onBreak);
     };
-  }, [videoRef, key]);
+  }, [videoRef, key, onPlaybackStart]);
 }
