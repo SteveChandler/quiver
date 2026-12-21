@@ -501,6 +501,11 @@ describe("surf authority producer contract", () => {
       const scoped = await discoverSurfSpots("contract-user", {
         forecastAt: scopedAt, includeBeachIds: [BEACH_ID], userLocation: beach, throwOnFailure: true,
       });
+      // Legacy time/safety contracts stay intact, but newer clients do not
+      // display a countdown reconstructed from these coarse fixtures.
+      expect(scoped.recommendations[0].window.currentConditionsEndStatus).toBe('unknown');
+      expect(read.nowRecommendation.window.currentConditionsEndStatus).toBe('unknown');
+      expect(read.nowContext.currentConditionsEndStatus).toBe('unknown');
       return {
         scoped: scoped.recommendations[0].window.displayWindowEnd?.toISOString(),
         now: read.nowRecommendation.window.displayWindowEnd?.toISOString(),

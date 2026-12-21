@@ -45,6 +45,8 @@ export interface ForecastRecommendationContext {
   displayWindowEnd?: string | null;
   /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
   currentConditionsEnd?: string | null;
+  /** Additive: 'unknown' when no supported end exists; show no countdown. */
+  currentConditionsEndStatus?: 'unknown';
   displayTimeLabel: string;
   selectedRowTime: string | null;
   waveHeight: string | null;
@@ -466,6 +468,7 @@ export function buildForecastRecommendationContext({
       displayWindowStart,
       displayWindowEnd,
       ...(currentConditionsEnd ? { currentConditionsEnd } : {}),
+      ...(window.currentConditionsEndStatus ? { currentConditionsEndStatus: window.currentConditionsEndStatus } : {}),
       displayTimeLabel: displayWindowStart && displayWindowEnd
         ? `Best window: ${formatRange(displayWindow.start, displayWindow.end, resolvedTimezone)}`
         : `Best window: ${formatRange(start, end, resolvedTimezone)}`,
