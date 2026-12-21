@@ -12,7 +12,7 @@ import type { ProfileRow, RecentSentAttempt } from "./load-recipients";
 import type { DeliverRunContext } from "./run-state";
 import type { Channel } from "./types";
 
-export type PayloadGates = {
+type PayloadGates = {
   applyThrottle: (
     channelItems: QueueItemWithMeta[],
     channel: Channel,

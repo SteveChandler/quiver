@@ -20,7 +20,7 @@ import type { EmailGateInputs } from "./load-recipients";
 import type { PayloadDelivery } from "./payload-gates";
 import { CONTEXT_TAG } from "./types";
 
-export type EmailChannelInputs = {
+type EmailChannelInputs = {
   emailItems: QueueItemWithMeta[];
   emailInQuietHours: boolean;
   emailGate: EmailGateInputs;

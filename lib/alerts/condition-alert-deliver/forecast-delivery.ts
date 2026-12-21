@@ -28,7 +28,7 @@ import { deliverPushChannel } from "./push-channel";
 import type { DeliverRunContext } from "./run-state";
 import { CONTEXT_TAG, type QueueMarkReason } from "./types";
 
-export type ForecastDeliveryInputs = RecipientProfiles & {
+type ForecastDeliveryInputs = RecipientProfiles & {
   recentSent: RecentSentAttempt[];
   emailGate: EmailGateInputs;
 };

@@ -21,7 +21,7 @@ export type ServiceRoleClient = Awaited<
   ReturnType<typeof createSupabaseServiceRoleClient>
 >;
 
-export type RecordAttemptArgs = {
+type RecordAttemptArgs = {
   queueId: string;
   ruleId: string;
   userId: string;
@@ -31,7 +31,7 @@ export type RecordAttemptArgs = {
   messageInstanceId?: string;
 };
 
-export type DeliverRunState = {
+type DeliverRunState = {
   recordedAttemptsByQueue: Map<string, RecordedAttempt[]>;
   deliveryAcceptedQueueIds: Set<string>;
   previousUnresolvedHoldRunsByQueue: Map<string, number>;
