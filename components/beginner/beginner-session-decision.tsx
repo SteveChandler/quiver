@@ -71,7 +71,6 @@ export function BeginnerSessionDecision({
   guideSummary,
   bestTimeToSurfUrl,
 }: BeginnerSessionDecisionProps): ReactElement {
-  const seasonalHref = bestTimeToSurfUrl ?? `/best-time-to-surf/${citySlug}`;
   const spotHref = buildCityHubUrl(stateSlug, citySlug);
   const spotName = conditions?.spotName ?? referenceSpotName ?? cityName;
   const summary = conditions?.summary ?? LIVE_DATA_UNAVAILABLE_SUMMARY;
@@ -92,11 +91,15 @@ export function BeginnerSessionDecision({
       href: `/tide/${citySlug}`,
       icon: CalendarDays,
     },
-    {
-      label: "Compare beginner seasons",
-      href: seasonalHref,
-      icon: ArrowUpRight,
-    },
+    ...(bestTimeToSurfUrl
+      ? [
+          {
+            label: "Compare beginner seasons",
+            href: bestTimeToSurfUrl,
+            icon: ArrowUpRight,
+          },
+        ]
+      : []),
   ];
 
   return (

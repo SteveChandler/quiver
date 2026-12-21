@@ -1309,11 +1309,15 @@ export default async function IntentPage(props: IntentPageParams) {
                 href: buildCityHubUrl(stateSlugLower, resolvedSlug),
                 description: "See the local breaks and current surf conditions.",
               },
-              {
-                label: `Find the best surf window`,
-                href: bestTimeToSurfUrl ?? `/best-time-to-surf/${resolvedSlug}`,
-                description: "Compare today's call with the seasonal pattern.",
-              },
+              ...(bestTimeToSurfUrl
+                ? [
+                    {
+                      label: `Find the best surf window`,
+                      href: bestTimeToSurfUrl,
+                      description: "Compare today's call with the seasonal pattern.",
+                    },
+                  ]
+                : []),
               {
                 label: `Watch the tide window`,
                 href: `/tide/${resolvedSlug}`,

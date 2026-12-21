@@ -85,7 +85,6 @@ export function UtilitySessionHandoff({
   if (!policy.handoffOnly) return null;
 
   const variant = VARIANTS[intent];
-  const seasonalHref = bestTimeToSurfUrl ?? `/best-time-to-surf/${citySlug}`;
   const CompanionIcon = variant.companionIcon;
   const links = [
     {
@@ -98,11 +97,15 @@ export function UtilitySessionHandoff({
       href: variant.companionHref(citySlug),
       icon: CompanionIcon,
     },
-    {
-      label: "Compare seasonal windows",
-      href: seasonalHref,
-      icon: CalendarDays,
-    },
+    ...(bestTimeToSurfUrl
+      ? [
+          {
+            label: "Compare seasonal windows",
+            href: bestTimeToSurfUrl,
+            icon: CalendarDays,
+          },
+        ]
+      : []),
     {
       label: "Scan the forecast",
       href: "/forecast",
