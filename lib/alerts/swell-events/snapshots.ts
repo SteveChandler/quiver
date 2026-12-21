@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.generated";
 
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
+import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 
 import type { SwellCrossing } from "./crossing";
 import type { BeachSwellEvent } from "./detector";
@@ -141,8 +142,7 @@ export async function loadRecentSwellSnapshots(
   const client = supabase as unknown as SupabaseClient;
   const ids = [...new Set(beachIds)];
   const snapshots: SwellEventSnapshot[] = [];
-  for (let start = 0; start < ids.length; start += BEACH_ID_CHUNK) {
-    const chunk = ids.slice(start, start + BEACH_ID_CHUNK);
+  for (const chunk of splitIntoChunks(ids, BEACH_ID_CHUNK)) {
     const rows = await readAllPages(async (offset, limit) => {
       const { data, error } = await client
         .from(SWELL_EVENT_SNAPSHOTS_TABLE)
