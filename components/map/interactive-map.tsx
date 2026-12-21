@@ -1,18 +1,13 @@
 "use client";
 
-import { mapSwellPartition } from "@/lib/domains/conditions/map-forecast";
-
 import {
-  Children,
   useEffect,
   useRef,
   useCallback,
   useState,
   useMemo,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import { ChevronDown, ChevronUp, Globe2, LoaderCircle } from "lucide-react";
+import { Globe2, LoaderCircle } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import type { PaintSpecification } from "mapbox-gl";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
@@ -25,7 +20,6 @@ import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { createCachedMapFetch } from "@/lib/utils/request-cache";
 import { hasViewportChanged as checkViewportChanged } from "@/lib/utils/map-utilities";
 import { CACHE_TTL } from "@/lib/constants/ui";
-import type { WaterQualityHoldKind } from "@/lib/services/nearby-beach-service";
 import { useBeachClustering, type ClusterPoint } from "@/hooks/use-beach-clustering";
 import { loadFavoriteBeaches } from "@/components/map/map-favorites-loader";
 import { createCustomSpotMarkerElement } from "@/components/map/custom-spot-marker-builder";
@@ -38,8 +32,6 @@ import {
   hasCurrentSampleTitle,
   type MarkerPreviewData,
   type MarkerBuilderDeps,
-  type MapDisplayMode,
-  type MapMarkerDisplay,
   compareBeachDotKeepOrder,
   createRegionVerdictDot,
   regionDotsInDrawOrder,
@@ -55,7 +47,6 @@ import {
 import { createBeachPreviewPopupContent } from "@/components/map/map-beach-preview-popup";
 import {
   createClusterMapMarker,
-  type ClusterClickBehavior,
   type ClusterRendererDeps,
 } from "@/components/map/map-cluster-renderer";
 import {
@@ -76,7 +67,6 @@ import type {
   SwellPartition,
 } from "@/lib/domains/conditions/map-forecast";
 import {
-  degreesToCompass,
   SWELL_FIELD_PARTICLE_COLOR,
   SWELL_FIELD_DARK_STAGE_DIM,
   SWELL_FIELD_DARK_STAGE_WATER,
@@ -91,7 +81,6 @@ import {
 import {
   buildFlowFieldGrid,
   detectWaterLayerIds,
-  interpolateSwellPartition,
   maskFieldToWater,
   partitionToPoint,
   updateFlowFieldValues,
@@ -122,12 +111,45 @@ import { SwellDayTimeline } from "@/components/map/swell-field/swell-day-timelin
 import { useExpandableSwellTimeline } from "@/hooks/use-expandable-swell-timeline";
 import { calendarDayTimelineHours } from "@/components/map/hourly-swell-timeline";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
-import type { CustomSpot } from "@/hooks/use-custom-spots";
 import { useCustomSpotCurrentDisplays } from "@/hooks/use-custom-spot-current-displays";
 import { trackSignupCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import { captureClientPostHogEventAfterConsent } from "@/lib/posthog-client";
 import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
-import type { MapCameraCommand } from "@/components/map/map-camera-command";
+import {
+  boundsCenter,
+  cameraCommandContainsCenter,
+  type MapCameraCommand,
+} from "@/components/map/map-camera-command";
+import {
+  EMPTY_CUSTOM_SPOTS,
+  FULL_FORECAST_TIMELINE_HOURS,
+  INITIAL_EXPANDABLE_TIMELINE_HOURS,
+  MAP_LOAD_AUTO_RETRIES,
+  MAP_LOAD_TIMEOUT_MS,
+  PUBLIC_MAP_TIMELINE_HORIZON_DAYS,
+  SAN_DIEGO,
+} from "@/components/map/interactive-map-constants";
+import type {
+  CapturedZoomLimits,
+  InteractiveMapProps,
+  MapFailureReason,
+  MapLoadFailure,
+  SwellFieldLoadStatus,
+} from "@/components/map/interactive-map-types";
+import { MapConditionLegend } from "@/components/map/map-condition-legend";
+import { clearMapDebugCenter } from "@/components/map/map-debug-center";
+import { mapSpotConditions } from "@/components/map/map-spot-conditions";
+import {
+  partitionAtAbsoluteTimelinePosition,
+  partitionAtTimelinePosition,
+} from "@/components/map/map-timeline-partitions";
+import {
+  COMBINED_SUBLAYERS,
+  EMPTY_FLOW_FIELD,
+  PARTICLE_VELOCITY_SMOOTHING,
+  SWELL_FIELD_LAYER_ID,
+  componentsForLayer,
+} from "@/components/map/swell-field/field-components";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
 import {
   GLOBE_INTRO_CENTER,
@@ -154,13 +176,13 @@ import {
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
-import { formatDisplaySwellPeriod } from "@/lib/domains/conditions/display-swell";
-import {
-  formatSwellPeriod,
-  formatWaveHeightRange,
-  formatWindSpeed,
-} from "@/lib/formatters/surf-data";
-import { isFiniteNumber } from "@/lib/utils/guards";
+
+export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
+export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
+export {
+  partitionAtAbsoluteTimelineIndex,
+  partitionAtAbsoluteTimelinePosition,
+} from "@/components/map/map-timeline-partitions";
 
 // Mapbox CSS is imported globally in app/globals.css
 
@@ -169,457 +191,6 @@ import { isFiniteNumber } from "@/lib/utils/guards";
 // open-ocean / continent scale. The pan corridor (maxBounds) is derived from the
 // loaded-beach footprint via computeCoastalBounds (an APPROXIMATE rectangular
 // coast corridor, not a pixel-perfect coastline mask).
-
-// Base custom-layer id for the single-layer swell field.
-const SWELL_FIELD_LAYER_ID = "quiver-swell-field";
-// Component sub-layers overlaid for the "combined" view, each its own GL layer +
-// flow field + color. Per-layer ids derive as `${SWELL_FIELD_LAYER_ID}-${id}`.
-const COMBINED_SUBLAYERS: ReadonlyArray<FlowComponentId> = [
-  "s1",
-  "s2",
-  "wind",
-];
-const PARTICLE_VELOCITY_SMOOTHING: Record<FlowComponentId, number> = {
-  s1: 0.04,
-  s2: 0.16,
-  wind: 0.06, // heavier easing -> smoother wind direction changes
-};
-const HOUR_MS = 60 * 60 * 1000;
-
-const EMPTY_FLOW_FIELD: FlowField = { cols: 0, rows: 0, cells: [] };
-
-// Command bounds go straight to Mapbox fitBounds, so they are [[lon, lat], [lon, lat]].
-function boundsCenter(bounds: MapCameraCommand["bounds"]): { lat: number; lon: number } | null {
-  if (!bounds) return null;
-  return { lon: (bounds[0][0] + bounds[1][0]) / 2, lat: (bounds[0][1] + bounds[1][1]) / 2 };
-}
-
-
-function clearMapDebugCenter(): void {
-  if (
-    typeof window !== "undefined" &&
-    (process.env.NODE_ENV !== "production" ||
-      process.env.NEXT_PUBLIC_PLAYWRIGHT_TEST === "true")
-  ) {
-    (
-      window as Window & {
-        __quiverMapDebugCenter?: { lat: number; lon: number };
-      }
-    ).__quiverMapDebugCenter = undefined;
-  }
-}
-
-export function cameraCommandContainsCenter(
-  command: MapCameraCommand,
-  center: { lat: number; lon: number },
-): boolean {
-  if (command.bounds) {
-    const [[west, south], [east, north]] = command.bounds;
-    return (
-      center.lon >= west &&
-      center.lon <= east &&
-      center.lat >= south &&
-      center.lat <= north
-    );
-  }
-
-  if (!command.center) return true;
-  return (
-    Math.abs(center.lat - command.center.lat) <= 0.05 &&
-    Math.abs(center.lon - command.center.lon) <= 0.05
-  );
-}
-
-function partitionAtTimelinePosition(
-  beachId: string,
-  position: number,
-  timelineMap: Map<string, SwellPartition[]>,
-  currentMap: Map<string, SwellPartition>
-): SwellPartition | undefined {
-  const fallback = currentMap.get(beachId);
-  const timeline = timelineMap.get(beachId);
-  if (!timeline || timeline.length === 0) return fallback;
-
-  const safePosition = Number.isFinite(position) ? position : 0;
-  const clampedPosition = Math.min(
-    Math.max(safePosition, 0),
-    timeline.length - 1
-  );
-  const leftIndex = Math.floor(clampedPosition);
-  const rightIndex = Math.ceil(clampedPosition);
-  const progress = clampedPosition - leftIndex;
-  const left = timeline[leftIndex] ?? fallback;
-  const right = timeline[rightIndex] ?? left ?? fallback;
-
-  if (left && right && progress > 0) {
-    return interpolateSwellPartition(left, right, progress);
-  }
-
-  return left ?? right ?? fallback;
-}
-
-export function partitionAtAbsoluteTimelineIndex(
-  timeline: HourlySwellTimeline | null,
-  beachId: string,
-  index: number,
-): SwellPartition | undefined {
-  if (!timeline || !Number.isFinite(index)) return undefined;
-
-  const frameIndex = Math.round(index);
-  if (frameIndex < 0 || frameIndex >= timeline.timestamps.length) return undefined;
-  const timestamp = timeline.timestamps[frameIndex];
-  const timestampEpoch = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
-  if (
-    !Number.isFinite(timestampEpoch) ||
-    timestampEpoch % HOUR_MS !== 0 ||
-    new Date(timestampEpoch).toISOString() !== timestamp
-  ) {
-    return undefined;
-  }
-
-  const partitions = timeline.partitionsByBeach[beachId];
-  if (!Array.isArray(partitions) || partitions.length !== timeline.timestamps.length) {
-    return undefined;
-  }
-
-  return partitions[frameIndex] ?? undefined;
-}
-
-export function partitionAtAbsoluteTimelinePosition(
-  timeline: HourlySwellTimeline | null,
-  beachId: string,
-  position: number,
-): SwellPartition | undefined {
-  if (!timeline || !Number.isFinite(position) || timeline.timestamps.length === 0) {
-    return undefined;
-  }
-  const clampedPosition = Math.min(
-    Math.max(position, 0),
-    timeline.timestamps.length - 1,
-  );
-  const leftIndex = Math.floor(clampedPosition);
-  const rightIndex = Math.ceil(clampedPosition);
-  const progress = clampedPosition - leftIndex;
-  const left = partitionAtAbsoluteTimelineIndex(timeline, beachId, leftIndex);
-  const right = partitionAtAbsoluteTimelineIndex(timeline, beachId, rightIndex);
-
-  if (left && right && progress > 0) {
-    return interpolateSwellPartition(left, right, progress);
-  }
-  return left ?? right;
-}
-
-/** Sub-layer component ids whose flow fields a given active layer needs built. */
-function componentsForLayer(
-  layerId: SwellLayerId
-): ReadonlyArray<FlowComponentId> {
-  if (layerId === "combined") return COMBINED_SUBLAYERS;
-  return [layerId];
-}
-
-/** Captured zoom limits so the free camera can be restored exactly on toggle-off. */
-interface CapturedZoomLimits {
-  minZoom: number;
-  maxZoom: number;
-}
-
-export interface MapSpotConditions {
-  conditionSummary: string | null;
-  waterQualityHold: WaterQualityHoldKind | null;
-  waveHeight: string | null;
-  swellPeriod: string | null;
-  swellDirection: string | null;
-  swellLabel: "Swell" | "Offshore swell" | null;
-  isCalibrated: boolean | null;
-  windSpeed: string | null;
-  windDirection: string | null;
-  tideState: string | null;
-  tideHeight: string | null;
-}
-
-interface MapSpotConditionsContext {
-  beaches: Beach[];
-  partitionsMap: Map<string, SwellPartition>;
-  partitionsTimelineMap: Map<string, SwellPartition[]>;
-  timelineIndex: number;
-  waveHeightMap: Map<string, number | undefined>;
-  displayForecastMap: Map<string, ForecastDisplay | undefined>;
-  recommendationLabelMap: Map<string, RecommendationLabel>;
-  displaySwellMap: Map<string, DisplaySwell>;
-  isCalibratedMap: Map<string, boolean>;
-}
-
-function mapSpotConditions(
-  beachId: string,
-  context: MapSpotConditionsContext,
-): MapSpotConditions {
-  const partition = partitionAtTimelinePosition(
-    beachId,
-    context.timelineIndex,
-    context.partitionsTimelineMap,
-    context.partitionsMap,
-  );
-  const waveLabel = context.displayForecastMap.get(beachId)?.label?.trim();
-  const rawWaveHeight = context.waveHeightMap.get(beachId);
-  const fallbackSwell = partition ? mapSwellPartition(partition) : undefined;
-  const displaySwell = context.displaySwellMap.get(beachId);
-  const swellPeriod = displaySwell
-    ? displaySwell.periodSeconds
-    : fallbackSwell?.s1PeriodS;
-  const swellDirection = displaySwell
-    ? displaySwell.directionDeg
-    : fallbackSwell?.s1Dir;
-  const swellHeight = displaySwell
-    ? displaySwell.heightFt
-    : fallbackSwell?.s1HeightFt;
-  const swellSource = displaySwell
-    ? displaySwell.source
-    : fallbackSwell?.s1Source;
-  const waterQualityHold = getWaterQualityHold(
-    context.beaches.find((beach) => beach.id === beachId),
-  );
-
-  return {
-    conditionSummary: waterQualityHold
-      ? getConditionMarkerCall({ waterQualityHold }).label.toUpperCase()
-      : getConditionMarkerCall({
-          recommendationLabel: context.recommendationLabelMap.get(beachId),
-        }).label,
-    waterQualityHold,
-    waveHeight: waveLabel || (isFiniteNumber(rawWaveHeight)
-      ? formatWaveHeightRange(rawWaveHeight)
-      : null),
-    swellPeriod: displaySwell
-      ? formatDisplaySwellPeriod(displaySwell.periodSeconds)
-      : isFiniteNumber(swellPeriod) && swellPeriod > 0
-        ? formatSwellPeriod(swellPeriod)
-        : null,
-    swellDirection: isFiniteNumber(swellDirection)
-      ? degreesToCompass(swellDirection)
-      : null,
-    swellLabel: isFiniteNumber(swellPeriod) || isFiniteNumber(swellDirection) || isFiniteNumber(swellHeight)
-      ? swellSource === "offshore" ? "Offshore swell" : "Swell"
-      : null,
-    isCalibrated: context.isCalibratedMap.get(beachId) ?? null,
-    windSpeed: isFiniteNumber(partition?.windMph) && partition.windMph >= 0
-      ? formatWindSpeed(partition.windMph)
-      : null,
-    windDirection: isFiniteNumber(partition?.windDir)
-      ? degreesToCompass(partition.windDir)
-      : null,
-    tideState: null,
-    tideHeight: null,
-  };
-}
-
-interface InteractiveMapProps {
-  initialCenter?: [number, number]; // [lat, lng]
-  initialZoom?: number;
-  onLocationClick?: (beach: Beach, conditions: MapSpotConditions) => void;
-  onMapClick?: (latlng: mapboxgl.LngLat) => void;
-  cameraCommand?: MapCameraCommand | null;
-  onUserCameraInteraction?: (interaction: {
-    action: "pan" | "zoom" | "rotate";
-    center: { lat: number; lon: number };
-    phase: "start" | "end";
-    /** Camera zoom at the end of the gesture (end phase only). */
-    zoom?: number;
-  }) => void;
-  onLocationMove?: (latlng: mapboxgl.LngLat, beach: Beach) => void;
-  onBoundsChange?: (
-    bounds: { west: number; south: number; east: number; north: number },
-    metadata: { interactionSource: "initial" | "programmatic" | "user" },
-  ) => void;
-  onWaveHeightsChange?: (map: Map<string, number | undefined>) => void;
-  onDisplayForecastsChange?: (map: Map<string, ForecastDisplay | undefined>) => void;
-  onMapReady?: () => void;
-  onMapPresentationReady?: () => void;
-  className?: string;
-  regionViewport?: {
-    region: string;
-    key: string;
-    center: [number, number];
-    bounds?: [[number, number], [number, number]];
-    zoom?: number;
-  } | null;
-  initialNearbyBeachesPromise?: Promise<unknown> | null;
-  initialForecastResponsePromise?: Promise<unknown> | null;
-  authGeneration?: number;
-  skillLevel?: string;
-  getAccessToken?: () => string | null;
-  getAuthGeneration?: () => number;
-  onAuthTokenExpired?: () => void;
-  beaches?: Beach[]; // Filtered beaches to display on map (if provided, skips API fetch)
-  customSpots?: CustomSpot[];
-  onCustomSpotClick?: (spot: CustomSpot) => void;
-  autoNavigateOnMarkerClick?: boolean; // Whether marker clicks auto-navigate to beach page (default: true)
-  displayMode?: MapDisplayMode; // What data to show in markers: 'wave-height' (default) or 'water-temp'
-  markerDisplay?: MapMarkerDisplay; // Full forecast markers (default) or compact point markers.
-  disableBeachClustering?: boolean; // Render beach points directly instead of clustered count markers.
-  clusterClickBehavior?: ClusterClickBehavior; // Whether clusters expand or show grouped spot details
-  showSwellField?: boolean;
-  swellFieldStage?: "light" | "dark";
-  mapChromeTopOffsetPx?: number;
-  showConditionsOnTap?: boolean; // Embed-only: tap open water shows a nearest-beach conditions callout.
-  swellLayerId?: SwellLayerId;
-  onSwellLayerChange?: (id: SwellLayerId) => void;
-  /** Forecast-step labels for the timeline scrubber (e.g. ["Now","+3h"]). */
-  swellTimelineSteps?: string[];
-  swellTimelineIndex?: number;
-  onSwellTimelineChange?: (index: number) => void;
-  swellTimelineMode?: "legacy" | "hourly" | "expandable-hourly";
-  swellTimelineStart?: string;
-  onHourlyTimelineLoaded?: (timeline: HourlySwellTimeline | null) => void;
-  viewTimezone?: string;
-  timelineFocusBeachId?: string | null;
-  showMapChrome?: boolean;
-  placementPin?: { lat: number; lon: number } | null;
-  placementPinDraggable?: boolean;
-  onPlacementPinChange?: (latlng: mapboxgl.LngLat) => void;
-  onMapLoadFailure?: (reason: string) => void;
-  /** Globe projection with the Deep Twilight atmosphere. Read once at mount. */
-  globeProjection?: boolean;
-  /**
-   * Open at the planet view and stay there until the user acts. Opening location
-   * commands only turn the globe to face that coast. Read at mount to start;
-   * turning false later (an explicit command) ends the opening at once.
-   */
-  globeIntro?: boolean;
-  /** With globeIntro: the planet turns slowly until the first input. Read at mount. */
-  globeIntroTurn?: boolean;
-  /**
-   * map_globe_intro markers: verdict dots only. No wave-height pills, no beach
-   * marker before its forecast resolves, and "No read" as a plain solid dot.
-   */
-  verdictDotMarkers?: boolean;
-  /**
-   * map_globe_intro region dots. Undefined = off. Below the region zoom the map
-   * draws these and no beach or spot dots; null (loading, error) draws none.
-   */
-  regionDots?: RegionDot[] | null;
-  /** A click on a region dot; the parent dives there and loads its beaches. */
-  /** diveCenter: where the dive flies, so the region's best beach stays clear of the chips and timeline. */
-  onRegionSelect?: (region: RegionDot, diveCenter: { lat: number; lon: number }) => void;
-}
-
-const SAN_DIEGO: [number, number] = [32.7157, -117.1611];
-const EMPTY_CUSTOM_SPOTS: CustomSpot[] = [];
-const FULL_FORECAST_TIMELINE_HOURS = 14 * 24;
-const INITIAL_EXPANDABLE_TIMELINE_HOURS = 10 * 24;
-const PUBLIC_MAP_TIMELINE_HORIZON_DAYS = 10;
-const MAP_LOAD_TIMEOUT_MS = 15_000;
-// Silent remounts after a load timeout before the error panel shows; 0 turns them off.
-const MAP_LOAD_AUTO_RETRIES = 1;
-
-type SwellFieldLoadStatus = "loading" | "ready" | "empty" | "unavailable";
-type MapLoadFailure = "token_invalid" | "webgl_unsupported" | "timeout";
-type MapFailureReason =
-  | MapLoadFailure
-  | "network"
-  | "tile_error"
-  | "unknown";
-
-const CONDITION_LEGEND_ITEMS: Array<{
-  label: RecommendationLabel;
-  display: string;
-}> = [
-  { label: "Worth it", display: "Worth it" },
-  { label: "Maybe", display: "Maybe" },
-  { label: "Skip", display: "Skip" },
-  { label: null, display: "No read" },
-];
-
-interface MapConditionLegendProps {
-  controls?: ReactNode;
-  timeline?: ReactNode;
-  bottomOffset?: number;
-}
-
-function MapConditionLegend({
-  controls,
-  timeline,
-  bottomOffset = 0,
-}: MapConditionLegendProps): ReactElement {
-  const [isMinimized, setIsMinimized] = useState(true);
-  const embeddedControls = Children.toArray(controls);
-  const hasEmbeddedControls = embeddedControls.length > 0;
-  const hasTimeline = Boolean(timeline);
-  const isWide = hasTimeline || (!isMinimized && hasEmbeddedControls);
-  const toggleLabel = isMinimized ? "Expand map legend" : "Minimize map legend";
-  const ToggleIcon = isMinimized ? ChevronUp : ChevronDown;
-  const toggleButton = (
-    <button
-      type="button"
-      aria-label={toggleLabel}
-      title={toggleLabel}
-      data-testid="map-legend-toggle"
-      onClick={() => setIsMinimized((current) => !current)}
-      className="pointer-events-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-black/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
-      style={{
-        background: "rgba(17,16,13,0.08)",
-        color: SWELL_MAP_LEGEND_SURFACE.ink,
-      }}
-    >
-      <ToggleIcon className="h-4 w-4" aria-hidden="true" />
-    </button>
-  );
-
-  return (
-    <div
-      data-testid="map-condition-legend"
-      className={`pointer-events-none absolute bottom-3 left-3 z-10 px-3 py-2 ${
-        isWide
-          ? "w-[calc(100%-1.5rem)] max-w-[27rem] sm:w-auto"
-          : ""
-      }`}
-      style={{
-        bottom: bottomOffset > 0 ? `calc(${bottomOffset}px + 0.75rem)` : undefined,
-        background: SWELL_MAP_LEGEND_SURFACE.paper,
-        border: `2px solid ${SWELL_MAP_LEGEND_SURFACE.border}`,
-        borderRadius: SWELL_MAP_STICKER_RADIUS,
-        boxShadow: SWELL_MAP_STICKER_SHADOW,
-        color: SWELL_MAP_LEGEND_SURFACE.ink,
-      }}
-    >
-      {isMinimized ? (
-        <div className="flex items-center gap-2">
-          {toggleButton}
-          {hasTimeline && <div className="min-w-0 flex-1">{timeline}</div>}
-        </div>
-      ) : (
-        <>
-          <div className="mb-2 text-[10px] font-semibold">Pin colors: surf rating at selected time</div>
-          <div className="flex items-start gap-2">
-            <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
-              {CONDITION_LEGEND_ITEMS.map((item) => (
-                <div key={item.display} className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-full border border-black/30"
-                    style={{ background: getConditionMarkerGradient(item.label), ...(item.label === null ? { border: "1px dashed #64748B" } : {}) }}
-                  />
-                  <span className="text-[10px] font-semibold leading-none tracking-normal">
-                    {item.display}
-                  </span>
-                </div>
-              ))}
-            </div>
-            {toggleButton}
-          </div>
-          {(hasEmbeddedControls || hasTimeline) && (
-            <div
-              className="mt-2 flex flex-col gap-2 border-t pt-2"
-              style={{ borderColor: SWELL_MAP_LEGEND_SURFACE.divider }}
-            >
-              {embeddedControls}
-              {timeline}
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
 
 export function InteractiveMap({
   initialCenter = SAN_DIEGO,

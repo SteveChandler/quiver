@@ -51,3 +51,30 @@ export function boundsFromBeaches(beaches: Beach[]): MapBoundsTuple | null {
 
   return [[west, south], [east, north]];
 }
+
+// Command bounds go straight to Mapbox fitBounds, so they are [[lon, lat], [lon, lat]].
+export function boundsCenter(bounds: MapCameraCommand["bounds"]): { lat: number; lon: number } | null {
+  if (!bounds) return null;
+  return { lon: (bounds[0][0] + bounds[1][0]) / 2, lat: (bounds[0][1] + bounds[1][1]) / 2 };
+}
+
+export function cameraCommandContainsCenter(
+  command: MapCameraCommand,
+  center: { lat: number; lon: number },
+): boolean {
+  if (command.bounds) {
+    const [[west, south], [east, north]] = command.bounds;
+    return (
+      center.lon >= west &&
+      center.lon <= east &&
+      center.lat >= south &&
+      center.lat <= north
+    );
+  }
+
+  if (!command.center) return true;
+  return (
+    Math.abs(center.lat - command.center.lat) <= 0.05 &&
+    Math.abs(center.lon - command.center.lon) <= 0.05
+  );
+}
