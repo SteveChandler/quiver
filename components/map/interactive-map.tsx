@@ -22,19 +22,7 @@ import { hasViewportChanged as checkViewportChanged } from "@/lib/utils/map-util
 import { CACHE_TTL } from "@/lib/constants/ui";
 import { useBeachClustering, type ClusterPoint } from "@/hooks/use-beach-clustering";
 import { loadFavoriteBeaches } from "@/components/map/map-favorites-loader";
-import { createCustomSpotMarkerElement } from "@/components/map/custom-spot-marker-builder";
-import {
-  getConditionMarkerCall,
-  getConditionMarkerGradient,
-  getWaterQualityHold,
-  getWaterTempBadgeColor,
-  hasCurrentSampleTitle,
-  type MarkerPreviewData,
-  compareBeachDotKeepOrder,
-  createRegionVerdictDot,
-  regionDotsInDrawOrder,
-  type RegionDot,
-} from "@/components/map/map-marker-builder";
+import type { MarkerPreviewData } from "@/components/map/map-marker-builder";
 import {
   loadBeachesAndWaveHeights,
   type DisplaySwell,
@@ -70,7 +58,6 @@ import { SwellForecastTimeline } from "@/components/map/swell-field/swell-foreca
 import { SwellDayTimeline } from "@/components/map/swell-field/swell-day-timeline";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useCustomSpotCurrentDisplays } from "@/hooks/use-custom-spot-current-displays";
-import { trackSignupCtaClick } from "@/lib/analytics/signup-conversion-tracking";
 import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
 import { boundsCenter, type MapCameraCommand } from "@/components/map/map-camera-command";
 import {
@@ -96,12 +83,7 @@ import {
   initialGlobeIntroPhase,
   isGlobeSpaceZoom,
   nextGlobeTurnCenter,
-  shouldDiveToBeach,
   planetLabelZoomRanges,
-  planRegionDotTap,
-  regionDiveCenter,
-  regionDivePadding,
-  regionDiveTimelineHour,
   regionDotMetricsForZoom,
   regionDotsUseNextLight,
   showsRegionDots,
@@ -132,6 +114,13 @@ import {
 } from "@/components/map/map-camera-controller";
 import { createInteractiveMap } from "@/components/map/map-lifecycle";
 import { handleSettledMapMove } from "@/components/map/map-move-handler";
+import {
+  syncMapMarkers,
+  syncMarkerSelection,
+  watchMarkerOverlap,
+} from "@/components/map/map-marker-sync";
+import { drawPlacementPin } from "@/components/map/map-placement-pin";
+import { drawRegionDots } from "@/components/map/map-region-dots";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -1421,97 +1410,20 @@ export function InteractiveMap({
 
   // Update markers when selection state changes
   useEffect(() => {
-    if (!isMapReady) return;
-
-    // Update all markers to reflect current selection state
-    Object.entries(markersRef.current).forEach(([markerId, marker]) => {
-      if (typeof marker.getElement !== "function") return;
-      const beachId = markerId.replace("location-", "");
-      const element = marker.getElement();
-      const recommendationLabel = recommendationLabelMap.get(beachId) ?? null;
-      const score = conditionScoreMap.get(beachId);
-      element.setAttribute("data-recommendation-label", recommendationLabel ?? "No read");
-      if (score == null) element.removeAttribute("data-condition-score");
-      else element.setAttribute("data-condition-score", String(score));
-      const beach = beachesRef.current?.find((item) => item.id === beachId);
-      const button = element.querySelector("[data-marker-badge]");
-      if (beach && button && !hasCurrentSampleTitle(beach as MapBeach)) button.setAttribute("title", `${beach.name}: ${getConditionMarkerCall({ recommendationLabel, waterQualityHold: getWaterQualityHold(beach) }).label}`);
-      const badge = element.querySelector("[data-marker-visual='true']");
-      const existingRing = element.querySelector(
-        '[data-testid="selection-ring"]'
-      );
-      if (badge instanceof HTMLElement) {
-        // Nested transforms inflate WebKit's accessibility bounds for map pins.
-        const scale = selectedBeachId === beachId ? 1.4 : hoveredBeachId === beachId ? 1.2 : 1;
-        const missing = recommendationLabel === null && !getWaterQualityHold(beach);
-        // Verdict-dot markers keep "No read" as the small solid dot the builder drew.
-        const plainNoRead = missing && verdictDotMarkers;
-        const size = (plainNoRead ? 12 : markerDisplay === "points" ? 18 : 15) * scale;
-        badge.style.width = `${size}px`;
-        badge.style.height = `${size}px`;
-        badge.style.borderWidth = `${(plainNoRead ? 1.5 : 2.5) * scale}px`;
-        badge.style.borderStyle = missing && !plainNoRead ? "dashed" : "solid";
-        badge.style.borderColor = missing ? "#64748B" : favoriteBeachIds.has(beachId) ? "#FDB84B" : "#ffffff";
-      }
-
-      if (selectedBeachId === beachId) {
-        // Add selection ring if not present
-        if (!existingRing && badge) {
-          const selectionRing = document.createElement("div");
-          selectionRing.setAttribute("data-testid", "selection-ring");
-          selectionRing.style.cssText = `
-            position: absolute;
-            top: 7px;
-            left: 7px;
-            right: 7px;
-            bottom: 7px;
-            border: 3px solid #F78E42;
-            border-radius: 50%;
-            pointer-events: none;
-            animation: ${reducedMotion ? "none" : "pulse 2s infinite"};
-          `;
-          element.appendChild(selectionRing);
-        }
-
-        // Update badge scale and background
-        if (badge) {
-          const waterQualityHold = getWaterQualityHold(
-            beachesRef.current?.find((beach) => beach.id === beachId),
-          );
-          const gradient =
-            waterQualityHold
-              ? getConditionMarkerGradient(waterQualityHold)
-              : displayMode === "water-temp"
-              ? getWaterTempBadgeColor(waterTempMap.get(beachId))
-              : getConditionMarkerGradient(
-                  recommendationLabelMap.get(beachId) ?? null
-                );
-          (badge as HTMLElement).style.background = gradient;
-          badge.setAttribute("data-marker-gradient", gradient);
-        }
-      } else {
-        // Remove selection ring if present
-        if (existingRing) {
-          existingRing.remove();
-        }
-
-        // Reset badge scale and background
-        if (badge) {
-          const waterQualityHold = getWaterQualityHold(
-            beachesRef.current?.find((beach) => beach.id === beachId),
-          );
-          const gradient =
-            waterQualityHold
-              ? getConditionMarkerGradient(waterQualityHold)
-              : displayMode === "water-temp"
-              ? getWaterTempBadgeColor(waterTempMap.get(beachId))
-              : getConditionMarkerGradient(
-                  recommendationLabelMap.get(beachId) ?? null
-                );
-          (badge as HTMLElement).style.background = gradient;
-          badge.setAttribute("data-marker-gradient", gradient);
-        }
-      }
+    syncMarkerSelection({
+      isMapReady,
+      markersRef,
+      beachesRef,
+      selectedBeachId,
+      hoveredBeachId,
+      favoriteBeachIds,
+      displayMode,
+      markerDisplay,
+      verdictDotMarkers,
+      reducedMotion,
+      waterTempMap,
+      conditionScoreMap,
+      recommendationLabelMap,
     });
   }, [
     selectedBeachId,
@@ -1629,292 +1541,59 @@ export function InteractiveMap({
     }
   }, [isMapReady, beaches, populateLocations]);
 
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map || !placementPin) {
-      placementMarkerRef.current?.remove();
-      placementMarkerRef.current = null;
-      return;
-    }
-
-    const element = document.createElement("div");
-    element.setAttribute("data-testid", "map-placement-pin");
-    element.style.cssText = `
-      width: 26px;
-      height: 26px;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      background: #FDB84B;
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
-      cursor: grab;
-    `;
-    const centerDot = document.createElement("div");
-    centerDot.style.cssText = `
-      position: absolute;
-      inset: 6px;
-      border-radius: 9999px;
-      background: #252D6B;
-    `;
-    element.appendChild(centerDot);
-
-    const marker = new mapboxgl.Marker({
-      element,
-      anchor: "bottom",
-      draggable: placementPinDraggable,
-    })
-      .setLngLat([placementPin.lon, placementPin.lat])
-      .addTo(map);
-
-    const handleDragStart = (): void => {
-      element.style.cursor = "grabbing";
-    };
-    const handleDragEnd = (): void => {
-      element.style.cursor = "grab";
-      onPlacementPinChangeRef.current?.(marker.getLngLat());
-    };
-
-    marker.on("dragstart", handleDragStart);
-    marker.on("dragend", handleDragEnd);
-    placementMarkerRef.current = marker;
-
-    return () => {
-      marker.off("dragstart", handleDragStart);
-      marker.off("dragend", handleDragEnd);
-      marker.remove();
-      if (placementMarkerRef.current === marker) {
-        placementMarkerRef.current = null;
-      }
-    };
-  }, [isMapReady, placementPin, placementPinDraggable]);
+  useEffect(
+    () =>
+      drawPlacementPin({
+        mapRef,
+        isMapReady,
+        placementPin,
+        placementPinDraggable,
+        placementMarkerRef,
+        onPlacementPinChangeRef,
+      }),
+    [isMapReady, placementPin, placementPinDraggable],
+  );
 
   // Render clusters and individual markers
   useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map) return;
-
-    const activeMarkerIds = new Set<string>();
-    const registerVisibleMarker = (markerId: string): void => {
-      activeMarkerIds.add(markerId);
-    };
-    const removeMarker = (markerId: string): void => {
-      clusterCleanupRef.current.get(markerId)?.();
-      clusterCleanupRef.current.delete(markerId);
-      markersRef.current[markerId]?.remove();
-      delete markersRef.current[markerId];
-      delete markerSignatureRef.current[markerId];
-    };
-    const upsertMarker = (
-      markerId: string,
-      signature: string,
-      lngLat: [number, number],
-      createMarker: () => mapboxgl.Marker
-    ): void => {
-      registerVisibleMarker(markerId);
-      const existingMarker = markersRef.current[markerId];
-      if (existingMarker && markerSignatureRef.current[markerId] === signature) {
-        existingMarker.setLngLat(lngLat);
-        return;
-      }
-
-      removeMarker(markerId);
-      const marker = createMarker().setLngLat(lngLat);
-      if (map.getCanvasContainer()) {
-        marker.addTo(map);
-      }
-      markersRef.current[markerId] = marker;
-      markerSignatureRef.current[markerId] = signature;
-
-      if (typeof window !== "undefined") {
-        const instrumentationWindow = window as typeof window & {
-          __quiverMapMarkerRebuildCount?: number;
-          __quiverMapVisibleMarkerCount?: number;
-        };
-        instrumentationWindow.__quiverMapMarkerRebuildCount =
-          (instrumentationWindow.__quiverMapMarkerRebuildCount ?? 0) + 1;
-      }
-    };
-
-    // Below the region zoom the globe shows region dots only.
-    const regionView = regionDotsEnabled && regionDotZoom;
-    if (!regionView) clusters.forEach((cluster) => {
-      if (cluster.isCluster && cluster.clusterId !== undefined) {
-        const markerId = `cluster-${cluster.clusterId}`;
-        const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
-        upsertMarker(
-          markerId,
-          JSON.stringify({
-            type: "cluster",
-            clusterId: cluster.clusterId,
-            pointCount: cluster.pointCount,
-            beachIds: cluster.beachIds,
-            waveHeights: cluster.waveHeights,
-            lngLat,
-            displayMode,
-            markerDisplay,
-            clusterClickBehavior,
-          }),
-          lngLat,
-          () => buildClusterMarker(cluster)
-        );
-      } else if (!cluster.isCluster && cluster.beach) {
-        const location = cluster.beach;
-        // No placeholder marker while the beach's forecast is still loading, or while a
-        // new timeline scope reloads and every frame label reads null. Once the load has
-        // ended, a beach with no data (a failed batch) draws as "No read" so it can open.
-        // The timeline hook takes a new seed one render late: a beach in the seed still waits.
-        const forecastPending =
-          !forecastSettledBeachIds.has(location.id) ||
-          Boolean(hourlyTimelineSeed && location.id in hourlyTimelineSeed.partitionsByBeach);
-        if (
-          verdictDotMarkers &&
-          forecastPending &&
-          (!initialRecommendationLabelMap.has(location.id) || timelineLacksBeach(location.id))
-        ) return;
-        const markerId = `location-${location.id}`;
-        const waveHeight = cluster.waveHeight;
-        const lngLat: [number, number] = [cluster.longitude, cluster.latitude];
-
-        upsertMarker(
-          markerId,
-          JSON.stringify({
-            type: "location",
-            id: location.id,
-            waveHeight,
-            waveLabel: displayForecastMap.get(location.id)?.label ?? null,
-            conditionScore: activeConditionPartitions ? null : conditionScoreMap.get(location.id),
-            recommendationLabel: activeConditionPartitions ? null : recommendationLabelMap.get(location.id),
-            waterQualityHold: getWaterQualityHold(location),
-            waterQualityEvidence: (location as MapBeach).waterQualityEvidence,
-            waterTemp: waterTempMap.get(location.id),
-            lngLat,
-            displayMode,
-            markerDisplay,
-          }),
-          lngLat,
-          () => {
-            const badgeElement = buildWaveHeightBadge(location, waveHeight, lngLat);
-            return new mapboxgl.Marker({
-              element: badgeElement,
-              draggable: false,
-              anchor: "center",
-            });
-          }
-        );
-      }
+    syncMapMarkers({
+      mapRef,
+      isMapReady,
+      clusters,
+      beaches,
+      customSpots,
+      customSpotDisplays,
+      markersRef,
+      markerSignatureRef,
+      clusterCleanupRef,
+      displayMode,
+      markerDisplay,
+      clusterClickBehavior,
+      verdictDotMarkers,
+      initialZoom,
+      regionDotsEnabled,
+      regionDotZoom,
+      waterTempMap,
+      displayForecastMap,
+      conditionScoreMap,
+      recommendationLabelMap,
+      initialRecommendationLabelMap,
+      activeConditionPartitions,
+      forecastSettledBeachIds,
+      hourlyTimelineSeed,
+      swellFieldLoadStatus,
+      globeLandingPendingRef,
+      userRef,
+      hasNotifiedMapPresentationReadyRef,
+      onMapPresentationReadyRef,
+      router,
+      onCustomSpotClick,
+      timelineLacksBeach,
+      buildClusterMarker,
+      buildWaveHeightBadge,
+      setShowAuth,
+      setIsMapPresentationReady,
     });
-
-    if (!regionView) customSpots.forEach((spot) => {
-      if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lon)) {
-        return;
-      }
-
-      const markerId = `custom-${spot.id}`;
-      const nearestBeachId = spot.nearestBeachId;
-      const markerData = nearestBeachId
-        ? {
-            recommendationLabel: recommendationLabelMap.get(nearestBeachId),
-            conditionScore: conditionScoreMap.get(nearestBeachId),
-            // Same label Home shows: adjusted to the spot's terrain when analyzed.
-            // Verdict-dot markers never draw the wave-height pill.
-            waveLabel: verdictDotMarkers
-              ? null
-              : customSpotDisplays.get(spot.id)?.label
-                ?? displayForecastMap.get(nearestBeachId)?.label
-                ?? null,
-          }
-        : undefined;
-      const lngLat: [number, number] = [spot.lon, spot.lat];
-
-      upsertMarker(
-        markerId,
-        JSON.stringify({
-          type: "custom",
-          id: spot.id,
-          name: spot.name,
-          visibility: spot.visibility,
-          markerData,
-          lngLat,
-        }),
-        lngLat,
-        () => {
-          const element = createCustomSpotMarkerElement(spot, markerData);
-          element.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-
-            // On the globe a spot dot shares the coast with the beach dots: a click
-            // from above the coast dives there too, and the user picks from up close.
-            const map = mapRef.current;
-            if (
-              verdictDotMarkers &&
-              map &&
-              Number.isFinite(spot.lat) &&
-              Number.isFinite(spot.lon) &&
-              shouldDiveToBeach(map.getZoom(), initialZoom)
-            ) {
-              map.flyTo({
-                center: [spot.lon, spot.lat],
-                zoom: initialZoom,
-                duration: GLOBE_INTRO_FLY_DURATION_MS,
-              });
-              map.once("moveend", () => {
-                if (!shouldDiveToBeach(map.getZoom(), initialZoom)) globeLandingPendingRef.current = false;
-              });
-              return;
-            }
-
-            if (onCustomSpotClick) {
-              onCustomSpotClick(spot);
-              return;
-            }
-
-            if (!userRef.current) {
-              trackSignupCtaClick({
-                source: `custom-spot-${spot.id}`,
-                cta_type: "custom_spot_marker",
-              });
-              setShowAuth(true);
-              return;
-            }
-
-            router.push(`/custom-spots/${spot.id}`);
-          });
-
-          return new mapboxgl.Marker({
-            element,
-            anchor: "center",
-          });
-        }
-      );
-    });
-
-    Object.keys(markersRef.current).forEach((markerId) => {
-      if (markerId.startsWith("cluster-") || markerId.startsWith("location-") || markerId.startsWith("custom-")) {
-        if (!activeMarkerIds.has(markerId)) {
-          removeMarker(markerId);
-        }
-      }
-    });
-
-    if (typeof window !== "undefined") {
-      const instrumentationWindow = window as typeof window & {
-        __quiverMapVisibleMarkerCount?: number;
-      };
-      instrumentationWindow.__quiverMapVisibleMarkerCount = activeMarkerIds.size;
-    }
-    const presentationReady =
-      activeMarkerIds.size > 0 ||
-      beaches !== undefined ||
-      swellFieldLoadStatus !== "loading";
-    if (presentationReady && !hasNotifiedMapPresentationReadyRef.current) {
-      hasNotifiedMapPresentationReadyRef.current = true;
-      // Notify the native host in the same commit that attaches the first useful
-      // markers. Waiting for another React effect adds a bridge/render round trip
-      // before the native static preview can be removed.
-      onMapPresentationReadyRef.current?.();
-    }
-    setIsMapPresentationReady(presentationReady);
   }, [
     clusters,
     customSpots,
@@ -1964,104 +1643,38 @@ export function InteractiveMap({
     };
   }, [isMapReady, regionDotsEnabled]);
 
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map || !regionDots || !regionDotZoom) return;
-    const selectRegion = (selected: RegionDot): void => {
-      const zoom = map.getZoom();
-      const { lat, lng } = map.getCenter();
-      const plan = planRegionDotTap({
-        tappedId: selected.id,
-        dots: regionDots.map((region) => {
-          const point = map.project([region.center.lon, region.center.lat]);
-          return { id: region.id, x: point.x, y: point.y, center: region.center };
-        }),
-        zoom,
-        viewCenter: { lat, lon: lng },
-      });
-      track("map_interaction", {
-        metadata: {
-          action: "region_dot_tap",
-          region_id: selected.id,
-          verdict: selected.best ?? "No read",
-          zoom_level: Math.round(zoom * 100) / 100,
-          outcome: plan.kind === "group-step" ? "group_step" : "region_dive",
-        },
-        debounceMs: 0,
-      });
-      if (plan.kind === "region-dive") {
-        setDiveTimelineHour(regionDiveTimelineHour(selected));
-        const { clientWidth: width, clientHeight: height } = map.getContainer();
-        onRegionSelect?.(selected, regionDiveCenter({
-          center: selected.center,
-          zoom: selected.zoom,
-          bestBeach: selected.bestBeach,
-          width,
-          height,
-          padding: regionDivePadding(width),
-        }));
-        return;
-      }
-      // A keyboard tap has no pointerdown, so end the idle turn here too.
-      if (globeIntroPhaseRef.current !== "done") {
-        globeUserTookCameraRef.current = true;
-        appliedCameraCommandIdRef.current = latestCameraCommandIdRef.current;
-        setGlobeIntroPhase("done");
-      }
-      map.flyTo({
-        center: [plan.center.lon, plan.center.lat],
-        zoom: plan.zoom,
-        duration: GLOBE_INTRO_FLY_DURATION_MS,
-      });
-    };
-    regionMarkersRef.current = regionDotsInDrawOrder(regionDots).map((region) =>
-      new mapboxgl.Marker({
-        element: createRegionVerdictDot(region, {
-          reducedMotion,
-          onSelect: selectRegion,
-        }),
-        anchor: "center",
-      })
-        .setLngLat([region.center.lon, region.center.lat])
-        .addTo(map),
-    );
-    return () => {
-      regionMarkersRef.current.forEach((marker) => marker.remove());
-      regionMarkersRef.current = [];
-    };
-  }, [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect, track, setGlobeIntroPhase]);
+  useEffect(
+    () =>
+      drawRegionDots({
+        mapRef,
+        isMapReady,
+        regionDots,
+        regionDotZoom,
+        reducedMotion,
+        regionMarkersRef,
+        globeIntroPhaseRef,
+        globeUserTookCameraRef,
+        appliedCameraCommandIdRef,
+        latestCameraCommandIdRef,
+        setDiveTimelineHour,
+        setGlobeIntroPhase,
+        onRegionSelect,
+        track,
+      }),
+    [isMapReady, regionDots, regionDotZoom, reducedMotion, onRegionSelect, track, setGlobeIntroPhase],
+  );
 
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isMapReady || !map || !disableBeachClustering) return;
-    const declutter = (): void => {
-      const occupied: Array<{ x: number; y: number }> = [];
-      const markers = Object.entries(markersRef.current)
-        .filter(([id]) => id.startsWith("location-"))
-        .map(([id, marker]) => ({
-          id,
-          marker,
-          label: marker.getElement().dataset.recommendationLabel,
-          selected: id === `location-${selectedBeachId}`,
-        }))
-        .sort(compareBeachDotKeepOrder);
-      // ponytail: pairwise checks are bounded by the direct-marker cap of 150.
-      for (const { marker } of markers) {
-        const element = marker.getElement();
-        element.style.visibility = "visible";
-        if (map.getZoom() >= 11) continue;
-        const coordinates = marker.getLngLat?.();
-        if (!coordinates) continue;
-        const point = map.project(coordinates);
-        const overlaps = occupied.some((other) => Math.hypot(point.x - other.x, point.y - other.y) < 24);
-        element.style.visibility = overlaps ? "hidden" : "visible";
-        if (!overlaps) occupied.push(point);
-      }
-    };
-    declutter();
-    map.on("move", declutter);
-    return () => { map.off("move", declutter); };
-  }, [clusters, selectedBeachId, isMapReady, disableBeachClustering, recommendationLabelMap]);
+  useEffect(
+    () =>
+      watchMarkerOverlap({
+        mapRef,
+        isMapReady,
+        disableBeachClustering,
+        markersRef,
+        selectedBeachId,
+      }),
+    [clusters, selectedBeachId, isMapReady, disableBeachClustering, recommendationLabelMap],
+  );
 
   const swellTimeline =
     showMapChrome &&
