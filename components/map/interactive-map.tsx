@@ -108,8 +108,6 @@ import { swellFieldLayerIds } from "@/components/map/swell-field/layer-plan";
 import { SwellLayerSelector } from "@/components/map/swell-field/swell-layer-selector";
 import { SwellForecastTimeline } from "@/components/map/swell-field/swell-forecast-timeline";
 import { SwellDayTimeline } from "@/components/map/swell-field/swell-day-timeline";
-import { useExpandableSwellTimeline } from "@/hooks/use-expandable-swell-timeline";
-import { calendarDayTimelineHours } from "@/components/map/hourly-swell-timeline";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useCustomSpotCurrentDisplays } from "@/hooks/use-custom-spot-current-displays";
 import { trackSignupCtaClick } from "@/lib/analytics/signup-conversion-tracking";
@@ -126,7 +124,6 @@ import {
   INITIAL_EXPANDABLE_TIMELINE_HOURS,
   MAP_LOAD_AUTO_RETRIES,
   MAP_LOAD_TIMEOUT_MS,
-  PUBLIC_MAP_TIMELINE_HORIZON_DAYS,
   SAN_DIEGO,
 } from "@/components/map/interactive-map-constants";
 import type {
@@ -176,6 +173,7 @@ import {
   type GlobeIntroPhase,
 } from "@/components/map/map-globe-intro";
 import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
+import { useMapTimelineConditions } from "@/components/map/use-map-timeline-conditions";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -612,99 +610,32 @@ export function InteractiveMap({
     },
     [authGeneration, getAccessToken, getAuthGeneration, onAuthTokenExpired, skillLevel, fetchNearbyBeachesWithPreload],
   );
-  const isExpandableFramePlayable = useCallback(
-    (timeline: HourlySwellTimeline, index: number): boolean => {
-      const beachList = swellFieldBeaches.length > 0
-        ? swellFieldBeaches
-        : (beaches ?? []);
-      const components = componentsForLayer(swellLayerId);
-
-      return beachList.some((beach) => {
-        if (beach.lat == null || beach.lon == null) return false;
-        const lat = beach.lat;
-        const lon = beach.lon;
-        const partition = timeline.partitionsByBeach[beach.id]?.[index];
-        if (!partition) return false;
-        return components.some((component) =>
-          partitionToPoint(lon, lat, partition, component) != null,
-        );
-      });
-    },
-    [beaches, swellFieldBeaches, swellLayerId],
-  );
-  const publicMapTimelineHorizonHours = useMemo(
-    () => calendarDayTimelineHours(
-      hourlyTimelineSeed?.timestamps[0],
-      timelineTimezone,
-      PUBLIC_MAP_TIMELINE_HORIZON_DAYS,
-    ),
-    [hourlyTimelineSeed?.timestamps, timelineTimezone],
-  );
-  const expandableTimeline = useExpandableSwellTimeline({
-    scopeKey: hourlyTimelineScopeKey,
-    initial: hourlyTimelineSeed,
-    timezone: timelineTimezone,
-    loadChunk: loadHourlyChunk,
+  const {
+    expandableTimeline,
+    isExpandableTimeline,
+    isEmbedHourlyTimeline,
+    activeHourlyPartitionsMap,
+    activeEmbedHourlyPartitionsMap,
+    activeConditionPartitions,
+    conditionScoreMap,
+    recommendationLabelMap,
+    timelineLacksBeach,
+  } = useMapTimelineConditions({
+    beaches,
+    swellFieldBeaches,
+    markerBeaches,
+    swellLayerId,
+    swellTimelineMode,
+    swellTimelineIndex,
+    hourlyTimelineSeed,
+    hourlyTimelineScopeKey,
+    timelineTimezone,
+    loadHourlyChunk,
     reducedMotion,
-    prefetchHours:
-      swellTimelineMode === "expandable-hourly"
-        ? publicMapTimelineHorizonHours
-        : 0,
-    isFramePlayable: isExpandableFramePlayable,
+    partitionsMap,
+    initialConditionScoreMap,
+    initialRecommendationLabelMap,
   });
-  const isExpandableTimeline = swellTimelineMode === "expandable-hourly";
-  const isEmbedHourlyTimeline = swellTimelineMode === "hourly";
-  const activeHourlyPartitionsMap = useMemo(() => {
-    const active = new Map<string, SwellPartition>();
-    for (const [beachId, partitions] of Object.entries(expandableTimeline.partitionsByBeach)) {
-      const partition = partitions[expandableTimeline.index];
-      if (partition) active.set(beachId, partition);
-    }
-    return active;
-  }, [expandableTimeline.index, expandableTimeline.partitionsByBeach]);
-  const activeEmbedHourlyPartitionsMap = useMemo(() => {
-    const active = new Map<string, SwellPartition>();
-    if (!hourlyTimelineSeed) return new Map(partitionsMap);
-    const position = embedTimelineArrayPositionForHourOffset(
-      hourlyTimelineSeed.timestamps,
-      swellTimelineIndex,
-    );
-    if (position === undefined) return active;
-
-    for (const beachId of Object.keys(hourlyTimelineSeed.partitionsByBeach)) {
-      const partition = partitionAtAbsoluteTimelinePosition(
-        hourlyTimelineSeed,
-        beachId,
-        position,
-      );
-      if (partition) active.set(beachId, partition);
-    }
-    return active;
-  }, [hourlyTimelineSeed, partitionsMap, swellTimelineIndex]);
-
-  const activeConditionPartitions = isExpandableTimeline ? activeHourlyPartitionsMap
-    : isEmbedHourlyTimeline ? activeEmbedHourlyPartitionsMap : null;
-  const conditionScoreMap = useMemo(() => {
-    if (!activeConditionPartitions) return initialConditionScoreMap;
-    return new Map(markerBeaches.map((beach) => {
-      const partition = activeConditionPartitions.get(beach.id);
-      return [beach.id, partition?.conditionScore ?? undefined];
-    }));
-  }, [activeConditionPartitions, initialConditionScoreMap, markerBeaches]);
-  const recommendationLabelMap = useMemo(() => {
-    if (!activeConditionPartitions) return initialRecommendationLabelMap;
-    return new Map(markerBeaches.map((beach) => [
-      beach.id,
-      activeConditionPartitions.get(beach.id)?.recommendationLabel ?? null,
-    ]));
-  }, [activeConditionPartitions, initialRecommendationLabelMap, markerBeaches]);
-  // A beach with no row in the loaded timeline has no verdict yet (its scope is
-  // still loading); a row with no partition this hour is a real "No read".
-  const timelineLacksBeach = useCallback(
-    (beachId: string): boolean =>
-      isExpandableTimeline && !(beachId in expandableTimeline.partitionsByBeach),
-    [isExpandableTimeline, expandableTimeline.partitionsByBeach],
-  );
 
   useEffect(() => {
     const activePartitions = isExpandableTimeline
