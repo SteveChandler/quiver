@@ -11,7 +11,10 @@ jest.mock("@/components/beach/beach-search-autocomplete", () => ({ BeachSearchAu
 
 const EAGER_FREE_MODULES: string[] = [
   "@/components/intent/water-temp-overview-section",
-  "@/components/intent/water-temp-line-trend-lazy",
+  "@/components/intent/water-temp-hero-section",
+  "@/components/intent/water-temp-page-content",
+  "@/components/intent/water-temp-trend-charts",
+  "@/components/intent/monthly-averages-chart",
   "@/components/best-time-to-surf/monthly-chart-lazy",
   "@/components/tools/wind-checker-client",
 ];
@@ -33,5 +36,4 @@ describe("public routes load Recharts lazily", () => {
     expect(source).not.toContain('from "@/components/best-time-to-surf/monthly-chart"');
     expect(source).toContain('from "@/components/best-time-to-surf/monthly-chart-lazy"');
   });
-
 });

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
 import type { CityWaterTempData } from "@/actions/forecast/intent-forecast-actions";
 
-import { WaterTempLineTrend } from "./water-temp-line-trend-lazy";
+import { WaterTempLineTrend } from "./water-temp-trend-charts";
 
 interface WaterTempOverviewSectionProps {
   data: CityWaterTempData | null;

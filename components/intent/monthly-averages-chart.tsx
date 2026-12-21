@@ -1,17 +1,16 @@
 "use client";
 
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Cell,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar } from "lucide-react";
 import type { MonthlyWaterTempAvg } from "@/actions/forecast/intent-forecast-actions";
+
+// Recharts loads after hydration; the fixed h-56 box holds the space while it does.
+const MonthlyAveragesBars = dynamic(
+  () => import("./monthly-averages-recharts").then((m) => ({ default: m.MonthlyAveragesBars })),
+  { ssr: false, loading: () => <Skeleton className="h-full w-full" /> },
+);
 
 interface MonthlyAveragesChartProps {
   data: MonthlyWaterTempAvg[] | null;
@@ -33,53 +32,7 @@ export function MonthlyAveragesChart({ data }: MonthlyAveragesChartProps) {
         </CardHeader>
         <CardContent>
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={data}
-                margin={{ top: 5, right: 10, left: 0, bottom: 5 }}
-              >
-                <XAxis
-                  dataKey="monthLabel"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={{ stroke: "#cbd5e1" }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `${v}°`}
-                  width={35}
-                />
-                <Tooltip
-                  formatter={(value: number, name: string) => {
-                    const label =
-                      name === "avgTempF"
-                        ? "Average"
-                        : name === "minTempF"
-                          ? "Min"
-                          : "Max";
-                    return [`${Math.round(value)}°F`, label];
-                  }}
-                  contentStyle={{
-                    backgroundColor: "rgba(255, 255, 255, 0.95)",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                  }}
-                />
-                <Bar dataKey="avgTempF" radius={[4, 4, 0, 0]}>
-                  {data.map((entry) => (
-                    <Cell
-                      key={entry.month}
-                      fill={
-                        entry.month === currentMonth ? "#0891b2" : "#a5f3fc"
-                      }
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <MonthlyAveragesBars data={data} currentMonth={currentMonth} />
           </div>
           <p className="text-xs text-gray-500 mt-2">
             Based on historical forecast data. Current month highlighted.

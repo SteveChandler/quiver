@@ -8,6 +8,7 @@ import { getCityWaterTempExpanded, getCityWaterTempHistory } from "@/actions/for
 import { WaterTempSummaryHero } from "@/components/beach-detail/water-temp-summary-hero";
 import { WaterTempHeroSection } from "@/components/intent/water-temp-hero-section";
 import { WaterTempPageContent } from "@/components/intent/water-temp-page-content";
+import { WaterTempAreaChartBody } from "@/components/intent/water-temp-trend-recharts";
 import { buildIntentPageContent } from "@/lib/seo/intent-content-templates";
 import { getWaterTempMetaData } from "@/lib/seo/water-temp-meta-data";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -303,5 +304,7 @@ it("keeps the chart reference line and weekly arrow on the daily series", () => 
   }} />);
 
   expect(html).toContain("3° this week");
+  // The hero lazy-loads its chart, so render the chart body with the points the hero passes it.
+  renderToStaticMarkup(<WaterTempAreaChartBody points={trendPoints} />);
   expect(jest.mocked(ReferenceLine).mock.calls[0]?.[0]).toMatchObject({ y: 63 });
 });
