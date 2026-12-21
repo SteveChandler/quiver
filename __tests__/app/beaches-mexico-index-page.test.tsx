@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 
 import { getAllBeachLocations } from "@/actions/beach/beach-location-list-actions";
 import { getBajaFeaturedPhoto } from "@/app/beaches/_lib/get-baja-featured-photo";
+import * as mexicoIndexModule from "@/app/beaches/mexico/page";
 import MexicoStatesIndexPage from "@/app/beaches/mexico/page";
 
 jest.mock("@/actions/beach/beach-location-list-actions", () => ({
@@ -37,6 +38,12 @@ describe("Mexico beaches state index", () => {
       alt: "Surf at San Miguel, Baja California",
       attributionHtml: "Photo by Example Surfer",
     });
+  });
+
+  it("is cached for a day like the USA index instead of rendering per request", () => {
+    const route = mexicoIndexModule as Record<string, unknown>;
+    expect(route.revalidate).toBe(86400);
+    expect(route.dynamic).toBeUndefined();
   });
 
   it("renders the zine hierarchy, Baja link, counts, and structured data", async () => {
