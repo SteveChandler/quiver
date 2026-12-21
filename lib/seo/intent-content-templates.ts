@@ -36,6 +36,8 @@ interface ContentTemplateArgs {
   waterTempData?: { currentTemp?: number | null; source?: WaterTempSource | null } | null;
   /** Names of the beginner beaches the page body lists; title and description count these when present. */
   beginnerSpotNames?: string[] | null;
+  /** Names of the longboard beaches the page body lists; an empty array means the page shows its empty state. */
+  longboardSpotNames?: string[] | null;
 }
 
 /**
@@ -53,6 +55,7 @@ export function buildIntentPageContent(
     tideData?: { nextTideType?: string | null; nextTideTime?: string | null; nextTideHeight?: string | null } | null;
     waterTempData?: ContentTemplateArgs["waterTempData"];
     beginnerSpotNames?: string[] | null;
+    longboardSpotNames?: string[] | null;
   }
 ): IntentPageContent {
   const args: ContentTemplateArgs = {
@@ -71,6 +74,7 @@ export function buildIntentPageContent(
     tideData: dynamicData?.tideData ?? null,
     waterTempData: dynamicData?.waterTempData ?? null,
     beginnerSpotNames: dynamicData?.beginnerSpotNames ?? null,
+    longboardSpotNames: dynamicData?.longboardSpotNames ?? null,
   };
 
   const templates = getIntentTemplates(args);
@@ -94,7 +98,7 @@ export function buildIntentPageContent(
 function getIntentTemplates(
   args: ContentTemplateArgs
 ): Record<SurfIntentSlug, IntentPageContent> {
-  const { cityName, stateName, stateSlug, totalBeaches, beginnerCount, topSpotNames, tideData, waterTempData, beginnerSpotNames } = args;
+  const { cityName, stateName, stateSlug, totalBeaches, beginnerCount, topSpotNames, tideData, waterTempData, beginnerSpotNames, longboardSpotNames } = args;
   // Note: advancedCount, intermediateCount, and allSpotNames are available for future template enhancements
 
   // Conditional intro text for cities with no beginner spots
@@ -126,7 +130,9 @@ function getIntentTemplates(
     }
   })();
 
-  const longboardIntro = `${cityName} delivers the kind of mellow walls that make nine-footers purr. These ${totalBeaches} breaks offer long shoulders, patient sections, and enough face to cross-step without rushing.`;
+  const longboardCount = longboardSpotNames?.length ?? totalBeaches;
+  const longboardSpotNamesText = longboardSpotNames ? longboardSpotNames.slice(0, 3).join(", ") : topSpotNames;
+  const longboardIntro = `${cityName} delivers the kind of mellow walls that make nine-footers purr. ${longboardCount === 1 ? "This break offers" : `These ${longboardCount} breaks offer`} long shoulders, patient sections, and enough face to cross-step without rushing.`;
 
   const dawnPatrolIntro = `First light in ${cityName} means glass, empty peaks, and the best conditions of the day before thermal onshores build. These ${totalBeaches} spots are worth the 5am alarm.`;
 
@@ -218,12 +224,18 @@ function getIntentTemplates(
     },
     longboard: {
       title: truncateTitleForSEO(
-        `${totalBeaches} Longboard Waves in ${cityName} | Mellow Points & Beach Breaks`
+        longboardCount === 0
+          ? `Longboard Surf in ${cityName}`
+          : longboardSpotNames?.length === 1
+            ? `Longboard Surf in ${cityName}: ${longboardSpotNames[0]}`
+            : `${longboardCount} Longboard Waves in ${cityName} | Mellow Points & Beach Breaks`
       ),
       heading: `Longboard-friendly waves in ${cityName}`,
       intro: longboardIntro,
       metaDescription: truncateMetaDescription(
-        `${totalBeaches} longboard-friendly ${spotNoun(totalBeaches)} in ${cityName}, ${stateName} with mellow waves and long shoulders at ${topSpotNames}. ${DATA_FRESHNESS_SUFFIX}`
+        longboardCount === 0
+          ? `No longboard-friendly spots listed in ${cityName}, ${stateName} yet. Explore other surf spots in ${cityName} on the map.`
+          : `${longboardCount} longboard-friendly ${spotNoun(longboardCount)} in ${cityName}, ${stateName} with mellow waves and long shoulders at ${longboardSpotNamesText}. ${DATA_FRESHNESS_SUFFIX}`
       ),
     },
     "dawn-patrol": {
