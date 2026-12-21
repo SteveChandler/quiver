@@ -40,6 +40,7 @@ export default function HLSVideoPlayer({ src, title, onError }: HLSVideoPlayerPr
   onErrorRef.current = onError;
   const [error, setError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  // Feeds the cam install sheet's playback clock and the playback-start event; stream setup is unchanged.
   useCamPlaybackReport(videoRef, src, capturePlaybackStart);
 
   // Propagate error to parent (stable ref avoids re-render loops)
