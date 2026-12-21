@@ -56,6 +56,11 @@ describe("dailyCallPayloadSchema", () => {
     expect(() => parseDailyCallPayload({ ...validPayload, body_version: "" })).toThrow();
   });
 
+  it("parses a stored payload whose undefined session_decision was dropped by JSON", () => {
+    const stored = JSON.parse(JSON.stringify({ ...validPayload, session_decision: undefined }));
+    expect(parseDailyCallPayload(stored)).not.toHaveProperty("session_decision");
+  });
+
   it("rejects titles over 40 Unicode characters", () => {
     expect(() =>
       parseDailyCallPayload({ ...validPayload, title: "x".repeat(41) }),
