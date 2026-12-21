@@ -6,6 +6,7 @@ import {
   getSessionIntelligenceSurfacePolicy,
   type SessionIntelligenceSeoSurface,
 } from "@/lib/recommendations/session-intelligence-rollout";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 type UtilitySessionIntent = Extract<
   SessionIntelligenceSeoSurface,
@@ -89,7 +90,7 @@ export function UtilitySessionHandoff({
   const links = [
     {
       label: `Open live ${cityName} conditions`,
-      href: `/${stateSlug}/${citySlug}`,
+      href: buildCityHubUrl(stateSlug, citySlug),
       icon: Waves,
     },
     {

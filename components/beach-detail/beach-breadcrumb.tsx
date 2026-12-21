@@ -5,7 +5,7 @@ import type { Beach } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { getBeachLocation } from "@/lib/utils/beach-card-utils";
 import {
-  buildCityUrl,
+  buildHiCityUrlForBeach,
   buildInternationalCityUrl,
   stateToSlug,
   getUsStateDisplayNameFromSlug,
@@ -31,7 +31,7 @@ export function BeachBreadcrumb({ beach, className }: BeachBreadcrumbProps) {
     normalizedCountry === "united states of america";
 
   const locationUrl = isUsa
-    ? buildCityUrl(beach.state, beach.city)
+    ? buildHiCityUrlForBeach(beach)
     : buildInternationalCityUrl(beach.country, beach.state, beach.city);
 
   const hasLocationPage = locationUrl !== "/"; // build*Url returns "/" when incomplete

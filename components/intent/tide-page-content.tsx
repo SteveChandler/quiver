@@ -20,6 +20,7 @@ import { BeachTideCards } from "./beach-tide-cards";
 import { UtilitySessionHandoff } from "./utility-session-handoff";
 import { IntentAppHandoffCta } from "./intent-app-handoff-cta";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 interface TidePageContentProps {
   cityName: string;
@@ -77,7 +78,7 @@ export function TidePageContent({
           <TideBreadcrumbs
             crumbs={[
               { name: "Quiver", path: "/" },
-              { name: `${cityName} Surf`, path: `/${stateSlug}/${citySlug}` },
+              { name: `${cityName} Surf`, path: buildCityHubUrl(stateSlug, citySlug) },
               { name: "Tides", path: `/tide/${citySlug}` },
             ]}
           />
