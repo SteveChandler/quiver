@@ -25,7 +25,7 @@ jest.mock("next/link", () => {
 });
 
 // Mock SURF_INTENTS
-jest.mock("@/lib/data/surf-spots", () => ({
+jest.mock("@/lib/constants/surf-intents", () => ({
   SURF_INTENTS: {
     beginner: {
       slug: "beginner",

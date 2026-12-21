@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useTransition, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Wind, RefreshCw, MapPin, ExternalLink } from "lucide-react";
@@ -16,7 +17,13 @@ import type { Beach } from "@/types/database";
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import { ToolHero } from "@/components/tools/tool-hero";
 import { TOOL_IMAGES } from "@/lib/constants/tool-images";
-import { WindForecastChart } from "@/components/tools/wind-forecast-chart";
+import { Skeleton } from "@/components/ui/skeleton";
+
+// Recharts loads after hydration; the h-48 placeholder matches the chart box.
+const WindForecastChart = dynamic(
+  () => import("@/components/tools/wind-forecast-chart").then((m) => ({ default: m.WindForecastChart })),
+  { ssr: false, loading: () => <Skeleton className="h-48 w-full" /> },
+);
 
 const POPULAR_BEACH_SLUGS = [
   { slug: "la-jolla-shores", name: "La Jolla Shores", state: "CA" },
