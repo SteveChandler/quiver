@@ -1,5 +1,6 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
+import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
@@ -258,6 +259,45 @@ function currentDisplayRun(
   };
 }
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * The current run's end is a claim only when complete hourly rows cover it:
+ * every step from the current row to the end is at most an hour, and a row
+ * sits at the end (the observed quality boundary), unless last light caps it.
+ * A sparse step, a missing tail row or a fallback row inside the run leaves it unknown.
+ */
+function endIsSupported(
+  rows: ForecastRows,
+  timezone: string,
+  now: Date,
+  end: Date,
+  cappedByLight: boolean,
+): boolean {
+  const times = rows
+    .map((row) => ({
+      at: resolveForecastTime(row, timezone).getTime(),
+      complete: !isFallbackForecastRow(row) && [
+        row.wave_height,
+        row.wind_speed,
+        row.swell_1_period ?? row.wave_period,
+      ].every((value) => value != null && Number.isFinite(parseFloat(String(value)))),
+    }))
+    .filter(({ at }) => Number.isFinite(at))
+    .sort((a, b) => a.at - b.at);
+  const currentIndex = times.reduce((found, { at }, index) => (at <= now.getTime() ? index : found), -1);
+  if (currentIndex < 0) return false;
+  for (let i = currentIndex; i < times.length && times[i].at < end.getTime(); i++) {
+    if (!times[i].complete) return false;
+    const nextAt = times[i + 1]?.at;
+    if (nextAt === undefined || nextAt - times[i].at > HOUR_MS) {
+      return cappedByLight && end.getTime() - times[i].at <= HOUR_MS;
+    }
+  }
+  if (cappedByLight) return true;
+  return times.some(({ at, complete }) => at === end.getTime() && complete);
+}
+
 export function withImmediateDisplayWindow(
   window: PersonalizedForecastWindow,
   sunTimes?: BeachSunTimes,
@@ -266,8 +306,29 @@ export function withImmediateDisplayWindow(
 ): AuthoritativeWindow {
   const displayed = withDisplayWindow(window, sunTimes, displaySource);
   const now = context?.now ?? windowPeak(window);
-  const run = context ? currentDisplayRun(context, displayed.timezone, now, displaySource) : displaySource;
-  return run ? withConditionsEnd(displayed, run.end, now, sunTimes) : displayed;
+  if (!context) return withConditionsEnd(displayed, displaySource.end, now, sunTimes);
+  const run = currentDisplayRun(context, displayed.timezone, now, displaySource);
+  if (!run) return { ...displayed, currentConditionsEndStatus: 'unknown' };
+  const legacy = withConditionsEnd(displayed, run.end, now, sunTimes);
+  const end = cappedConditionsEnd(displayed, run.end, now, sunTimes);
+  const rows = context.storedForecasts ?? context.forecasts;
+  let supported = end !== null
+    && run.start <= now
+    && displaySource.start <= now
+    && endIsSupported(rows, displayed.timezone, now, end, end.getTime() < run.end.getTime());
+  if (supported && end && rows !== context.forecasts) {
+    const hourlyRun = resolveImmediateForecast(context, displayed.timezone, now, 'current-hour');
+    const hourlyEnd = hourlyRun && currentConditionsEnd(hourlyRun, now, context.forecasts, displayed.timezone);
+    const hourlyDisplayEnd = hourlyEnd && cappedConditionsEnd(displayed, hourlyEnd, now, sunTimes);
+    supported = hourlyRun !== null && hourlyEnd !== null && hourlyRun.start <= now
+      && run.tier === conditionScoreTier(hourlyRun.score)
+      && hourlyDisplayEnd?.getTime() === end.getTime()
+      && endIsSupported(context.forecasts, displayed.timezone, now, end, end.getTime() < hourlyEnd.getTime());
+  }
+  if (supported) return legacy;
+  // Preserve the pre-existing display pair for safety overlap and older clients.
+  // Only the new explicit status answers whether a countdown is supported.
+  return { ...legacy, currentConditionsEndStatus: 'unknown' };
 }
 
 function daypartForLocalHour(hour: number): WindowDaypart {
