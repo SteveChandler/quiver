@@ -422,6 +422,7 @@ describe('discoverSurfSpots - now mode attaches light without gating scores', ()
     const result = await discoverNow();
     expect(result.recommendations[0].window.end).toEqual(new Date('2026-04-15T21:00:00Z'));
     expect(result.recommendations[0].window.displayWindowEnd).toEqual(new Date('2026-04-15T21:00:00Z'));
+    expect(result.recommendations[0].window.currentConditionsEndStatus).toBe('unknown');
     expect(result.recommendations[0].forecast.id).toBe('hour-15');
   });
   it('uses actual irregular timestamps and stops before an uncovered gap', async () => {
