@@ -3,7 +3,7 @@
  * knots and Fahrenheit first with the metric value beside them.
  */
 
-import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
+import { metersToFeet } from "@/lib/utils/unit-conversions";
 import { isFiniteNumber } from "@/lib/utils/guards";
 
 const MS_TO_KNOTS = 1.943844;
@@ -14,7 +14,7 @@ const COMPASS_16 = [
 ] as const;
 
 export function metersToFeetRounded(meters: number): number {
-  return Math.round(meters * METERS_TO_FEET * 10) / 10;
+  return metersToFeet(meters);
 }
 
 /** "4.3 ft" — one decimal, since buoys report to 0.1 m. */

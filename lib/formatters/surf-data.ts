@@ -1,4 +1,4 @@
-import { METERS_TO_FEET } from '@/lib/utils/unit-conversions';
+import { metersToFeet } from '@/lib/utils/unit-conversions';
 // Cross-platform note: web matches quiver-native/src/lib/format-wave-height.ts —
 // floor/ceil bracket on face Hs, whole numbers read as a band, no "sets" suffix.
 
@@ -127,10 +127,7 @@ export function formatFeet(feet: number | null | undefined): string | null {
  * @returns Formatted string like "3.2 ft"
  */
 export function metersToFeetString(meters: number): string {
-  const feet = meters * METERS_TO_FEET;
-  // Round to nearest 0.1 feet for precision
-  const rounded = Math.round(feet * 10) / 10;
-  return `${rounded} ft`;
+  return `${metersToFeet(meters)} ft`;
 }
 
 /**
