@@ -54,7 +54,6 @@ import type {
   SwellPartition,
 } from "@/lib/domains/conditions/map-forecast";
 import {
-  SWELL_MAP_GLOBE_FOG,
   SWELL_MAP_LEGEND_SURFACE,
   SWELL_MAP_SURFACE,
   SWELL_MAP_STICKER_SHADOW,
@@ -72,23 +71,15 @@ import { SwellDayTimeline } from "@/components/map/swell-field/swell-day-timelin
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useCustomSpotCurrentDisplays } from "@/hooks/use-custom-spot-current-displays";
 import { trackSignupCtaClick } from "@/lib/analytics/signup-conversion-tracking";
-import { captureClientPostHogEventAfterConsent } from "@/lib/posthog-client";
 import type { ForecastDisplay } from "@/lib/services/forecast/today-headline";
-import {
-  boundsCenter,
-  cameraCommandContainsCenter,
-  type MapCameraCommand,
-} from "@/components/map/map-camera-command";
+import { boundsCenter, type MapCameraCommand } from "@/components/map/map-camera-command";
 import {
   EMPTY_CUSTOM_SPOTS,
-  MAP_LOAD_AUTO_RETRIES,
-  MAP_LOAD_TIMEOUT_MS,
   SAN_DIEGO,
 } from "@/components/map/interactive-map-constants";
 import type {
   CapturedZoomLimits,
   InteractiveMapProps,
-  MapFailureReason,
   MapLoadFailure,
   SwellFieldLoadStatus,
 } from "@/components/map/interactive-map-types";
@@ -97,7 +88,6 @@ import { clearMapDebugCenter } from "@/components/map/map-debug-center";
 import { EMPTY_FLOW_FIELD } from "@/components/map/swell-field/field-components";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
 import {
-  GLOBE_INTRO_CENTER,
   GLOBE_FACE_COAST_DURATION_MS,
   GLOBE_INTRO_FLY_DURATION_MS,
   GLOBE_INTRO_TURN_SEGMENT_MS,
@@ -108,7 +98,6 @@ import {
   nextGlobeTurnCenter,
   shouldDiveToBeach,
   planetLabelZoomRanges,
-  planetZoomForContainer,
   planRegionDotTap,
   regionDiveCenter,
   regionDivePadding,
@@ -141,6 +130,8 @@ import {
   runCameraCommand,
   watchGlobeHandOver,
 } from "@/components/map/map-camera-controller";
+import { createInteractiveMap } from "@/components/map/map-lifecycle";
+import { handleSettledMapMove } from "@/components/map/map-move-handler";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -1295,103 +1286,22 @@ export function InteractiveMap({
   // Optimized and debounced map move handler with viewport change detection
   const handleMoveEnd = useMemo(
     () =>
-      debounce(async (interactionSource: "programmatic" | "user") => {
-        if (!mapRef.current) return;
-        const center = mapRef.current.getCenter();
-        const zoom = mapRef.current.getZoom();
-        const bounds = mapRef.current.getBounds();
-
-        // Update bounds and zoom for clustering
-        if (bounds) {
-          const boundsObj = {
-            west: bounds.getWest(),
-            south: bounds.getSouth(),
-            east: bounds.getEast(),
-            north: bounds.getNorth(),
-          };
-          setMapBounds(boundsObj);
-          if (interactionSource !== "user") {
-            onBoundsChangeRef.current?.(boundsObj, { interactionSource });
-          }
-        }
-        setCurrentZoom(zoom);
-
-        // Classify interaction: compare against previously tracked center/zoom.
-        // Zoom dominates — pinch-zoom can also pan, but we only want to count
-        // it once and zoom is the more informative signal.
-        const prevZoom = prevZoomRef.current;
-        const prevCenter = prevCenterRef.current;
-        const { lng: longitude, lat: latitude } = center;
-        // First idle after mount has no prior tracked state — seed the refs
-        // and skip emission so we don't fire a spurious zoom event for a
-        // viewport the user never actually moved.
-        const isInitialIdle = prevZoom == null && prevCenter == null;
-        const ZOOM_EPS = 0.01;
-        const CENTER_EPS = 0.0001; // ~11m at the equator
-        const zoomChanged =
-          !isInitialIdle && Math.abs(zoom - (prevZoom as number)) > ZOOM_EPS;
-        const centerChanged =
-          !isInitialIdle &&
-          prevCenter != null &&
-          (Math.abs(latitude - prevCenter.lat) > CENTER_EPS ||
-            Math.abs(longitude - prevCenter.lon) > CENTER_EPS);
-        const action: 'zoom' | 'pan' | null = zoomChanged
-          ? 'zoom'
-          : centerChanged
-            ? 'pan'
-            : null;
-        prevZoomRef.current = zoom;
-        prevCenterRef.current = { lat: latitude, lon: longitude };
-
-        // Track zoom/pan (include viewport center, bounds, and visible counts
-        // for geographic cohort analysis). Skip if nothing meaningful changed
-        // (e.g., first idle after mount with no movement).
-        if (action) {
-          trackRef.current('map_interaction', {
-            metadata: {
-              action,
-              zoom_level: Math.round(zoom),
-              ...getMapViewportMetadata(),
-            },
-            debounceMs: 3000,
-          });
-        }
-
-        // Emit empty_state_shown when user has zoomed in past the threshold
-        // and the current viewport contains zero beaches. Dedupe on a rounded
-        // viewport key so we don't fire repeatedly for tiny nudges. Skip on
-        // the first idle so we don't fire for a viewport the user hasn't
-        // actually engaged with yet.
-        const currentBeaches = beachesRef.current;
-        if (!isInitialIdle && currentBeaches !== undefined && zoom >= 9) {
-          const meta = getMapViewportMetadata();
-          const beachesInViewport =
-            'beaches_in_viewport' in meta ? meta.beaches_in_viewport : undefined;
-          if (beachesInViewport === 0) {
-            const key = `${center.lat.toFixed(2)}:${center.lng.toFixed(2)}:${Math.round(zoom)}`;
-            if (lastEmptyStateKeyRef.current !== key) {
-              lastEmptyStateKeyRef.current = key;
-              trackRef.current('empty_state_shown', {
-                metadata: {
-                  surface: 'map_no_beaches_in_viewport',
-                },
-              });
-            }
-          } else {
-            // Non-empty viewport — reset so the next empty viewport fires.
-            lastEmptyStateKeyRef.current = null;
-          }
-        }
-
-        // Only fetch if viewport has significantly changed
-        if (!hasViewportChanged(latitude, longitude, zoom)) {
-          return;
-        }
-        lastViewportRef.current = { lat: latitude, lon: longitude, zoom };
-
-        // A queued pan may outlive a beach-scope update.
-        await populateLocationsRef.current?.(latitude, longitude);
-      }, 1500), // Increased debounce time since we're caching aggressively
+      debounce((interactionSource: "programmatic" | "user"): Promise<void> =>
+        handleSettledMapMove({
+          mapRef,
+          trackRef,
+          beachesRef,
+          prevZoomRef,
+          prevCenterRef,
+          lastEmptyStateKeyRef,
+          lastViewportRef,
+          populateLocationsRef,
+          onBoundsChangeRef,
+          setMapBounds,
+          setCurrentZoom,
+          getMapViewportMetadata,
+          hasViewportChanged,
+        }, interactionSource), 1500), // Increased debounce time since we're caching aggressively
     [hasViewportChanged, getMapViewportMetadata]
   );
 
@@ -1401,343 +1311,45 @@ export function InteractiveMap({
 
   // Initialize map — runs once. Uses refs for values that change over time
   // so the effect never re-fires and the map is never destroyed/recreated.
-  useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
-
-    clearMapDebugCenter();
-
-    // Capture mount timestamp for load_time_ms / time_to_failure_ms metadata.
-    mountedAtRef.current =
-      typeof performance !== "undefined" ? performance.now() : 0;
-    hasEmittedReadyRef.current = false;
-    emittedFailureTypesRef.current = new Set();
-    setMapLoadFailure(null);
-
-    const opensAtPlanet = globeIntroPhaseRef.current !== "done";
-    // Fitted once at open; a later resize or rotation keeps this zoom.
-    planetZoomRef.current = planetZoomForContainer(
-      mapContainerRef.current.clientWidth,
-      mapContainerRef.current.clientHeight,
-    );
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: "mapbox://styles/mapbox/streets-v11",
-      center: opensAtPlanet
-        ? GLOBE_INTRO_CENTER
-        : [initialCenterRef.current[1], initialCenterRef.current[0]], // longitude, latitude
-      zoom: opensAtPlanet ? planetZoomRef.current : initialZoom,
-      ...(globeProjectionRef.current ? { projection: "globe" as const } : {}),
-      attributionControl: false,
-      logoPosition: swellFieldStage === "dark" ? "top-right" : "top-left",
-    });
-    map.addControl(
-      new mapboxgl.AttributionControl({ compact: true }),
-      "top-right"
-    );
-    if (mapChromeTopOffsetPx > 0) {
-      map
-        .getContainer()
-        .querySelector<HTMLElement>(".mapboxgl-ctrl-top-right")
-        ?.style.setProperty("top", `${mapChromeTopOffsetPx}px`, "important");
-    }
-
-    mapRef.current = map;
-
-    let readyMarked = false;
-    let terminalLoadFailure = false;
-    const reportMapFailure = (errorType: MapFailureReason): void => {
-      if (emittedFailureTypesRef.current.has(errorType)) return;
-      emittedFailureTypesRef.current.add(errorType);
-
-      const timeToFailureMs =
-        typeof performance !== "undefined"
-          ? Math.round(performance.now() - mountedAtRef.current)
-          : undefined;
-
-      trackRef.current('map_load_failed', {
-        metadata: {
-          error_type: errorType,
-          auto_retried: mapLoadAutoRetriesUsedRef.current > 0,
-          ...(timeToFailureMs !== undefined
-            ? { time_to_failure_ms: timeToFailureMs }
-            : {}),
-        },
-      });
-      onMapLoadFailureRef.current?.(errorType);
-    };
-    const loadTimeout = window.setTimeout(() => {
-      if (readyMarked) return;
-      // Set before the remount so a late load on this abandoned map cannot mark it ready.
-      terminalLoadFailure = true;
-      const isOffline =
-        typeof navigator !== "undefined" && navigator.onLine === false;
-      if (
-        !isOffline &&
-        mapLoadAutoRetriesUsedRef.current < MAP_LOAD_AUTO_RETRIES
-      ) {
-        mapLoadAutoRetriesUsedRef.current += 1;
-        captureClientPostHogEventAfterConsent("map_load_retried", {
-          error_type: "timeout",
-          attempt: mapLoadAutoRetriesUsedRef.current,
-          timeout_ms: MAP_LOAD_TIMEOUT_MS,
-        });
-        setMapRetryNonce((current) => current + 1);
-        return;
-      }
-      reportMapFailure("timeout");
-      setMapLoadFailure("timeout");
-    }, MAP_LOAD_TIMEOUT_MS);
-    const markMapReady = () => {
-      if (terminalLoadFailure) return;
-      if (typeof map.isStyleLoaded === "function" && !map.isStyleLoaded()) {
-        return;
-      }
-      if (readyMarked) return;
-      readyMarked = true;
-      window.clearTimeout(loadTimeout);
-      setMapLoadFailure(null);
-
-      // Emit map_ready exactly once per mount.
-      if (!hasEmittedReadyRef.current) {
-        hasEmittedReadyRef.current = true;
-        const loadTimeMs =
-          typeof performance !== "undefined"
-            ? Math.round(performance.now() - mountedAtRef.current)
-            : 0;
-        trackRef.current('map_ready', {
-          metadata: {
-            load_time_ms: loadTimeMs,
-          },
-        });
-      }
-      setIsMapReady(true);
-      if (shouldRestoreMapFocusRef.current) {
-        shouldRestoreMapFocusRef.current = false;
-        window.requestAnimationFrame(() => mapContainerRef.current?.focus());
-      }
-      onMapReadyRef.current?.();
-      // Expose map instance in dev and Playwright builds for E2E map assertions.
-      if (
-        process.env.NODE_ENV !== "production" ||
-        process.env.NEXT_PUBLIC_PLAYWRIGHT_TEST === "true"
-      ) {
-        (window as any).__quiverMapInstance = mapRef.current;
-      }
-      // Initialize bounds for clustering
-      const bounds = map.getBounds();
-      if (bounds) {
-        const boundsObj = {
-          west: bounds.getWest(),
-          south: bounds.getSouth(),
-          east: bounds.getEast(),
-          north: bounds.getNorth(),
-        };
-        setMapBounds(boundsObj);
-        onBoundsChangeRef.current?.(boundsObj, { interactionSource: "initial" });
-      }
-      setCurrentZoom(map.getZoom());
-    };
-
-    map.on("load", markMapReady);
-    map.on("styledata", markMapReady);
-    map.on("idle", markMapReady);
-    const styleLoadHandler = (): void => {
-      // A style load replaces the atmosphere, so set it on each load.
-      if (globeProjectionRef.current) map.setFog({ ...SWELL_MAP_GLOBE_FOG });
-      setMapStyleRevision((current) => current + 1);
-    };
-    map.on("style.load", styleLoadHandler);
-
-    const mapErrorHandler = (e: unknown): void => {
-      console.error("Map error:", e);
-
-      // Classify the error into a coarse category. We intentionally do NOT
-      // forward the raw message (PII + payload bloat) — only the bucket.
-      // Mapbox's error event exposes `error` (Error) and optionally
-      // `sourceId`/`tile`, so we inspect the Error to decide.
-      const err: unknown = (e as { error?: unknown })?.error;
-      const message =
-        err instanceof Error
-          ? err.message
-          : typeof err === 'string'
-            ? err
-            : '';
-      const lower = message.toLowerCase();
-
-      let errorType:
-        | 'token_invalid'
-        | 'network'
-        | 'webgl_unsupported'
-        | 'tile_error'
-        | 'unknown' = 'unknown';
-      if (
-        lower.includes('access token') ||
-        lower.includes('accesstoken') ||
-        lower.includes('unauthorized') ||
-        lower.includes('401')
-      ) {
-        errorType = 'token_invalid';
-      } else if (lower.includes('webgl')) {
-        errorType = 'webgl_unsupported';
-      } else if (
-        // Mapbox signals tile failures via a `tile` or `source` field on the
-        // event — plus the message often mentions tile/source/sprite/glyph.
-        (e as { tile?: unknown })?.tile !== undefined ||
-        (e as { sourceId?: unknown })?.sourceId !== undefined ||
-        lower.includes('tile') ||
-        lower.includes('sprite') ||
-        lower.includes('glyph')
-      ) {
-        errorType = 'tile_error';
-      } else if (
-        lower.includes('network') ||
-        lower.includes('fetch') ||
-        lower.includes('cors') ||
-        lower.includes('failed to load') ||
-        lower.includes('load failed')
-      ) {
-        errorType = 'network';
-      }
-
-      // Dedupe: one emission per category per mount.
-      reportMapFailure(errorType);
-      if (
-        !readyMarked &&
-        (errorType === "token_invalid" || errorType === "webgl_unsupported")
-      ) {
-        terminalLoadFailure = true;
-        window.clearTimeout(loadTimeout);
-        setMapLoadFailure(errorType);
-      }
-    };
-    map.on("error", mapErrorHandler);
-
-    // Stable wrapper — delegates to the latest debounced handler via ref
-    const moveEndHandler = () => {
-      if (
-        process.env.NODE_ENV !== "production" ||
-        process.env.NEXT_PUBLIC_PLAYWRIGHT_TEST === "true"
-      ) {
-        const center = map.getCenter();
-        (
-          window as Window & {
-            __quiverMapDebugCenter?: { lat: number; lon: number };
-          }
-        ).__quiverMapDebugCenter = { lat: center.lat, lon: center.lng };
-      }
-      // The idle globe turn is not a view anyone chose: no tracking, bounds or loads.
-      const introPhase = globeIntroPhaseRef.current;
-      if (introPhase !== "done") return;
-      const pendingLeashCommand = pendingLeashCommandRef.current;
-      const { lng: longitude, lat: latitude } = map.getCenter();
-      if (
-        pendingLeashCommand &&
-        cameraCommandContainsCenter(pendingLeashCommand, {
-          lat: latitude,
-          lon: longitude,
-        })
-      ) {
-        pendingLeashCommandRef.current = null;
-        appliedLeashKeyRef.current = null;
-        setLeashSuspendedCommandId((current) =>
-          current === pendingLeashCommand.id ? null : current,
-        );
-      }
-      const activeUserGesture = activeUserCameraGestureRef.current;
-      // Emit the user viewport at the event boundary. The normal move-end work
-      // is debounced, so its eventual bounds read may describe a later camera
-      // command rather than the gesture that just completed.
-      if (activeUserGesture) {
-        const bounds = map.getBounds();
-        if (bounds) {
-          onBoundsChangeRef.current?.({
-            west: bounds.getWest(),
-            south: bounds.getSouth(),
-            east: bounds.getEast(),
-            north: bounds.getNorth(),
-          }, { interactionSource: "user" });
-        }
-      }
-      // Keep the existing debounced fetch/reconciliation path separate from
-      // the user-scope emission above, without reposting that same viewport.
-      handleMoveEndRef.current?.(activeUserGesture ? "user" : "programmatic");
-      if (activeUserGesture) {
-        activeUserCameraGestureRef.current = null;
-        // A hand zoom to the coast is a landing; a hand zoom out to space arms the next dive.
-        if (globeProjectionRef.current) {
-          globeLandingPendingRef.current = isGlobeSpaceZoom(map.getZoom());
-        }
-        const center = map.getCenter();
-        onUserCameraInteractionRef.current?.({
-          action: activeUserGesture,
-          center: { lat: center.lat, lon: center.lng },
-          phase: "end",
-          zoom: map.getZoom(),
-        });
-      }
-    };
-    map.on("moveend", moveEndHandler);
-
-    const handleMapClick = (e: mapboxgl.MapMouseEvent): void => {
-      const target = e.originalEvent?.target;
-      if (
-        target instanceof Element &&
-        (target.closest('[data-testid="beach-marker"]') ||
-          target.closest('[data-conditions-callout="true"]'))
-      ) {
-        return;
-      }
-      onMapClickRef.current?.(e.lngLat);
-    };
-    map.on("click", handleMapClick);
-
-    const reportUserCameraInteraction = (
-      action: "pan" | "zoom" | "rotate",
-    ) => (event: unknown): void => {
-      const originalEvent =
-        typeof event === "object" && event !== null && "originalEvent" in event
-          ? (event as { originalEvent?: unknown }).originalEvent
-          : undefined;
-      if (!originalEvent) return;
-      const pendingLeashCommand = pendingLeashCommandRef.current;
-      if (pendingLeashCommand) {
-        pendingLeashCommandRef.current = null;
-        appliedLeashKeyRef.current = null;
-        setLeashSuspendedCommandId((current) =>
-          current === pendingLeashCommand.id ? null : current,
-        );
-      }
-      const center = map.getCenter();
-      activeUserCameraGestureRef.current = action;
-      onUserCameraInteractionRef.current?.({
-        action,
-        center: { lat: center.lat, lon: center.lng },
-        phase: "start",
-      });
-    };
-    const dragStartHandler = reportUserCameraInteraction("pan");
-    const zoomStartHandler = reportUserCameraInteraction("zoom");
-    const rotateStartHandler = reportUserCameraInteraction("rotate");
-    map.on("dragstart", dragStartHandler);
-    map.on("zoomstart", zoomStartHandler);
-    map.on("rotatestart", rotateStartHandler);
-
-    return () => {
-      window.clearTimeout(loadTimeout);
-      map.off("load", markMapReady);
-      map.off("styledata", markMapReady);
-      map.off("idle", markMapReady);
-      map.off("style.load", styleLoadHandler);
-      map.off("error", mapErrorHandler);
-      map.off("moveend", moveEndHandler);
-      map.off("click", handleMapClick);
-      map.off("dragstart", dragStartHandler);
-      map.off("zoomstart", zoomStartHandler);
-      map.off("rotatestart", rotateStartHandler);
-      (handleMoveEndRef.current as any)?.cancel?.();
-      cleanupMap();
-    };
-  }, [initialZoom, cleanupMap, mapRetryNonce, mapChromeTopOffsetPx, swellFieldStage]);
+  useEffect(
+    () =>
+      createInteractiveMap({
+        mapContainerRef,
+        mapRef,
+        initialCenterRef,
+        initialZoom,
+        swellFieldStage,
+        mapChromeTopOffsetPx,
+        globeProjectionRef,
+        globeIntroPhaseRef,
+        globeLandingPendingRef,
+        planetZoomRef,
+        mountedAtRef,
+        hasEmittedReadyRef,
+        emittedFailureTypesRef,
+        mapLoadAutoRetriesUsedRef,
+        shouldRestoreMapFocusRef,
+        pendingLeashCommandRef,
+        appliedLeashKeyRef,
+        activeUserCameraGestureRef,
+        handleMoveEndRef,
+        trackRef,
+        onMapReadyRef,
+        onMapLoadFailureRef,
+        onMapClickRef,
+        onBoundsChangeRef,
+        onUserCameraInteractionRef,
+        setIsMapReady,
+        setMapLoadFailure,
+        setMapRetryNonce,
+        setMapStyleRevision,
+        setMapBounds,
+        setCurrentZoom,
+        setLeashSuspendedCommandId,
+        cleanupMap,
+      }),
+    [initialZoom, cleanupMap, mapRetryNonce, mapChromeTopOffsetPx, swellFieldStage],
+  );
 
   useEffect(() => {
     const container = mapContainerRef.current;
