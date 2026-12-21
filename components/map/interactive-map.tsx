@@ -65,10 +65,6 @@ import type {
   SwellPartition,
 } from "@/lib/domains/conditions/map-forecast";
 import {
-  SWELL_FIELD_PARTICLE_COLOR,
-  SWELL_FIELD_DARK_STAGE_DIM,
-  SWELL_FIELD_DARK_STAGE_WATER,
-  SWELL_FIELD_DARK_STAGE_DASH_LENGTH_SCALE,
   SWELL_MAP_GLOBE_FOG,
   SWELL_MAP_LEGEND_SURFACE,
   SWELL_MAP_SURFACE,
@@ -76,33 +72,11 @@ import {
   SWELL_MAP_STICKER_RADIUS,
   type SwellLayerId,
 } from "@/components/map/swell-map-theme";
-import {
-  buildFlowFieldGrid,
-  detectWaterLayerIds,
-  maskFieldToWater,
-  partitionToPoint,
-  updateFlowFieldValues,
-  waterMaskableFlowComponents,
-  type BeachPartitionPoint,
-  type FlowComponentId,
-  type FlowField,
-  type FlowFieldGrid,
-  type ScreenPoint,
-  type WaterMaskMap,
+import type {
+  FlowField,
+  FlowFieldGrid,
 } from "@/components/map/swell-field/field-sampler";
-import { embedTimelineArrayPositionForHourOffset } from "@/components/map/embed-map-timeline";
-import {
-  createSwellParticleLayer,
-  resolveParticleCount,
-} from "@/components/map/swell-field/swell-particle-layer";
-import {
-  COMBINED_PARTICLE_COUNT,
-  PARTICLE_DASH_LENGTH_SCALE,
-  PARTICLE_MOTION_SCALE,
-  WIND_PARTICLE_SCALE,
-  swellFieldZoomOpacity,
-} from "@/components/map/swell-field/particle-style";
-import { swellFieldLayerIds } from "@/components/map/swell-field/layer-plan";
+import { swellFieldZoomOpacity } from "@/components/map/swell-field/particle-style";
 import { SwellLayerSelector } from "@/components/map/swell-field/swell-layer-selector";
 import { SwellForecastTimeline } from "@/components/map/swell-field/swell-forecast-timeline";
 import { SwellDayTimeline } from "@/components/map/swell-field/swell-day-timeline";
@@ -132,17 +106,8 @@ import type {
 import { MapConditionLegend } from "@/components/map/map-condition-legend";
 import { clearMapDebugCenter } from "@/components/map/map-debug-center";
 import { mapSpotConditions } from "@/components/map/map-spot-conditions";
-import {
-  partitionAtAbsoluteTimelinePosition,
-  partitionAtTimelinePosition,
-} from "@/components/map/map-timeline-partitions";
-import {
-  COMBINED_SUBLAYERS,
-  EMPTY_FLOW_FIELD,
-  PARTICLE_VELOCITY_SMOOTHING,
-  SWELL_FIELD_LAYER_ID,
-  componentsForLayer,
-} from "@/components/map/swell-field/field-components";
+import { partitionAtTimelinePosition } from "@/components/map/map-timeline-partitions";
+import { EMPTY_FLOW_FIELD } from "@/components/map/swell-field/field-components";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
 import {
   GLOBE_INTRO_CENTER,
@@ -172,6 +137,12 @@ import { createTileStallWatchdog } from "@/components/map/tile-stall-watchdog";
 import { useMapTimelineConditions } from "@/components/map/use-map-timeline-conditions";
 import { useMapTimelineTracking } from "@/components/map/use-map-timeline-tracking";
 import { populateMapLocations } from "@/components/map/map-location-populator";
+import {
+  maskFlowFieldsToWater,
+  updateFlowFields,
+  watchWaterMask,
+} from "@/components/map/swell-field/flow-field-updater";
+import { mountSwellLayers } from "@/components/map/swell-field/swell-layer-mount";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -1358,216 +1329,45 @@ export function InteractiveMap({
   // off-screen cells, treats a throw as water, and no-ops when no water layers are
   // detected.
   const applyWaterMask = useCallback((map: mapboxgl.Map): void => {
-    const components = componentsForLayer(swellLayerIdRef.current);
-    const maskable = waterMaskableFlowComponents(components);
-    if (maskable.length === 0) return;
-    let waterLayerIds: string[] = [];
-    let styleLayers: ReturnType<mapboxgl.Map["getStyle"]>["layers"] = [];
-    try {
-      const style = map.getStyle();
-      styleLayers = style?.layers ?? [];
-      waterLayerIds = detectWaterLayerIds(styleLayers);
-    } catch {
-      waterMaskOwedRef.current = true;
-      return; // can't read the style yet → leave the field intact and retry
-    }
-    if (waterLayerIds.length === 0) {
-      // Nothing to query against; a style reload re-arms the remask.
-      waterMaskOwedRef.current = false;
-      return;
-    }
-    const waterSources = new Set<string>();
-    for (const layer of styleLayers) {
-      if (waterLayerIds.includes(layer.id) && "source" in layer && typeof layer.source === "string") {
-        waterSources.add(layer.source);
-      }
-    }
-    const basemapLayerIds = styleLayers
-      .filter((layer) => "source" in layer && typeof layer.source === "string" && waterSources.has(layer.source))
-      .map((layer) => layer.id);
-    const canvas = map.getCanvas();
-    const maskMap: WaterMaskMap = {
-      areTilesLoaded: () => map.areTilesLoaded(),
-      project: (lngLat) => map.project(lngLat),
-      queryRenderedFeatures: (point, options) => map.queryRenderedFeatures(point, options),
-      ...(basemapLayerIds.length > 0 && {
-        probeRenderedBasemapFeatures: (candidatePoints: ScreenPoint[]): boolean => {
-          const { clientWidth: width, clientHeight: height } = canvas;
-          const gridPoints = [
-            { x: width / 2, y: height / 2 },
-            { x: width / 4, y: height / 4 },
-            { x: width * 3 / 4, y: height / 4 },
-            { x: width / 4, y: height * 3 / 4 },
-            { x: width * 3 / 4, y: height * 3 / 4 },
-          ];
-          for (const point of [...candidatePoints.slice(0, 5), ...gridPoints]) {
-            if (map.queryRenderedFeatures([point.x, point.y], { layers: basemapLayerIds }).length > 0) {
-              return true;
-            }
-          }
-          return false;
-        },
-      }),
-    };
-    const zoomBucket = Math.floor(map.getZoom());
-    if (
-      waterMaskCacheRef.current?.zoomBucket !== zoomBucket ||
-      waterMaskCacheRef.current.verdicts.size > 20_000
-    ) {
-      waterMaskCacheRef.current = { zoomBucket, verdicts: new Map() };
-    }
-    let needsRetry = false;
-    for (const component of maskable) {
-      const field = flowFieldsRef.current[component];
-      if (field.cells.length === 0) continue;
-      const applied = maskFieldToWater(
-        field,
-        maskMap,
-        {
-          width: canvas.clientWidth,
-          height: canvas.clientHeight,
-          waterLayerIds,
-          waterMaskCache: waterMaskCacheRef.current.verdicts,
-          zoomBucket,
-        }
-      );
-      if (!applied) needsRetry = true;
-    }
-    if (waterMaskCacheRef.current.verdicts.size > 20_000) {
-      waterMaskCacheRef.current.verdicts.clear();
-    }
-    waterMaskOwedRef.current = needsRetry;
+    maskFlowFieldsToWater({
+      swellLayerIdRef,
+      waterMaskOwedRef,
+      waterMaskCacheRef,
+      flowFieldsRef,
+    }, map);
   }, []);
 
   useEffect(() => {
-    const map = mapRef.current;
-    const resetFields = (): void => {
-      flowFieldsRef.current = {
-        s1: EMPTY_FLOW_FIELD,
-        s2: EMPTY_FLOW_FIELD,
-        wind: EMPTY_FLOW_FIELD,
-      };
-    };
-    if (!map || !isMapReady || !showSwellField) {
-      resetFields();
-      return;
-    }
-    const hasPartitionData =
-      partitionsMap.size > 0 ||
-      partitionsTimelineMap.size > 0 ||
-      hourlyTimelineSeed !== null ||
-      Object.keys(expandableTimeline.partitionsByBeach).length > 0;
-    if (
-      swellFieldLoadStatus === "loading" &&
-      (swellFieldDataInvalidatedRef.current || !hasPartitionData)
-    ) {
-      resetFields();
-      return;
-    }
-    if (forecastUnavailableRef.current) {
-      resetFields();
-      setSwellFieldLoadStatus("unavailable");
-      return;
-    }
-    const b = map.getBounds();
-    if (!b) {
-      resetFields();
-      return;
-    }
-    const bounds = {
-      west: b.getWest(),
-      south: b.getSouth(),
-      east: b.getEast(),
-      north: b.getNorth(),
-    };
-    const beachList =
-      swellFieldBeaches.length > 0 ? swellFieldBeaches : (beaches ?? []);
-    const components = componentsForLayer(swellLayerId);
-    const timelinePosition = Math.min(
-      Math.max(Number.isFinite(swellTimelineIndex) ? swellTimelineIndex : 0, 0),
-      Math.max(0, swellTimelineSteps.length - 1)
-    );
-    const embedTimelinePosition = isEmbedHourlyTimeline && hourlyTimelineSeed
-      ? embedTimelineArrayPositionForHourOffset(
-          hourlyTimelineSeed.timestamps,
-          swellTimelineIndex,
-        )
-      : undefined;
-    // Build a flow field per active component (one for a single layer, three for
-    // combined); leave the rest empty so stale fields never render.
-    const nextFields: Record<"s1" | "s2" | "wind", FlowField> = {
-      s1: EMPTY_FLOW_FIELD,
-      s2: EMPTY_FLOW_FIELD,
-      wind: EMPTY_FLOW_FIELD,
-    };
-    let anyPoints = false;
-    for (const component of components) {
-      const points: BeachPartitionPoint[] = [];
-      const beachIds: string[] = [];
-      for (const beach of beachList) {
-        const partition = isExpandableTimeline
-          ? partitionAtAbsoluteTimelinePosition(
-              {
-                timestamps: expandableTimeline.timestamps,
-                partitionsByBeach: expandableTimeline.partitionsByBeach,
-                hasMore: false,
-                nextStart: null,
-              },
-              beach.id,
-              expandablePlaybackPosition,
-            )
-          : isEmbedHourlyTimeline
-            ? embedTimelinePosition === undefined
-              ? Math.round(swellTimelineIndex) === 0
-                ? partitionsMap.get(beach.id)
-                : undefined
-              : partitionAtAbsoluteTimelinePosition(
-                  hourlyTimelineSeed,
-                  beach.id,
-                  embedTimelinePosition,
-                )
-            : partitionAtTimelinePosition(
-              beach.id,
-              timelinePosition,
-              partitionsTimelineMap,
-              partitionsMap,
-            );
-        if (!partition || beach.lat == null || beach.lon == null) continue;
-        const point = partitionToPoint(beach.lon, beach.lat, partition, component);
-        if (point) {
-          points.push(point);
-          beachIds.push(beach.id);
-        }
-      }
-      if (points.length > 0) anyPoints = true;
-      const selected = activeCalloutRef.current?.beachId;
-      const selectedBeach = beachList.find((beach) => beach.id === selected);
-      const selectedPartition = selected ? conditionsCtxRef.current.partitionsMap.get(selected) : undefined;
-      if (selectedBeach && selectedPartition && selectedBeach.lon != null && selectedBeach.lat != null) {
-        const anchor = partitionToPoint(selectedBeach.lon, selectedBeach.lat, selectedPartition, component);
-        if (anchor) for (const point of points) point.dir = anchor.dir;
-      }
-      const gridKey = JSON.stringify({ bounds, resolution: 12, beachIds });
-      let cachedGrid = flowFieldGridCacheRef.current[component];
-      if (cachedGrid?.key !== gridKey) {
-        cachedGrid = {
-          key: gridKey,
-          grid: buildFlowFieldGrid(points, bounds, 12),
-        };
-        flowFieldGridCacheRef.current[component] = cachedGrid;
-      }
-      nextFields[component] = updateFlowFieldValues(cachedGrid.grid, points);
-    }
-    if (!anyPoints && expandableTimeline.isPlaying) {
-      setSwellFieldLoadStatus("ready");
-      return;
-    }
-    flowFieldsRef.current = nextFields;
-    setSwellFieldLoadStatus(anyPoints ? "ready" : "empty");
-    // Best-effort mask now; data/moveend retries once tiles render.
-    applyWaterMask(map);
-    // Nudge a repaint so a static (reduced-motion) frame reflects the new field.
-    map.triggerRepaint();
+    updateFlowFields({
+      mapRef,
+      isMapReady,
+      showSwellField,
+      swellFieldBeaches,
+      beaches,
+      swellLayerId,
+      swellFieldLoadStatus,
+      partitionsMap,
+      partitionsTimelineMap,
+      hourlyTimelineSeed,
+      expandableTimeline: {
+        timestamps: expandableTimeline.timestamps,
+        partitionsByBeach: expandableTimeline.partitionsByBeach,
+        isPlaying: expandableTimeline.isPlaying,
+      },
+      expandablePlaybackPosition,
+      isExpandableTimeline,
+      isEmbedHourlyTimeline,
+      swellTimelineIndex,
+      swellTimelineSteps: { length: swellTimelineSteps.length },
+      flowFieldsRef,
+      flowFieldGridCacheRef,
+      swellFieldDataInvalidatedRef,
+      forecastUnavailableRef,
+      activeCalloutRef,
+      conditionsCtxRef,
+      setSwellFieldLoadStatus,
+      applyWaterMask,
+    });
   }, [
     applyWaterMask,
     selectedBeachId,
@@ -1603,42 +1403,20 @@ export function InteractiveMap({
 
   // Retry an owed provisional mask once tiles finish. Rebuilding restores cells
   // provisionally zeroed over tiles that were still loading.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !isMapReady || !showSwellField) return;
-    const remask = (): void => {
-      applyWaterMask(map);
-      map.triggerRepaint();
-    };
-    const remaskWhenOwed = (): void => {
-      if (!waterMaskOwedRef.current) return;
-      if (typeof map.areTilesLoaded === "function" && !map.areTilesLoaded()) return;
-      const now = Date.now();
-      if (
-        lastWaterMaskRetryAtRef.current !== null &&
-        now - lastWaterMaskRetryAtRef.current < 1_000
-      ) return;
-      lastWaterMaskRetryAtRef.current = now;
-      waterMaskOwedRef.current = false;
-      setMaskRetryTick((tick) => tick + 1);
-    };
-    const invalidateForStyleReload = (): void => {
-      waterMaskCacheRef.current = null;
-      waterMaskOwedRef.current = true;
-    };
-    map.on("data", remaskWhenOwed);
-    map.on("sourcedata", remaskWhenOwed);
-    map.on("moveend", remask);
-    map.on("style.load", invalidateForStyleReload);
-    const retryTimer = window.setInterval(remaskWhenOwed, 1_000);
-    return () => {
-      map.off("data", remaskWhenOwed);
-      map.off("sourcedata", remaskWhenOwed);
-      map.off("moveend", remask);
-      map.off("style.load", invalidateForStyleReload);
-      window.clearInterval(retryTimer);
-    };
-  }, [isMapReady, showSwellField, applyWaterMask]);
+  useEffect(
+    () =>
+      watchWaterMask({
+        mapRef,
+        isMapReady,
+        showSwellField,
+        applyWaterMask,
+        waterMaskOwedRef,
+        waterMaskCacheRef,
+        lastWaterMaskRetryAtRef,
+        setMaskRetryTick,
+      }),
+    [isMapReady, showSwellField, applyWaterMask],
+  );
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1690,159 +1468,22 @@ export function InteractiveMap({
     zoomLimitsCaptureRef.current = null;
   }, []);
 
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !isMapReady) return;
-    if (typeof map.isStyleLoaded === "function" && !map.isStyleLoaded()) {
-      // Tile/source loading can defer mounting after style.load has already fired.
-      const retryMount = (): void => {
-        if (map.isStyleLoaded()) setMapStyleRevision((current) => current + 1);
-      };
-      map.on("data", retryMount);
-      return () => { map.off("data", retryMount); };
-    }
-
-    // Every swell GL layer id this component can mount: the single-layer id plus the
-    // three combined sub-layer ids. Removing the full set before (re)adding the active
-    // set guarantees no layer leaks when switching between combined and a single layer.
-    const allLayerIds = swellFieldLayerIds(
-      SWELL_FIELD_LAYER_ID,
-      COMBINED_SUBLAYERS.map((c) => `${SWELL_FIELD_LAYER_ID}-${c}`),
-    );
-    const teardown = (): void => {
-      for (const id of allLayerIds) {
-        if (map.getLayer(id)) map.removeLayer(id);
-      }
-    };
-
-    // Only a SHAPE change (combined vs single, swell vs wind, or reduced-motion)
-    // forces a teardown+re-add, which re-seeds particles and reads as a jitter.
-    // Swell <-> Swell 2 share a shape, so we keep the layer and let its
-    // getField/getColorHex/getDynamics retarget it via refs (a smooth transition).
-    const shapeKey = !showSwellField
-      ? "none"
-      : `${
-          swellLayerId === "combined"
-            ? "combined"
-            : swellLayerId === "wind"
-              ? "wind"
-              : "swell"
-        }|${reducedMotion ? "rm" : "mo"}`;
-    // Skip the teardown only when the shape is unchanged AND the layer is genuinely
-    // still mounted (a style reload can wipe layers while the ref says otherwise).
-    const mountedProbeId =
-      swellLayerId === "combined"
-        ? `${SWELL_FIELD_LAYER_ID}-${COMBINED_SUBLAYERS[0]}`
-        : SWELL_FIELD_LAYER_ID;
-    const alreadyCorrect =
-      swellLayerKeyRef.current === shapeKey &&
-      (shapeKey === "none" || !!map.getLayer(mountedProbeId));
-    if (alreadyCorrect) return;
-
-    teardown();
-    // Restore the basemap water whenever the field comes down; it is re-tinted below
-    // if the field is re-added, so hiding the field leaves the plain basemap.
-    if (darkStageWaterOriginalColorRef.current) {
-      if (map.getLayer("water")) {
-        map.setPaintProperty(
-          "water",
-          "fill-color",
-          darkStageWaterOriginalColorRef.current.value,
-        );
-      }
-      darkStageWaterOriginalColorRef.current = null;
-    }
-    swellLayerKeyRef.current = "none";
-    if (!showSwellField) return;
-
-    const viewportWidthPx =
-      typeof window !== "undefined" ? window.innerWidth : 1024;
-    const baseParticleCount = resolveParticleCount(viewportWidthPx);
-    // One particle style on every surface (native parity): the dark stage always
-    // rides under the field, so the palette and dash scale never switch by stage.
-    const particlePalette = SWELL_FIELD_PARTICLE_COLOR;
-    const dashStageScale = SWELL_FIELD_DARK_STAGE_DASH_LENGTH_SCALE;
-
-    if (map.getLayer("water")) {
-      darkStageWaterOriginalColorRef.current = {
-        value: map.getPaintProperty("water", "fill-color"),
-      };
-      map.setPaintProperty("water", "fill-color", SWELL_FIELD_DARK_STAGE_WATER);
-    }
-    // Dim only the base fills: insert under the style's first symbol layer, so
-    // roads, labels and shields above it keep full contrast.
-    const firstSymbolLayerId = map
-      .getStyle()
-      ?.layers?.find((layer) => layer.type === "symbol")?.id;
-    map.addLayer(
-      {
-        id: `${SWELL_FIELD_LAYER_ID}-stage-dim`,
-        type: "background",
-        paint: {
-          "background-color": SWELL_FIELD_DARK_STAGE_DIM.color,
-          // Full at every zoom: the planet and region views stay on the dark stage.
-          "background-opacity": SWELL_FIELD_DARK_STAGE_DIM.opacity,
-        },
-      },
-      firstSymbolLayerId,
-    );
-    if (swellLayerId === "combined") {
-      // Overlay the three components, each its own colored layer + flow field. Cap
-      // per-layer particle count so three stacked layers stay in budget.
-      for (const component of COMBINED_SUBLAYERS) {
-        map.addLayer(
-          createSwellParticleLayer({
-            id: `${SWELL_FIELD_LAYER_ID}-${component}`,
-            maskToWater: component !== "wind",
-            getField: () => flowFieldsRef.current[component],
-            getColorHex: () => particlePalette[component],
-            reducedMotion,
-            viewportWidthPx,
-            count:
-              component === "wind"
-                ? Math.round(COMBINED_PARTICLE_COUNT * WIND_PARTICLE_SCALE)
-                : COMBINED_PARTICLE_COUNT,
-            markStyle: component === "wind" ? "streak" : "dash",
-            motionScale: PARTICLE_MOTION_SCALE[component],
-            velocitySmoothing: PARTICLE_VELOCITY_SMOOTHING[component],
-            dashLengthScale: PARTICLE_DASH_LENGTH_SCALE[component] * dashStageScale,
-          })
-        );
-      }
-    } else {
-      // Single active layer. getField/getColorHex/getDynamics read the active
-      // component via refs each frame, so Swell <-> Swell 2 retargets this same
-      // layer without a teardown (no reseed jitter).
-      map.addLayer(
-        createSwellParticleLayer({
-          id: SWELL_FIELD_LAYER_ID,
-          maskToWater: () => swellLayerIdRef.current !== "wind",
-          getField: () =>
-            flowFieldsRef.current[swellLayerIdRef.current as FlowComponentId],
-          getColorHex: () => particlePalette[swellLayerIdRef.current],
-          reducedMotion,
-          viewportWidthPx,
-          count:
-            swellLayerId === "wind"
-              ? Math.round(baseParticleCount * WIND_PARTICLE_SCALE)
-              : undefined,
-          markStyle: swellLayerId === "wind" ? "streak" : "dash",
-          getDynamics: () => {
-            const active = swellLayerIdRef.current as FlowComponentId;
-            return {
-              motionScale: PARTICLE_MOTION_SCALE[active],
-              velocitySmoothing: PARTICLE_VELOCITY_SMOOTHING[active],
-              dashLengthScale: PARTICLE_DASH_LENGTH_SCALE[active] * dashStageScale,
-            };
-          },
-        })
-      );
-    }
-
-    swellLayerKeyRef.current = shapeKey;
-    // No cleanup teardown: the layer persists across same-shape switches and is
-    // removed on the next shape change (or with the map on unmount).
-  }, [showSwellField, isMapReady, reducedMotion, swellLayerId, mapStyleRevision]);
+  useEffect(
+    () =>
+      mountSwellLayers({
+        mapRef,
+        isMapReady,
+        showSwellField,
+        swellLayerId,
+        reducedMotion,
+        flowFieldsRef,
+        swellLayerIdRef,
+        swellLayerKeyRef,
+        darkStageWaterOriginalColorRef,
+        setMapStyleRevision,
+      }),
+    [showSwellField, isMapReady, reducedMotion, swellLayerId, mapStyleRevision],
+  );
 
   // On the globe, basemap labels wait for the region-dot zoom; a style load resets them.
   useEffect(() => {

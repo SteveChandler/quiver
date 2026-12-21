@@ -37,7 +37,7 @@ export interface MapSpotConditions {
   tideHeight: string | null;
 }
 
-interface MapSpotConditionsContext {
+export interface MapSpotConditionsContext {
   beaches: Beach[];
   partitionsMap: Map<string, SwellPartition>;
   partitionsTimelineMap: Map<string, SwellPartition[]>;

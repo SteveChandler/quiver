@@ -28,3 +28,6 @@ export function componentsForLayer(
   if (layerId === "combined") return COMBINED_SUBLAYERS;
   return [layerId];
 }
+
+/** One live flow field per component; the GL layers read them each frame. */
+export type FlowFields = Record<FlowComponentId, FlowField>;

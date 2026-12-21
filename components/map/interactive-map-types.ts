@@ -6,7 +6,10 @@ import type {
   MapMarkerDisplay,
   RegionDot,
 } from "@/components/map/map-marker-builder";
-import type { MapSpotConditions } from "@/components/map/map-spot-conditions";
+import type {
+  MapSpotConditions,
+  MapSpotConditionsContext,
+} from "@/components/map/map-spot-conditions";
 import type { SwellLayerId } from "@/components/map/swell-map-theme";
 import type { CustomSpot } from "@/hooks/use-custom-spots";
 import type { HourlySwellTimeline } from "@/lib/domains/conditions/map-forecast";
@@ -116,3 +119,29 @@ export type MapFailureReason =
   | "network"
   | "tile_error"
   | "unknown";
+
+export interface MapBounds {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+export interface MapViewport {
+  lat: number;
+  lon: number;
+  zoom: number;
+}
+
+export interface ActiveCallout {
+  marker: mapboxgl.Marker;
+  beachId: string;
+}
+
+/** Latest map data that callout and marker handlers read synchronously. */
+export interface CalloutConditions extends MapSpotConditionsContext {
+  stepsLen: number;
+  forecastAt: string | undefined;
+  bounds: MapBounds;
+  waterTempMap: Map<string, string | undefined>;
+}
