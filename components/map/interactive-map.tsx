@@ -24,14 +24,12 @@ import { useBeachClustering, type ClusterPoint } from "@/hooks/use-beach-cluster
 import { loadFavoriteBeaches } from "@/components/map/map-favorites-loader";
 import { createCustomSpotMarkerElement } from "@/components/map/custom-spot-marker-builder";
 import {
-  createWaveHeightBadge,
   getConditionMarkerCall,
   getConditionMarkerGradient,
   getWaterQualityHold,
   getWaterTempBadgeColor,
   hasCurrentSampleTitle,
   type MarkerPreviewData,
-  type MarkerBuilderDeps,
   compareBeachDotKeepOrder,
   createRegionVerdictDot,
   regionDotsInDrawOrder,
@@ -42,24 +40,15 @@ import {
   type DisplaySwell,
   type RecommendationLabel,
 } from "@/components/map/map-beach-loader";
-import { createBeachPreviewPopupContent } from "@/components/map/map-beach-preview-popup";
 import {
   createClusterMapMarker,
   type ClusterRendererDeps,
 } from "@/components/map/map-cluster-renderer";
-import {
-  createClusterPopupContent,
-  getClusterPopupBeaches,
-} from "@/components/map/map-cluster-popup";
 import { useTrackEvent } from "@/hooks/use-track-event";
 import {
   nearestBeachInBounds,
-  resolveCalloutComponents,
   decideCalloutAction,
-  formatTempLabel,
 } from "@/components/map/conditions-callout-data";
-import { createConditionsCalloutElement, CALLOUT_FULL_WIDTH } from "@/components/map/conditions-callout";
-import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 import type {
   HourlySwellTimeline,
   SwellPartition,
@@ -105,8 +94,6 @@ import type {
 } from "@/components/map/interactive-map-types";
 import { MapConditionLegend } from "@/components/map/map-condition-legend";
 import { clearMapDebugCenter } from "@/components/map/map-debug-center";
-import { mapSpotConditions } from "@/components/map/map-spot-conditions";
-import { partitionAtTimelinePosition } from "@/components/map/map-timeline-partitions";
 import { EMPTY_FLOW_FIELD } from "@/components/map/swell-field/field-components";
 import { MapPreloadPreview } from "@/components/map/map-preload-preview";
 import {
@@ -143,6 +130,13 @@ import {
   watchWaterMask,
 } from "@/components/map/swell-field/flow-field-updater";
 import { mountSwellLayers } from "@/components/map/swell-field/swell-layer-mount";
+import { buildBeachBadge } from "@/components/map/map-beach-badge";
+import { showConditionsCallout } from "@/components/map/map-callout-controller";
+import { openBeachPreview, openClusterDetails } from "@/components/map/map-popup-openers";
+import {
+  readMapViewportMetadata,
+  type MapViewportMetadata,
+} from "@/components/map/map-viewport-metadata";
 
 export type { MapSpotConditions } from "@/components/map/map-spot-conditions";
 export { cameraCommandContainsCenter } from "@/components/map/map-camera-command";
@@ -732,76 +726,15 @@ export function InteractiveMap({
   }, [isMapReady, syncCalloutZoom]);
 
   const showCalloutForBeach = useCallback((beach: Beach): void => {
-    const map = mapRef.current;
-    if (!map) return;
-    const ctx = conditionsCtxRef.current;
-    setSelectedBeachId(beach.id);
-    const clampedIndex = Math.min(Math.max(ctx.timelineIndex, 0), Math.max(0, ctx.stepsLen - 1));
-    const partition = partitionAtTimelinePosition(beach.id, clampedIndex, ctx.partitionsTimelineMap, ctx.partitionsMap);
-    const components = partition ? resolveCalloutComponents(partition) : [];
-    const tempLabel = formatTempLabel(ctx.waterTempMap.get(beach.id));
-    const beachHref = getBeachHrefSafe(beach) ?? undefined;
-    const waterQualityHold = getWaterQualityHold(beach);
-    // Shrink the callout to fit narrow viewports: at full size the arrows run off a
-    // phone screen and the ring looks oversized. Sized so the arrow span stays within
-    // ~78% of the viewport, capped at 1 for desktop.
-    const viewportWidthPx =
-      map.getCanvas().clientWidth || 1024;
-    const calloutScale = Math.max(
-      0.55,
-      Math.min(1, (viewportWidthPx * 0.78) / CALLOUT_FULL_WIDTH)
-    );
-    const { element } = createConditionsCalloutElement({
-      beachName: beach.name,
-      tempLabel,
-      components,
-      beachHref,
-      waterQualityHold,
-      waterQualityEvidence: (beach as MapBeach).waterQualityEvidence,
-      scale: calloutScale,
-      forecastAt: ctx.forecastAt,
-      mapBearing: map.getBearing?.() ?? 0,
-      previousElement: activeCalloutRef.current?.marker.getElement?.(),
-    });
-    // An active callout is the immediate interaction target. Keep it above the
-    // persistent legend so its forecast link remains tappable on narrow screens.
-    element.style.zIndex = "30";
-    // Stop the tap from bubbling to map.on("click"), which would treat the
-    // dismiss as a fresh water tap and instantly re-open the callout.
-    element.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      removeActiveCallout();
-    });
-    const previous = activeCalloutRef.current;
-    let marker: mapboxgl.Marker;
-    if (previous?.beachId === beach.id && typeof previous.marker.getElement === "function") {
-      const currentElement = previous.marker.getElement();
-      currentElement.replaceChildren(...Array.from(element.childNodes));
-      currentElement.dataset.forecastAt = element.dataset.forecastAt;
-      marker = previous.marker;
-    } else {
-      previous?.marker.remove();
-      marker = new mapboxgl.Marker({ element, anchor: "center" }).setLngLat([beach.lon!, beach.lat!]).addTo(map);
-    }
-    // Mapbox stamps a generic "Map marker" aria-label; replace it with the real
-    // conditions so screen readers get the same info the arrows convey visually.
-    const conditionsRead =
-      components.map((c) => `${c.name} ${c.label}`).join("; ") || "no current reading";
-    element.setAttribute(
-      "aria-label",
-      `${beach.name}${tempLabel ? `, ${tempLabel}` : ""}${waterQualityHold ? `, ${element.querySelector("[data-callout-water-quality]")?.textContent ?? "water quality hold"}` : ""} surf conditions: ${conditionsRead}`
-    );
-    marker.getElement?.().setAttribute("role", "group");
-    marker.getElement?.().setAttribute("aria-label", element.getAttribute("aria-label") ?? beach.name);
-    activeCalloutRef.current = { marker, beachId: beach.id };
-    syncCalloutZoom();
-    // Record what this build rendered so playback ticks that land on the same
-    // displayed step can skip the rebuild (see the timeline refresh effect).
-    lastCalloutRefreshRef.current = {
-      step: Math.round(Number.isFinite(ctx.timelineIndex) ? ctx.timelineIndex : 0),
-      partitions: ctx.partitionsMap,
-      waterQuality: JSON.stringify([(beach as MapBeach).waterQualityHold, (beach as MapBeach).waterQualityEvidence]),
-    };
+    showConditionsCallout({
+      mapRef,
+      conditionsCtxRef,
+      activeCalloutRef,
+      lastCalloutRefreshRef,
+      setSelectedBeachId,
+      removeActiveCallout,
+      syncCalloutZoom,
+    }, beach);
   }, [removeActiveCallout, syncCalloutZoom]);
 
   useEffect(() => {
@@ -858,38 +791,13 @@ export function InteractiveMap({
       lngLat: [number, number],
       preview: MarkerPreviewData
     ): void => {
-      const map = mapRef.current;
-      if (!map) return;
-
-      clearBeachPreviewCloseTimer();
-      activeBeachPreviewPopupRef.current?.remove();
-
-      const content = createBeachPreviewPopupContent({
-        location,
-        waveLabel: preview.waveLabel,
-        recommendationLabel: preview.recommendationLabel,
-        waterQualityHold: preview.waterQualityHold,
-        partition: partitionsMapRef.current.get(location.id),
-      });
-      content.addEventListener("mouseenter", clearBeachPreviewCloseTimer);
-      content.addEventListener("mouseleave", scheduleBeachPreviewClose);
-
-      const canHover =
-        typeof window !== "undefined" &&
-        window.matchMedia("(hover: hover)").matches;
-      const popup = new mapboxgl.Popup({
-        closeButton: !canHover,
-        closeOnClick: true,
-        closeOnMove: false,
-        className: "quiver-map-beach-preview-popup",
-        maxWidth: "240px",
-        offset: 18,
-      })
-        .setLngLat(lngLat)
-        .setDOMContent(content)
-        .addTo(map);
-
-      activeBeachPreviewPopupRef.current = popup;
+      openBeachPreview({
+        mapRef,
+        activeBeachPreviewPopupRef,
+        partitionsMapRef,
+        clearBeachPreviewCloseTimer,
+        scheduleBeachPreviewClose,
+      }, location, lngLat, preview);
     },
     [clearBeachPreviewCloseTimer, scheduleBeachPreviewClose]
   );
@@ -1000,82 +908,15 @@ export function InteractiveMap({
   // Capture current viewport (center + bounds + visible counts) for
   // map_interaction metadata. Returns empty object when map ref is not yet
   // ready, so callers can spread safely.
-  const getMapViewportMetadata = useCallback((): {
-    latitude: number;
-    longitude: number;
-    bounds_west?: number;
-    bounds_south?: number;
-    bounds_east?: number;
-    bounds_north?: number;
-    beaches_in_viewport?: number;
-    visible_cluster_count?: number;
-  } | Record<string, never> => {
-    const map = mapRef.current;
-    if (!map) return {};
-    const center = map.getCenter();
-    const bounds = map.getBounds();
-    const meta: {
-      latitude: number;
-      longitude: number;
-      bounds_west?: number;
-      bounds_south?: number;
-      bounds_east?: number;
-      bounds_north?: number;
-      beaches_in_viewport?: number;
-      visible_cluster_count?: number;
-    } = {
-      // 2 decimals (~1.1km) deliberately defeats home-address inference from
-      // accumulated center points. Bounds retain 4-decimal precision below
-      // because viewport shape is less personally identifying than the
-      // exact point a user centers on.
-      latitude: Number(center.lat.toFixed(2)),
-      longitude: Number(center.lng.toFixed(2)),
-    };
-    if (bounds) {
-      meta.bounds_west = Number(bounds.getWest().toFixed(4));
-      meta.bounds_south = Number(bounds.getSouth().toFixed(4));
-      meta.bounds_east = Number(bounds.getEast().toFixed(4));
-      meta.bounds_north = Number(bounds.getNorth().toFixed(4));
-    }
-    // Derive visible counts from the latest clustering output. `clusters`
-    // already reflects current bounds + zoom, so individual-beach entries
-    // are the in-viewport beaches and cluster entries contribute both to
-    // the visible cluster count and (via point_count) to beaches_in_viewport.
-    const currentClusters = clustersRef.current;
-    if (currentClusters && currentClusters.length > 0) {
-      let clusterCount = 0;
-      let beachCount = 0;
-      for (const c of currentClusters) {
-        if (c.isCluster) {
-          clusterCount += 1;
-          beachCount += c.pointCount ?? 0;
-        } else {
-          beachCount += 1;
-        }
-      }
-      meta.visible_cluster_count = clusterCount;
-      meta.beaches_in_viewport = beachCount;
-    } else if (bounds && beachesRef.current) {
-      // Fallback: clustering hasn't run yet (e.g., first pin_click before
-      // the first moveend) — filter beaches by bounds directly.
-      const west = bounds.getWest();
-      const east = bounds.getEast();
-      const south = bounds.getSouth();
-      const north = bounds.getNorth();
-      let beachCount = 0;
-      for (const b of beachesRef.current) {
-        const lat = b.lat;
-        const longitude = b.lon;
-        if (lat == null || longitude == null) continue;
-        if (lat >= south && lat <= north && longitude >= west && longitude <= east) {
-          beachCount += 1;
-        }
-      }
-      meta.beaches_in_viewport = beachCount;
-      meta.visible_cluster_count = 0;
-    }
-    return meta;
-  }, []);
+  const getMapViewportMetadata = useCallback(
+    (): MapViewportMetadata =>
+      readMapViewportMetadata({
+        mapRef,
+        clustersRef,
+        beachesRef,
+      }),
+    [],
+  );
 
   // Create wave height badge using extracted module with deps from refs
   const buildWaveHeightBadge = useCallback(
@@ -1084,89 +925,36 @@ export function InteractiveMap({
       waveHeight: number | string | undefined,
       previewLngLat: [number, number]
     ): HTMLElement => {
-      const deps: MarkerBuilderDeps = {
-        favoriteBeachIds: favoriteBeachIdsRef.current,
-        selectedBeachId: selectedBeachIdRef.current,
-        hoveredBeachId: hoveredBeachIdRef.current,
-        onHoverChange: setHoveredBeachId,
-        onSelectChange: setSelectedBeachId,
-        onLocationClick: (beach: Beach) => {
-          track('map_interaction', {
-            beachId: beach.id,
-            metadata: {
-              action: 'pin_click',
-              ...getMapViewportMetadata(),
-            },
-            debounceMs: 500,
-          });
-          const openBeach = (): void => {
-            // When the conditions callout is enabled (embed), tapping a pin opens
-            // the merged arrows + info view for that beach instead of navigating —
-            // same toggle behavior as a water tap. The callout's "Full forecast"
-            // link is the path to the full page.
-            if (showConditionsOnTap) {
-              if (decideCalloutAction(activeCalloutRef.current?.beachId ?? null, beach.id) === "toggle-off") {
-                removeActiveCallout();
-                return;
-              }
-              showCalloutForBeach(beach);
-              onLocationClick?.(
-                beach,
-                mapSpotConditions(beach.id, conditionsCtxRef.current),
-              );
-              return;
-            }
-            removeActiveCallout();
-            onLocationClick?.(
-              beach,
-              mapSpotConditions(beach.id, conditionsCtxRef.current),
-            );
-          };
-          // On the globe, a dot clicked from above the coast dives to the beach
-          // first, then opens the same preview a coast-zoom click opens.
-          const map = mapRef.current;
-          if (
-            verdictDotMarkers &&
-            map &&
-            Number.isFinite(beach.lat) &&
-            Number.isFinite(beach.lon) &&
-            shouldDiveToBeach(map.getZoom(), initialZoom)
-          ) {
-            removeActiveCallout();
-            map.flyTo({
-              center: [beach.lon as number, beach.lat as number],
-              zoom: initialZoom,
-              duration: GLOBE_INTRO_FLY_DURATION_MS,
-            });
-            map.once("moveend", () => {
-              // A gesture that stops the dive mid-air keeps the user where they are.
-              if (shouldDiveToBeach(map.getZoom(), initialZoom)) return;
-              globeLandingPendingRef.current = false;
-              openBeach();
-            });
-            return;
-          }
-          openBeach();
-        },
+      return buildBeachBadge({
+        mapRef,
         router,
-        autoNavigate: showConditionsOnTap ? false : autoNavigateOnMarkerClick,
+        track,
         displayMode,
         markerDisplay,
-        waterTemp: waterTempMap.get(location.id),
-        waveHeightLabel: displayForecastMap.get(location.id)?.label ?? null,
-        conditionScore: conditionScoreMap.get(location.id),
-        recommendationLabel: recommendationLabelMap.get(location.id),
-        waterQualityHold: getWaterQualityHold(location),
-        previewLngLat,
-        // In the embed, tapping a pin opens the conditions callout (arrows + name +
-        // temp + Full forecast). The marker preview popup would show the SAME numbers
-        // on top of it, so suppress it there — one read per tap, not two.
-        onPreviewOpen: showConditionsOnTap ? undefined : openBeachPreviewPopup,
-        onPreviewHold: clearBeachPreviewCloseTimer,
-        onPreviewClose: scheduleBeachPreviewClose,
-        plainNoReadDot: verdictDotMarkers,
-      };
-      return createWaveHeightBadge(location, waveHeight, deps);
+        initialZoom,
+        verdictDotMarkers,
+        showConditionsOnTap,
+        autoNavigateOnMarkerClick,
+        favoriteBeachIdsRef,
+        selectedBeachIdRef,
+        hoveredBeachIdRef,
+        activeCalloutRef,
+        conditionsCtxRef,
+        globeLandingPendingRef,
+        waterTempMap,
+        displayForecastMap,
+        conditionScoreMap,
+        recommendationLabelMap,
+        setHoveredBeachId,
+        setSelectedBeachId,
+        onLocationClick,
+        getMapViewportMetadata,
+        removeActiveCallout,
+        showCalloutForBeach,
+        openBeachPreviewPopup,
+        clearBeachPreviewCloseTimer,
+        scheduleBeachPreviewClose,
+      }, location, waveHeight, previewLngLat);
     },
     [
       onLocationClick,
@@ -1193,35 +981,15 @@ export function InteractiveMap({
 
   const openClusterDetailsPopup = useCallback(
     (cluster: ClusterPoint): void => {
-      const map = mapRef.current;
-      const allBeaches = beachesRef.current ?? [];
-      const clusterBeaches = getClusterPopupBeaches(cluster, allBeaches);
-      if (!map || !clusterBeaches.length) return;
-
-      activeClusterPopupRef.current?.remove();
-
-      const content = createClusterPopupContent({
-        cluster,
-        beaches: clusterBeaches,
+      openClusterDetails({
+        mapRef,
+        beachesRef,
+        activeClusterPopupRef,
         waveHeightMap,
         displayForecastMap,
         waterTempMap,
         displayMode,
-      });
-
-      const popup = new mapboxgl.Popup({
-        closeButton: true,
-        closeOnClick: true,
-        closeOnMove: false,
-        className: "quiver-map-cluster-popup",
-        maxWidth: "320px",
-        offset: 18,
-      })
-        .setLngLat([cluster.longitude, cluster.latitude])
-        .setDOMContent(content)
-        .addTo(map);
-
-      activeClusterPopupRef.current = popup;
+      }, cluster);
     },
     [displayMode, displayForecastMap, waterTempMap, waveHeightMap]
   );
