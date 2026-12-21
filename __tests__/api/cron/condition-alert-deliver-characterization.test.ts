@@ -71,6 +71,8 @@ const store = {
   devices: [] as Row[],
   attemptInsertError: null as { message: string } | null,
   emailLogError: null as { message: string } | null,
+  profileReadError: null as { message: string } | null,
+  queueConsumeError: null as { message: string } | null,
 };
 
 function chain(
@@ -103,13 +105,13 @@ function from(table: string): any {
     c.update = jest.fn(() => ({
       in: jest.fn((_col: string, ids: string[]) => {
         store.queueUpdates.push({ ids });
-        return Promise.resolve({ error: null });
+        return Promise.resolve({ error: store.queueConsumeError });
       }),
       eq: jest.fn(() => Promise.resolve({ error: null })),
     }));
     return c;
   }
-  if (table === "profiles") return chain(() => store.profiles);
+  if (table === "profiles") return chain(() => store.profiles, () => store.profileReadError);
   if (table === "alert_delivery_attempts") {
     const c = chain((f) =>
       store.priorAttempts.filter(
@@ -212,6 +214,8 @@ beforeEach(() => {
   store.devices = [];
   store.attemptInsertError = null;
   store.emailLogError = null;
+  store.profileReadError = null;
+  store.queueConsumeError = null;
   mockSendEmail.mockResolvedValue({ data: { id: "msg-1" }, error: null });
   mockEnqueue.mockResolvedValue({ enqueued: true, eventId: "evt-1" });
   process.env.FORECAST_ALERT_DELIVERY_ENABLED = "true";
@@ -418,5 +422,74 @@ describe("condition-alert-deliver characterization — accounting edges", () => 
       }),
     ]);
     expectConsoleWarnings([/degraded queue consumption/]);
+  });
+});
+
+describe("condition-alert-deliver — watched item without a profile", () => {
+  function seedWatchedRow(): void {
+    seedQueueRow(
+      { notify_email: false, notify_push: true },
+      {
+        conditions_snapshot: {
+          alert_type: "watched_call_update",
+          dedupe_key: "watched-call.v1:call_changed:rule-1",
+          payload: { category: "call_changed", title: "Call changed", body: "Changed." },
+        },
+      },
+    );
+  }
+
+  it("consumes the item as orphaned_profile, like the forecast path", async () => {
+    seedWatchedRow();
+
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body).toMatchObject({
+      status: "degraded",
+      processed: 1,
+      errors: 1,
+      queueMarked: 1,
+      pushSent: 0,
+    });
+    expect(body.queue_marked_by_reason.orphaned_profile).toBe(1);
+    expect(store.queueUpdates).toEqual([{ ids: [QUEUE] }]);
+    expect(store.attemptInserts).toEqual([
+      expect.objectContaining({
+        queue_id: QUEUE,
+        channel: "push",
+        status: "failed_internal",
+        skip_reason: "profile missing for queued watched call",
+      }),
+    ]);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expectConsoleWarnings([/degraded queue consumption/]);
+  });
+
+  it("counts one error, not two, when the orphaned item cannot be marked consumed", async () => {
+    seedWatchedRow();
+    store.queueConsumeError = { message: "queue update failed" };
+
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body).toMatchObject({ errors: 1, queueMarked: 0 });
+    expect(body.queue_marked_by_reason.orphaned_profile).toBe(0);
+    expectConsoleErrors([/Failed to mark queue items consumed/]);
+    expectConsoleWarnings([/degraded queue consumption/]);
+  });
+
+  it("does not consume a watched item as orphaned when the profile read fails", async () => {
+    seedWatchedRow();
+    store.profileReadError = { message: "profiles read failed" };
+
+    const res = await GET(request());
+
+    expect(res.status).toBe(500);
+    expect(store.queueUpdates).toEqual([]);
+    expect(store.attemptInserts).toEqual([]);
+    expectConsoleErrors([/Fatal error/]);
   });
 });
