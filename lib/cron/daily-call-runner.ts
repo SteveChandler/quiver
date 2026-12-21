@@ -1750,21 +1750,40 @@ export function createDailyCallBodyV2Deps(
 ): Required<DailyCallBodyV2Deps> {
   // One NWS reader per run, so a zone outage costs one push its hazard sentence, not every push.
   const runNwsLoader = createDailyCallNwsLoader();
-  return {
-    loadBeachDay: async ({ beach, timezone, localDate }) => {
-      const { start, end, forecastStart } = beachDayRange(beach, localDate, timezone);
+  // One forecast read per beach day per run: users who share a beach share it. A failed read
+  // leaves the map, so a later user retries instead of inheriting the error.
+  const beachDayRows = new Map<string, Promise<EnhancedForecastEntity[]>>();
+  const readBeachDayRows = (beachId: string, key: string, forecastStart: string, end: string): Promise<EnhancedForecastEntity[]> => {
+    const cached = beachDayRows.get(key);
+    if (cached) return cached;
+    const pending = (async (): Promise<EnhancedForecastEntity[]> => {
       const { data, error } = await supabase
         .from("enhanced_forecasts")
         .select("*")
-        .eq("beach_id", beach.id)
+        .eq("beach_id", beachId)
         .gte("forecast_at", forecastStart)
         .lt("forecast_at", end)
         .order("forecast_at", { ascending: true });
       if (error) throw new Error(`Failed to load daily-call forecasts: ${error.message}`);
+      return (data ?? []) as EnhancedForecastEntity[];
+    })();
+    beachDayRows.set(key, pending);
+    pending.catch(() => {
+      if (beachDayRows.get(key) === pending) beachDayRows.delete(key);
+    });
+    return pending;
+  };
+  return {
+    loadBeachDay: async ({ beach, timezone, localDate }) => {
+      const { start, end, forecastStart } = beachDayRange(beach, localDate, timezone);
+      // Each caller gets its own copy, as it did with its own read, so no caller sees another's edits.
+      const rows = structuredClone(
+        await readBeachDayRows(beach.id, `${beach.id}|${localDate}|${timezone}`, forecastStart, end),
+      );
       const startMs = Date.parse(start);
       const endMs = Date.parse(end);
       const tideSamples = await loadTideSamples(supabase, tideCache, beach.id, start, end);
-      const served = ((data ?? []) as EnhancedForecastEntity[])
+      const served = rows
         .filter((row) => rowServesDay(row, startMs, endMs));
       return {
         forecasts: bridgeDailyCallRows(
