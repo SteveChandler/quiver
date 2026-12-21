@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createPublicReadClient } from "@/lib/supabase/server";
+import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 import { errorWithCode, selectAllPages } from "./paging";
 import type { WaveStationObservationRow, WaveStationRow } from "./types";
 
@@ -77,8 +78,7 @@ export async function getLatestWaveObservations(
   }
   const ids = [...wanted.keys()];
   const latest = new Map<string, LatestWaveReading>();
-  for (let start = 0; start < ids.length; start += PAIR_CHUNK) {
-    const chunk = ids.slice(start, start + PAIR_CHUNK);
+  for (const chunk of splitIntoChunks(ids, PAIR_CHUNK)) {
     const pairs = chunk.map((id) =>
       `and(station_id.eq.${JSON.stringify(id)},observed_at.eq.${JSON.stringify(new Date(wanted.get(id) as number).toISOString())})`,
     );
