@@ -33,7 +33,7 @@ if (typeof (globalThis as any).Response?.json !== "function") {
 import { GET } from "@/app/api/cron/condition-alert-deliver/route";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { ConsolidatedAlertEmail } from "@/lib/mailer/templates/ConsolidatedAlertEmail";
-import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
+import { expectConsoleErrors, expectConsoleWarnings } from "@/__tests__/setup/test-utils";
 import { readFileSync } from "fs";
 
 // ---- Mock API wrappers ----
@@ -1215,10 +1215,10 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
     const body = await res.json();
 
     expect(body.errors).toBe(1);
-    expect(body.emailSent).toBe(0);
+    expect(body.emailSent).toBe(1);
     expectConsoleWarnings([/degraded queue consumption/]);
     expect(mockEmailsSend).toHaveBeenCalledTimes(1);
-    expect(mockLogDelivery).not.toHaveBeenCalled();
+    expect(mockLogDelivery).toHaveBeenCalledTimes(1);
     expect(store.deliveryInserts).toHaveLength(1);
     expect(store.attemptInserts).toEqual([
       expect.objectContaining({
@@ -1230,6 +1230,87 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
       }),
     ]);
     expect(store.queueUpdates).toEqual([{ ids: [QUEUE_1], sent: true }]);
+  });
+
+  describe("email accepted by the provider, alert_deliveries insert failed", () => {
+    beforeEach(() => {
+      store.deliveryInsertError = new Error("dedupe insert failed");
+      seedQueueRow({
+        alert_rules: { name: "Test rule", notify_email: true, notify_push: false },
+      });
+      seedProfile({ notif_push_enabled: false });
+    });
+
+    it("logs the email under its attempt id and reports the insert error", async () => {
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ status: "degraded", emailSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(mockLogDelivery).toHaveBeenCalledTimes(1);
+      expect(mockLogDelivery).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          userId: USER_A,
+          emailType: "conditions_alert",
+          resendMessageId: "msg-1",
+          messageInstanceId: store.attemptInserts[0].message_instance_id,
+        }),
+      );
+      expectConsoleErrors([/alert_deliveries insert failed.*dedupe insert failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not email the item again when the queue row also stays unsent", async () => {
+      store.queueConsumeError = { message: "queue update failed" };
+      await GET(makeRequest());
+      const [sent] = store.attemptInserts;
+      store.seededAttempts.push({ ...sent, attempted_at: new Date().toISOString() });
+      store.attemptInserts = [];
+      store.queueConsumeError = null;
+      jest.setSystemTime(new Date("2026-04-26T18:00:00Z"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(mockEmailsSend).toHaveBeenCalledTimes(1);
+      expect(body).toMatchObject({ emailSent: 0, errors: 0 });
+      expect(body.queue_marked_by_reason.cooldown).toBe(1);
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ queue_id: QUEUE_1, status: "skipped_cooldown" }),
+      ]);
+      expectConsoleErrors([
+        /alert_deliveries insert failed/,
+        /Failed to mark queue items consumed/,
+      ]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("keeps the count and the sent attempt when the email log write throws", async () => {
+      mockLogDelivery.mockRejectedValue(new Error("email log unavailable"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ status: "degraded", emailSent: 1 });
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ queue_id: QUEUE_1, channel: "email", status: "sent" }),
+      ]);
+      expectConsoleErrors([/alert_deliveries insert failed/, /Error processing user/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not count or log an email that the provider rejects", async () => {
+      mockEmailsSend.mockResolvedValue({ data: null, error: { message: "provider unavailable" } });
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ emailSent: 0, errors: 1 });
+      expect(mockLogDelivery).not.toHaveBeenCalled();
+      expect(store.deliveryInserts).toEqual([]);
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ status: "failed_provider" }),
+      ]);
+      expectConsoleErrors([/Email send failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
   });
 
   it("sends every matching forecast alert instead of selecting one canonical beach", async () => {
