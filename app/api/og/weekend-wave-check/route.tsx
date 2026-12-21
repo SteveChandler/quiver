@@ -13,6 +13,7 @@ import { parseWaveHeightMidpointFt } from "@/lib/alerts/forecast-parsers";
 import type { MajorEventHoldCandidate } from "@/lib/recommendations/major-event-hold/types";
 import { selectBeach } from "@/lib/recommendations/selection";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
+import { weekendVerdictForScore, type WeekendVerdict } from "./verdict";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,7 +76,7 @@ function renderFallback() {
   return noStore(response);
 }
 
-type Verdict = "Go" | "Maybe" | "Skip";
+type Verdict = WeekendVerdict;
 
 function getVerdictColor(verdict: Verdict): string {
   switch (verdict) {
@@ -147,12 +148,6 @@ function candidateFromQuery(
     startsAt: searchParams.get(`${day}_starts_at`),
     endsAt: searchParams.get(`${day}_ends_at`),
   });
-}
-
-function verdictForScore(score: number): Verdict {
-  if (score >= 60) return "Go";
-  if (score >= 40) return "Maybe";
-  return "Skip";
 }
 
 function objectiveSummary(forecasts: EnhancedForecastEntity[]): string {
@@ -309,7 +304,7 @@ async function resolveWeekendCard(
     candidate: saturdayCandidate,
     forecasts: saturdayForecasts,
     score: saturdayScore,
-    verdict: verdictForScore(saturdayScore),
+    verdict: weekendVerdictForScore(saturdayScore),
     summary: objectiveSummary(saturdayForecasts),
   };
   const sunday: ResolvedWeekendDay = {
@@ -317,7 +312,7 @@ async function resolveWeekendCard(
     candidate: sundayCandidate,
     forecasts: sundayForecasts,
     score: sundayScore,
-    verdict: verdictForScore(sundayScore),
+    verdict: weekendVerdictForScore(sundayScore),
     summary: objectiveSummary(sundayForecasts),
   };
   const best = sundayScore > saturdayScore ? sunday : saturday;
