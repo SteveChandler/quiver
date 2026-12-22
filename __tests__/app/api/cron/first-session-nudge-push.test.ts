@@ -22,6 +22,7 @@ jest.mock("@/lib/cron/outcome", () => ({
 
 import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
 import { GET } from "@/app/api/cron/first-session-nudge-push/route";
+import { NOTIFICATION_REGISTRY } from "@/lib/notifications/registry";
 import { NextRequest } from "next/server";
 import { readFileSync } from "fs";
 
@@ -422,6 +423,39 @@ describe("First-Session-Nudge Push Cron", () => {
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
+    it("skips users with session reminders off, counts the skip and writes no log row", async () => {
+      seedWindow("profiles", [
+        { id: "u-rem-off", first_name: null, home_beach_id: null },
+        { id: "u-rem-null", first_name: null, home_beach_id: null },
+      ]);
+      seedIn("activation_push_log", []);
+      seedIn("sessions", []);
+      mockGetUserById.mockImplementation((id: string) => confirmedAuthUser(id));
+      seedIn("profiles", [
+        { id: "u-rem-off", notif_push_enabled: true, notif_reminders: false },
+        { id: "u-rem-null", notif_push_enabled: true, notif_reminders: null },
+      ]);
+      seedIn("user_devices", [
+        { user_id: "u-rem-off", device_token: "tok-off" },
+        { user_id: "u-rem-null", device_token: "tok-null" },
+      ]);
+      seedIn("user_entitlements", []);
+
+      const response = await GET(
+        mockRequest({ authorization: "Bearer test-cron-secret" }),
+      );
+      const data = await response.json();
+
+      expect(data.success).toBe(true);
+      expect(data.data.summary.skipped.reminders_disabled).toBe(1);
+      expect(data.data.summary.skipped.push_disabled).toBe(0);
+      expect(data.data.summary.sent).toBe(1);
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueNotification.mock.calls[0][0].recipientUserId).toBe("u-rem-null");
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      expect(mockInsert.mock.calls[0][1]).toMatchObject({ user_id: "u-rem-null" });
+    });
+
     it("skips users with no device tokens AND does NOT write a log row", async () => {
       seedWindow("profiles", [
         { id: "u-notok", first_name: null, home_beach_id: null },
@@ -497,7 +531,7 @@ describe("First-Session-Nudge Push Cron", () => {
       }
     };
 
-    it("trialing_home → 'Unlock your Quiver' + beach name in body (Phase 3e: enqueued)", async () => {
+    it("trialing_home → names the personal match unlock + beach name in body (Phase 3e: enqueued)", async () => {
       jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
       setupBase("u-th", {
         home_beach_id: "beach-1",
@@ -521,9 +555,10 @@ describe("First-Session-Nudge Push Cron", () => {
           entityId: null,
           payload: expect.objectContaining({
             cohort: "trialing_home",
-            title: "Unlock your Quiver",
-            body: "Add your first session when you paddle out — 7 days left in your trial",
-            beach_id: null,
+            title: "5 rated sessions unlock personal match",
+            body: "Log your next session at Swami's when you paddle out — 7 days left in your trial",
+            beach_id: "beach-1",
+            beach_name: "Swami's",
             notification_category: "session_growth",
             trigger_source: "first_session_day7",
             relevance_confidence: "medium",
@@ -550,7 +585,69 @@ describe("First-Session-Nudge Push Cron", () => {
 
       const call = mockEnqueueNotification.mock.calls[0][0];
       expect(call.payload.cohort).toBe("trialing_home");
-      expect(call.payload.body).toBe("Add your first session when you paddle out.");
+      expect(call.payload.body).toBe("Log your next session at Swami's when you paddle out.");
+    });
+
+    // 73 fixed characters plus the name: a 77-character name gives exactly 150.
+    it.each([
+      [77, "2026-07-24T17:00:00.000Z", `Log your next session at ${"B".repeat(77)} when you paddle out — 7 days left in your trial`],
+      [78, "2026-07-24T17:00:00.000Z", "Log your next session at your home break when you paddle out — 7 days left in your trial"],
+      // Without the trial clause the same name fits, so it stays.
+      [78, "2026-07-29T17:00:00.000Z", `Log your next session at ${"B".repeat(78)} when you paddle out.`],
+    ])("trialing_home body with a %i-character beach name stays inside 150 characters (trial ends %s)", async (nameLength, trialEndsAt, body) => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      const beachName = "B".repeat(nameLength);
+      setupBase("u-th-long", {
+        home_beach_id: "beach-1",
+        entitlement: { is_pro: true, is_trialing: true, trial_ends_at: trialEndsAt },
+        beachName,
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const { payload } = mockEnqueueNotification.mock.calls[0][0];
+      expect(payload.body).toBe(body);
+      expect([...payload.body].length).toBeLessThanOrEqual(150);
+      // The tap still opens the log form on the full beach name.
+      expect(payload.beach_name).toBe(beachName);
+    });
+
+    it("trialing_home keeps the beach id and name in the push data and the nudge log", async () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      setupBase("u-th-data", {
+        home_beach_id: "beach-1",
+        entitlement: { is_pro: true, is_trialing: true, trial_ends_at: "2026-07-24T17:00:00.000Z" },
+        beachName: "Swami's",
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const { payload } = mockEnqueueNotification.mock.calls[0][0];
+      const push = NOTIFICATION_REGISTRY.log_session_nudge.buildPushPayload!(
+        NOTIFICATION_REGISTRY.log_session_nudge.validatePayload!(payload),
+      );
+      expect(push.data).toMatchObject({ beach_id: "beach-1", beach_name: "Swami's" });
+      expect(mockInsert).toHaveBeenCalledWith(
+        "activation_push_log",
+        expect.objectContaining({
+          metadata: expect.objectContaining({ beach_id: "beach-1", beach_name: "Swami's" }),
+        }),
+      );
+    });
+
+    it("skips a user whose home beach name is blank instead of sending stand-in text", async () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      setupBase("u-blank", {
+        home_beach_id: "beach-1",
+        entitlement: { is_pro: true, is_trialing: true, trial_ends_at: "2026-07-24T17:00:00.000Z" },
+        beachName: "   ",
+      });
+
+      const response = await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+      const data = await response.json();
+
+      expect(data.data.summary.skipped.beach_lookup_failed).toBe(1);
+      expect(mockEnqueueNotification).not.toHaveBeenCalled();
     });
 
     it("skips a user with a home break when the beach lookup fails", async () => {
@@ -627,13 +724,14 @@ describe("First-Session-Nudge Push Cron", () => {
       const call = mockEnqueueNotification.mock.calls[0][0];
       expect(call.type).toBe("log_session_nudge");
       expect(call.payload.cohort).toBe("free_home_firing");
-      expect(call.payload.title).toBe("Out at your home break today?");
+      expect(call.payload.title).toBe("Heading to Blacks?");
       expect(call.payload.body).toBe(
         "Log the session when you're back. It takes a few seconds.",
       );
       expect(call.payload.title.length).toBeLessThanOrEqual(40);
       expect(call.payload.body.length).toBeLessThanOrEqual(150);
-      expect(call.payload.beach_id).toBeNull();
+      expect(call.payload.beach_id).toBe("11111111-1111-4111-8111-111111111111");
+      expect(call.payload.beach_name).toBe("Blacks");
       expect(call.payload.policy_context).toEqual({
         kind: "positive_session_recommendation",
         beach_id: "11111111-1111-4111-8111-111111111111",
@@ -649,6 +747,50 @@ describe("First-Session-Nudge Push Cron", () => {
           }),
         }),
       );
+    });
+
+    it("high-confidence title cleans the beach name and never claims the user surfed today", async () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      setupBase("u-fhf-dash", {
+        home_beach_id: "11111111-1111-4111-8111-111111111111",
+        entitlement: { is_pro: false, is_trialing: false },
+        beachName: "Cardiff-by-the-Sea — North",
+        beachTimezone: "America/Los_Angeles",
+        confidenceScore: 82,
+        confidenceForecastAt: "2026-07-17T16:00:00.000Z",
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const call = mockEnqueueNotification.mock.calls[0][0];
+      expect(call.payload.cohort).toBe("free_home_firing");
+      expect(call.payload.title).toBe("Heading to Cardiff-by-the-Sea North?");
+      expect(call.payload.title).not.toMatch(/today|out at/i);
+      expect(call.payload.beach_name).toBe("Cardiff-by-the-Sea — North");
+    });
+
+    it.each([
+      ["Andrew Molera State Beach (river mouth)", "Heading to Andrew Molera State Beach?"],
+      ["Huntington Beach Pier Northside", "Heading to your home break?"],
+      ["Padre Island National Seashore – South Beach", "Heading to your home break?"],
+    ])("high-confidence title for %s stays inside 40 characters", async (beachName, title) => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-07-17T17:00:00.000Z"));
+      setupBase("u-fhf-long", {
+        home_beach_id: "11111111-1111-4111-8111-111111111111",
+        entitlement: { is_pro: false, is_trialing: false },
+        beachName,
+        beachTimezone: "America/Los_Angeles",
+        confidenceScore: 82,
+        confidenceForecastAt: "2026-07-17T16:00:00.000Z",
+      });
+
+      await GET(mockRequest({ authorization: "Bearer test-cron-secret" }));
+
+      const call = mockEnqueueNotification.mock.calls[0][0];
+      expect(call.payload.title).toBe(title);
+      expect([...call.payload.title].length).toBeLessThanOrEqual(40);
+      // The tap still opens the log form on the full beach name.
+      expect(call.payload.beach_name).toBe(beachName);
     });
 
     it("suppresses high-confidence home copy at producer time when the current hold blocks it", async () => {
@@ -741,6 +883,8 @@ describe("First-Session-Nudge Push Cron", () => {
       expect(call.payload.body).toBe(
         "Add your first session when you paddle out.",
       );
+      expect(call.payload.beach_id).toBe("beach-3");
+      expect(call.payload.beach_name).toBe("Trestles");
     });
 
     it("free_no_home → 'Been out this week?'", async () => {

@@ -18,6 +18,39 @@ describe("per-run NWS grid fetches", () => {
   const fetch = jest.mocked(apiClient.fetchNOAAData);
   beforeEach(() => fetch.mockReset());
 
+  it("does not start a fallback wind request after the deadline and reports no data", async () => {
+    let remainingMs = 5000;
+    fetch.mockResolvedValueOnce(Response.json({ properties: { forecastHourly: hourlyUrl, forecast: fallbackUrl } }));
+    fetch.mockImplementationOnce(async () => {
+      remainingMs = 0;
+      return Response.json({ properties: { periods: [] } });
+    });
+
+    await expect(new NwsWindService().fetchHourlyWindPoints({
+      ...params(33, 10, 12),
+      msRemaining: () => remainingMs,
+    })).resolves.toEqual([]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://api.weather.gov/points/33,-117", hourlyUrl]);
+  });
+
+  it.each([
+    { remainingMs: 200_000, timeout: 30_000, maxRetries: 1 },
+    { remainingMs: 69_999, timeout: 30_000, maxRetries: 0 },
+    { remainingMs: 12_345.6, timeout: 12_345, maxRetries: 0 },
+  ])("keeps one retry only while $remainingMs ms remain", async ({ remainingMs, timeout, maxRetries }) => {
+    fetch.mockResolvedValueOnce(Response.json({ properties: { forecastHourly: hourlyUrl } }));
+    fetch.mockResolvedValueOnce(Response.json({ properties: { periods } }));
+
+    await new NwsWindService().fetchHourlyWindPoints({ ...params(33, 10, 12), msRemaining: () => remainingMs });
+    expect(fetch.mock.calls.map(([, , retry]) => retry)).toEqual([{ timeout, maxRetries }, { timeout, maxRetries }]);
+  });
+
+  it("sends no request when less than 2 s remain", async () => {
+    await expect(new NwsWindService().fetchHourlyWindPoints({ ...params(33, 10, 12), msRemaining: () => 1_999 }))
+      .rejects.toMatchObject({ name: "TimeoutError" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('shares an in-flight grid request while filtering each beach window independently', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>(resolve => { release = resolve; });

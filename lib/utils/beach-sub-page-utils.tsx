@@ -13,6 +13,7 @@ import Link from "next/link";
 
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
 import { BeachSubPageCtaSwitch } from "@/components/app-store/beach-subpage-cta-switch";
+import { getBeachHandoffRef } from "@/lib/app-store/beach-app-handoff";
 import { BeachTideNow } from "@/components/beach-detail/beach-tide-now";
 import { WaterTempSummaryHero } from "@/components/beach-detail/water-temp-summary-hero";
 import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
@@ -327,6 +328,9 @@ export async function renderBeachSubPage({
 
       <BeachSubPageCtaSwitch
         beachName={beach.name}
+        // This page resolves the best of any rows sharing the slug, so it hands
+        // off by id: the app and the landing then open this exact beach.
+        beachRef={getBeachHandoffRef({ slug: beach.slug, id: beach.id, slugIsUnique: false })}
         installCtaEnabled={installCtaEnabled}
         placement={`${pageType}-${beachSlug}`}
         pathname={subPagePath}

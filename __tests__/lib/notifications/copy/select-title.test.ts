@@ -3,7 +3,7 @@
  */
 
 import titlePool from "@/lib/notifications/copy/surf-titles.v1.json";
-import { formatWindowLabel } from "@/lib/notifications/copy/daily-call-copy";
+import { formatWindowLabel, openingSentence } from "@/lib/notifications/copy/daily-call-copy";
 import {
   renderTemplate,
   selectTitle,
@@ -28,13 +28,11 @@ const vars: TitleVars = {
   rarity: "Best this month",
   call: "Your call: Blacks, grab your 7'2.",
   tide: "Rising tide",
-  wind: "Offshore wind",
   high_time: "8:15",
   turn_time: "9:00",
   home_beach: "OB",
   window: "6 to 8 AM",
-  lead: "",
-  swell: "4–5 ft at 14s SW",
+  opening: "4–5 ft at 14s SW with offshore wind. ",
   limit: "Best before the wind picks up around 8 AM.",
 };
 
@@ -154,9 +152,7 @@ describe("selectTitle", () => {
         beach: "Torrance Beach (RAT Beach)",
         home_beach: "Tourmaline",
         window: "10 AM to 12:10 PM",
-        lead: "",
-        swell: "2-3 ft",
-        wind: "light wind",
+        opening: "2-3 ft with light wind. ",
         limit: "Wind picks up at 2 PM.",
       },
     });
@@ -313,6 +309,21 @@ describe("surf title pool", () => {
       expect([...renderTemplate(entry.title, vars)].length).toBeLessThanOrEqual(
         TITLE_MAX_CHARS,
       );
+    }
+  });
+
+  it("leaves the wind out of every daily body when the wind is unknown", () => {
+    for (const entry of titlePool.daily) {
+      const opening = openingSentence(null, { wave_height: "4.1", wave_period: "14", wave_direction: "SW", wind_speed: null });
+      expect(renderTemplate(entry.body, { ...vars, opening }))
+        .toBe("4–5 ft at 14s SW. Best before the wind picks up around 8 AM.");
+    }
+  });
+
+  it("starts every daily body with a word when the swell and wind are unknown", () => {
+    for (const entry of titlePool.daily) {
+      expect(renderTemplate(entry.body, { ...vars, opening: openingSentence(null, {}) }))
+        .toBe("Best before the wind picks up around 8 AM.");
     }
   });
 });

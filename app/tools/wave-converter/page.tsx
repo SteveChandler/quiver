@@ -189,7 +189,7 @@ export default function WaveConverterPage() {
               </Link>
               , and{" "}
               <Link
-                href="/beaches/usa/ca/san-diego"
+                href="/ca/san-diego"
                 className="text-[#F78E42] hover:underline"
               >
                 beach forecast pages

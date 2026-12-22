@@ -145,6 +145,10 @@ const SPOT_IMAGE_BY_KEY: Record<string, SpotImageConfig> = {
     src: "/images/seo-dioramas/beginner/socal/blackies-photo.webp",
     alt: "Newport Beach surf near Blackies",
   },
+  "cowell-beach-santa-cruz-ca": {
+    src: "/images/seo-dioramas/beginner/santa-cruz/cowells-beginner-diorama.webp",
+    alt: "Cowell Beach beginner wave",
+  },
   "newport-56th-st": {
     src: "/images/seo-dioramas/beginner/socal/huntington-state-beach-photo.webp",
     alt: "North Orange County sandy beachbreak context near Newport 56th Street",
@@ -1327,24 +1331,28 @@ const BEGINNER_PAGES = [
     boardCall:
       "Use a foam board or stable longboard in true learner zones. Beginners should avoid crowded reef takeoffs, bigger winter sets, and spots where they cannot safely exit.",
     localNotes:
-      "Quiver-backed live forecast coverage should stay separate from local editorial guidance. Capitola has nearby Quiver spot coverage; Cowell's and other learner references should not be shown as live Quiver forecast spots until they exist in the DB.",
+      "Cowell's is gentlest on small days with light wind around low tide. It gets very crowded, so give other learners room, and skip it when a bigger swell is running. Check the Cowell Beach or Capitola page for the day's waves, tide, and wind before you drive.",
     namedBreaks: ["Cowell's", "Capitola", "Pleasure Point", "38th Avenue"],
     links: [
       {
         label: "Santa Cruz longboard-style spots",
-        href: "/beginner/santa-cruz",
+        href: "/longboard/santa-cruz",
       },
       { label: "San Onofre beginner surf", href: "/beginner/san-onofre" },
       { label: "Open Quiver map", href: "/map?search=Santa%20Cruz" },
     ],
     spots: [
       {
+        label: "Cowell Beach",
+        href: "/ca/santa-cruz/cowell-beach-santa-cruz-ca",
+        beachSlug: "cowell-beach-santa-cruz-ca",
+      },
+      {
         label: "Capitola Beach",
         href: "/ca/capitola/capitola-capitola-ca",
         beachSlug: "capitola-beach",
       },
       { label: "Pleasure Point search", href: "/map?search=Pleasure%20Point" },
-      { label: "Santa Cruz map", href: "/map?search=Santa%20Cruz" },
     ],
     images: [
       [

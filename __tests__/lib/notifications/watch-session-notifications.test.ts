@@ -19,6 +19,15 @@ describe("watch session notifications", () => {
     expect(def.buildPushPayload!(plural).body).toBe("Scripps: 3 waves");
   });
 
+  it("leaves the count out of a ready push with no waves counted", () => {
+    const def = NOTIFICATION_REGISTRY.watch_session_ready;
+    const none = def.validatePayload!({ session_id: "session-3", beach_name: " Scripps ", wave_count: 0 });
+    expect(def.buildPushPayload!(none)).toEqual({
+      title: "Your surf is in Quiver", body: "Scripps",
+      data: { type: "watch_session_ready", session_id: "session-3", url: "/sessions/session-3", deeplink: "quiver://sessions/session-3" },
+    });
+  });
+
   it("validates and builds a needs-beach push in the surf timezone", () => {
     const def = NOTIFICATION_REGISTRY.watch_session_needs_beach;
     expect(def.channels).toEqual(["push"]);

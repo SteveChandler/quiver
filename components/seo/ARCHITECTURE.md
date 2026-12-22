@@ -13,7 +13,6 @@ components/seo/
 ├── article-schema.tsx              # Article and BlogPosting
 ├── blog-schema.tsx                 # Blog collection
 ├── breadcrumb-schema.tsx           # BreadcrumbList
-├── home-page-structured-data.tsx   # Organization/WebSite root graph wrapper
 ├── structured-data.tsx             # Beach Place schema
 └── web-page-schema.tsx              # WebPage
 ```

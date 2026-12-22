@@ -25,7 +25,8 @@ import {
   type IntentForecastSummary,
 } from "@/actions/forecast/intent-forecast-actions";
 import { buildPageMetadata } from "@/lib/seo/meta";
-import { buildBeachUrl, buildCityUrl, cityToSlug } from "@/lib/utils/beach-url-utils";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
+import { buildBeachUrl, cityToSlug, stateToSlug } from "@/lib/utils/beach-url-utils";
 import { getCitySeoName, resolveCityFromSlug } from "@/lib/seo/city-slug-utils";
 import { generateLocationSlug } from "@/lib/utils/location-slug";
 import { getStateSurfProfile } from "@/lib/data/monthly-surf-data";
@@ -34,7 +35,7 @@ import { FAQSchema } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { IntentGuidesGrid } from "@/components/shared/intent-guides-grid";
 import { AnimatedScoreGauge } from "@/components/forecast/animated-score-gauge";
-import { MonthlySurfChart } from "@/components/best-time-to-surf/monthly-chart";
+import { LazyMonthlySurfChart } from "@/components/best-time-to-surf/monthly-chart-lazy";
 import { MonthlyViewToggle } from "@/components/best-time-to-surf/monthly-view-toggle";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
 import { QuiverSticker } from "@/components/zine/quiver-sticker";
@@ -115,10 +116,11 @@ export function buildBestTimeMetadataCopy(
 
   return {
     title:
-      `${detailedTitle}${BEST_TIME_SERP_TITLE_SUFFIX}`.length <=
-      BEST_TIME_SERP_TITLE_MAX_LENGTH
+      override?.title ??
+      (`${detailedTitle}${BEST_TIME_SERP_TITLE_SUFFIX}`.length <=
+        BEST_TIME_SERP_TITLE_MAX_LENGTH
         ? detailedTitle
-        : compactTitle,
+        : compactTitle),
     description:
       metaDescriptionOverride ??
       (detailedDescription.length <= BEST_TIME_META_DESCRIPTION_MAX_LENGTH
@@ -129,11 +131,12 @@ export function buildBestTimeMetadataCopy(
 }
 
 interface BestTimeCtrOverride {
+  title?: string;
   metaDescription?: string;
-  answerPrefix: string;
-  weekSuffix: string;
-  surfReportCue: string;
-  surfReportStep: SeoFunnelNextStep;
+  answerPrefix?: string;
+  weekSuffix?: string;
+  surfReportCue?: string;
+  surfReportStep?: SeoFunnelNextStep;
 }
 
 const BEST_TIME_CTR_OVERRIDES: Record<string, BestTimeCtrOverride> = {
@@ -225,6 +228,9 @@ const BEST_TIME_CTR_OVERRIDES: Record<string, BestTimeCtrOverride> = {
         "Check Steamer Lane's live wave height, wind, tide, and swell before applying the Santa Cruz season guide.",
     },
   },
+  "pismo-beach": {
+    title: "Pismo Beach Surf Report Today: Best Window & Tide",
+  },
 };
 
 function getBestTimeCtrOverride(citySlug: string): BestTimeCtrOverride | null {
@@ -262,7 +268,7 @@ function isUsStateCode(state: string): boolean {
 
 export function buildBestTimeCityHubHref(state: string, citySlug: string): string {
   return isUsStateCode(state)
-    ? buildCityUrl(state, resolveCityFromSlug(citySlug).cityPattern)
+    ? buildCityHubUrl(stateToSlug(state), citySlug)
     : `/beaches/mexico/${generateLocationSlug(state)}`;
 }
 
@@ -289,7 +295,7 @@ export function buildBestTimeLiveHandoffSteps({
     ? buildBeachUrl(primarySpot)
     : hubHref;
   const primarySpotName = primarySpot?.name ?? cityName;
-  const ctrOverride = getBestTimeCtrOverride(citySlug);
+  const surfReportStep = getBestTimeCtrOverride(citySlug)?.surfReportStep;
 
   if (path && isPhase18BestTimePath(path)) {
     const steps = [
@@ -313,11 +319,11 @@ export function buildBestTimeLiveHandoffSteps({
       },
     ];
 
-    if (!ctrOverride) return steps;
+    if (!surfReportStep) return steps;
 
     return [
-      ctrOverride.surfReportStep,
-      ...steps.filter((step) => step.href !== ctrOverride.surfReportStep.href),
+      surfReportStep,
+      ...steps.filter((step) => step.href !== surfReportStep.href),
     ];
   }
 
@@ -342,11 +348,11 @@ export function buildBestTimeLiveHandoffSteps({
     },
   ];
 
-  if (!ctrOverride) return steps;
+  if (!surfReportStep) return steps;
 
   return [
-    ctrOverride.surfReportStep,
-    ...steps.filter((step) => step.href !== ctrOverride.surfReportStep.href),
+    surfReportStep,
+    ...steps.filter((step) => step.href !== surfReportStep.href),
   ];
 }
 
@@ -425,10 +431,10 @@ export function buildBestTimeTodayAnswerCopy({
     eyebrow: "Live surf planning",
     heading: `Best time to surf ${cityName} today`,
     weekHeading: `Best time to surf ${cityName} this week`,
-    todayAnswer: ctrOverride
+    todayAnswer: ctrOverride?.answerPrefix
       ? `${baseTodayAnswer} ${ctrOverride.answerPrefix}`
       : baseTodayAnswer,
-    thisWeekAnswer: ctrOverride
+    thisWeekAnswer: ctrOverride?.weekSuffix
       ? `${baseThisWeekAnswer} ${ctrOverride.weekSuffix}`
       : baseThisWeekAnswer,
     surfReportCue:
@@ -837,7 +843,7 @@ export default async function BestTimeToSurfPage(props: PageParams) {
                   season activity, water temperature, and crowd levels.
                 </p>
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                  <MonthlySurfChart monthly={data.monthly} />
+                  <LazyMonthlySurfChart monthly={data.monthly} />
                 </div>
               </section>
             </ScrollReveal>

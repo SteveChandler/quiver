@@ -766,4 +766,27 @@ describe("SEO funnel pages", () => {
       ]),
     );
   });
+
+  it("links Cowell Beach from the Santa Cruz beginner guide", () => {
+    const page = getSeoFunnelPageByTypeAndSlug("beginner", "santa-cruz")!;
+    const cowellPath = "/ca/santa-cruz/cowell-beach-santa-cruz-ca";
+
+    expect(page.nearbySpots[0]).toMatchObject({
+      label: "Cowell Beach",
+      href: cowellPath,
+      imageSrc: expect.stringContaining("cowells-beginner-diorama"),
+    });
+
+    const linkedPaths = getSeoFunnelInternalLinks(page).map((link) => link.href);
+    expect(linkedPaths).toEqual(
+      expect.arrayContaining([
+        `${cowellPath}/tides`,
+        "/longboard/santa-cruz",
+        "/map?search=Santa%20Cruz",
+      ]),
+    );
+
+    const guideText = page.sections.map((section) => section.body).join(" ");
+    expect(guideText).not.toMatch(/\bDB\b|Quiver-backed|editorial guidance/);
+  });
 });

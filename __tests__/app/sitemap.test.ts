@@ -396,9 +396,7 @@ describe("Sitemap Generation", () => {
         result.map((route) => [route.url, route] as const),
       );
 
-      expect(routesByUrl.get(`${baseUrl}/android-beta`)?.lastModified).toBe(
-        "2026-07-22",
-      );
+      expect(routesByUrl.has(`${baseUrl}/android-beta`)).toBe(false);
       expect(routesByUrl.get(`${baseUrl}/guides`)?.lastModified).toBe(
         "2026-06-25",
       );

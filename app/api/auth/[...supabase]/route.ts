@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
@@ -32,7 +33,9 @@ async function handleGet() {
     } = await supabase.auth.getUser();
 
     if (error) {
-      console.error("Error getting user in API route:", error);
+      if (!isAuthSessionMissingError(error)) {
+        console.error("Error getting user in API route:", error);
+      }
       return NextResponse.json(null);
     }
 

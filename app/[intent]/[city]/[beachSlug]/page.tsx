@@ -1,4 +1,5 @@
 import { cache, Suspense } from "react";
+import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { runWithPublicBeachRowCache } from "@/lib/data/server/public-beach-row-cache";
 import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-event-hold/read-scope";
@@ -17,6 +18,7 @@ import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { HideWhenInstallBarOwns } from "@/components/app-store/install-bar-owned-slot";
 import { BeachDetailInstallCta } from "@/components/app-store/beach-detail-install-cta";
 import { ContentPageAppHandoffCta } from "@/components/app-store/content-page-app-handoff-cta";
+import { getBeachHandoffRef } from "@/lib/app-store/beach-app-handoff";
 import { CamInstallSheetMount } from "@/components/app-store/cam-install-sheet-mount";
 import { selectSpotAskTomorrowHeight } from "@/lib/app-store/spot-ask-tomorrow-height";
 
@@ -82,7 +84,7 @@ const getCachedBeachCandidates = cache(async (slug: string): Promise<Beach[]> =>
     await import("@/actions/beach/beach-query-actions");
   const result = await getBeachesBySlug(slug);
   if (!result.success) {
-    throw new Error(`Beach lookup failed for slug "${slug}": ${result.error ?? "unknown error"}`);
+    throw createPageLookupError("Beach lookup failed", result.error, { slug });
   }
   return result.data ?? [];
 });
@@ -153,6 +155,15 @@ export default async function GenericBeachDetailPage(props: PageProps) {
   });
 
   if (!beach) notFound();
+
+  // The slug opens this beach only when no other public beach shares it;
+  // otherwise every install ask hands off by id.
+  const handoffBeachRef = getBeachHandoffRef({
+    slug: beach.slug,
+    id: beach.id,
+    slugIsUnique:
+      candidates.filter((candidate) => candidate.slug === beach.slug).length === 1,
+  });
 
   // Validate the canonical location before starting beach-specific data work.
   const expectedStateSlug = stateToSlug(beach.state);
@@ -383,6 +394,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 surface="beach_detail"
                 placement="after_public_hourly_forecast"
                 target={`beach:${beachSlug}`}
+                beachRef={handoffBeachRef}
                 eyebrow={`Next window · ${beach.name}`}
                 title={`Watch the next good window at ${beach.name}.`}
                 description="The forecast is here. Quiver keeps this break on your phone so the next surfable window is easier to catch."
@@ -398,6 +410,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 pathname={`/${stateParam}/${city}/${beachSlug}`}
                 source={`beach-detail-${beachSlug}`}
                 beachName={beach.name}
+                beachRef={handoffBeachRef}
                 proof={
                   forecastContext?.waveHeightRangeLabel ??
                   forecastContext?.waveHeight
@@ -442,6 +455,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
           placeName: beach.name,
           tomorrowHeight: askTomorrowHeight,
           source: `beach-detail-${beachSlug}`,
+          beachRef: handoffBeachRef,
         }}
       />
 
@@ -451,6 +465,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
           tomorrowHeight={askTomorrowHeight}
           source={`beach-detail-${beachSlug}`}
           target={`beach:${beachSlug}`}
+          beachRef={handoffBeachRef}
         />
       ) : null}
     </div>

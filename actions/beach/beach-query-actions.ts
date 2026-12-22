@@ -1,6 +1,7 @@
 "use server";
 
 import { unstable_cache } from "next/cache";
+import { summarizeLookupMessage } from "@/lib/errors/page-lookup-error";
 import { withDatabaseOperation } from "@/lib/server-action-utils";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { trackFallback } from "@/lib/monitoring/fallback-tracker";
@@ -134,7 +135,7 @@ async function _getBeachesByIntentAndCityInternal(
   query = applyIntentFilters(query, intent);
 
   const { data, error } = await query.order("name");
-  if (error) throw error;
+  if (error) throw { ...error, message: summarizeLookupMessage(error.message) };
 
   return rankBeaches((data ?? []) as Beach[], DIRECTORY_RANKING);
 }

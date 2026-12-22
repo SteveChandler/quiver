@@ -145,8 +145,8 @@ export interface NotificationTypeDef<P = Record<string, unknown>> {
   surfAlertPriority?: 1 | 2 | 3;
   /**
    * The enqueue wait applies only to an event that can take the slot (a YYYY-MM-DD `alert_date`).
-   * weekend_window sets it: with WEEKEND_WINDOW_BODY_V2_ENABLED off its payload has no `alert_date`,
-   * so it is delivered with no wait, as before it had a priority.
+   * weekend_window sets it. Its producer now always sends `alert_date`; only a row from an older
+   * producer has none, and it is delivered with no wait.
    */
   surfAlertHoldNeedsAlertDate?: true;
   quietHours: QuietHoursConfig;
@@ -224,6 +224,7 @@ export type EnqueueResult =
       enqueued: false;
       reason:
         | "duplicate"
+        | "recipient_missing"
         | "unknown_type"
         | "internal_error"
         | "invalid_payload";

@@ -2321,6 +2321,61 @@ describe("runDailyCallCron", () => {
     }
   });
 
+  it.each([
+    {
+      label: "a missing recipient",
+      code: "23503",
+      message: 'insert or update on table "notification_events" violates foreign key constraint "notification_events_recipient_user_id_fkey"',
+      skip: true,
+    },
+    {
+      label: "a different foreign-key violation",
+      code: "23503",
+      message: 'insert or update on table "notification_events" violates foreign key constraint "notification_events_actor_user_id_fkey"',
+      skip: false,
+    },
+    {
+      label: "a database error",
+      code: "42P01",
+      message: 'relation "notification_events" does not exist',
+      skip: false,
+    },
+  ])("classifies an enqueue insert failure for $label", async ({ code, message, skip }) => {
+    const insert = jest.fn(() => ({
+      select: () => ({ single: async () => ({ data: null, error: { code, message } }) }),
+    }));
+    const client = { from: jest.fn(() => ({ insert })) } as unknown as SupabaseClient<Database>;
+    const { enqueue: _enqueue, ...injected } = deps();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const summary = await runDailyCallCron({ now, supabase: client, deps: injected });
+
+      expect(client.from).toHaveBeenCalledWith("notification_events");
+      expect(insert).toHaveBeenCalledWith(expect.objectContaining({ recipient_user_id: userId }));
+      expect(summary).toMatchObject({
+        sent: 0,
+        errors: skip ? 0 : 1,
+        skippedCounts: { recipient_missing: skip ? 1 : 0, enqueue_failed: skip ? 0 : 1 },
+      });
+      expect(warn.mock.calls).toEqual(skip ? [
+        ["[notifications/enqueue] recipient missing:", { type: "daily_call", recipientUserId: userId, code }],
+      ] : []);
+      expect(error.mock.calls).toEqual(skip ? [] : [
+        ["[notifications/enqueue] insert failed:", {
+          type: "daily_call", recipientUserId: userId, code, message,
+        }],
+        ["[daily-call] enqueue failed", {
+          userId, reason: "internal_error", message,
+        }],
+      ]);
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+
   it("sends the best go window with comparison and local window copy", async () => {
     const mocked = deps();
 
@@ -2728,7 +2783,8 @@ describe("daily call copy on the real title pool", () => {
     const payload = await send([go(torrey, { ...torreyForecast, wind_speed: null, wind_direction: null }, 82)]);
 
     expect(payload.wind_label).toBe("Wind unknown");
-    expect(payload.reason).toBe("4–5 ft at 15s WSW with wind unknown. Best before the tide drops around 11 AM.");
+    // An unknown wind is left out of the body, never printed as a stand-in.
+    expect(payload.reason).toBe("4–5 ft at 15s WSW. Best before the tide drops around 11 AM.");
   });
 
   it("labels calm as 0mph", async () => {

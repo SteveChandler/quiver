@@ -6,19 +6,18 @@ export const getBestTimeToSurfUrl = cache(async function getBestTimeToSurfUrl(
   citySlug: string,
   cityName: string,
   state: string,
-  acceptedBeachIds?: string[],
 ): Promise<string | undefined> {
-  if (acceptedBeachIds?.length === 0) return undefined;
   const supabase = await createSupabaseServerClient();
 
-  let bestMonthsQuery = supabase
+  const bestMonthsQuery = supabase
     .from("beaches")
     .select("id", { count: "exact", head: true })
     .eq("city", cityName)
     .eq("state", state)
     .not("best_months", "is", null)
+    // An empty array holds no months, and the best-time page 404s without any.
+    .not("best_months", "eq", "{}")
     .or("is_private.is.null,is_private.eq.false");
-  if (acceptedBeachIds) bestMonthsQuery = bestMonthsQuery.in("id", acceptedBeachIds);
   const { count: bestMonthsCount, error: bestMonthsError } = await bestMonthsQuery;
 
   if (bestMonthsError) {
@@ -34,13 +33,12 @@ export const getBestTimeToSurfUrl = cache(async function getBestTimeToSurfUrl(
     return undefined;
   }
 
-  let cityBeachQuery = supabase
+  const cityBeachQuery = supabase
     .from("beaches")
     .select("id", { count: "exact", head: true })
     .eq("city", cityName)
     .eq("state", state)
     .or("is_private.is.null,is_private.eq.false");
-  if (acceptedBeachIds) cityBeachQuery = cityBeachQuery.in("id", acceptedBeachIds);
   const { count: cityBeachCount, error: cityBeachError } = await cityBeachQuery;
 
   if (cityBeachError) {

@@ -3,11 +3,12 @@
  */
 
 import React from "react";
-import { render, screen, type RenderResult } from "@testing-library/react";
+import { render, screen, within, type RenderResult } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
+import { FAIR_ACTION_PHRASES, fairActionPhrase } from "@/lib/utils/fair-action-phrase";
 
 /** A surf call with only the fields that the time line reads. */
 type PartialSurfCall = Record<string, unknown>;
@@ -335,6 +336,116 @@ describe("TodaySurfCall time and the answer deck's window", () => {
   });
 });
 
+describe("TodaySurfCall FAIR phrase and the answer deck's instant", () => {
+  // 06:30 and 11:15 UTC on Sep 10 fall on different surf dates with the 11:00 UTC
+  // line and with the 07:00 UTC line (quiver#1755). For this beach the two surf
+  // dates give different phrases.
+  const beachId = "beach-rincon";
+  const tierStart = "2026-09-10T06:30:00.000Z";
+  const displayStart = "2026-09-10T11:15:00.000Z";
+  const peakTime = "2026-09-10T18:00:00.000Z";
+
+  function fairReport(start: string | null, rawStart: string | null): PartialSurfCall {
+    const tier = { verdict: "MAYBE", bestWindowStart: start };
+    return {
+      verdict: "MAYBE",
+      score: 58,
+      userTier: "intermediate",
+      bestWindowStart: rawStart,
+      bestWindowEnd: rawStart ? "2026-09-10T14:00:00.000Z" : null,
+      peakTime,
+      tiers: { beginner: tier, intermediate: tier, advanced: tier },
+    };
+  }
+
+  function renderFair(surfCallReport: PartialSurfCall): RenderResult {
+    return render(
+      <TodaySurfCall
+        beach={createMockBeach({ id: beachId })}
+        beachTimezone="America/Puerto_Rico"
+        surfCallReport={surfCallReport as unknown as SurfCallResult}
+      />,
+    );
+  }
+
+  function phrase(instantIso: string): string {
+    return fairActionPhrase({ beachId, instantIso });
+  }
+
+  it("keys the deck call's phrase on the display start that the deck prints", () => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, tierStart);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: surfCall,
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText("FAIR")).toBeInTheDocument();
+    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["no context", null],
+    ["a display pair with one end", { displayWindowStart: "2026-09-10T09:00:00.000Z", displayWindowEnd: null }],
+  ])("keys the deck call's phrase on the raw start with %s", (_case, context) => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, displayStart);
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
+    ["no call", (): PartialSurfCall | null => null],
+  ])("keeps the tier start as the key when the deck holds %s", (_case, deckReport) => {
+    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+    const surfCall = fairReport(tierStart, displayStart);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: deckReport(surfCall),
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(tierStart))).toBeInTheDocument();
+    expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
+    ["no call", (): PartialSurfCall | null => null],
+  ])("falls to the peak time when the deck holds %s and the call has no start", (_case, deckReport) => {
+    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
+    const surfCall = fairReport(null, null);
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      report: deckReport(surfCall),
+      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
+    };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+  });
+
+  it("falls to the peak time when the deck call has no start", () => {
+    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
+    const surfCall = fairReport(null, null);
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: null };
+    renderFair(surfCall);
+
+    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+  });
+});
+
 describe("TodaySurfCall call row", () => {
   const rowReport = {
     verdict: "YES",
@@ -378,5 +489,81 @@ describe("TodaySurfCall call row", () => {
     const speed = screen.getByText("12–18 mph");
     expect(speed).toHaveClass("lg:whitespace-nowrap");
     expect(speed.parentElement).toHaveTextContent("WNW 12–18 mph");
+  });
+});
+
+describe("TodaySurfCall surf reading", () => {
+  const surfReport = (waveHeight: string | null): SurfCallResult => ({
+    verdict: "YES",
+    bestWindowStart: null,
+    bestWindowEnd: null,
+    waveHeight,
+    windCompass: "W",
+    windSpeed: "6 mph",
+    windType: "offshore",
+    tidePhase: "rising",
+    tideHeight: "3.1 ft",
+    whySentence: "Clean and playful.",
+    updatedAt: "2026-04-30T12:30:00.000Z",
+  }) as unknown as SurfCallResult;
+
+  function surfCell(): HTMLElement {
+    const strip = screen.getByRole("group", { name: "Current conditions" });
+    return within(strip).getByText("SURF").closest("div")!.parentElement as HTMLElement;
+  }
+
+  it("labels the height at the beach SURF, never SWELL", () => {
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("3.7 ft")} />);
+
+    const strip = screen.getByRole("group", { name: "Current conditions" });
+    expect(within(strip).getByText("SURF")).toBeInTheDocument();
+    expect(within(strip).queryByText("SWELL")).not.toBeInTheDocument();
+  });
+
+  it("prints the deck's height when the deck shows this same call", () => {
+    const report = surfReport("3.7 ft");
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      isAuthenticated: true,
+      report,
+      context: { waveHeightRangeLabel: "4-5 ft", waveHeight: "4.2 ft" },
+    };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={report} />);
+
+    expect(surfCell()).toHaveTextContent("4-5 ft");
+  });
+
+  it("prints the deck's raw height when the deck has no context for this same call", () => {
+    const report = surfReport("3.7 ft");
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, isAuthenticated: true, report, context: null };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={report} />);
+
+    expect(surfCell()).toHaveTextContent("3.7 ft");
+  });
+
+  it("keeps its own height when the deck holds another call", () => {
+    mockDecision = {
+      ...NO_PROVIDER_DECISION,
+      isProvided: true,
+      isAuthenticated: true,
+      report: surfReport("6.1 ft"),
+      context: { waveHeightRangeLabel: "6-7 ft", waveHeight: "6.1 ft" },
+    };
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("3.7 ft")} />);
+
+    expect(surfCell()).toHaveTextContent("3.7 ft");
+    expect(surfCell()).not.toHaveTextContent("6-7 ft");
+  });
+
+  it("keeps a height word it cannot bracket and dashes an unknown height", () => {
+    const { unmount } = render(
+      <TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("Flat")} />,
+    );
+    expect(surfCell()).toHaveTextContent("Flat");
+    unmount();
+
+    render(<TodaySurfCall beach={createMockBeach({ name: "Swami's" })} surfCallReport={surfReport("Unknown")} />);
+    expect(surfCell()).toHaveTextContent("—");
   });
 });

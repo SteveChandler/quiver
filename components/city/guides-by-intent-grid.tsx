@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SURF_INTENTS, type SurfIntentSlug } from "@/lib/data/surf-spots";
+import { SURF_INTENTS, type SurfIntentSlug } from "@/lib/constants/surf-intents";
 import type { BeachWithMetrics } from "@/types/location";
 import { getIntentSlug } from "@/lib/utils/slug-helpers";
 

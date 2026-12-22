@@ -26,9 +26,6 @@ jest.mock("@/components/landing-page/v2/landing-v2", () => ({
 jest.mock("@/components/landing-page/v2/landing-nav", () => ({
   LandingNav: () => <nav data-testid="landing-v2-nav" />,
 }));
-jest.mock("@/components/landing-page/cta-section", () => ({
-  CTASection: () => <div data-testid="cta" />,
-}));
 describe("AuthAwareLandingWrapper post-signup confirm email", () => {
   const replace = jest.fn();
   // eslint-disable-next-line no-restricted-properties -- test needs to mock window.location

@@ -6,6 +6,7 @@
  */
 
 import { NOTIFICATION_REGISTRY, weekendWindowVariant } from "@/lib/notifications/registry";
+import type { BuildCtx } from "@/lib/notifications/types";
 import { buildFirstSightingPayload } from "@/lib/alerts/swell-outlook/first-sighting";
 import { outlookSwell } from "@/__tests__/helpers/outlook-swell";
 
@@ -231,13 +232,21 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     });
   });
 
-  it("weekend_window is registered as a push-only reminder", () => {
+  it("weekend_window is a push-only surf push behind the forecast alerts toggle", () => {
     const def = NOTIFICATION_REGISTRY.weekend_window;
     expect(def.channels).toEqual(["push"]);
     expect(def.prefs.master.push).toBe("notif_push_enabled");
-    expect(def.prefs.perType.push).toBe("notif_reminders");
+    expect(def.prefs.perType.push).toBe("notif_forecast_alerts");
     expect(def.quietHours.mode).toBe("defer");
     expect(def.suppressSelfNotify).toBe(false);
+  });
+
+  it("log_session_nudge is gated by the session reminders toggle", () => {
+    const def = NOTIFICATION_REGISTRY.log_session_nudge;
+    expect(def.prefs).toEqual({
+      master: { push: "notif_push_enabled" },
+      perType: { push: "notif_reminders" },
+    });
   });
 
   it("weekend_window rejects location and full-ranking data", () => {
@@ -938,7 +947,7 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
   });
 
   it.each([
-    ["start", "county_general", null, "Rain advisory: Ocean Beach", "County of San Diego rain advisory. Runoff can raise bacteria for 72 h after rain."],
+    ["start", "county_general", null, "Rain advisory: Ocean Beach", "County of San Diego rain advisory. Runoff can raise bacteria until the County lifts it."],
     ["start", "metar_runoff", null, "Rain advisory: Ocean Beach", "Rain fell nearby. Runoff can raise bacteria near drains and creeks for 72 h."],
     ["end", "county_general", "dry_72h", "All clear: Ocean Beach", "72 h since the last rain at Ocean Beach. The rain advisory has ended."],
     ["end", "county_general", "county_lifted", "All clear: Ocean Beach", "The County lifted its rain advisory for Ocean Beach."],
@@ -1015,6 +1024,37 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
       water_quality_summary: { advisory_count: 0, closure_count: 0 },
     });
     expect(out.body).toBe("Top match: Ocean Beach");
+  });
+});
+
+describe("like push body", () => {
+  const ctx: BuildCtx = {
+    recipientUserId: "owner-1",
+    actorUserId: "liker-1",
+    recipient: { display_name: null, timezone: null },
+    actor: { display_name: "Kai" },
+  };
+
+  it.each([
+    ["no beach name", { session_id: "s-1" }],
+    ["a null beach name", { session_id: "s-1", beach_name: null }],
+    ["an empty beach name", { session_id: "s-1", beach_name: "" }],
+    ["a blank beach name", { session_id: "s-1", beach_name: "   " }],
+  ])("sends the title alone for %s, with no stand-in text", (_label, input) => {
+    const push = NOTIFICATION_REGISTRY.like.buildPushPayload!(
+      NOTIFICATION_REGISTRY.like.validatePayload!(input),
+      ctx,
+    );
+    expect(push.title).toBe("Kai liked your session");
+    expect(push.body).toBe("");
+  });
+
+  it("names the beach, trimmed, when the session has one", () => {
+    const push = NOTIFICATION_REGISTRY.like.buildPushPayload!(
+      NOTIFICATION_REGISTRY.like.validatePayload!({ session_id: "s-1", beach_name: " Del Mar " }),
+      ctx,
+    );
+    expect(push.body).toBe("Del Mar");
   });
 });
 

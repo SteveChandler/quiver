@@ -57,6 +57,8 @@ const baseSchema = z.object({
   region_event_key: z.string().min(1).optional(),
   story_key: z.string().min(1).optional(),
   body_source: z.enum(["written", "code", "template"]).optional(),
+  // The surfer's local date at send: the worker's one-surf-push-a-day slot key, shared with the Daily Call.
+  alert_date: z.string().date().optional(),
 });
 
 const physicalEventSchema = {
@@ -142,7 +144,7 @@ export type MajorSwellNotificationPayload = z.infer<
 >;
 
 const legacyForecastTrendSchema = z.object({
-  schema_version: z.undefined(),
+  schema_version: z.undefined().optional(),
   beach_id: z.string().min(1),
   beach_slug: z.string().min(1).optional(),
   beach_name: z.string().min(1),

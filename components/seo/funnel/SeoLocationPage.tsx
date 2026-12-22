@@ -8,6 +8,11 @@ import {
   getSeoFunnelInternalLinks,
   type SeoPageConfig,
 } from "@/lib/seo/funnel-pages";
+import {
+  getSeoBeachHandoffCtas,
+  getSeoPageHandoffBeachSlug,
+} from "@/lib/seo/funnel-beach-handoff";
+import { resolveHandoffBeach } from "@/lib/seo/resolve-handoff-beach";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { IntentAppHandoffCta } from "@/components/intent/intent-app-handoff-cta";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
@@ -84,6 +89,18 @@ export async function SeoLocationPage({ page }: SeoLocationPageProps) {
   // /beginner/* and /longboard/* funnel pages are intent routes: one ask, the
   // app handoff, like the rest of /[intent]/[city] (see IntentAppHandoffCta).
   const isIntentRoute = page.type === "beginner" || page.type === "longboard";
+  // A page with a beach call hands off to that beach; resolved at render so a
+  // new Today page needs no CTA config of its own.
+  const handoffBeachSlug = isIntentRoute ? null : getSeoPageHandoffBeachSlug(page);
+  const handoffBeach = handoffBeachSlug
+    ? await resolveHandoffBeach(handoffBeachSlug)
+    : null;
+  const heroCtas = handoffBeachSlug
+    ? getSeoBeachHandoffCtas(page, handoffBeach, "hero")
+    : { primaryCta: page.primaryCta, secondaryCta: page.secondaryCta };
+  const footerCtas = handoffBeachSlug
+    ? getSeoBeachHandoffCtas(page, handoffBeach, "footer")
+    : { primaryCta: page.primaryCta, secondaryCta: page.secondaryCta };
   const beginnerDecisionLink = getBeginnerDecisionLink(page);
   const beginnerConditions = beginnerDecisionLink
     ? await getBeginnerConditionsData(
@@ -134,8 +151,8 @@ export async function SeoLocationPage({ page }: SeoLocationPageProps) {
           eyebrow={page.eyebrow}
           title={page.h1}
           description={page.intro}
-          primaryCta={isIntentRoute ? page.secondaryCta ?? MAP_LINK : page.primaryCta}
-          secondaryCta={isIntentRoute ? undefined : page.secondaryCta}
+          primaryCta={isIntentRoute ? page.secondaryCta ?? MAP_LINK : heroCtas.primaryCta}
+          secondaryCta={isIntentRoute ? undefined : heroCtas.secondaryCta}
           image={page.heroImage}
         />
 
@@ -207,8 +224,8 @@ export async function SeoLocationPage({ page }: SeoLocationPageProps) {
             <QuiverSeoCta
               title="Plan your session with Quiver"
               description="Use the page context for planning, then open Quiver for live surf conditions, best windows, tide risk, and session logging."
-              primaryCta={page.primaryCta}
-              secondaryCta={page.secondaryCta}
+              primaryCta={footerCtas.primaryCta}
+              secondaryCta={footerCtas.secondaryCta}
             />
           </div>
         )}

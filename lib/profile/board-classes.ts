@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOARD_CLASSES, normalizeBoardClass, type BoardClass } from "@/lib/domains/rideability";
 import type { Database } from "@/types/database.generated";
+import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 
 // Small chunks keep the `in()` URL short; paging gets past the PostgREST row cap.
 const BOARD_USER_CHUNK_SIZE = 100;
@@ -73,8 +74,7 @@ export async function fetchBoardClassesByUser(
   const ids = Array.from(new Set(userIds));
   const boardClassesByUser = new Map<string, BoardClass[]>();
 
-  for (let start = 0; start < ids.length; start += BOARD_USER_CHUNK_SIZE) {
-    const chunk = ids.slice(start, start + BOARD_USER_CHUNK_SIZE);
+  for (const chunk of splitIntoChunks(ids, BOARD_USER_CHUNK_SIZE)) {
     const boardTypesByUser = await fetchChunkBoardTypes(supabase, chunk);
     for (const userId of chunk) {
       boardClassesByUser.set(userId, orderBoardClasses(toBoardClasses(boardTypesByUser?.get(userId) ?? [])));

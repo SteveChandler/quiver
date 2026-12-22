@@ -79,7 +79,7 @@ Pick a flag-flip timestamp and compare equal windows before and after (at least 
 - Rule: a tap lift with no movement in web-referrer first-time downloads stays `shipped_unvalidated`. Safari taps on Apple's own banner are invisible to us, so the bar can look like a lift by absorbing them. Do not claim a return or retention effect: iOS installs cannot be tied back to a web visitor.
 - Guardrails: signup bar views/clicks on the same pages (the bar displaces it for iPhone visitors), `install_bar_dismiss` rate, route p75 CLS/INP/LCP, JS errors.
 
-- `HeroSection`, `ForecastSection`, and `CTASection` are landing components, but they share the same App Store constants and iOS CTA analytics helper.
+- `HeroSection` and `ForecastSection` are landing components, but they share the same App Store constants and iOS CTA analytics helper.
 
 ## Asset Guidance
 

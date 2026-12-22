@@ -81,6 +81,18 @@ describe("beach-query-service", () => {
   });
 
   describe("getBeachesFromDb", () => {
+    it("shortens an HTML gateway response before logging the query error", async () => {
+      const logError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const status = "522: Connection timed out";
+      mockOrder.mockResolvedValue({
+        data: null,
+        error: { message: `<!DOCTYPE html><title>supabase.co | ${status}</title><body>Ray ID: 123</body>` },
+      });
+
+      await expect(getBeachesFromDb()).resolves.toEqual({ success: false, error: status });
+      expect(logError.mock.calls.map(([, error]) => error.message)).toEqual([status, status]);
+    });
+
     it("filters beaches without finite lat/lon coordinates", async () => {
       const validBeach = beach({ id: "valid" });
 

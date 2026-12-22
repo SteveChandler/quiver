@@ -92,6 +92,21 @@ const OLD_COMPOUND_SLUG_REDIRECTS: Record<string, string> = {
   "la-selva-luquillo-pr": "/pr/luquillo/la-selva",
 };
 
+/**
+ * Exact legacy beach paths that real users reached as 404s (logged Not Found
+ * page views, Nov 20 – Dec 17 2026). Keyed by full lowercase pathname so only
+ * these paths redirect — no slug guessing, and other cities or slugs still 404.
+ * Each target is a live canonical beach URL that is in the sitemap.
+ */
+const LEGACY_BEACH_PATH_ALIASES: Record<string, string> = {
+  "/ca/venice/venice-breakwater-venice-ca": "/ca/venice/venice-breakwater-los-angeles-ca",
+  "/ca/manhattan-beach/el-porto-manhattan-beach-ca": "/ca/manhattan-beach/el-porto-manhattan",
+  "/ca/manhattan-beach/el-porto": "/ca/manhattan-beach/el-porto-manhattan",
+  "/beach/el-porto": "/ca/manhattan-beach/el-porto-manhattan",
+  "/ca/hermosa-beach/hermosa-beach-pier": "/ca/hermosa-beach/hermosa-beach-pier-hermosa-beach-ca",
+  "/ca/manhattan-beach/manhattan-beach-pier": "/ca/manhattan-beach/manhattan-beach-pier-manhattan-beach-ca",
+};
+
 // Valid intent slugs for legacy URL redirect handling
 // Defined first as the single source of truth for intent paths
 const INTENT_SLUGS = new Set([
@@ -427,6 +442,12 @@ export function handleSeoRedirect(
   pathname: string
 ): SeoRedirectResult {
   try {
+    const legacyAliasTarget = LEGACY_BEACH_PATH_ALIASES[pathname.toLowerCase()];
+    if (legacyAliasTarget) {
+      seoLog.info("Legacy beach path alias", { from: pathname, to: legacyAliasTarget });
+      return { redirect: true, url: legacyAliasTarget };
+    }
+
     const patternType = classifyUrlPattern(pathname);
 
     switch (patternType) {

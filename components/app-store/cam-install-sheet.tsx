@@ -21,6 +21,10 @@ import {
 } from "@/lib/analytics/cam-install-sheet-tracking";
 import { trackIosAppCtaClick } from "@/lib/analytics/ios-app-cta-tracking";
 import { CAM_INSTALL_SHEET_PLACEMENT } from "@/lib/app-store/cam-install-sheet";
+import {
+  buildBeachAppLandingPath,
+  createBeachAppLandingLink,
+} from "@/lib/app-store/beach-app-handoff";
 import type { SpotAskCopy } from "@/lib/app-store/spot-ask-copy";
 import {
   buildAppHandoffUrl,
@@ -38,6 +42,8 @@ interface CamInstallSheetProps {
   target: string;
   pathname: string;
   onClose: (method: CamInstallSheetCloseMethod) => void;
+  /** iPhone button only: hand off to this beach. The desktop QR stays generic. */
+  beachRef?: string | null;
 }
 
 const QR_ID = `${CAM_INSTALL_SHEET_SURFACE}_${CAM_INSTALL_SHEET_PLACEMENT}_qr`;
@@ -62,6 +68,7 @@ export function CamInstallSheet({
   target,
   pathname,
   onClose,
+  beachRef = null,
 }: CamInstallSheetProps): ReactElement {
   const reducedMotion = useReducedMotion();
   const rootRef = useRef<HTMLElement>(null);
@@ -138,25 +145,46 @@ export function CamInstallSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrHandoffId]);
 
+  const beachHandoff = useMemo(
+    () =>
+      platform === "iphone" && beachRef
+        ? { ref: beachRef, entrySurface: "beach_detail" as const }
+        : null,
+    [beachRef, platform],
+  );
   const href = useMemo(
     () =>
+      (beachHandoff
+        ? buildBeachAppLandingPath(beachHandoff.ref, {
+            source,
+            surface: beachHandoff.entrySurface,
+            placement: CAM_INSTALL_SHEET_PLACEMENT,
+          })
+        : null) ??
       buildAppHandoffUrl({
         source,
         surface: CAM_INSTALL_SHEET_SURFACE,
         placement: CAM_INSTALL_SHEET_PLACEMENT,
         target,
       }),
-    [source, target],
+    [beachHandoff, source, target],
   );
 
   const handleClick = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
-      const handoff = createClientAppHandoffLink({
-        source,
-        surface: CAM_INSTALL_SHEET_SURFACE,
-        placement: CAM_INSTALL_SHEET_PLACEMENT,
-        target,
-      });
+      const handoff =
+        (beachHandoff
+          ? createBeachAppLandingLink(beachHandoff, {
+              source,
+              placement: CAM_INSTALL_SHEET_PLACEMENT,
+            })
+          : null) ??
+        createClientAppHandoffLink({
+          source,
+          surface: CAM_INSTALL_SHEET_SURFACE,
+          placement: CAM_INSTALL_SHEET_PLACEMENT,
+          target,
+        });
       event.currentTarget.href = handoff.url;
       trackIosAppCtaClick({
         source,
@@ -171,7 +199,7 @@ export function CamInstallSheet({
       });
       onClose("cta");
     },
-    [copy.cta, copy.variant, onClose, pathname, source, target],
+    [beachHandoff, copy.cta, copy.variant, onClose, pathname, source, target],
   );
 
   const motion = reducedMotion

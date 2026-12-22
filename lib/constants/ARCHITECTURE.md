@@ -15,7 +15,6 @@ lib/constants/
 ├── coverage-areas.ts           # Geographic coverage area definitions
 ├── features.ts                 # Feature flags and configurations
 ├── intel.ts                    # Community intel post configurations
-├── map-presets.ts              # Map display presets and configurations
 ├── seo.ts                      # SEO metadata and configurations
 ├── session-form-constants.ts   # Session form configurations
 └── ui.ts                       # UI-related constants and themes
@@ -271,51 +270,6 @@ export const getConfidenceLevel = (confirmations: number) => {
   if (confirmations >= 1) return "medium";
   return "low";
 };
-```
-
-### **map-presets.ts** (Map Display Configuration)
-
-- **Purpose**: Standardized map display configurations
-- **Features**:
-  - Responsive map sizing presets
-  - Use case-specific configurations
-  - Consistent map appearances
-  - Performance-optimized settings
-
-**Map Preset System:**
-
-```typescript
-export const MAP_IMAGE_PRESETS = {
-  BEACH_CARD_SMALL: {
-    width: 300,
-    height: 200,
-    zoom: 13,
-  },
-  BEACH_CARD_LIST: {
-    width: 400,
-    height: 250,
-    zoom: 14,
-  },
-  BEACH_DETAIL_HERO: {
-    width: 800,
-    height: 400,
-    zoom: 15,
-  },
-  SESSION_CARD: {
-    width: 350,
-    height: 200,
-    zoom: 14,
-  },
-} as const;
-
-export function getMapImageOptions(
-  presetOrOptions: MapImagePreset | MapImageOptions
-): MapImageOptions {
-  if (typeof presetOrOptions === "string") {
-    return MAP_IMAGE_PRESETS[presetOrOptions];
-  }
-  return presetOrOptions;
-}
 ```
 
 ### **session-form-constants.ts** (Form Configuration)

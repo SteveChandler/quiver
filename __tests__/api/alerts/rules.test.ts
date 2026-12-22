@@ -722,7 +722,7 @@ describe("POST /api/alerts/rules — watched_call idempotency", () => {
     dedupeKey: "watched-call.v1:beach-home:recommendation-1",
   };
 
-  it("returns the existing enabled watch instead of inserting a duplicate", async () => {
+  it("saves a plain spot alert even when the beach has an enabled legacy watch: that rule never pushes", async () => {
     mockExistingRules = [
       userRule({
         id: "rule-existing",
@@ -745,17 +745,15 @@ describe("POST /api/alerts/rules — watched_call idempotency", () => {
     }));
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.data).toMatchObject({
-      id: "rule-existing",
-      already_exists: true,
-    });
-    expect(insertSpy).not.toHaveBeenCalled();
-    expect(afterCallbacks).toHaveLength(0);
-    expect(mockCapturePostHogEvent).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(body.data).not.toHaveProperty("already_exists");
+    expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({
+      preset_type: null,
+      conditions: { local_time_start: "05:00", local_time_end: "11:00" },
+    }));
   });
 
-  it("creates the first watched call with its bounded identity intact", async () => {
+  it("saves the first watched call from an installed build as a plain spot alert", async () => {
     const response = await POST(makeReq({
       beach_id: "beach-home",
       name: "Watch Swamis",
@@ -771,9 +769,122 @@ describe("POST /api/alerts/rules — watched_call idempotency", () => {
 
     expect(response.status).toBe(201);
     expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({
-      preset_type: "watched_call",
-      conditions: expect.objectContaining({ watched_call: watchedCall }),
+      preset_type: null,
+      conditions: { local_time_start: "05:00", local_time_end: "11:00" },
     }));
+  });
+
+  it("lets a free user save the watched call on the home beach, with no paywall", async () => {
+    mockUserEntitlementTier = "free";
+    const { canCreateRule } = jest.requireMock("@/lib/alerts/entitlements") as { canCreateRule: jest.Mock };
+    const realCanCreateRule = jest.requireActual("@/lib/alerts/entitlements").canCreateRule;
+    canCreateRule.mockImplementationOnce(realCanCreateRule);
+
+    const response = await POST(makeReq({
+      beach_id: "beach-home",
+      name: "Watch Swamis",
+      preset_type: "watched_call",
+      conditions: { local_time_start: "05:00", local_time_end: "11:00", watched_call: watchedCall },
+      notify_push: true,
+      notify_email: false,
+    }));
+
+    expect(response.status).toBe(201);
+    expect(canCreateRule).toHaveBeenLastCalledWith(expect.objectContaining({ tier: "free", presetType: null }));
+    expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({ preset_type: null }));
+  });
+
+  it("keeps the free plain-rule limit: a free user's watched call away from home is refused", async () => {
+    mockUserEntitlementTier = "free";
+    const { canCreateRule } = jest.requireMock("@/lib/alerts/entitlements") as { canCreateRule: jest.Mock };
+    const realCanCreateRule = jest.requireActual("@/lib/alerts/entitlements").canCreateRule;
+    canCreateRule.mockImplementationOnce(realCanCreateRule);
+
+    const response = await POST(makeReq({
+      beach_id: "beach-other",
+      name: "Watch Trestles",
+      preset_type: "watched_call",
+      conditions: { local_time_start: "05:00", local_time_end: "11:00", watched_call: { ...watchedCall, beachId: "beach-other" } },
+      notify_push: true,
+      notify_email: false,
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(body)).toContain("Free tier: alerts only on home beach.");
+    expect(insertSpy).not.toHaveBeenCalled();
+  });
+
+  it("returns the spot's plain alert on a repeat Watch tap instead of a second row", async () => {
+    mockExistingRules = [
+      userRule({
+        id: "rule-plain",
+        preset_type: null,
+        conditions: { local_time_start: "05:00", local_time_end: "11:00" },
+      }),
+    ];
+
+    const response = await POST(makeReq({
+      beach_id: "beach-home",
+      name: "Watch Swamis",
+      preset_type: "watched_call",
+      conditions: { local_time_start: "05:00", local_time_end: "11:00", watched_call: watchedCall },
+      notify_push: true,
+      notify_email: false,
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "rule-plain", already_exists: true });
+    expect(insertSpy).not.toHaveBeenCalled();
+  });
+
+  it("saves the watched call when the spot's only alert is disabled or on another beach", async () => {
+    mockExistingRules = [
+      userRule({ id: "rule-off", preset_type: null, enabled: false }),
+      userRule({ id: "rule-away", preset_type: null, beach_id: "beach-other" }),
+    ];
+
+    const response = await POST(makeReq({
+      beach_id: "beach-home",
+      name: "Watch Swamis",
+      preset_type: "watched_call",
+      conditions: { local_time_start: "05:00", local_time_end: "11:00", watched_call: watchedCall },
+      notify_push: true,
+      notify_email: false,
+    }));
+
+    expect(response.status).toBe(201);
+    expect(insertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("still lets a hand-built plain alert join a spot that already has one", async () => {
+    mockExistingRules = [userRule({ id: "rule-plain", preset_type: null })];
+
+    const response = await POST(makeReq({
+      beach_id: "beach-home",
+      name: "Big days",
+      conditions: { swell_height_min: 5 },
+      notify_push: true,
+      notify_email: false,
+    }));
+
+    expect(response.status).toBe(201);
+    expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({ preset_type: null }));
+  });
+
+  it("rejects a watched call with no condition besides its identity", async () => {
+    const response = await POST(makeReq({
+      beach_id: "beach-home",
+      name: "Watch Swamis",
+      preset_type: "watched_call",
+      conditions: { watched_call: watchedCall },
+      notify_push: true,
+      notify_email: false,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(insertSpy).not.toHaveBeenCalled();
   });
 
   it("rejects watched-call identities with out-of-range scores", async () => {

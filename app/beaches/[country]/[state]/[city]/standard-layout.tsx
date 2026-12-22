@@ -95,7 +95,9 @@ export function StandardLayout({
 
   const isUsa = params.country === "usa";
   const countryName = getCountryDisplayNameFromSlug(params.country);
-  const countryUrl = hasCountryHubPages(params.country) ? `/beaches/${params.country}` : "/beaches";
+  // Canada has no country or region pages, so its hubs must not link to them.
+  const hasHubPages = hasCountryHubPages(params.country);
+  const countryUrl = hasHubPages ? `/beaches/${params.country}` : "/beaches";
   const stateName = isUsa
     ? getUsStateDisplayNameFromSlug(params.state)
     : getInternationalRegionDisplayName(params.state);
@@ -112,7 +114,9 @@ export function StandardLayout({
       <BreadcrumbStructuredData items={[
         { name: "Quiver", url: `${SITE_ORIGIN}/` },
         { name: countryName, url: `${SITE_ORIGIN}${countryUrl}` },
-        { name: stateName, url: `${SITE_ORIGIN}${stateUrl}` },
+        ...(hasHubPages
+          ? [{ name: stateName, url: `${SITE_ORIGIN}${stateUrl}` }]
+          : []),
         { name: displayCityName, url: `${SITE_ORIGIN}${buildCanonicalCityPath(params)}` },
       ]} />
       {/* WebPage JSON-LD with dateModified signals content freshness to Google */}
@@ -142,12 +146,16 @@ export function StandardLayout({
             {countryName}
           </Link>
           <span aria-hidden="true" className="text-gray-400 mx-2">›</span>
-          <Link
-            href={stateUrl}
-            className="text-ocean-blue hover:underline"
-          >
-            {stateName}
-          </Link>
+          {hasHubPages ? (
+            <Link
+              href={stateUrl}
+              className="text-ocean-blue hover:underline"
+            >
+              {stateName}
+            </Link>
+          ) : (
+            <span className="text-gray-900">{stateName}</span>
+          )}
           <span aria-hidden="true" className="text-gray-400 mx-2">›</span>
           <span className="text-gray-900 font-medium">
             {displayCityName}

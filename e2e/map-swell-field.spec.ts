@@ -732,3 +732,184 @@ for (const viewport of [
     });
   });
 }
+
+type MapProbe = {
+  getZoom: () => number;
+  isMoving: () => boolean;
+  project: (lngLat: [number, number]) => { x: number; y: number };
+  getContainer: () => HTMLElement;
+  on: (event: string, cb: () => void) => void;
+};
+type ProbeWindow = {
+  __quiverMapInstance?: MapProbe;
+  __diveProbe?: { map: MapProbe; starts: number };
+};
+
+// Mirrors SWELL_FIELD_FULL_ZOOM in components/map/swell-field/particle-style.ts.
+const SWELL_FIELD_FULL_ZOOM = 8.5;
+const DIVE_REGIONS = [
+  { id: "hawaii", name: "Hawaii", lat: 21.3, lon: -157.9, zoom: 6.5 },
+  { id: "oregon", name: "Oregon", lat: 44.2, lon: -124.1, zoom: 5.5 },
+  { id: "san-diego", name: "San Diego", lat: 32.77, lon: -117.25, zoom: 8.5 },
+] as const;
+const DIVE_BEACHES = {
+  hawaii: [
+    { id: "sandy-beach", name: "Sandy Beach", lat: 21.2854, lon: -157.6721, city: "Honolulu", state: "HI", timezone: "Pacific/Honolulu" },
+    { id: "ala-moana", name: "Ala Moana", lat: 21.2906, lon: -157.8508, city: "Honolulu", state: "HI", timezone: "Pacific/Honolulu" },
+  ],
+  oregon: [
+    { id: "newport", name: "Newport", lat: 44.232, lon: -124.104, city: "Newport", state: "OR", timezone: "America/Los_Angeles" },
+  ],
+  "san-diego": [
+    { id: "mission-beach", name: "Mission Beach", lat: 32.7702, lon: -117.2525, city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+  ],
+};
+
+async function routeDiveFixtures(page: Page, regionId: keyof typeof DIVE_BEACHES): Promise<void> {
+  await page.route("**/api/map/region-verdicts*", async (route: Route) => {
+    const set = new URL(route.request().url()).searchParams.get("set");
+    if (set) {
+      const beaches = set === regionId
+        ? DIVE_BEACHES[regionId].map((beach) => ({ ...beach, slug: beach.id, country: "USA" }))
+        : [];
+      await route.fulfill({ json: { data: { set, beaches } } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: {
+          regions: DIVE_REGIONS.filter(({ id }) => id === regionId).map((region) => ({
+            id: region.id,
+            name: region.name,
+            center: { lat: region.lat, lon: region.lon },
+            zoom: region.zoom,
+            best: "Worth it",
+          })),
+        },
+      },
+    });
+  });
+}
+
+async function startDiveProbe(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as ProbeWindow;
+    const map = w.__quiverMapInstance;
+    if (!map) throw new Error("map instance missing");
+    const probe = { map, starts: 0 };
+    map.on("movestart", () => {
+      probe.starts += 1;
+    });
+    w.__diveProbe = probe;
+  });
+}
+
+async function cameraState(
+  page: Page,
+  target: { lat: number; lon: number },
+): Promise<{ sameMap: boolean; moving: boolean; zoom: number; starts: number; onScreen: boolean }> {
+  return page.evaluate((point) => {
+    const w = window as unknown as ProbeWindow;
+    const map = w.__quiverMapInstance;
+    const probe = w.__diveProbe;
+    if (!map || !probe) throw new Error("map probe missing");
+    const { x, y } = map.project([point.lon, point.lat]);
+    const box = map.getContainer().getBoundingClientRect();
+    return {
+      sameMap: probe.map === map,
+      moving: map.isMoving(),
+      zoom: map.getZoom(),
+      starts: probe.starts,
+      onScreen: x > 0 && y > 0 && x < box.width && y < box.height,
+    };
+  }, target);
+}
+
+async function regionDot(page: Page, regionId: keyof typeof DIVE_BEACHES): Promise<ReturnType<Page["locator"]>> {
+  await routeDiveFixtures(page, regionId);
+  await page.goto("/map", { waitUntil: "domcontentloaded" });
+  const dot = page.locator(`[data-testid="region-marker"][data-region-id="${regionId}"] button`);
+  await expect(dot).toBeVisible({ timeout: 30000 });
+  return dot;
+}
+
+for (const viewport of [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "mobile", width: 390, height: 844 },
+]) {
+  test.describe(`globe dives — ${viewport.name}`, () => {
+    let errorCapture: ErrorCapture;
+
+    // eslint-disable-next-line playwright/no-skipped-test -- the legacy /map build has no globe to test
+    test.skip(process.env.NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED !== "true", "Requires the globe-enabled web build");
+
+    test.beforeEach(async ({ page }) => {
+      errorCapture = setupErrorDetection(page);
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await routeMapBeachCatalog(page);
+      await routeExpandableTimeline(page);
+      // Public map startup should not need a real Supabase in this fixture.
+      await page.route("**/rest/v1/custom_spots?*", (route) => route.fulfill({ json: [], headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+      }}));
+    });
+
+    test.afterEach(async ({ page }) => {
+      await assertNoErrors(page, errorCapture);
+    });
+
+    for (const region of DIVE_REGIONS) {
+      test(`one tap on the ${region.name} dot lands at swell-field zoom with moving particles`, async ({ page }) => {
+        const dot = await regionDot(page, region.id);
+        await waitForMapIdle(page);
+        await startDiveProbe(page);
+        await dot.click();
+
+        await expect
+          .poll(async () => {
+            const state = await cameraState(page, region);
+            return state.moving ? -1 : state.zoom;
+          }, { timeout: 20000 })
+          .toBeGreaterThanOrEqual(SWELL_FIELD_FULL_ZOOM);
+
+        const state = await cameraState(page, region);
+        expect(state.sameMap).toBe(true);
+        expect(state.starts).toBe(1);
+        expect(state.onScreen).toBe(true);
+        expect(new URL(page.url()).pathname).toBe("/map");
+
+        // Paint, not a toggle: the layer is mounted and two settled frames differ.
+        expect(await layerExists(page)).toBe(true);
+        await waitForAnimatedCanvas(page);
+      });
+    }
+
+    test("a second beach tap during a dive cancels the first beach's landing", async ({ page }) => {
+      const dot = await regionDot(page, "hawaii");
+      await dot.click();
+      const first = page.locator('[data-testid="beach-marker"][data-beach-id="sandy-beach"] button');
+      const second = page.locator('[data-testid="beach-marker"][data-beach-id="ala-moana"] button');
+      await expect(first).toBeAttached({ timeout: 30000 });
+      await expect(second).toBeAttached();
+      await waitForMapIdle(page);
+
+      // Both taps land before the first dive ends; only the later beach may open.
+      await first.dispatchEvent("click");
+      await second.dispatchEvent("click");
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as ProbeWindow).__quiverMapInstance?.isMoving() ?? true), {
+          timeout: 20000,
+        })
+        .toBe(false);
+      await expect(page.locator('[data-callout-name="true"]')).toHaveText(/Ala Moana/);
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- a stale landing or delayed redirect would fire after the camera settles
+      await page.waitForTimeout(1000);
+      await expect(page.locator('[data-callout-name="true"]')).toHaveText(/Ala Moana/);
+      expect(new URL(page.url()).pathname).toBe("/map");
+      await expect(page.getByRole("link", { name: /Full forecast/ })).toHaveAttribute("href", /ala-moana/);
+    });
+  });
+}

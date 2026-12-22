@@ -67,6 +67,9 @@ import { WaterTempOverviewSection } from "@/components/intent/water-temp-overvie
 import { WaterTempPageContent } from "@/components/intent/water-temp-page-content";
 import { WaterTempDatasetSchema } from "@/components/seo/water-temp-dataset-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
+import { BeachEditorialSection } from "@/components/intent/beach-editorial-section";
+import { ItemListSchema } from "@/components/seo/item-list-schema";
+import { ZeroState } from "@/components/ui/zero-state";
 
 type OverviewElement = ReactElement<ComponentProps<typeof WaterTempOverviewSection>>;
 
@@ -77,6 +80,16 @@ function findOverview(node: ReactNode): OverviewElement | undefined {
   if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
   if (node.type === WaterTempOverviewSection) return node as OverviewElement;
   return findOverview(node.props.children);
+}
+
+/** The page's empty state is a local component, so call it to reach the ZeroState it renders. */
+function renderIntentEmptyState(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(renderIntentEmptyState);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+  if (typeof node.type === "function" && node.type.name === "IntentEmptyState") {
+    return (node.type as (props: unknown) => ReactNode)(node.props);
+  }
+  return renderIntentEmptyState(node.props.children);
 }
 
 const playaParams = { intent: "water-temp", city: "playa-del-rey" };
@@ -298,6 +311,104 @@ describe("city intent indexability", () => {
 
     expect(String(metadata.title)).toContain("Beginner Surf in Corolla: Corolla Beach Access 4");
     expect(String(metadata.description)).toMatch(/^1 beginner-friendly surf spot in Corolla/);
+  });
+
+  describe("/longboard/{city} counts the beaches the page lists", () => {
+    const santaCruz = {
+      cityName: "Santa Cruz",
+      state: "CA",
+      stateName: "California",
+      totalBeaches: 7,
+      beginnerCount: 0,
+      intermediateCount: 6,
+      advancedCount: 1,
+      beaches: [
+        { name: "38th Avenue", slug: "38th-avenue", skillLevel: "lower-intermediate" },
+        { name: "Cowell Beach", slug: "cowell-beach", skillLevel: null },
+        { name: "Steamer Lane", slug: "steamer-lane", skillLevel: "advanced" },
+      ],
+      centerLat: 36.96,
+      centerLon: -122.02,
+    };
+    const listed = (...names: string[]) => ({
+      success: true,
+      data: names.map((name) => ({ id: name, name, slug: name.toLowerCase().replace(/ /g, "-"), city: "Santa Cruz", state: "CA", country: "USA", lat: 36.96, lon: -122.02, skill_level: "longboard" })),
+    });
+    const params = () => Promise.resolve({ intent: "longboard", city: "santa-cruz" });
+
+    beforeEach(() => {
+      (findCityBySlug as jest.Mock).mockResolvedValue({ success: true, data: santaCruz });
+    });
+
+    function findProps<P>(node: ReactNode, type: unknown): P | undefined {
+      if (Array.isArray(node)) {
+        return node.map((child) => findProps<P>(child, type)).find((props) => props !== undefined);
+      }
+      if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
+      if (node.type === type) return node.props as P;
+      return findProps<P>(node.props.children, type);
+    }
+
+    it("promises no spot count when the list is empty", async () => {
+      (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue(listed());
+
+      const metadata = await generateMetadata({ params: params() });
+      const emptyState = findProps<{ title: string }>(
+        renderIntentEmptyState(await IntentPage({ params: params() })),
+        ZeroState,
+      );
+
+      expect(emptyState?.title).toMatch(/^No longboard.* spots found in Santa Cruz$/);
+      expect(metadata.title).toBe("Longboard Surf in Santa Cruz");
+      expect(metadata.openGraph?.title).toBe(metadata.title);
+      expect(String(metadata.description)).toMatch(/^No longboard-friendly spots listed in Santa Cruz, California yet\./);
+      expect(String(metadata.description)).not.toContain("Steamer Lane");
+      expect(metadata.robots).toMatchObject({ index: false, follow: true });
+    });
+
+    it("counts and names only the listed beaches, in the head and the body", async () => {
+      (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue(listed("Cowell Beach", "Capitola Jetty"));
+
+      const metadata = await generateMetadata({ params: params() });
+      const page = await IntentPage({ params: params() });
+      const schema = findProps<ComponentProps<typeof WebPageSchema>>(page, WebPageSchema);
+      const items = findProps<ComponentProps<typeof ItemListSchema>>(page, ItemListSchema)?.items;
+
+      expect(items).toHaveLength(2);
+      expect(String(metadata.title)).toMatch(/^2 Longboard Waves in Santa Cruz/);
+      expect(String(metadata.description)).toMatch(/^2 longboard-friendly spots in Santa Cruz, California .* at Cowell Beach, Capitola Jetty\./);
+      expect(schema?.name).toBe(metadata.title);
+      expect(schema?.description).toBe(metadata.description);
+    });
+
+    it("limits the longboard-friendly breaks section to the listed beaches", async () => {
+      (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue(listed("Cowell Beach"));
+      (getCityBeachEditorialData as jest.Mock).mockResolvedValue([
+        { id: "Cowell Beach", name: "Cowell Beach", slug: "cowell-beach" },
+        { id: "Steamer Lane", name: "Steamer Lane", slug: "steamer-lane" },
+      ]);
+
+      const page = await IntentPage({ params: params() });
+      const section = findProps<ComponentProps<typeof BeachEditorialSection>>(page, BeachEditorialSection);
+
+      expect(section?.beaches.map((beach) => beach.name)).toEqual(["Cowell Beach"]);
+    });
+
+    it("names the beach when only one is listed", async () => {
+      (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue(listed("Cowell Beach"));
+
+      const metadata = await generateMetadata({ params: params() });
+
+      expect(metadata.title).toBe("Longboard Surf in Santa Cruz: Cowell Beach");
+      expect(String(metadata.description)).toMatch(/^1 longboard-friendly spot in Santa Cruz/);
+    });
+
+    it("fails the head like the body when the beach lookup fails", async () => {
+      (getBeachesByIntentAndCity as jest.Mock).mockResolvedValue({ success: false, error: "timeout" });
+
+      await expect(generateMetadata({ params: params() })).rejects.toThrow("Beach lookup failed");
+      await expect(IntentPage({ params: params() })).rejects.toThrow("Beach lookup failed");
+    });
   });
 
   it("keeps /beginner/{city} noindexed without an approved editorial row", async () => {

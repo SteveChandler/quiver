@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  COUNTY_GENERAL_ADVISORY_MIN_SITES,
+  COUNTY_MAX_FUTURE_SKEW_MS,
+  COUNTY_MAX_STALENESS_MS,
+} from "@/lib/services/county-beach-advisories/types";
 import { COUNTY_RAIN_CLUSTER, RAIN_RUNOFF_THRESHOLD_IN } from "./rainfall-runoff";
 
 export const RAIN_ADVISORY_EVENTS_TABLE = "rain_advisory_events";
@@ -70,9 +75,37 @@ export type RainAdvisoryTransition =
   | { kind: "extend"; id: string; last_rain_at: string; expires_at: string }
   | { kind: "end"; id: string; ended_at: string; end_reason: RainAdvisoryEndReason };
 
+/** The fields of the latest completed County run that decide whether it still lists the general advisory. */
+export interface CountyRunSnapshot { fetched_at: string; advisory_count: number }
+
+/**
+ * What the County says about its general advisory at the 72 hour end:
+ * keeps (a current run lists it), lifted (a current run does not), or
+ * unknown (no completed run, a stale or future-skewed one, or a failed read).
+ */
+export type CountyGeneralSignal = "keeps" | "lifted" | "unknown";
+
+/** An unknown County signal holds a County event this long past its 72 hour end, so a dead feed cannot keep it forever. */
+export const COUNTY_UNKNOWN_HOLD_MS = 24 * 60 * 60 * 1000;
+
+/** Uses the same 2 hour and 5 minute future-skew limits the screens apply. */
+export function countyGeneralSignal(run: CountyRunSnapshot | null, now: Date): CountyGeneralSignal {
+  if (!run) return "unknown";
+  const age = now.getTime() - Date.parse(run.fetched_at);
+  if (!Number.isFinite(age) || age >= COUNTY_MAX_STALENESS_MS || age < -COUNTY_MAX_FUTURE_SKEW_MS) return "unknown";
+  return run.advisory_count >= COUNTY_GENERAL_ADVISORY_MIN_SITES ? "keeps" : "lifted";
+}
+
+function countyHoldsEvent(county: CountyGeneralSignal, windowEnd: string, expiresAt: string): boolean {
+  if (county === "keeps") return true;
+  return county === "unknown" && Date.parse(windowEnd) < Date.parse(expiresAt) + COUNTY_UNKNOWN_HOLD_MS;
+}
+
+/** `county` matters only for a County event at its 72 hour end; a caller that did not read the County gets the timer. */
 export function metarTransitions(
   signal: MetarRainSignal,
   active: RainAdvisoryEvent | null,
+  county: CountyGeneralSignal = "lifted",
 ): RainAdvisoryTransition[] {
   if (active) {
     if (signal.lastRainAt && (!active.last_rain_at || Date.parse(signal.lastRainAt) > Date.parse(active.last_rain_at))) {
@@ -80,7 +113,11 @@ export function metarTransitions(
         expires_at: rainAdvisoryExpiresAt(active.source, active.started_at, signal.lastRainAt) }];
     }
     if (signal.dryConfirmed && Date.parse(signal.windowEnd) >= Date.parse(active.expires_at)) {
-      return [{ kind: "end", id: active.id, ended_at: signal.windowEnd, end_reason: "dry_72h" }];
+      const isCounty = active.source === "county_general";
+      if (isCounty && countyHoldsEvent(county, signal.windowEnd, active.expires_at)) return [];
+      // A County event that a current run no longer lists ends as the County's all-clear.
+      const endReason: RainAdvisoryEndReason = isCounty && county === "lifted" ? "county_lifted" : "dry_72h";
+      return [{ kind: "end", id: active.id, ended_at: signal.windowEnd, end_reason: endReason }];
     }
     return [];
   }

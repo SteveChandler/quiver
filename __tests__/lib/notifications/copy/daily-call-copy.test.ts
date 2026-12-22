@@ -8,7 +8,9 @@ import {
   formatWindowLabel,
   limitSentence,
   notificationBeachName,
+  openingSentence,
   swellPhrase,
+  windClause,
   windPhrase,
 } from "@/lib/notifications/copy/daily-call-copy";
 import { refineWindow, type WindowDriver } from "@/lib/alerts/window-refiner";
@@ -161,6 +163,33 @@ describe("daily body slots are never empty", () => {
       expect(windPhrase(forecast as never).trim().length).toBeGreaterThan(0);
     },
   );
+
+  it.each([[{}], [{ wind_speed: null }], [{ wind_speed: "" }], [{ wind_speed: "calm" }]])(
+    "windClause leaves an unknown wind out of the body for %j",
+    (forecast) => {
+      expect(windClause(forecast as never)).toBe("");
+    },
+  );
+
+  it("windClause carries its own connective for a known wind", () => {
+    expect(windClause({ wind_speed: "0" } as never)).toBe(" with light wind");
+    expect(windClause({ wind_speed: "12", wind_direction: "NW" } as never)).toBe(" with 12 mph NW wind");
+  });
+
+  it("openingSentence joins only the known parts into the first sentence", () => {
+    const forecast = { wave_height: "4.1", wave_period: "15", wave_direction: "WSW", wind_speed: "3" };
+    expect(openingSentence(null, forecast)).toBe("4–5 ft at 15s WSW with light wind. ");
+    expect(openingSentence("Bigger than OB Pier today", forecast))
+      .toBe("Bigger than OB Pier today: 4–5 ft at 15s WSW with light wind. ");
+    expect(openingSentence(null, { ...forecast, wind_speed: null })).toBe("4–5 ft at 15s WSW. ");
+  });
+
+  it("openingSentence never starts with punctuation when the swell or wind is unknown", () => {
+    expect(openingSentence(null, { wind_speed: "12", wind_direction: "NW" })).toBe("12 mph NW wind. ");
+    expect(openingSentence(null, { wind_speed: "0" })).toBe("Light wind. ");
+    expect(openingSentence("Bigger than OB Pier today", {})).toBe("Bigger than OB Pier today. ");
+    expect(openingSentence(null, {})).toBe("");
+  });
 
   it("limitSentence fills the limit slot with no drivers", () => {
     expect(limitSentence([], "2026-11-12T19:00:00.000Z", "America/Los_Angeles")).toBe("Good until 11 AM.");

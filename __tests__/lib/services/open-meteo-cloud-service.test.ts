@@ -1,6 +1,5 @@
 import {
   CLOUD_MAX_AGE_MS,
-  CLOUD_REFRESH_S,
   cloudCoverCacheSizeForTests,
   fetchHourlyCloudCover,
   resetCloudCoverCacheForTests,
@@ -169,13 +168,41 @@ describe("fetchHourlyCloudCover caching", () => {
     expect(fetchMock()).toHaveBeenCalledTimes(2);
   });
 
-  it("Data Cache config: passes next.revalidate = 6 h to fetch (Jest has no Data Cache, so only the option is tested)", async () => {
+  it("rotates each beach's Data Cache key every 12 hours across cold instances", async () => {
     global.fetch = jest.fn().mockImplementation(async () => okResponse()) as never;
+    const now = jest.spyOn(Date, "now");
+    for (let hour = 0; hour < 24; hour++) {
+      now.mockReturnValue(start + hour * HOUR_MS);
+      resetCloudCoverCacheForTests();
+      await fetchFor(windansea);
+    }
 
-    await fetchFor(windansea);
+    const options = fetchMock().mock.calls.map(([, init]) => init);
+    const windows = options.map((init) => init.headers["X-Quiver-Cloud-Window"]);
 
-    expect(CLOUD_REFRESH_S).toBe(6 * 60 * 60);
-    expect(fetchMock().mock.calls[0][1]?.next).toEqual({ revalidate: CLOUD_REFRESH_S });
+    expect(windows.slice(12)).toEqual(windows.slice(0, 12).map((window) => String(Number(window) + 1)));
+    expect(options.every((init) => init.cache === "force-cache" && init.next === undefined)).toBe(true);
+    expect(new Set(fetchMock().mock.calls.map(([url]) => url)).size).toBe(1);
+  });
+
+  it("catches a refresh connection failure and logs a cloud warning", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    global.fetch = jest.fn()
+      .mockImplementationOnce(async () => okResponse())
+      .mockRejectedValueOnce(new TypeError("fetch failed")) as never;
+    const now = jest.spyOn(Date, "now").mockReturnValue(start);
+    await expect(fetchFor(windansea)).resolves.toHaveLength(1);
+
+    now.mockReturnValue(start + 12 * HOUR_MS);
+
+    await expect(fetchFor(windansea)).resolves.toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      "[OpenMeteoCloud]",
+      expect.stringContaining("gave no response"),
+      { name: "TypeError" },
+    );
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("asks at each beach's own point, one request per beach", async () => {

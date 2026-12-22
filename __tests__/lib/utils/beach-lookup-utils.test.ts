@@ -18,10 +18,39 @@ describe("getBeachBySlugOrId", () => {
     byId.mockReset();
   });
 
-  it("throws when the slug query fails instead of reporting a missing beach", async () => {
-    bySlug.mockResolvedValue({ success: false, error: "canceling statement due to statement timeout" });
+  it("groups HTML timeouts across slugs and keeps only the title status in the cause", async () => {
+    bySlug.mockResolvedValue({
+      success: false,
+      error: "<!DOCTYPE html><html><head><title>supabase.co | 522: Connection timed out</title></head><body>Cloudflare Ray ID: 123</body></html>",
+    });
 
-    await expect(getBeachBySlugOrId("bandon")).rejects.toThrow("statement timeout");
+    for (const slug of ["bandon", "old-orchard-beach"]) {
+      await expect(getBeachBySlugOrId(slug)).rejects.toMatchObject({
+        message: "Beach lookup failed: supabase 522",
+        cause: { slug, detail: "522: Connection timed out" },
+      });
+    }
+    expect(byId).not.toHaveBeenCalled();
+  });
+
+  it("throws on another query error without including its dynamic detail in the message", async () => {
+    const detail = 'invalid input syntax near "bandon"';
+    bySlug.mockResolvedValue({ success: false, error: detail });
+
+    await expect(getBeachBySlugOrId("bandon")).rejects.toMatchObject({
+      message: "Beach lookup failed: database query failed",
+      cause: { slug: "bandon", detail },
+    });
+    expect(byId).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["<!DOCTYPE html><html><body>Proxy failure</body></html>", "unexpected HTML response"],
+    ["Could not query the database for the schema cache", "PostgREST schema cache unavailable"],
+  ])("groups the upstream failure %s", async (error, reason) => {
+    bySlug.mockResolvedValue({ success: false, error });
+
+    await expect(getBeachBySlugOrId("bandon")).rejects.toThrow(`Beach lookup failed: ${reason}`);
     expect(byId).not.toHaveBeenCalled();
   });
 

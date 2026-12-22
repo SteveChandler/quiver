@@ -8,6 +8,9 @@
  * - Type-safe intent key validation
  */
 
+import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
+import { stripCollisionStateSuffix } from "@/lib/seo/city-slug-utils";
+
 export const INTENT_GROUPS = {
   conditions: 'Conditions',
   style: 'Style',
@@ -91,8 +94,19 @@ export const buildCityIntentUrl = (
   citySlug: string
 ): string => `/${intent}/${citySlug}`;
 
-export const buildCityHubUrl = (stateSlug: string, citySlug: string): string =>
-  `/${stateSlug}/${citySlug}`;
+/**
+ * City hub URL in its final form, so links skip the redirects in proxy.ts.
+ * Accepts the intent slug: "newport-or" (valid only on intent URLs) becomes
+ * /or/newport, and the ambiguous "waimea" gets the island page it redirects to.
+ */
+export const buildCityHubUrl = (stateSlug: string, citySlug: string): string => {
+  const state = stateSlug.toLowerCase();
+  const city =
+    stripCollisionStateSuffix(citySlug, state, COLLISION_CITY_MAP) ?? citySlug;
+  return state === "hi" && city === "waimea"
+    ? "/hi/waimea-kauai"
+    : `/${state}/${city}`;
+};
 
 /**
  * Parse old collision-aware city slugs for redirect handling.
