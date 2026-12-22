@@ -40,6 +40,12 @@ export function useCamPlaybackReport(
       previousTime = null;
       stop();
     };
+    // A live player stalls and re-syncs while the viewer keeps watching. Skip the jump in the
+    // clock without ending the viewing. The tracker ends it if no progress follows in 45 seconds.
+    const onStall = (): void => {
+      previousTime = null;
+      visibleTime = null;
+    };
     const onTimeUpdate = (): void => {
       const current = video.currentTime;
       const playing = !video.paused && !video.seeking && !video.ended;
@@ -63,8 +69,10 @@ export function useCamPlaybackReport(
         }, { threshold: 0.01 })
       : null;
     observer?.observe(video);
-    const breaks = ["pause", "seeking", "waiting", "ended", "error", "emptied"];
+    const breaks = ["pause", "ended", "error", "emptied"];
+    const stalls = ["seeking", "waiting"];
     breaks.forEach((event) => video.addEventListener(event, onBreak));
+    stalls.forEach((event) => video.addEventListener(event, onStall));
     video.addEventListener("timeupdate", onTimeUpdate);
     document.addEventListener("visibilitychange", stop);
     window.addEventListener("pagehide", stop);
@@ -73,6 +81,7 @@ export function useCamPlaybackReport(
       unsubscribe();
       observer?.disconnect();
       breaks.forEach((event) => video.removeEventListener(event, onBreak));
+      stalls.forEach((event) => video.removeEventListener(event, onStall));
       video.removeEventListener("timeupdate", onTimeUpdate);
       document.removeEventListener("visibilitychange", stop);
       window.removeEventListener("pagehide", stop);

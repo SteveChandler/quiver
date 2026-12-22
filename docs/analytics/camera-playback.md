@@ -1,6 +1,6 @@
 # Camera viewers
 
-The web and native players send `cam_playback` to PostHog when tracking is allowed and the visible video clock advances. The first valid interval starts the session. A heartbeat requires more progress after at least 15 seconds. Pausing, leaving the view or changing the source ends the session. A playback gap longer than 45 seconds starts a new session when playback resumes.
+The web and native players send `cam_playback` to PostHog when tracking is allowed and the visible video clock advances. The first valid interval starts the session. A heartbeat requires more progress after at least 15 seconds. Pausing, leaving the view or changing the source ends the session. A brief stall or live re-sync does not end it. The jump in the clock is not counted. A playback gap longer than 45 seconds starts a new session when playback resumes.
 
 Each event includes a random `playback_id`, `beach_id`, `surface` (home or beach_detail), `phase`, increasing `sequence` and cumulative `played_seconds`. The event payload omits the camera URL. SDKs add platform and environment metadata. The install sheet keeps its own clock.
 

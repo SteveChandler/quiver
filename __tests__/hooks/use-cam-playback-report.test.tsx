@@ -128,6 +128,24 @@ describe("visible camera analytics", () => {
     },
   );
 
+  it.each(["waiting", "seeking"])("keeps one viewing through a brief %s and skips the clock jump", (stall) => {
+    const { getByTestId } = render(<Player beachId="beach-1" />);
+    const video = getByTestId("cam") as HTMLVideoElement;
+    visible(true);
+    tick(video, 1);
+    tick(video, 2);
+    video.dispatchEvent(new Event(stall));
+    // The live re-sync moves the clock. That jump is not viewing time.
+    tick(video, 10);
+    jest.advanceTimersByTime(15_001);
+    tick(video, 11);
+    const id = capture.mock.calls[0][1]?.playback_id;
+    expect(capture.mock.calls.map(([, event]) => event)).toEqual([
+      expect.objectContaining({ playback_id: id, phase: "start", sequence: 0, played_seconds: 1 }),
+      expect.objectContaining({ playback_id: id, phase: "heartbeat", sequence: 1, played_seconds: 2 }),
+    ]);
+  });
+
   it("counts clock progress after consent and stops on pause, loss of visibility or unmount", () => {
     const { getByTestId, unmount } = render(<Player beachId="beach-1" />);
     const video = getByTestId("cam") as HTMLVideoElement;
