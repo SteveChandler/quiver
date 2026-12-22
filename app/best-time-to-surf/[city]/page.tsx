@@ -35,7 +35,7 @@ import { FAQSchema } from "@/components/seo/faq-schema";
 import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { IntentGuidesGrid } from "@/components/shared/intent-guides-grid";
 import { AnimatedScoreGauge } from "@/components/forecast/animated-score-gauge";
-import { MonthlySurfChart } from "@/components/best-time-to-surf/monthly-chart";
+import { LazyMonthlySurfChart } from "@/components/best-time-to-surf/monthly-chart-lazy";
 import { MonthlyViewToggle } from "@/components/best-time-to-surf/monthly-view-toggle";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
 import { QuiverSticker } from "@/components/zine/quiver-sticker";
@@ -843,7 +843,7 @@ export default async function BestTimeToSurfPage(props: PageParams) {
                   season activity, water temperature, and crowd levels.
                 </p>
                 <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                  <MonthlySurfChart monthly={data.monthly} />
+                  <LazyMonthlySurfChart monthly={data.monthly} />
                 </div>
               </section>
             </ScrollReveal>
