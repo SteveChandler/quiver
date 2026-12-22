@@ -22,6 +22,7 @@ import {
 } from "@/lib/media/cam-thumbnail";
 import type { BeachSources } from "@/hooks/use-beach-detail-data";
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
+import { ExternalCamOverlay } from "@/components/beach-detail/external-cam-overlay";
 
 const HLSVideoPlayer = dynamic(() => import("./hls-video-player"), {
   ssr: false,
@@ -367,25 +368,7 @@ function ExternalCamClickout({
           className="h-full w-full object-cover opacity-75 saturate-[0.95]"
         />
       ) : null}
-      <div className="absolute inset-0 bg-black/45" aria-hidden />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center">
-        <PlayCircle className="h-12 w-12 text-white drop-shadow" aria-hidden />
-        <Button
-          asChild
-          size="sm"
-          className="bg-[#F78E42] text-[#11100D] shadow-[3px_4px_0_rgba(0,0,0,0.35)] hover:bg-[#F78E42]/90"
-        >
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${camLabel}: open camera on ${provider}`}
-          >
-            Open camera on {provider}
-            <ExternalLink className="ml-1 h-4 w-4" aria-hidden />
-          </a>
-        </Button>
-      </div>
+      <ExternalCamOverlay href={href} provider={provider} camLabel={camLabel} />
     </div>
   );
 }
