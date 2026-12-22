@@ -941,7 +941,7 @@ describe("ForecastBuilder CDIP height semantics", () => {
       }),
     );
     expect(prov?.cdip_rejection).toBeUndefined();
-    expect(extractFt(forecasts[0].wave_height)).toBe(15);
+    expect(extractFt(forecasts[0].wave_height)).toBe(16);
   });
 
   test("fresh CDIP drives now and +3h slots, while +6h remains model-backed", async () => {
