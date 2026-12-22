@@ -135,6 +135,7 @@ interface MockStore {
   alertEmailLogRows: { user_id: string; email_type: string; local_date: string; sent_at: string; opened_at: string | null; clicked_at: string | null }[];
   alertEmailLogError: { message: string } | null;
   attemptInserts: AttemptRow[];
+  attemptInsertThrow: Error | null;
   recentAttemptsError: Error | null;
   deliveryInserts: DeliveryRow[];
   queueUpdates: QueueUpdate[];
@@ -159,6 +160,7 @@ const store: MockStore = {
   alertEmailLogRows: [],
   alertEmailLogError: null,
   attemptInserts: [],
+  attemptInsertThrow: null,
   recentAttemptsError: null,
   deliveryInserts: [],
   queueUpdates: [],
@@ -336,6 +338,7 @@ function mockFrom(table: string) {
       }),
     );
     chain.insert = jest.fn((row: AttemptRow) => {
+      if (store.attemptInsertThrow) return Promise.reject(store.attemptInsertThrow);
       store.attemptInserts.push(row);
       return Promise.resolve({ error: null });
     });
@@ -502,6 +505,7 @@ beforeEach(() => {
   store.alertEmailLogRows = [];
   store.alertEmailLogError = null;
   store.attemptInserts = [];
+  store.attemptInsertThrow = null;
   store.recentAttemptsError = null;
   store.deliveryInserts = [];
   store.queueUpdates = [];
@@ -1301,7 +1305,7 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
       expect(store.attemptInserts).toEqual([
         expect.objectContaining({ queue_id: QUEUE_1, channel: "email", status: "sent" }),
       ]);
-      expectConsoleErrors([/alert_deliveries insert failed/, /Error processing user/]);
+      expectConsoleErrors([/alert_deliveries insert failed/, /email log failed.*email log unavailable/]);
       expectConsoleWarnings([/degraded queue consumption/]);
     });
 
@@ -1317,6 +1321,48 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
         expect.objectContaining({ status: "failed_provider" }),
       ]);
       expectConsoleErrors([/Email send failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+  });
+
+  describe("rule with email and push, a step throws", () => {
+    beforeEach(() => {
+      seedQueueRow();
+      seedProfile();
+    });
+
+    it("still enqueues the push in the same run when the email log throws", async () => {
+      mockLogDelivery.mockRejectedValue(new Error("email log unavailable"));
+
+      const res = await GET(makeRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body).toMatchObject({ emailSent: 1, pushSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(mockEmailsSend).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expectConsoleErrors([/email log failed.*email log unavailable/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it.each([
+      { step: "provider send", emailSent: 0 },
+      { step: "sent attempt write", emailSent: 1 },
+    ])("stops the payload, not the email log catch, when the $step throws", async ({ step, emailSent }) => {
+      const error = new Error(`${step} broke`);
+      if (step === "provider send") mockEmailsSend.mockRejectedValue(error);
+      else store.attemptInsertThrow = error;
+      const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+      const body = await (await GET(makeRequest())).json();
+      const errorLines = consoleErrorSpy.mock.calls.map(([line]) => String(line));
+      consoleErrorSpy.mockRestore();
+
+      expect(errorLines).toEqual([expect.stringContaining("Error processing user")]);
+      expect(body).toMatchObject({ emailSent, pushSent: 0, errors: 1, queueMarked: 0 });
+      expect(mockLogDelivery).not.toHaveBeenCalled();
+      expect(mockEnqueueNotification).not.toHaveBeenCalled();
       expectConsoleWarnings([/degraded queue consumption/]);
     });
   });

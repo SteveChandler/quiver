@@ -361,9 +361,9 @@ async function sendForecastEmail(
       });
     }
 
-    await logEmailDelivery(supabase, {
+    const emailLogEntry = {
       userId: payload.user_id,
-      emailType: "conditions_alert",
+      emailType: "conditions_alert" as const,
       messageInstanceId,
       subject: emailSubject,
       meta: {
@@ -373,7 +373,18 @@ async function sendForecastEmail(
         session_decision_id: emailDecision.decisionId,
       },
       resendMessageId: sendData?.id,
-    });
+    };
+    // A throw here would skip the push branch, and the sent rows above would
+    // hold that push on cooldown in the next run.
+    try {
+      await logEmailDelivery(supabase, emailLogEntry);
+    } catch (emailLogError) {
+      console.error(
+        `${CONTEXT_TAG} Email sent but email log failed for user ${payload.user_id}:`,
+        emailLogError,
+      );
+      result.errors++;
+    }
     console.log(
       `${CONTEXT_TAG} Email sent to user ${payload.user_id} (${emailMatches.length} matches)`,
     );
