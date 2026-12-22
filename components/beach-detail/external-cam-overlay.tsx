@@ -22,7 +22,7 @@ export function ExternalCamOverlay({ href, provider, camLabel }: ExternalCamOver
         <Button
           asChild
           size="sm"
-          className="pointer-events-auto bg-[#F78E42] text-[#11100D] shadow-[3px_4px_0_rgba(0,0,0,0.35)] hover:bg-[#F78E42]/90"
+          className="pointer-events-auto h-auto min-h-10 max-w-full whitespace-normal py-2 bg-[#F78E42] text-[#11100D] shadow-[3px_4px_0_rgba(0,0,0,0.35)] hover:bg-[#F78E42]/90"
         >
           <a
             href={href}

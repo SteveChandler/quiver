@@ -172,6 +172,7 @@ describe("CamsSection", () => {
     ["Jenkinson’s Beach", "https://video.nest.com/live/JKTTcsayyN"],
     ["Kaunaoa Beach", "https://marriott.ozolio.com/mauna-kea-beach-hotel/"],
     ["Virginia Beach Oceanfront", "https://vbbound.com/webcams/courtyard-virginia-beach-boardwalk-webcam/"],
+    ["Ponto", "https://www.lwwd.org/community-info/surf-cam-0"],
   ])("opens the verified %s provider without embedding", (beachName, cameraUrl) => {
     const { container } = render(
       <CamsSection sources={{ camera_url: cameraUrl, embed_allowed: false }} beachName={beachName} />
