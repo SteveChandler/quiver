@@ -12,6 +12,7 @@ describe("buildCamEmbed", () => {
     ["https://www.sigward.com/", "Muir Beach Webcam"],
     ["https://video.nest.com/live/JKTTcsayyN", "Nest"],
     ["https://vbbound.com/webcams/courtyard-virginia-beach-boardwalk-webcam/", "Virginia Beach Bound"],
+    ["https://www.lwwd.org/community-info/surf-cam-0", "Leucadia Wastewater District"],
     ["https://marriott.ozolio.com/mauna-kea-beach-hotel/", "Mauna Kea Beach Hotel"],
   ])("opens verified provider page %s externally", (pageUrl, provider) => {
     expect(buildCamEmbed(pageUrl)).toEqual({ kind: "external", pageUrl, provider });
