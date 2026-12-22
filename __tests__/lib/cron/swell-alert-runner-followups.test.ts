@@ -14,6 +14,7 @@ import {
   type SwellFollowupDeps,
   type SwellOutlookDeps,
 } from "@/lib/cron/swell-alert-runner";
+import { FIRST_SIGHTING_BODY_MAX_CHARS } from "@/lib/alerts/swell-outlook/first-sighting";
 import { findTideAwareWindow } from "@/lib/alerts/surf-window/tide-aware-window";
 import { isTideReasonEligibleBeach } from "@/lib/alerts/surf-window/unverified-tide-bands";
 import type { ForecastVerdict } from "@/lib/alerts/canonical-forecast-verdict";
@@ -529,7 +530,7 @@ describe("tide-aware follow-up revisions", () => {
       reasons: ["high_tide_outside_preference", "better_tide_after_peak"] });
     expect(enqueuedPayload(deps).surf_window).not.toMatchObject({ start: localAt(7) });
     expect(enqueuedPayload(deps).body).toContain("Best window Sun 10 AM–12 PM. Swell peaks at high tide; go as it drops.");
-    expect((enqueuedPayload(deps).body as string).length).toBeLessThanOrEqual(300);
+    expect((enqueuedPayload(deps).body as string).length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
     expect(enqueuedPayload(deps).forecast_at).toBe(localAt(7));
     const push = NOTIFICATION_REGISTRY.swell_watch.buildPushPayload!(
       NOTIFICATION_REGISTRY.swell_watch.validatePayload!(enqueuedPayload(deps)),
@@ -585,11 +586,11 @@ describe("tide-aware follow-up revisions", () => {
     expect(loadSurfWindow).toHaveBeenCalledTimes(1);
   });
 
-  it("retains the payload window when its sentence would exceed 300 characters", async () => {
+  it("retains the payload window when its sentence would exceed the character cap", async () => {
     process.env.SWELL_OUTLOOK_TIDE_WINDOW_ENABLED = "true";
     const deps = dependencies({ loadSurfWindow: jest.fn(async () => window),
       evaluatePinned: jest.fn(async () => pinned({ peakFaceHeightFt: 7 }, {
-        beach: { id: BEACH_ID, name: "Very Long Beach Name ".repeat(20), shortName: null, slug: "long-beach", state: "CA" },
+        beach: { id: BEACH_ID, name: "Very Long Beach Name ".repeat(30), shortName: null, slug: "long-beach", state: "CA" },
       })) });
     await runSwellAlertCron({ now: MORNING, deps });
     expect(enqueuedPayload(deps).surf_window).toMatchObject({ start: localAt(10), end: localAt(12) });
@@ -599,15 +600,15 @@ describe("tide-aware follow-up revisions", () => {
 
   it("drops the tide reason before dropping a window sentence at the body limit", async () => {
     const evaluatePinned = jest.fn(async () => pinned({ peakFaceHeightFt: 7 }, {
-      beach: { id: BEACH_ID, name: "B".repeat(180), shortName: null, slug: "long-beach", state: "CA" },
+      beach: { id: BEACH_ID, name: "B".repeat(380), shortName: null, slug: "long-beach", state: "CA" },
     }));
     process.env.SWELL_OUTLOOK_TIDE_WINDOW_ENABLED = "false";
     const baseline = dependencies({ evaluatePinned });
     await runSwellAlertCron({ now: MORNING, deps: baseline });
     const baseBody = enqueuedPayload(baseline).body as string;
     const withWindow = `${baseBody} Best window Sun 10 AM–12 PM.`;
-    expect(withWindow.length).toBeLessThanOrEqual(300);
-    expect(`${withWindow} Swell peaks at high tide; go as it drops.`.length).toBeGreaterThan(300);
+    expect(withWindow.length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
+    expect(`${withWindow} Swell peaks at high tide; go as it drops.`.length).toBeGreaterThan(FIRST_SIGHTING_BODY_MAX_CHARS);
 
     process.env.SWELL_OUTLOOK_TIDE_WINDOW_ENABLED = "true";
     const deps = dependencies({ evaluatePinned, loadSurfWindow: jest.fn(async () => window) });
