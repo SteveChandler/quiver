@@ -68,9 +68,11 @@ const WAVE_HEIGHT_RANGES: ReadonlyArray<readonly [number, string]> = [
 const MIN_WAVE_HEIGHT_FT = 0.5;
 
 /**
- * Maximum allowed wave height after clamping (feet)
+ * Maximum allowed wave height after clamping (feet). A guard against bad input,
+ * not a surf limit: at 15 it flattened every big swell (Mavericks, Dec 19 2026).
+ * Keep it at or below 50, the CHECK limit on the `sessions` height columns.
  */
-const MAX_WAVE_HEIGHT_FT = 15;
+const MAX_WAVE_HEIGHT_FT = 50;
 
 /**
  * Minimum transformation ratio that indicates proper transformation occurred.

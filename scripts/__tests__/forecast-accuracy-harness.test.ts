@@ -650,7 +650,7 @@ describe("forecast-accuracy-harness", () => {
     expect(computeProposedDisplayHeightM(row, {})).toBe(row.raw_display_height_m);
   });
 
-  it.each([[0, 0.152], [20, 4.572]])("matches live display limits for a %sm raw input", (rawM, expectedM) => {
+  it.each([[0, 0.152], [20, 15.24]])("matches live display limits for a %sm raw input", (rawM, expectedM) => {
     const row = capturedRow({ modelHsM: rawM, components: [], periodS: 14, beach: { terrain_enabled: false } });
     expect(computeProposedDisplayHeightM(row, {})).toBe(expectedM);
   });
