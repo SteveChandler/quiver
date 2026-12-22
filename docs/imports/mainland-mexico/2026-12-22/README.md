@@ -15,11 +15,15 @@ Steven supplied a list of 182 Mexico spots. It carries Surfline spot ids and cam
 | Time zone | Looked up from the pin with `timezonefinder` |
 | Break type, skill, descriptions | Public surf guides, linked per record. Null when no guide covers it. Some details, such as rocks, river mouths and sand, come from the image. |
 
-`pin_confidence` is `low` for five beaches, because the guides do not say exactly where the wave breaks: Dimas Rivermouth, Stoners Point, Ostiones, Palmitas and San Agustin. Review these first.
+`pin_confidence` is `low` for five beaches, because the guides do not say exactly where the wave breaks: Dimas Rivermouth, Ostiones, Palmitas, Aticama and San Agustin. Review these first.
 
-The supplied "Chacala" pin was about 2 miles north of the village. That matches La Caleta, so the record is named La Caleta (Chacala).
+The supplied "Chacala" pin was north of the village, which matches La Caleta, so the record is named La Caleta (Chacala).
 
-Guides disagree on San Pancho for beginners. The record uses the stricter level, intermediate.
+When guides disagree on skill level, the record uses the stricter one.
+
+## Second check
+
+A separate reviewer looked up all 49 again on 2026-12-22 from its own sources. The corrections moved five pins: La Caleta (1.8 km), Rucos (1.5 km), Stoners Point, San Agustinillo and Ostiones. They also raised La Ticla and Rio Nexpa from intermediate to advanced, filled some empty break types and skill levels, and added missing hazards. Two pins have no published position to compare with: Aticama and Palmitas. The position of Ostiones is still unresolved. No one with local knowledge has checked any pin.
 
 ## Known limits
 

@@ -11,9 +11,11 @@
       "lat": 23.74135,
       "lon": -106.84735,
       "break_type": "point",
-      "skill_level": null,
+      "skill_level": "advanced",
       "hazards": [
-        "rocks"
+        "rocks",
+        "rip currents",
+        "fishing nets"
       ],
       "aspect_deg": 250,
       "wind_offshore_deg": 70,
@@ -35,6 +37,15 @@
             "break_type",
             "direction",
             "swell"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/patoles",
+          "fields": [
+            "skill",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -173,9 +184,9 @@
       "city": "Mazatlan",
       "state": "Sinaloa",
       "timezone": "America/Mazatlan",
-      "lat": 23.44946,
-      "lon": -106.59498,
-      "break_type": "reef",
+      "lat": 23.4412,
+      "lon": -106.5836,
+      "break_type": "beach",
       "skill_level": "intermediate",
       "hazards": [
         "rocks",
@@ -183,7 +194,7 @@
       ],
       "aspect_deg": 225,
       "wind_offshore_deg": 45,
-      "description": "Rucos has a left over reef and a dumpy beach break beside it, north of Mazatlan. The Surf Atlas rates the reef for intermediates and the sand for beginners.",
+      "description": "Rucos is a beach break with lefts and rights north of Mazatlan. The Surf Atlas also describes a left over reef partway along the beach, and rates the reef for intermediates and the sand for beginners.",
       "pin_confidence": "medium",
       "sources": [
         {
@@ -198,7 +209,6 @@
           "publisher": "The Surf Atlas",
           "url": "https://thesurfatlas.com/surfing-mexico/mazatlan-surfing/",
           "fields": [
-            "break_type",
             "direction",
             "skill",
             "swell"
@@ -206,8 +216,18 @@
           "retrievedAt": "2026-12-22"
         },
         {
+          "publisher": "Wannasurf",
+          "url": "https://wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/rukos",
+          "fields": [
+            "locality",
+            "break_type",
+            "direction"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
           "publisher": "Esri World Imagery",
-          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-106.60398,23.44096,-106.58598,23.45796&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
+          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-106.59260,23.43270,-106.57460,23.44970&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
           "fields": [
             "coordinates",
             "surf_zone",
@@ -217,14 +237,14 @@
         },
         {
           "publisher": "OpenStreetMap contributors (ODbL)",
-          "url": "https://www.openstreetmap.org/?mlat=23.44946&mlon=-106.59498#map=14/23.44946/-106.59498",
+          "url": "https://www.openstreetmap.org/?mlat=23.4412&mlon=-106.5836#map=14/23.4412/-106.5836",
           "fields": [
             "locality"
           ],
           "retrievedAt": "2026-12-22"
         }
       ],
-      "wave_grid_km": 3.2
+      "wave_grid_km": 4.6
     },
     {
       "id": "c923bb28-4c66-5fb0-b708-ad9693a456e8",
@@ -353,9 +373,10 @@
       "lat": 23.209,
       "lon": -106.429,
       "break_type": "point",
-      "skill_level": null,
+      "skill_level": "advanced",
       "hazards": [
-        "rocks"
+        "rocks",
+        "sea urchins"
       ],
       "aspect_deg": 310,
       "wind_offshore_deg": 130,
@@ -375,6 +396,15 @@
           "url": "https://thesurfatlas.com/surfing-mexico/mazatlan-surfing/",
           "fields": [
             "locality"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/los_pinos/index.html",
+          "fields": [
+            "skill",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -516,7 +546,8 @@
       "break_type": "beach",
       "skill_level": null,
       "hazards": [
-        "shifting sandbars"
+        "shifting sandbars",
+        "strong current"
       ],
       "aspect_deg": 255,
       "wind_offshore_deg": 75,
@@ -528,6 +559,14 @@
           "url": "https://www.surf-forecast.com/countries/Mexico/breaks",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/Playa_Novillero/index.html",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -682,18 +721,21 @@
       "city": "San Blas",
       "state": "Nayarit",
       "timezone": "America/Mazatlan",
-      "lat": 21.51395,
-      "lon": -105.26652,
+      "lat": 21.5122,
+      "lon": -105.2642,
       "break_type": "point",
       "skill_level": "advanced",
       "hazards": [
         "rocks",
-        "river outflow"
+        "river outflow",
+        "sea urchins",
+        "rip currents",
+        "crocodiles in the river"
       ],
-      "aspect_deg": 215,
-      "wind_offshore_deg": 35,
-      "description": "Stoners Point breaks near the river mouth at the south end of the San Blas beach. The Riviera Nayarit guide says it breaks in summer and suits advanced surfers.",
-      "pin_confidence": "low",
+      "aspect_deg": 165,
+      "wind_offshore_deg": 345,
+      "description": "Stoners Point is a right point over rock on the headland across the river from Playa El Borrego, between San Blas and Matanchen Bay. The Riviera Nayarit guide says it breaks in summer and suits advanced surfers.",
+      "pin_confidence": "medium",
       "sources": [
         {
           "publisher": "Surf-Forecast",
@@ -722,8 +764,28 @@
           "retrievedAt": "2026-12-22"
         },
         {
+          "publisher": "Wannasurf",
+          "url": "https://pt.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/stoners",
+          "fields": [
+            "locality",
+            "break_type",
+            "direction",
+            "skill",
+            "hazards"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "The Surfer's Journal",
+          "url": "https://www.surfersjournal.com/editorial/aka-stoners/",
+          "fields": [
+            "hazards"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
           "publisher": "Esri World Imagery",
-          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.27552,21.50545,-105.25752,21.52245&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
+          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.27320,21.50370,-105.25520,21.52070&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
           "fields": [
             "coordinates",
             "surf_zone",
@@ -733,14 +795,14 @@
         },
         {
           "publisher": "OpenStreetMap contributors (ODbL)",
-          "url": "https://www.openstreetmap.org/?mlat=21.51395&mlon=-105.26652#map=14/21.51395/-105.26652",
+          "url": "https://www.openstreetmap.org/?mlat=21.5122&mlon=-105.2642#map=14/21.5122/-105.2642",
           "fields": [
             "locality"
           ],
           "retrievedAt": "2026-12-22"
         }
       ],
-      "wave_grid_km": 4.0
+      "wave_grid_km": 4.3
     },
     {
       "id": "065415d6-ee85-5f49-ad4f-24d7cb368beb",
@@ -751,21 +813,32 @@
       "timezone": "America/Mazatlan",
       "lat": 21.48156,
       "lon": -105.202,
-      "break_type": null,
-      "skill_level": null,
+      "break_type": "point",
+      "skill_level": "intermediate",
       "hazards": [
-        "rocks"
+        "rocks",
+        "sharks"
       ],
       "aspect_deg": 255,
       "wind_offshore_deg": 75,
       "description": "Aticama sits beside a small rocky point on the south side of Matanchen Bay.",
-      "pin_confidence": "medium",
+      "pin_confidence": "low",
       "sources": [
         {
           "publisher": "Surf-Forecast",
           "url": "https://www.surf-forecast.com/countries/Mexico/breaks",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Yeeew",
+          "url": "https://www.yeeew.com/listing/central-america/mexico-pacific/nayarit/aticama/",
+          "fields": [
+            "break_type",
+            "skill",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -799,11 +872,13 @@
       "timezone": "America/Mazatlan",
       "lat": 21.43277,
       "lon": -105.20508,
-      "break_type": null,
+      "break_type": "point",
       "skill_level": null,
       "hazards": [
         "rocks",
-        "river outflow"
+        "river outflow",
+        "sea urchins",
+        "sharks"
       ],
       "aspect_deg": 275,
       "wind_offshore_deg": 95,
@@ -815,6 +890,15 @@
           "url": "https://www.surf-forecast.com/countries/Mexico/breaks",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/santa_cruz/index.html",
+          "fields": [
+            "break_type",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -846,28 +930,21 @@
       "city": "Chacala",
       "state": "Nayarit",
       "timezone": "America/Mazatlan",
-      "lat": 21.19988,
-      "lon": -105.21925,
+      "lat": 21.1872,
+      "lon": -105.2302,
       "break_type": "point",
-      "skill_level": null,
+      "skill_level": "advanced",
       "hazards": [
         "rocks",
-        "remote access"
+        "remote access",
+        "shallow rock reef",
+        "sea urchins"
       ],
-      "aspect_deg": 320,
-      "wind_offshore_deg": 140,
-      "description": "La Caleta is a left point about two miles north of Chacala. Most surfers reach it by panga. The overland route is rough 4WD track or a long jungle hike.",
+      "aspect_deg": 330,
+      "wind_offshore_deg": 150,
+      "description": "La Caleta is a left point over shallow rock reef in a small cove north of Chacala. Most surfers reach it by boat from the village. The overland route is a long jungle hike.",
       "pin_confidence": "medium",
       "sources": [
-        {
-          "publisher": "The Surf Atlas",
-          "url": "https://thesurfatlas.com/surfing-mexico/punta-mita-surf/",
-          "fields": [
-            "break_type",
-            "direction"
-          ],
-          "retrievedAt": "2026-12-22"
-        },
         {
           "publisher": "Wave Tribe",
           "url": "https://www.wavetribe.com/blogs/surf-travel/surfing-nayarit-mexico",
@@ -878,8 +955,31 @@
           "retrievedAt": "2026-12-22"
         },
         {
+          "publisher": "The Surf Atlas",
+          "url": "https://thesurfatlas.com/surfing-mexico/chacala/",
+          "fields": [
+            "break_type",
+            "direction",
+            "skill",
+            "hazards",
+            "access"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Jalisco/chacala",
+          "fields": [
+            "locality",
+            "break_type",
+            "direction",
+            "hazards"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
           "publisher": "Esri World Imagery",
-          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.22825,21.19138,-105.21025,21.20838&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
+          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.23920,21.17870,-105.22120,21.19570&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
           "fields": [
             "coordinates",
             "surf_zone",
@@ -889,14 +989,14 @@
         },
         {
           "publisher": "OpenStreetMap contributors (ODbL)",
-          "url": "https://www.openstreetmap.org/?mlat=21.19988&mlon=-105.21925#map=14/21.19988/-105.21925",
+          "url": "https://www.openstreetmap.org/?mlat=21.1872&mlon=-105.2302#map=14/21.1872/-105.2302",
           "fields": [
             "locality"
           ],
           "retrievedAt": "2026-12-22"
         }
       ],
-      "wave_grid_km": 1.5
+      "wave_grid_km": 3.3
     },
     {
       "id": "2f3fd150-e45f-54bd-9b5d-66d10eaeef64",
@@ -979,16 +1079,16 @@
       "city": "Sayulita",
       "state": "Nayarit",
       "timezone": "America/Bahia_Banderas",
-      "lat": 20.88513,
-      "lon": -105.42654,
-      "break_type": "beach",
-      "skill_level": null,
+      "lat": 20.884,
+      "lon": -105.428,
+      "break_type": "reef",
+      "skill_level": "intermediate",
       "hazards": [
         "rocks"
       ],
       "aspect_deg": 295,
       "wind_offshore_deg": 115,
-      "description": "Ostiones is on the stretch of beach north of Sayulita. The exact peak has not been confirmed.",
+      "description": "Ostiones is a left over rock and sand between Sayulita and San Pancho, reached by boat or a long walk. Guides do not give its exact position, so the pin is approximate.",
       "pin_confidence": "low",
       "sources": [
         {
@@ -1000,8 +1100,30 @@
           "retrievedAt": "2026-12-22"
         },
         {
+          "publisher": "Yeeew",
+          "url": "https://www.yeeew.com/listing/central-america/mexico-pacific/nayarit/ostiones/",
+          "fields": [
+            "break_type",
+            "direction",
+            "skill",
+            "access"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "DeepSwell",
+          "url": "https://deepswell.com/surf-guide/Mexico/Nayarit/Ostiones/1663",
+          "fields": [
+            "break_type",
+            "direction",
+            "locality",
+            "access"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
           "publisher": "Esri World Imagery",
-          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.43554,20.87663,-105.41754,20.89363&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
+          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-105.43700,20.87550,-105.41900,20.89250&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
           "fields": [
             "coordinates",
             "surf_zone",
@@ -1011,14 +1133,14 @@
         },
         {
           "publisher": "OpenStreetMap contributors (ODbL)",
-          "url": "https://www.openstreetmap.org/?mlat=20.88513&mlon=-105.42654#map=14/20.88513/-105.42654",
+          "url": "https://www.openstreetmap.org/?mlat=20.884&mlon=-105.428#map=14/20.884/-105.428",
           "fields": [
             "locality"
           ],
           "retrievedAt": "2026-12-22"
         }
       ],
-      "wave_grid_km": 3.5
+      "wave_grid_km": 3.3
     },
     {
       "id": "a7a57b22-94ec-563f-a04f-91cede0b455a",
@@ -1032,11 +1154,12 @@
       "break_type": null,
       "skill_level": "beginner",
       "hazards": [
-        "crowds"
+        "crowds",
+        "rocks"
       ],
       "aspect_deg": 335,
       "wind_offshore_deg": 155,
-      "description": "Sayulita is the town beach break in one of the busiest surf towns in Nayarit. It suits all levels and gets crowded. Perfect Wave reports north swell from December to early April.",
+      "description": "Sayulita is the town beach break in one of the busiest surf towns in Nayarit. A sandbar suits beginners, and rockier peaks break beside it. It suits all levels and gets crowded. Perfect Wave reports north swell from December to early April.",
       "pin_confidence": "high",
       "sources": [
         {
@@ -1062,6 +1185,14 @@
           "fields": [
             "swell",
             "season"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "WildMex",
+          "url": "https://wildmex.com/en/surf-break-map-sayulita-punta-mita-spots/",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1095,10 +1226,11 @@
       "timezone": "America/Bahia_Banderas",
       "lat": 20.7703,
       "lon": -105.52065,
-      "break_type": null,
+      "break_type": "reef",
       "skill_level": "beginner",
       "hazards": [
-        "boat traffic near the harbor"
+        "rocks",
+        "sea urchins"
       ],
       "aspect_deg": 160,
       "wind_offshore_deg": 340,
@@ -1119,6 +1251,15 @@
           "fields": [
             "skill",
             "locality"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Sinaloa-Nayarit/Anclote",
+          "fields": [
+            "break_type",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1153,7 +1294,7 @@
       "lat": 20.76659,
       "lon": -105.49975,
       "break_type": "beach",
-      "skill_level": null,
+      "skill_level": "advanced",
       "hazards": [
         "rocks"
       ],
@@ -1170,6 +1311,15 @@
             "direction",
             "swell",
             "tide"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Live Punta Mita",
+          "url": "https://livepuntamita.com/surf-break-spotlight-palmitas/",
+          "fields": [
+            "skill",
+            "locality"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1203,10 +1353,12 @@
       "timezone": "America/Bahia_Banderas",
       "lat": 20.76265,
       "lon": -105.49296,
-      "break_type": null,
+      "break_type": "reef",
       "skill_level": "beginner",
       "hazards": [
-        "rocks"
+        "rocks",
+        "crowds",
+        "sea urchins"
       ],
       "aspect_deg": 205,
       "wind_offshore_deg": 25,
@@ -1235,6 +1387,22 @@
           "fields": [
             "skill",
             "access"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "WildMex",
+          "url": "https://wildmex.com/en/surf-break-map-sayulita-punta-mita-spots/",
+          "fields": [
+            "break_type"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Go Surf Punta Mita",
+          "url": "https://www.gosurfpuntamita.com/SurfInfo.html",
+          "fields": [
+            "crowds"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1276,7 +1444,7 @@
       ],
       "aspect_deg": 265,
       "wind_offshore_deg": 85,
-      "description": "Bahia is a hollow A-frame on the ocean side of the Punta Mita headland, with a short right and a faster left. Surfers reach it by boat from Punta de Mita.",
+      "description": "Bahia, also called The Cove, is a reef break on the ocean side of the Punta Mita headland. It is mostly a right, with some short lefts. Surfers reach it by boat from Punta de Mita.",
       "pin_confidence": "medium",
       "sources": [
         {
@@ -1291,10 +1459,18 @@
           "publisher": "The Surf Atlas",
           "url": "https://thesurfatlas.com/surfing-mexico/punta-mita-surf/",
           "fields": [
-            "direction",
             "swell",
             "skill",
             "access"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "WildMex",
+          "url": "https://wildmex.com/en/surf-break-map-sayulita-punta-mita-spots/",
+          "fields": [
+            "break_type",
+            "direction"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1390,7 +1566,7 @@
       "timezone": "America/Bahia_Banderas",
       "lat": 20.75083,
       "lon": -105.45331,
-      "break_type": null,
+      "break_type": "reef",
       "skill_level": "intermediate",
       "hazards": [
         "rocks",
@@ -1426,6 +1602,14 @@
             "access",
             "skill",
             "crowds"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "WildMex",
+          "url": "https://wildmex.com/en/surf-break-map-sayulita-punta-mita-spots/",
+          "fields": [
+            "break_type"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1768,10 +1952,12 @@
       "lat": 18.6843,
       "lon": -103.73941,
       "break_type": null,
-      "skill_level": null,
+      "skill_level": "advanced",
       "hazards": [
         "river outflow",
-        "shifting sandbars"
+        "shifting sandbars",
+        "rip currents",
+        "crocodiles"
       ],
       "aspect_deg": 220,
       "wind_offshore_deg": 40,
@@ -1790,7 +1976,16 @@
           "publisher": "Wannasurf",
           "url": "https://wannasurf.com/spot/Central_America/Mexico/Michoacan",
           "fields": [
-            "identity"
+            "identity",
+            "skill"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Surfnerd",
+          "url": "https://www.surfnerd.com/surf-forecast/boca-de-apisa",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1825,10 +2020,12 @@
       "lat": 18.45446,
       "lon": -103.56085,
       "break_type": "point",
-      "skill_level": "intermediate",
+      "skill_level": "advanced",
       "hazards": [
         "river outflow",
-        "rocks"
+        "rocks",
+        "sea urchins",
+        "rip currents"
       ],
       "aspect_deg": 235,
       "wind_offshore_deg": 55,
@@ -1855,8 +2052,24 @@
           "publisher": "SurferToday",
           "url": "https://www.surfertoday.com/surfing/the-best-surf-spots-in-mexico/amp",
           "fields": [
-            "break_type",
-            "skill"
+            "break_type"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://pt.wannasurf.com/spot/Central_America/Mexico/Michoacan/la_ticla",
+          "fields": [
+            "skill",
+            "hazards"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Surfnerd",
+          "url": "https://www.surfnerd.com/surf-forecast/la-ticla",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1890,10 +2103,11 @@
       "timezone": "America/Mexico_City",
       "lat": 18.17809,
       "lon": -103.01679,
-      "break_type": null,
-      "skill_level": null,
+      "break_type": "point",
+      "skill_level": "advanced",
       "hazards": [
-        "river outflow"
+        "river outflow",
+        "rocks"
       ],
       "aspect_deg": 215,
       "wind_offshore_deg": 35,
@@ -1913,6 +2127,16 @@
           "url": "https://wannasurf.com/spot/Central_America/Mexico/Michoacan",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://wannasurf.com/spot/Central_America/Mexico/Michoacan/huahua",
+          "fields": [
+            "break_type",
+            "skill",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -1947,14 +2171,15 @@
       "lat": 18.08395,
       "lon": -102.79217,
       "break_type": "point",
-      "skill_level": "intermediate",
+      "skill_level": "advanced",
       "hazards": [
         "river outflow",
-        "rocks"
+        "rocks",
+        "rip currents"
       ],
       "aspect_deg": 210,
       "wind_offshore_deg": 30,
-      "description": "Rio Nexpa is a fast river-mouth wave in front of Barra de Nexpa. A beach break runs up the coast beside it.",
+      "description": "Rio Nexpa is a fast left at the river mouth in front of Barra de Nexpa. A beach break runs up the coast beside it.",
       "pin_confidence": "high",
       "sources": [
         {
@@ -1978,8 +2203,17 @@
           "publisher": "SurferToday",
           "url": "https://www.surfertoday.com/surfing/the-best-surf-spots-in-mexico/amp",
           "fields": [
-            "break_type",
-            "skill"
+            "break_type"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Michoacan/rio_nexpa",
+          "fields": [
+            "direction",
+            "skill",
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -2224,11 +2458,12 @@
       "skill_level": null,
       "hazards": [
         "lagoon outflow",
-        "rocks at the jetty"
+        "rocks at the jetty",
+        "rip currents"
       ],
       "aspect_deg": 120,
       "wind_offshore_deg": 300,
-      "description": "Chacahua breaks off the lagoon mouth and jetty in Lagunas de Chacahua. Satellite images show swell wrapping along the inside of the bay.",
+      "description": "Chacahua is a right that breaks off the lagoon mouth and jetty in Lagunas de Chacahua and wraps along the inside of the bay.",
       "pin_confidence": "high",
       "sources": [
         {
@@ -2236,6 +2471,23 @@
           "url": "https://www.surf-forecast.com/countries/Mexico/breaks",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Wannasurf",
+          "url": "https://en.wannasurf.com/spot/Central_America/Mexico/Oaxaca-Chiapas/chacahua",
+          "fields": [
+            "break_type",
+            "direction"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Surfnerd",
+          "url": "https://www.surfnerd.com/surf-forecast/chacahua",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -2537,7 +2789,8 @@
       "skill_level": null,
       "hazards": [
         "river outflow",
-        "shifting sandbars"
+        "shifting sandbars",
+        "rip currents"
       ],
       "aspect_deg": 205,
       "wind_offshore_deg": 25,
@@ -2549,6 +2802,14 @@
           "url": "https://www.surf-forecast.com/countries/Mexico/breaks",
           "fields": [
             "identity"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "Surfnerd",
+          "url": "https://www.surfnerd.com/surf-forecast/colotepec",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
@@ -2687,12 +2948,13 @@
       "city": "San Agustinillo",
       "state": "Oaxaca",
       "timezone": "America/Mexico_City",
-      "lat": 15.66414,
-      "lon": -96.54463,
+      "lat": 15.6645,
+      "lon": -96.5425,
       "break_type": "beach",
       "skill_level": "beginner",
       "hazards": [
-        "rocks"
+        "rocks",
+        "rip currents"
       ],
       "aspect_deg": 180,
       "wind_offshore_deg": 0,
@@ -2709,8 +2971,16 @@
           "retrievedAt": "2026-12-22"
         },
         {
+          "publisher": "The Surf Atlas",
+          "url": "https://thesurfatlas.com/?p=6257",
+          "fields": [
+            "hazards"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
           "publisher": "Esri World Imagery",
-          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-96.55363,15.65564,-96.53563,15.67264&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
+          "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-96.55150,15.65600,-96.53350,15.67300&bboxSR=4326&imageSR=3857&size=600,600&format=jpg&f=image",
           "fields": [
             "coordinates",
             "surf_zone",
@@ -2720,14 +2990,14 @@
         },
         {
           "publisher": "OpenStreetMap contributors (ODbL)",
-          "url": "https://www.openstreetmap.org/?mlat=15.66414&mlon=-96.54463#map=14/15.66414/-96.54463",
+          "url": "https://www.openstreetmap.org/?mlat=15.6645&mlon=-96.5425#map=14/15.6645/-96.5425",
           "fields": [
             "locality"
           ],
           "retrievedAt": "2026-12-22"
         }
       ],
-      "wave_grid_km": 4.3
+      "wave_grid_km": 4.4
     },
     {
       "id": "9dae8d25-86cb-5d64-9962-0109df3b7fde",
@@ -2746,7 +3016,7 @@
       ],
       "aspect_deg": 190,
       "wind_offshore_deg": 10,
-      "description": "Zipolite is an exposed beach with several peaks. The Surf Atlas says the rocky points to the west suit experienced surfers.",
+      "description": "Zipolite is an exposed beach with several peaks and dangerous rip currents. The Surf Atlas says people need rescuing almost every day, and that the rocky points to the west suit experienced surfers.",
       "pin_confidence": "high",
       "sources": [
         {
@@ -2763,6 +3033,14 @@
           "fields": [
             "break_type",
             "skill"
+          ],
+          "retrievedAt": "2026-12-22"
+        },
+        {
+          "publisher": "The Surf Atlas",
+          "url": "https://thesurfatlas.com/?p=6541",
+          "fields": [
+            "hazards"
           ],
           "retrievedAt": "2026-12-22"
         },
