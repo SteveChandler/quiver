@@ -1,6 +1,8 @@
 -- Mainland Mexico catalog: 49 beaches in 7 states. Search, maps and logging only.
 -- Sources, method, limits and rollback: docs/imports/mainland-mexico/2026-12-22/README.md
 -- UNAPPLIED: needs a backup and a separate approval before production.
+-- Apply only after PR #1864's tide code is live. Before that, the tide cron would
+-- write poor NOAA predictions for most of these beaches.
 BEGIN;
 
 CREATE TEMP TABLE _mainland_mexico (
@@ -240,10 +242,10 @@ SELECT
   n.aspect, n.offshore,
   jsonb_build_object(
     'recommendation_ready', false,
-    'eligibility_reason', 'Swell window, tide source and local review are pending.',
+    'eligibility_reason', 'Swell window and local review are pending.',
     'pin_review', jsonb_build_object('method', 'satellite_image', 'confidence', n.pin_confidence, 'navigation_safe', false),
     'wind_offshore', jsonb_build_object('method', 'opposite_of_estimated_beach_aspect', 'validated', false),
-    'tide_calibration', jsonb_build_object('status', 'no_source', 'hard_gate', false)
+    'tide_calibration', jsonb_build_object('status', 'fes2022_model', 'hard_gate', false)
   ), false, false, n.sources
 FROM _mainland_mexico n
 WHERE NOT EXISTS (SELECT 1 FROM public.beaches b WHERE b.id = n.id);
