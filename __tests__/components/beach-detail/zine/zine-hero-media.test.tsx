@@ -152,4 +152,49 @@ describe("ZineHeroMedia", () => {
     expect(screen.queryByLabelText(/Illustrated scene/)).not.toBeInTheDocument();
     expect(screen.queryByText("Photo by Jo")).not.toBeInTheDocument();
   });
+
+  describe("with a camera that opens on another site", () => {
+    const externalCam = { href: "https://thesurfersview.com/salt-creek", provider: "The Surfers View" };
+    const linkName = "Camera at Lower Trestles: open camera on The Surfers View";
+
+    it("keeps the photo and its credit behind the camera button", () => {
+      render(
+        <ZineHeroMedia
+          {...mediaProps}
+          externalCam={externalCam}
+          photoUrl="/photo.jpg"
+          attributionHtml="Photo by Jo"
+        />,
+      );
+
+      expect(screen.getByAltText("Lower Trestles, San Onofre, CA")).toBeInTheDocument();
+      expect(screen.getByText("Photo by Jo")).toBeInTheDocument();
+      const link = screen.getByRole("link", { name: linkName });
+      expect(link).toHaveAttribute("href", externalCam.href);
+      expect(link).toHaveClass("pointer-events-auto");
+      expect(screen.getByTestId("external-cam-overlay")).toHaveClass("pointer-events-none");
+      expect(screen.queryByTestId("cam-still")).not.toBeInTheDocument();
+    });
+
+    it("keeps the button when the photo fails and the scene, then the map, takes over", () => {
+      jest.mocked(useReducedMotion).mockReturnValue(true);
+      render(
+        <ZineHeroMedia
+          {...mediaProps}
+          externalCam={externalCam}
+          photoUrl="/missing.jpg"
+          sources={{ diorama_url: "/missing.mp4" }}
+        />,
+      );
+
+      fireEvent.error(screen.getByAltText("Lower Trestles, San Onofre, CA"));
+      const scene = screen.getByLabelText(/Illustrated scene/);
+      expect(scene).not.toHaveAttribute("controls");
+      expect(screen.getByRole("link", { name: linkName })).toBeInTheDocument();
+
+      fireEvent.error(scene);
+      expect(screen.getByRole("img", { name: /Map showing Lower Trestles/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: linkName })).toBeInTheDocument();
+    });
+  });
 });

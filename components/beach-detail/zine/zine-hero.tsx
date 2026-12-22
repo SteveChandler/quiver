@@ -61,9 +61,16 @@ export function ZineHero({
   // shows something other than the map.
   const webCamUnavailable = rawSources?.web_cam_unavailable;
   const sources = webCamUnavailable ? { ...rawSources, camera_url: null } : rawSources;
-  const hasLiveCam =
-    !!sources?.camera_url && buildCamEmbed(sources.camera_url).kind !== "none";
-  const heroShowsImagery = hasLiveCam || !!(
+  const camIntent = buildCamEmbed(sources?.camera_url);
+  // A camera that only plays on its provider's site is a button over the usual
+  // picture. One with a stored still keeps showing that still.
+  const externalCam =
+    camIntent.kind === "external" && !sources?.cam_thumbnail_url
+      ? { href: camIntent.pageUrl, provider: camIntent.provider }
+      : null;
+  const hasLiveCam = camIntent.kind !== "none" && !externalCam;
+  // The button covers the middle of the map, so the clear map stays below it.
+  const heroShowsImagery = hasLiveCam || !!externalCam || !!(
     beachPhoto?.image_url ??
     sources?.diorama_url ??
     (sources?.cam_thumbnail_url && !isBlockedCameraUrl(sources.cam_thumbnail_url) && !isBlockedCameraUrl(sources.camera_url))
@@ -119,6 +126,7 @@ export function ZineHero({
           attributionHtml={beachPhoto?.attribution_html}
           sources={sources}
           hasLiveCam={hasLiveCam}
+          externalCam={externalCam}
           beachName={beach.name}
           locationName={locationName || beach.name}
           lat={beach.lat}
