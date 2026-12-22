@@ -25,7 +25,8 @@ import {
   type IntentForecastSummary,
 } from "@/actions/forecast/intent-forecast-actions";
 import { buildPageMetadata } from "@/lib/seo/meta";
-import { buildBeachUrl, buildCityUrl, cityToSlug } from "@/lib/utils/beach-url-utils";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
+import { buildBeachUrl, cityToSlug, stateToSlug } from "@/lib/utils/beach-url-utils";
 import { getCitySeoName, resolveCityFromSlug } from "@/lib/seo/city-slug-utils";
 import { generateLocationSlug } from "@/lib/utils/location-slug";
 import { getStateSurfProfile } from "@/lib/data/monthly-surf-data";
@@ -267,7 +268,7 @@ function isUsStateCode(state: string): boolean {
 
 export function buildBestTimeCityHubHref(state: string, citySlug: string): string {
   return isUsStateCode(state)
-    ? buildCityUrl(state, resolveCityFromSlug(citySlug).cityPattern)
+    ? buildCityHubUrl(stateToSlug(state), citySlug)
     : `/beaches/mexico/${generateLocationSlug(state)}`;
 }
 

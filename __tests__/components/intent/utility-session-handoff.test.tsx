@@ -72,6 +72,12 @@ describe("UtilitySessionHandoff", () => {
     }
   );
 
+  it("leaves out the seasonal link when the city has no best-time page", () => {
+    render(<UtilitySessionHandoff {...baseProps} bestTimeToSurfUrl={undefined} intent="tide" />);
+
+    expect(screen.queryByRole("link", { name: /compare seasonal windows/i })).toBeNull();
+  });
+
   it("keeps water-temp heading out of surf-report retargeting", () => {
     render(<UtilitySessionHandoff {...baseProps} intent="water-temp" />);
 

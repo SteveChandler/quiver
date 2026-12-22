@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import {
   buildBeachUrl,
-  buildCityUrl,
+  buildHiCityUrlForBeach,
   countryToSlug,
   isValidStateSlug,
   regionToSlug,
@@ -195,7 +195,7 @@ export function buildRelatedGuideLinks({
       label: `Explore all ${beach.city} surf spots`,
       icon: MapPin,
       description: "City surf spot guide",
-      href: buildCityUrl(beach.state, beach.city),
+      href: buildHiCityUrlForBeach(beach),
     },
     guides,
   };

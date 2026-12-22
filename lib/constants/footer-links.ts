@@ -3,6 +3,7 @@ export const FOOTER_LINKS = {
     { name: "Download Quiver", href: "/download" },
     { name: "About Quiver", href: "/about" },
     { name: "Features", href: "/features" },
+    { name: "Quiver Pro Plans", href: "/plans" },
     { name: "Roadmap", href: "/roadmap" },
     { name: "What's New", href: "/whats-new" },
     { name: "Quiver vs Surfline", href: "/vs/surfline" },
@@ -12,6 +13,7 @@ export const FOOTER_LINKS = {
   beaches: [
     { name: "United States", href: "/beaches/usa" },
     { name: "Mexico", href: "/beaches/mexico" },
+    { name: "Tofino, Canada", href: "/canada/bc/tofino" },
     { name: "Puerto Rico Surf", href: "/forecast/puerto-rico" },
   ],
   forecasts: [

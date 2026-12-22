@@ -18,6 +18,7 @@ import { BeachEditorialSection } from "./beach-editorial-section";
 import { UtilitySessionHandoff } from "./utility-session-handoff";
 import { IntentAppHandoffCta } from "./intent-app-handoff-cta";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 interface DawnPatrolPageContentProps {
   cityName: string;
@@ -69,7 +70,7 @@ export function DawnPatrolPageContent({
           { name: "Quiver", url: `${baseUrl}/` },
           {
             name: `${cityName} Surf`,
-            url: `${baseUrl}/${stateSlug}/${citySlug}`,
+            url: `${baseUrl}${buildCityHubUrl(stateSlug, citySlug)}`,
           },
           {
             name: "Dawn Patrol",
@@ -84,7 +85,7 @@ export function DawnPatrolPageContent({
           className="flex items-center gap-1 text-sm mb-6"
         >
           <Link
-            href={`/${stateSlug}/${citySlug}`}
+            href={buildCityHubUrl(stateSlug, citySlug)}
             className="inline-flex items-center gap-1 text-ocean-blue hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />

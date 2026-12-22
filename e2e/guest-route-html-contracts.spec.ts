@@ -289,7 +289,8 @@ test.describe('Route HTML Contracts', () => {
       expect(xml).toContain('<url>');
       // /download redirects to / and stays out of the sitemap.
       expect(xml).not.toMatch(/<loc>https?:\/\/[^<]+\/download<\/loc>/);
-      expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/android-beta<\/loc>/);
+      // The Android beta page has no crawlable links, so it stays out too.
+      expect(xml).not.toMatch(/<loc>https?:\/\/[^<]+\/android-beta<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/guides<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/support<\/loc>/);
       expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/data-deletion<\/loc>/);
