@@ -11,6 +11,7 @@ import { isWaterTempNdbcBuoyEnabled } from "@/lib/flags/water-temp-ndbc-buoy";
 import type { Coordinates } from "@/lib/types/coordinates";
 import { bearingFromTo, calculateDistance } from "@/lib/utils/distance-utils";
 import { getNearestTideStation } from "@/lib/services/noaa-tide-service";
+import { getBeachModelTides } from "@/lib/services/tides/model-tides";
 import { hasNoaaTideCoverage } from "@/lib/services/tides/tide-provider";
 import { getReviewedNwsPoint } from "@/lib/services/noaa-wavewatch/grid-utils";
 import { ForecastDataSourceManager, NOAAWeatherDataSource } from "./forecast/data-source-manager";
@@ -358,7 +359,8 @@ export class EnhancedForecastService {
         // range, so these rows never carry a far or name-matched station's tides:
         // "Scorpion Bay (San Juanico)" name-matched San Juan, Puerto Rico. No station
         // in range means no tides, as in tide_forecasts.
-        if (!hasNoaaTideCoverage(beach)) return null;
+        // Beaches with model constants never borrow a station, also as in the cron.
+        if (!hasNoaaTideCoverage(beach) || getBeachModelTides(beach.id)) return null;
         log.warn(`No cached tides for beach ${beach.name}, falling back to live CO-OPS API`);
         if (beach.lat == null || beach.lon == null) return null;
         const station = await getNearestTideStation(beach.lat, beach.lon);
