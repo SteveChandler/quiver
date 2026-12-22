@@ -18,6 +18,8 @@ jest.mock("@/lib/supabase/server", () => {
   };
 });
 
+import Link from "next/link";
+import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { EditorialLayout } from "@/app/beaches/[country]/[state]/[city]/editorial-layout";
 import { StandardLayout } from "@/app/beaches/[country]/[state]/[city]/standard-layout";
@@ -279,5 +281,35 @@ describe("metro hub next steps", () => {
       "/water-temp/san-diego",
       "/tide/san-diego",
     ]);
+  });
+});
+
+describe.each([
+  ["standard", standardTree],
+  ["editorial", editorialTree],
+] as const)("%s city hub region breadcrumb", (_layout, renderHub) => {
+  function regionUrls(params: typeof US_PARAMS, country: string): string[] {
+    const tree = renderHub({
+      params,
+      location: { country, state: params.state, city: params.city },
+      displayCityName: params.city,
+      beaches: [1, 2].map((i) => hubBeach(i, params.city, params.state, country)),
+      intentCitySlug: null,
+    });
+    const regionPath = `/beaches/${params.country}/${params.state}`;
+    const links = findElements(tree, Link).map((el) => String((el.props as { href: unknown }).href));
+    const crumbs = findElements(tree, BreadcrumbStructuredData).flatMap((el) =>
+      (el.props as { items: { url: string }[] }).items.map((item) => new URL(item.url).pathname),
+    );
+    return [...links, ...crumbs].filter((href) => href === regionPath);
+  }
+
+  it("does not link a Canada hub to a region page that does not exist", () => {
+    expect(regionUrls({ country: "canada", state: "bc", city: "tofino" }, "Canada")).toEqual([]);
+  });
+
+  it("keeps the region link and structured data on Mexico and US hubs", () => {
+    expect(regionUrls(MX_PARAMS, "Mexico")).toHaveLength(2);
+    expect(regionUrls(US_PARAMS, "USA")).toHaveLength(2);
   });
 });
