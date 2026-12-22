@@ -46,4 +46,4 @@ A separate reviewer looked up all 49 again on 2026-12-22 from its own sources. T
 
 ## Before production
 
-Follow `docs/MIGRATION_SAFETY.md`: fresh backup, plan, then `APPROVE`. The migration stops if a beach with the same name or slug exists, or a public beach is within 150 m. Running it twice adds nothing the second time. Rollback is manual: check for sessions, favorites and alerts before retiring any of the 49 ids.
+Release the PR #1864 code first, so the tide cron uses the model constants. Then follow `docs/MIGRATION_SAFETY.md`: fresh backup, plan, then `APPROVE`. The migration stops if a beach with the same name or slug exists, or a public beach is within 150 m. Running it twice adds nothing the second time. Rollback is manual: check for sessions, favorites and alerts before retiring any of the 49 ids.
