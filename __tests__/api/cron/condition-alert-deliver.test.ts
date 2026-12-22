@@ -34,7 +34,7 @@ import { GET } from "@/app/api/cron/condition-alert-deliver/route";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { ConsolidatedAlertEmail } from "@/lib/mailer/templates/ConsolidatedAlertEmail";
 import { expectConsoleErrors, expectConsoleWarnings } from "@/__tests__/setup/test-utils";
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync } from "fs";
 
 // ---- Mock API wrappers ----
 jest.mock("@/lib/middleware/api-wrappers", () => ({
@@ -649,10 +649,18 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
   });
 
   it("routes every sent=true write through the reason-accounting helper", () => {
+    // The handler's phases live in sibling modules, so the whole cron is the route plus that folder.
+    const phaseDir = "lib/alerts/condition-alert-deliver";
+    const cronSource = [
+      routeSource,
+      ...readdirSync(phaseDir)
+        .filter((name) => name.endsWith(".ts"))
+        .map((name) => readFileSync(`${phaseDir}/${name}`, "utf8")),
+    ].join("\n");
     expect([
-      ...routeSource.matchAll(/\.update\(\{ sent: true \}\)/g),
+      ...cronSource.matchAll(/\.update\(\{ sent: true \}\)/g),
     ]).toHaveLength(1);
-    expect([...routeSource.matchAll(/result\.queueMarked \+=/g)]).toHaveLength(
+    expect([...cronSource.matchAll(/result\.queueMarked \+=/g)]).toHaveLength(
       1,
     );
     expect(routeSource).toContain("async function markQueueItemsConsumed");
