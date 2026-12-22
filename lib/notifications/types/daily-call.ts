@@ -49,7 +49,7 @@ export const dailyCallPayloadSchema = z.object({
   comparison: z.string().nullable(),
   swell_event_key: z.string().nullable(),
   decision_id: z.string(),
-  session_decision: z.unknown(),
+  session_decision: z.unknown().optional(),
 });
 
 export type DailyCallPayload = z.infer<typeof dailyCallPayloadSchema>;

@@ -17,7 +17,7 @@ const officialRiskCandidateRowSchema = z
     risk_level: z.enum(["low", "moderate", "high"]),
     source: z.enum(["srf", "alert", "derived"]),
     fetched_at: z.string().datetime({ offset: true }),
-    beach_timezone: z.unknown(),
+    beach_timezone: z.unknown().optional(),
   })
   .strict();
 
