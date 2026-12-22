@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 interface SiblingCitiesSectionProps {
   currentCity: string;
@@ -35,7 +36,7 @@ export function SiblingCitiesSection({
         {siblingCities.map((city) => (
           <Link
             key={city.slug}
-            href={`/${stateSlug}/${city.slug}`}
+            href={buildCityHubUrl(stateSlug, city.slug)}
             className="group flex flex-col gap-1 rounded-lg border border-gray-200 bg-white p-4 transition-[border-color,box-shadow] hover:border-sky-300 hover:shadow-sm"
           >
             <span className="font-medium text-gray-900 text-sm group-hover:text-sky-700">

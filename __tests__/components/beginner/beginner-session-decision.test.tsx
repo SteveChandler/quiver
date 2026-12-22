@@ -32,6 +32,19 @@ const conditions: RightNowConditions = {
 };
 
 describe("BeginnerSessionDecision", () => {
+  it("leaves out the seasonal link when the city has no best-time page", () => {
+    render(
+      <BeginnerSessionDecision
+        cityName="Rehoboth Beach"
+        citySlug="rehoboth-beach"
+        stateSlug="de"
+        conditions={conditions}
+      />
+    );
+
+    expect(screen.queryByRole("link", { name: /compare beginner seasons/i })).toBeNull();
+  });
+
   it("renders a public cautious decision with planning links", () => {
     render(
       <BeginnerSessionDecision

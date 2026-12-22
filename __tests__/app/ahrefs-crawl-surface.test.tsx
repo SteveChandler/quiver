@@ -21,7 +21,7 @@ describe("Ahrefs crawl surfaces", () => {
   it("links public navigation to the game and guides, not /download (it redirects to /)", () => {
     render(<SiteFooter />);
     const footer = within(screen.getByRole("contentinfo"));
-    for (const [name, href] of [["Surf Game", "/surf-game"], ["Surf Guides", "/guides"]]) {
+    for (const [name, href] of [["Surf Game", "/surf-game"], ["Surf Guides", "/guides"], ["Quiver Pro Plans", "/plans"], ["Tofino, Canada", "/canada/bc/tofino"]]) {
       expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
     }
     expect(footer.queryByRole("link", { name: "Download Quiver" })).toBeNull();

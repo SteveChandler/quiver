@@ -12,6 +12,9 @@ export interface SwellAnalyzerBeach {
   id: string;
   name: string;
   slug: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
   swell_window_min_deg: number | null;
   swell_window_max_deg: number | null;
 }
@@ -43,7 +46,7 @@ async function getSwellAnalyzerBeach(slug: string): Promise<{
 
   const { data, error } = await supabase
     .from("beaches")
-    .select("id, name, slug, swell_window_min_deg, swell_window_max_deg")
+    .select("id, name, slug, city, state, country, swell_window_min_deg, swell_window_max_deg")
     .eq("slug", slug)
     .eq("is_private", false)
     .single();
@@ -58,6 +61,9 @@ async function getSwellAnalyzerBeach(slug: string): Promise<{
       id: data.id,
       name: data.name,
       slug: data.slug,
+      city: data.city,
+      state: data.state,
+      country: data.country,
       swell_window_min_deg: data.swell_window_min_deg ?? null,
       swell_window_max_deg: data.swell_window_max_deg ?? null,
     },

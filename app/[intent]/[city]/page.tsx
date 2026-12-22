@@ -46,7 +46,7 @@ import { SeoScenePanel } from "@/components/seo/seo-scene-panel";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { SeoLocationPage } from "@/components/seo/funnel/SeoLocationPage";
 import type { IntentKey } from "@/lib/constants/intent-definitions";
-import { isConditionsIntent } from "@/lib/constants/intent-definitions";
+import { buildCityHubUrl, isConditionsIntent } from "@/lib/constants/intent-definitions";
 import {
   getCityIntentSeoScene,
   getCityIntentPlanSeoScene,
@@ -1253,7 +1253,7 @@ export default async function IntentPage(props: IntentPageParams) {
           },
           {
             name: `${cityMetadata.cityName} Surf`,
-            url: `${safeBaseUrl}/${stateSlugLower}/${params.city}`,
+            url: `${safeBaseUrl}${buildCityHubUrl(stateSlugLower, resolvedSlug)}`,
           },
           {
             name: definition.label,
@@ -1285,7 +1285,7 @@ export default async function IntentPage(props: IntentPageParams) {
           className="flex items-center gap-1 text-sm mb-6"
         >
           <Link
-            href={`/${cityMetadata.state.toLowerCase()}/${params.city}`}
+            href={buildCityHubUrl(stateSlugLower, resolvedSlug)}
             className="inline-flex items-center gap-1 text-ocean-blue hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -1336,14 +1336,18 @@ export default async function IntentPage(props: IntentPageParams) {
             steps={[
               {
                 label: `Check live ${cityMetadata.cityName} spots`,
-                href: `/beaches/usa/${stateSlugLower}/${params.city}`,
+                href: buildCityHubUrl(stateSlugLower, resolvedSlug),
                 description: "See the local breaks and current surf conditions.",
               },
-              {
-                label: `Find the best surf window`,
-                href: bestTimeToSurfUrl ?? `/best-time-to-surf/${resolvedSlug}`,
-                description: "Compare today's call with the seasonal pattern.",
-              },
+              ...(bestTimeToSurfUrl
+                ? [
+                    {
+                      label: `Find the best surf window`,
+                      href: bestTimeToSurfUrl,
+                      description: "Compare today's call with the seasonal pattern.",
+                    },
+                  ]
+                : []),
               {
                 label: `Watch the tide window`,
                 href: `/tide/${resolvedSlug}`,

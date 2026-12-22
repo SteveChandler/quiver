@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useTransition } from "react";
+import { getBeachUrlSafe } from "@/lib/utils/beach-url-utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -557,7 +558,7 @@ export function SwellAnalyzerClient({
               {/* Full forecast link */}
               {beachData?.beach.slug && (
                 <Link
-                  href={`/beach/${beachData.beach.slug}`}
+                  href={getBeachUrlSafe(beachData.beach) ?? `/beach/${beachData.beach.slug}`}
                   className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold hover:underline"
                   style={{ color: "#F78E42" }}
                 >

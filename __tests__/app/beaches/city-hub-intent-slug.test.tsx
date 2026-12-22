@@ -74,11 +74,19 @@ describe("resolveIntentCitySlug", () => {
   it.each([
     [{ country: "usa", state: "ca", city: "encinitas" }, "Encinitas", "encinitas"],
     [{ country: "usa", state: "ca", city: "santa-cruz" }, "Santa Cruz", "santa-cruz"],
-    // Island-suffixed HI hub slugs differ from slugifyAscii(city); keep the route slug.
-    [{ country: "usa", state: "hi", city: "waimea-big-island" }, "Waimea", "waimea-big-island"],
     [{ country: "mexico", state: "baja-california", city: "camalu" }, "Camalú", "camalu"],
   ])("keeps the route slug for non-collision hub %o", (params, city, expected) => {
     expect(resolveIntentCitySlug(params, { country: "USA", state: "CA", city }, null)).toBe(expected);
+  });
+
+  it.each(["waimea-kauai", "waimea-big-island"])("returns null for the island hub %s, which has no intent pages", (city) => {
+    expect(
+      resolveIntentCitySlug(
+        { country: "usa", state: "hi", city },
+        { country: "USA", state: "HI", city: "Waimea" },
+        null,
+      ),
+    ).toBeNull();
   });
 
   it("returns null for a metro that is not one of its own cities", () => {
@@ -125,7 +133,7 @@ describe("city hub page intent slug wiring", () => {
 
     renderToStaticMarkup(await LocationPage(props));
 
-    expect(getBestTimeToSurfUrl).toHaveBeenCalledWith("long-beach-ca", "Long Beach", "CA", undefined);
+    expect(getBestTimeToSurfUrl).toHaveBeenCalledWith("long-beach-ca", "Long Beach", "CA");
     expect(standardLayoutProps).toHaveBeenCalledWith(
       expect.objectContaining({ intentCitySlug: "long-beach-ca" }),
     );
@@ -152,6 +160,7 @@ describe("city hub page intent slug wiring", () => {
     expect(standardLayoutProps).toHaveBeenCalledWith(
       expect.objectContaining({ intentCitySlug: null }),
     );
+    expect(getBestTimeToSurfUrl).not.toHaveBeenCalled();
   });
 
   it("passes the suffixed slug to the editorial layout", async () => {

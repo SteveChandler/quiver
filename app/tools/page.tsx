@@ -301,7 +301,7 @@ export default function ToolsIndexPage(): ReactElement {
                       Water temperature guide
                     </Link>
                     <Link
-                      href="/beaches/usa/ca/san-diego"
+                      href="/ca/san-diego"
                       className="border-b-2 border-dashed border-[#11100D]/30 pb-2 font-semibold text-[#11100D] hover:text-[#B56A2B]"
                     >
                       San Diego beach pages
