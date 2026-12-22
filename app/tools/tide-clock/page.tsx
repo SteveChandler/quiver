@@ -176,7 +176,7 @@ export default function TideClockPage() {
                 </Link>{" "}
                 or browse{" "}
                 <Link
-                  href="/beaches/usa/ca/san-diego"
+                  href="/ca/san-diego"
                   className="text-[#F78E42] hover:underline"
                 >
                   San Diego beach pages

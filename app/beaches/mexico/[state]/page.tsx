@@ -20,8 +20,7 @@ function normalizeCountryToMexico(country: string | null | undefined): boolean {
   return normalized === "mexico" || normalized === "mx" || normalized === "mex";
 }
 
-// NOTE: generateStaticParams removed — this page uses force-dynamic.
-// Pages are rendered on-demand via ISR.
+// NOTE: no generateStaticParams — pages render on first request and are cached via ISR (revalidate above).
 
 export async function generateMetadata(
   props: {

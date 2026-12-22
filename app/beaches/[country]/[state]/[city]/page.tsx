@@ -79,7 +79,9 @@ export default async function LocationPage(props: LocationPageProps) {
   // Fetch editorial content, best time to surf URL, sibling cities, and surf report
   const [editorial, bestTimeToSurfUrl, siblingCities, surfReport] = await Promise.all([
     getCityEditorialContent(params.city, params.state, params.country, null, !islandSlug),
-    getBestTimeToSurfUrl(intentCitySlug ?? params.city, location.city, location.state, acceptedBeachIds),
+    intentCitySlug
+      ? getBestTimeToSurfUrl(intentCitySlug, location.city, location.state)
+      : Promise.resolve(undefined),
     params.country === "usa"
       ? getTopCitiesInState(params.state, 10).then((cities) =>
           islandSlug

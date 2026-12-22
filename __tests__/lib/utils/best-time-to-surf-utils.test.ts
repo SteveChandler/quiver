@@ -1,11 +1,11 @@
+let mockCount = 1;
 const mockQuery = {
   from: jest.fn(),
   select: jest.fn(),
   eq: jest.fn(),
   not: jest.fn(),
   or: jest.fn(),
-  in: jest.fn(),
-  then: (resolve: (value: unknown) => unknown) => resolve({ count: 1, error: null }),
+  then: (resolve: (value: unknown) => unknown) => resolve({ count: mockCount, error: null }),
 };
 
 jest.mock("react", () => ({
@@ -16,35 +16,35 @@ jest.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: jest.fn(async () => ({ from: mockQuery.from })),
 }));
 jest.mock("@/lib/data/monthly-surf-data", () => ({
-  getStateSurfProfile: jest.fn(() => ({})),
+  getStateSurfProfile: jest.fn(),
 }));
 
+import { getStateSurfProfile } from "@/lib/data/monthly-surf-data";
 import { getBestTimeToSurfUrl } from "@/lib/utils/best-time-to-surf-utils";
 
 beforeEach(() => {
   jest.clearAllMocks();
-  for (const method of ["from", "select", "eq", "not", "or", "in"] as const) {
+  mockCount = 1;
+  (getStateSurfProfile as jest.Mock).mockReturnValue({});
+  for (const method of ["from", "select", "eq", "not", "or"] as const) {
     mockQuery[method].mockReturnValue(mockQuery);
   }
 });
 
-it("counts only accepted island beaches for the best-time link", async () => {
-  const url = await getBestTimeToSurfUrl("waimea-kauai", "Waimea", "HI", ["kauai-beach"]);
-
-  expect(url).toBe("/best-time-to-surf/waimea-kauai");
-  expect(mockQuery.in).toHaveBeenCalledTimes(2);
-  expect(mockQuery.in).toHaveBeenNthCalledWith(1, "id", ["kauai-beach"]);
-  expect(mockQuery.in).toHaveBeenNthCalledWith(2, "id", ["kauai-beach"]);
-});
-
-it("keeps non-island city counts unscoped", async () => {
+it("links a city whose state has a seasonal profile", async () => {
   expect(await getBestTimeToSurfUrl("san-diego", "San Diego", "CA"))
     .toBe("/best-time-to-surf/san-diego");
-  expect(mockQuery.in).not.toHaveBeenCalled();
 });
 
-it("does not query city-wide counts when the island has no accepted beaches", async () => {
-  expect(await getBestTimeToSurfUrl("waimea-kauai", "Waimea", "HI", []))
-    .toBeUndefined();
-  expect(mockQuery.from).not.toHaveBeenCalled();
+it("does not count beaches whose best_months array is empty", async () => {
+  await getBestTimeToSurfUrl("el-pescadero", "El Pescadero", "Baja California Sur");
+
+  expect(mockQuery.not).toHaveBeenCalledWith("best_months", "eq", "{}");
+});
+
+it("returns no link when neither beach months nor a state profile exist", async () => {
+  mockCount = 0;
+  (getStateSurfProfile as jest.Mock).mockReturnValue(null);
+
+  expect(await getBestTimeToSurfUrl("rehoboth-beach", "Rehoboth Beach", "DE")).toBeUndefined();
 });

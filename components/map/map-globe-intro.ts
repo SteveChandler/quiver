@@ -6,6 +6,7 @@
 
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { isFiniteNumber } from "@/lib/utils/guards";
+import { SWELL_FIELD_FULL_ZOOM } from "@/components/map/swell-field/particle-style";
 
 /** intro: planet with the idle turn. intro-still: planet, no turn (reduced motion). */
 export type MapGlobeMode = "off" | "projection" | "intro" | "intro-still";
@@ -80,6 +81,16 @@ export function initialGlobeIntroPhase(mode: { planet: boolean; turn: boolean })
  */
 export function shouldDiveToBeach(zoom: number, coastZoom: number): boolean {
   return zoom < coastZoom - 0.5;
+}
+
+/**
+ * A region dive lands where the swell particles draw at full strength. A region's
+ * own zoom frames most members, but below SWELL_FIELD_FULL_ZOOM the field is faint
+ * or hidden, and the dive must end on the regional beach view with particles.
+ */
+export function regionDiveZoom(regionZoom: number): number {
+  if (!isFiniteNumber(regionZoom)) return SWELL_FIELD_FULL_ZOOM;
+  return Math.max(regionZoom, SWELL_FIELD_FULL_ZOOM);
 }
 
 /** A zoom gesture that ends far from the loaded beach list must reload it. */

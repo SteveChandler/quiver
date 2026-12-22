@@ -424,6 +424,105 @@ describe('withImmediateDisplayWindow (quiver#728)', () => {
   });
 });
 
+describe('withImmediateDisplayWindow end status (quiver#1834)', () => {
+  const localAt = (hour: number): string => new Date(Date.UTC(2026, 8, 30, hour + 7)).toISOString();
+  const sunTimes = {
+    sunrises: [new Date('2026-09-30T13:36:00.000Z')],
+    sunsets: [new Date('2026-10-01T01:38:00.000Z')],
+  };
+  const row = (hour: number, score: number): EnhancedForecastEntity => ({
+    id: `row-${hour}`, beach_id: beach.id, forecast_at: localAt(hour),
+    wave_height: String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
+    wave_period: score >= 52 ? '13s' : '0s',
+    wind_speed: score >= 52 ? '0' : '14', wind_direction: 'E',
+    confidence_score: 82, data_source: 'NOAA_NWS',
+  } as EnhancedForecastEntity);
+  const run = (hours: number[], scores: number[], stored?: EnhancedForecastEntity[], rawEnd = 13,
+    now = new Date(Date.parse(localAt(10)) + 20 * 60_000)) => {
+    const forecasts = hours.map((hour, i) => row(hour, scores[i]));
+    const slot = window(localAt(10), localAt(rawEnd), localAt(10));
+    return withImmediateDisplayWindow(
+      { ...slot, peakTime: now }, sunTimes, slot, { forecasts, storedForecasts: stored, beach, now },
+    );
+  };
+
+  it('never turns a sparse 3h grid into an exact end', () => {
+    const result = run([7, 10, 13, 16], [75, 75, 40, 40]);
+    expect(result.currentConditionsEndStatus).toBe('unknown');
+    // Legacy band and raw timestamps are untouched.
+    expect(result.displayWindowEnd.toISOString()).toBe(localAt(13));
+    expect(result.end.toISOString()).toBe(localAt(13));
+  });
+
+  it('keeps a genuine hourly quality boundary at 11:00', () => {
+    const result = run([8, 9, 10, 11, 12], [75, 75, 75, 40, 40], undefined, 11);
+    expect(result.currentConditionsEndStatus).toBeUndefined();
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(11));
+  });
+
+  it('keeps the shared 11:00 boundary across refresh with both complete grids', () => {
+    const storedForecasts = [row(9, 75), row(10, 75), row(11, 40), row(12, 40)];
+    const forecasts = [...storedForecasts];
+    const slot = window(localAt(10), localAt(11), localAt(10));
+    for (const minute of [12, 42]) {
+      const now = new Date(Date.parse(localAt(10)) + minute * 60_000);
+      const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
+      expect(result.currentConditionsEndStatus).toBeUndefined();
+      expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(11));
+    }
+  });
+
+  it('keeps a supported hourly run longer than 150 minutes', () => {
+    const result = run([8, 9, 10, 11, 12, 13, 14, 15], [75, 75, 75, 75, 75, 75, 75, 40], undefined, 15);
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(15));
+    expect(result.currentConditionsEndStatus).toBeUndefined();
+  });
+
+  it('is unknown when the run reaches the last row with no boundary row (tail)', () => {
+    const result = run([9, 10, 11, 12], [75, 75, 75, 75], undefined, 13);
+    expect(result.currentConditionsEndStatus).toBe('unknown');
+  });
+
+  it('cannot claim 13:00 across a stored gap if an actual 11:00 row has missing wind', () => {
+    const stored = [10, 13].map((hour) => row(hour, 75));
+    const forecasts = [row(10, 75), { ...row(11, 75), wind_speed: null }, row(12, 75), row(13, 75)];
+    const slot = window(localAt(10), localAt(13), localAt(10));
+    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
+    for (const storedForecasts of [stored, forecasts]) {
+      const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
+      expect(result.currentConditionsEndStatus).toBe('unknown');
+      }
+  });
+
+  it('withholds a 13:00 claim when complete hourly grids disagree on an 11:00 deterioration', () => {
+    const storedForecasts = [row(10, 75), row(11, 75), row(12, 75), row(13, 40)];
+    const forecasts = [row(10, 75), row(11, 40), row(12, 75), row(13, 40)];
+    const slot = window(localAt(10), localAt(13), localAt(10));
+    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
+    const agreed = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts: [...storedForecasts], storedForecasts, beach, now });
+    expect(agreed.currentConditionsEnd?.toISOString()).toBe(localAt(13));
+    expect(agreed.currentConditionsEndStatus).toBeUndefined();
+    const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
+    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(13)); // unchanged legacy value
+    expect(result.currentConditionsEndStatus).toBe('unknown'); // hourly scorer sees the earlier drop
+  });
+
+  it('does not promise a countdown for a closest hour whose actual row starts in the future', () => {
+    const forecasts = [row(10, 75), row(11, 75), row(12, 40)];
+    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
+    forecasts[0].forecast_at = new Date(Date.parse(localAt(10)) + 30 * 60_000).toISOString();
+    const slot = window(forecasts[0].forecast_at, localAt(12), forecasts[0].forecast_at);
+    const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, beach, now });
+    expect(result.currentConditionsEndStatus).toBe('unknown');
+  });
+
+  it('is unknown when stored rows are sparse even if the selection grid is hourly', () => {
+    const stored = [7, 10, 13, 16].map((hour) => row(hour, 75));
+    const result = run([8, 9, 10, 11, 12, 13], [75, 75, 75, 75, 40, 40], stored);
+    expect(result.currentConditionsEndStatus).toBe('unknown');
+  });
+});
+
 describe('createRankedWindowDisplay current conditions end', () => {
   // Sep 30 in San Diego (PDT, UTC-7): last light is 18:58 PDT (01:58Z).
   const sunTimes = {

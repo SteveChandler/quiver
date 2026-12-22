@@ -116,7 +116,7 @@ export function TodaysIntentPlan({
                 {summary.topPicks.map((pick, i) => (
                   <Link
                     key={pick.slug}
-                    href={`/${stateSlug}/${cityToSlug(cityName) || citySlug}/${pick.slug}`}
+                    href={`/${stateSlug}/${cityToSlug(pick.citySlug) || cityToSlug(cityName) || citySlug}/${pick.slug}`}
                     className="flex items-center justify-between rounded-lg hover:bg-blue-50/50 transition-colors px-2 py-1.5 -mx-2"
                   >
                     <div className="flex items-center gap-3">

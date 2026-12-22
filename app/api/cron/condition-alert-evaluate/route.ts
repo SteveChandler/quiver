@@ -15,6 +15,7 @@ import { foundingAccessAppliesTo, getFoundingAccessSettings } from "@/lib/flags/
 import { getUpcomingSurfDate, getUtcDayBounds } from "@/lib/alerts/timezone-utils";
 import type { AlertConditions, BeachAlertMeta } from "@/lib/alerts/types";
 import type { Database } from "@/types/database.generated";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { getMinRideable, MINIMUM_VIABLE_WINDOW_MINUTES } from "@/lib/utils/surf-call-logic";
 import type { Beach } from "@/types/database";
 import { parseSkillLevel } from "@/lib/domains/user-preferences/skill-level";
@@ -62,6 +63,46 @@ interface ConditionAlertEvaluationSummary {
   errors: number;
 }
 
+type ForecastDayRead = {
+  data: Database["public"]["Tables"]["enhanced_forecasts"]["Row"][] | null;
+  error: PostgrestError | null;
+};
+
+// One enhanced_forecasts read per beach and day per run: rules from many users on one beach share it.
+// A failed read leaves the map, so the next rule retries it as it did before.
+function createForecastReadMemo(
+  supabase: SupabaseClient<Database>,
+): (beachId: string, start: string, end: string) => Promise<ForecastDayRead> {
+  const reads = new Map<string, Promise<ForecastDayRead>>();
+  return async (beachId, start, end) => {
+    const key = `${beachId}|${start}|${end}`;
+    let pending = reads.get(key);
+    if (!pending) {
+      pending = (async (): Promise<ForecastDayRead> => {
+        const { data, error } = await supabase
+          .from("enhanced_forecasts")
+          .select("*")
+          .eq("beach_id", beachId)
+          .gte("forecast_at", start)
+          .lt("forecast_at", end)
+          .order("forecast_at", { ascending: true });
+        return { data, error };
+      })();
+      reads.set(key, pending);
+    }
+    const shared = pending;
+    try {
+      const result = await shared;
+      if (result.error && reads.get(key) === shared) reads.delete(key);
+      // Each rule gets its own copy of the rows, as it did with its own read.
+      return { data: structuredClone(result.data), error: result.error };
+    } catch (error) {
+      if (reads.get(key) === shared) reads.delete(key);
+      throw error;
+    }
+  };
+}
+
 async function handleGet(request: Request) {
   if (!validateCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -69,6 +110,7 @@ async function handleGet(request: Request) {
 
   const supabase = await createSupabaseServiceRoleClient();
   const tideFor = createAlertTideCache(supabase as unknown as AlertTideClient);
+  const forecastsFor = createForecastReadMemo(supabase);
 
   try {
     const summary = await withCronOutcome(
@@ -282,13 +324,7 @@ async function handleGet(request: Request) {
 
               const { start: todayStart, end: todayEnd } = getUtcDayBounds(userLocalDate, beach.timezone);
 
-              const { data: forecasts, error: forecastsError } = await supabase
-                .from("enhanced_forecasts")
-                .select("*")
-                .eq("beach_id", rule.beach_id)
-                .gte("forecast_at", todayStart)
-                .lt("forecast_at", todayEnd)
-                .order("forecast_at", { ascending: true });
+              const { data: forecasts, error: forecastsError } = await forecastsFor(rule.beach_id, todayStart, todayEnd);
 
               if (forecastsError) throw forecastsError;
 

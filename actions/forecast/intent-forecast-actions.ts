@@ -1530,6 +1530,9 @@ export async function getStateWaterTempOverview(
         )
       `)
       .ilike("beaches.state", stateSlug)
+      // The city page excludes these beaches, so a city with no others 404s.
+      .or("is_private.is.null,is_private.eq.false", { referencedTable: "beaches" })
+      .is("beaches.deleted_at", null)
       .gte("forecast_at", `${today}T00:00:00Z`)
       .lt("forecast_at", `${tomorrow}T00:00:00Z`)
       .not("water_temp", "is", null)
@@ -1596,6 +1599,9 @@ export async function getStateSunTimesOverview(
         )
       `)
       .ilike("beaches.state", stateSlug)
+      // The city page excludes these beaches, so a city with no others 404s.
+      .or("is_private.is.null,is_private.eq.false", { referencedTable: "beaches" })
+      .is("beaches.deleted_at", null)
       .eq("date", todayStr)
       .limit(200);
 

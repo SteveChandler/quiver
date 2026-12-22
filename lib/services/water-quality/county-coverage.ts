@@ -2,6 +2,7 @@ import { z } from "zod";
 import { COUNTY_FEED_COVERAGE_BOUNDS } from "@/lib/services/county-beach-advisories/types";
 import { readPublicBeachRowsForIds } from "@/lib/data/server/public-beach-row-cache";
 import { memoizedWaterQualityRead } from "@/lib/recommendations/major-event-hold/read-scope";
+import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 import type { WaterQualityHoldClient } from "@/lib/recommendations/major-event-hold/water-quality";
 
 export interface BeachPoint {
@@ -24,8 +25,7 @@ export async function readBeachPoints(
   logTag: string,
 ): Promise<Map<string, BeachPoint> | null> {
   const located = new Map<string, BeachPoint>();
-  for (let offset = 0; offset < beachIds.length; offset += 100) {
-    const chunk = beachIds.slice(offset, offset + 100);
+  for (const chunk of splitIntoChunks(beachIds, 100)) {
     const result = await memoizedWaterQualityRead(
       client,
       `beaches|id, lat, lon|${chunk.join(",")}`,

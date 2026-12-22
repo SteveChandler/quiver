@@ -252,7 +252,7 @@ function BeachList() {
 
 ```typescript
 // In component
-import { getBeachById } from '@/actions/beach-actions';
+import { getBeachById } from '@/actions/beach/beach-query-actions';
 
 async function BeachPage({ beachId }: { beachId: string }) {
   const beach = await getBeachById(beachId);
