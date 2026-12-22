@@ -46,7 +46,8 @@ export async function deliverWatchedItems(
       await recordAttempt({ queueId: item.id, ruleId: item.rule_id,
         userId: item.user_id, channel: "push", status: "failed_internal",
         skipReason: "profile missing for queued watched call" });
-      result.errors++;
+      const marked = await markQueueItemsConsumed([item], "orphaned_profile");
+      if (marked) result.errors++;
       continue;
     }
     if (!forecastDeliveryEnabled) {

@@ -325,6 +325,7 @@ async function sendForecastEmail(
     for (const item of emailSendItems) {
       deliveryAcceptedQueueIds.add(item.id);
     }
+    result.emailSent++;
     // Write dedup record
     const { error: deliveryInsertError } = await supabase
       .from("alert_deliveries")
@@ -346,46 +347,46 @@ async function sendForecastEmail(
         deliveryInsertError,
       );
       result.errors++;
-      for (const item of emailSendItems) {
-        await recordAttempt({
-          queueId: item.id,
-          ruleId: item.rule_id,
-          userId: payload.user_id,
-          channel: "email",
-          status: "sent",
-          messageInstanceId,
-        });
-      }
-    } else {
-      await logEmailDelivery(supabase, {
-        userId: payload.user_id,
-        emailType: "conditions_alert",
-        messageInstanceId,
-        subject: emailSubject,
-        meta: {
-          match_count: emailMatches.length,
-          beaches: emailMatches.map((m) => m.beach_name),
-          matches: renderedEmailMatches,
-          session_decision_id: emailDecision.decisionId,
-        },
-        resendMessageId: sendData?.id,
-      });
-
-      result.emailSent++;
-      console.log(
-        `${CONTEXT_TAG} Email sent to user ${payload.user_id} (${emailMatches.length} matches)`,
-      );
-
-      for (const item of emailSendItems) {
-        await recordAttempt({
-          queueId: item.id,
-          ruleId: item.rule_id,
-          userId: payload.user_id,
-          channel: "email",
-          status: "sent",
-          messageInstanceId,
-        });
-      }
     }
+
+    // Before the email log: these rows hold the rule cooldown for the next run.
+    for (const item of emailSendItems) {
+      await recordAttempt({
+        queueId: item.id,
+        ruleId: item.rule_id,
+        userId: payload.user_id,
+        channel: "email",
+        status: "sent",
+        messageInstanceId,
+      });
+    }
+
+    const emailLogEntry = {
+      userId: payload.user_id,
+      emailType: "conditions_alert" as const,
+      messageInstanceId,
+      subject: emailSubject,
+      meta: {
+        match_count: emailMatches.length,
+        beaches: emailMatches.map((m) => m.beach_name),
+        matches: renderedEmailMatches,
+        session_decision_id: emailDecision.decisionId,
+      },
+      resendMessageId: sendData?.id,
+    };
+    // A throw here would skip the push branch, and the sent rows above would
+    // hold that push on cooldown in the next run.
+    try {
+      await logEmailDelivery(supabase, emailLogEntry);
+    } catch (emailLogError) {
+      console.error(
+        `${CONTEXT_TAG} Email sent but email log failed for user ${payload.user_id}:`,
+        emailLogError,
+      );
+      result.errors++;
+    }
+    console.log(
+      `${CONTEXT_TAG} Email sent to user ${payload.user_id} (${emailMatches.length} matches)`,
+    );
   }
 }

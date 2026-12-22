@@ -227,6 +227,10 @@ async function enqueueForecastPush(
     for (const item of pushSendItems) {
       deliveryAcceptedQueueIds.add(item.id);
     }
+    result.pushSent++;
+    console.log(
+      `${CONTEXT_TAG} Push enqueued for user ${payload.user_id} (event ${enqueueResult.eventId})`,
+    );
     // Evaluator-side day gate: condition-alert-evaluate skips
     // users who already have an alert_deliveries row for
     // (user, alert_date). This is "we've enqueued for today"
@@ -255,11 +259,6 @@ async function enqueueForecastPush(
         deliveryInsertError,
       );
       result.errors++;
-    } else {
-      result.pushSent++;
-      console.log(
-        `${CONTEXT_TAG} Push enqueued for user ${payload.user_id} (event ${enqueueResult.eventId})`,
-      );
     }
 
     // Note: per-rule alert_delivery_attempts rows are NOT
