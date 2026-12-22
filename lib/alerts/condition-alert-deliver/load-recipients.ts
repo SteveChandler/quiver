@@ -89,7 +89,9 @@ export async function loadRecentSentAttempts(
   const sinceWeek = new Date(
     Date.now() - 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
-  // Oldest first: a send recorded during the read lands on the last page and shifts no row.
+  // The id breaks attempted_at ties, so page order is stable. Each row written or deleted
+  // during the read can repeat or skip at most one row at a page boundary, so this
+  // matters only above one page.
   const recentSentRows = await selectAllPages<{
     rule_id: string;
     user_id: string;
