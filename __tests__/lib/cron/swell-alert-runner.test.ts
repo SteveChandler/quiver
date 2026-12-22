@@ -956,7 +956,7 @@ describe("rare swell push with the swell_story_push switch on", () => {
     expect(told.push.payload.body.startsWith(STORY.story)).toBe(true);
   });
 
-  it("keeps today's body, marked template, with no match, a failed lookup or a body past 300 characters", async () => {
+  it("keeps today's body, marked template, with no match, a failed lookup or a body past the character cap", async () => {
     const today = await sent({});
     const none = await sent({ isStoryPushEnabled: jest.fn(async () => true), loadPushStory: jest.fn(async () => null) });
     expect(none.push.payload).toEqual({ ...today.push.payload, body_source: "template" });
@@ -967,7 +967,7 @@ describe("rare swell push with the swell_story_push switch on", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Push story lookup failed"), expect.any(Error));
     warn.mockRestore();
     const long = await sent({ isStoryPushEnabled: jest.fn(async () => true),
-      loadPushStory: jest.fn(async () => ({ ...STORY, story: `${STORY.story} `.repeat(3).trim() })) });
+      loadPushStory: jest.fn(async () => ({ ...STORY, story: `${STORY.story} `.repeat(4).trim() })) });
     expect(long.push.payload).toMatchObject({ body: today.push.payload.body, body_source: "template", region_event_key: STORY.regionEventKey });
   });
 

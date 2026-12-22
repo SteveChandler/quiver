@@ -58,7 +58,7 @@ it.each([undefined, {
   window: { start: "2026-09-21T17:00:00.000Z", end: "2026-09-21T19:00:00.000Z", localDate: "2026-09-21",
     timezone: "America/Los_Angeles", faceHeightFt: { min: 3, max: 4 } },
   reasons: [],
-}])("drops board, then alternatives, before hazard and core facts at 300 characters with window %j", (surfWindow) => {
+}])("drops board, then alternatives, before hazard and core facts at the character cap with window %j", (surfWindow) => {
   const timezone = "America/Los_Angeles";
   const head = "WNW swell from the North Pacific, 14s. Peaks Monday morning. Sets to 4.5 ft at ";
   const also = ", 4 ft at Scripps and 3 ft at Del Mar";
@@ -130,7 +130,7 @@ it("names home in the heights list without a comma that reads as one more break"
 
 it("keeps the home label when optional sentences are trimmed", () => {
   const body = renderFirstSightingBody({
-    swell: outlookSwell({ beach: { id: HOME, name: `Blacks ${"Beach ".repeat(25)}` }, options: OPTIONS }),
+    swell: outlookSwell({ beach: { id: HOME, name: `Blacks ${"Beach ".repeat(60)}` }, options: OPTIONS }),
     timezone: "America/Los_Angeles", hazard: "high_surf", anchorSource: "home",
   });
   expect(body).toContain(", near home.");
@@ -236,9 +236,29 @@ describe("renderFirstSightingBody", () => {
     });
     expect(renderFirstSightingBody({ swell, timezone, hazard: "high_rip_current" })).toBe(
       "SSW swell from the southern hemisphere, 15s. Builds from Thursday, peaks Friday evening. Sets to 4 ft at Blacks Beach. "
-      + "West-facing spots up to 4.5 ft, south-facing up to 2.5 ft. "
-      + "NWS beach hazards statement out for rip currents.",
+      + "NWS beach hazards statement out for rip currents. "
+      + "West-facing spots up to 4.5 ft, south-facing up to 2.5 ft.",
     );
+  });
+
+  it("keeps every sentence of the fullest report, long beach names included", () => {
+    // 30 characters: longer than 19 in 20 beach names in the catalog.
+    const name = (letter: string): string => letter.repeat(30);
+    const swell = outlookSwell({ arrivalAt: "2026-12-18T18:00:00.000Z", peakAt: "2026-12-28T20:00:00.000Z",
+      beach: { id: HOME, name: name("A") }, faceHeightFt: { min: 9, max: 10.5 },
+      options: OPTIONS.map((option, index) => ({ ...option, beachName: name("BC"[index]), faceHeightFt: { min: 8, max: 9.5 } })),
+      fit: { status: "in_range", boards: ["shortboard"] },
+      sizeByOrientation: { westFacing: { min: 9, max: 10.5 }, southFacing: { min: 4, max: 5.5 } } });
+    const surfWindow = { state: "recommended" as const, reasons: ["high_tide_outside_preference", "better_tide_before_peak"],
+      window: { start: "2026-12-28T18:00:00.000Z", end: "2026-12-28T20:00:00.000Z", localDate: "2026-12-28",
+        timezone, faceHeightFt: { min: 9, max: 10.5 } } };
+    const story = "A long-period WNW groundswell is lining up to build from Fri Dec 18, peak Mon Dec 28 and hang around until Wed Dec 30.";
+    expect(renderFirstSightingBody({ swell, timezone, hazard: "high_rip_current", surfWindow, anchorSource: "home", story,
+      now: new Date("2026-12-17T18:00:00.000Z") })).toBe(
+      `${story} Sets to 10.5 ft at ${name("A")} near home, 9.5 ft at ${name("B")} and 9.5 ft at ${name("C")}. `
+      + "Best window Mon Dec 28 10 AM–12 PM. Swell peaks at high tide; go before it fills in. "
+      + "NWS beach hazards statement out for rip currents. West-facing spots up to 10.5 ft, south-facing up to 5.5 ft. "
+      + "Good size for your shortboard.");
   });
 
   it("names a tropical storm when there is one", () => {
@@ -248,14 +268,14 @@ describe("renderFirstSightingBody", () => {
 
   it("drops the least useful sentences first and never the core facts", () => {
     const swell = outlookSwell({
-      beach: { id: HOME, name: "A".repeat(150) }, beachCount: 9, fit: { status: "in_range", boards: ["longboard"] },
+      beach: { id: HOME, name: "A".repeat(350) }, beachCount: 9, fit: { status: "in_range", boards: ["longboard"] },
       sizeByOrientation: { westFacing: { min: 2.5, max: 4.5 }, southFacing: { min: 1.5, max: 2.5 } },
     });
     const body = renderFirstSightingBody({ swell, timezone, hazard: "high_surf" });
     expect(body.length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
     expect(body).toContain("NWS high surf advisory in effect.");
     expect(body).not.toContain("nearby breaks");
-    expect(body).toContain(`Sets to 4.5 ft at ${"A".repeat(150)}.`);
+    expect(body).toContain(`Sets to 4.5 ft at ${"A".repeat(350)}.`);
   });
 });
 
@@ -294,7 +314,7 @@ describe('tide-aware first-sighting copy and payload', () => {
     const payload = buildFirstSightingPayload({ ...args, surfWindow });
     expect(payload.body).toContain('Best window Thu 10 AM–12 PM.');
     expect(payload.body).toContain('Swell peaks at high tide; go as it drops.');
-    expect(payload.body.length).toBeLessThanOrEqual(300);
+    expect(payload.body.length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
     expect(payload.surf_window).toEqual({ state: 'recommended', start: surfWindow.window.start, end: surfWindow.window.end,
       local_date: '2026-10-08', timezone: 'America/Los_Angeles', reasons: surfWindow.reasons });
     const { body: _body, surf_window: _window, ...existing } = payload;
@@ -321,13 +341,13 @@ describe('tide-aware first-sighting copy and payload', () => {
 });
 
 
-it('retains the window within 300 characters with a long beach name', () => {
+it('retains the window within the character cap with a long beach name', () => {
   const payload = buildFirstSightingPayload({ swell: outlookSwell({ source: 'southern_hemisphere',
-    beach: { id: HOME, name: 'A'.repeat(180) }, arrivalAt: '2026-10-06T16:00:00.000Z', peakAt: '2026-10-08T22:00:00.000Z' }), timezone: 'America/Los_Angeles', hazard: 'high_surf',
+    beach: { id: HOME, name: 'A'.repeat(380) }, arrivalAt: '2026-10-06T16:00:00.000Z', peakAt: '2026-10-08T22:00:00.000Z' }), timezone: 'America/Los_Angeles', hazard: 'high_surf',
     surfWindow: { state: 'recommended', window: { start: '2026-10-08T17:00:00.000Z', end: '2026-10-08T19:00:00.000Z',
       localDate: '2026-10-08', timezone: 'America/Los_Angeles', faceHeightFt: { min: 3, max: 4 } }, reasons: [] } });
   expect(payload.body).toContain('Best window Thu 10 AM–12 PM.');
-  expect(payload.body.length).toBeLessThanOrEqual(300);
+  expect(payload.body.length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
 });
 
 describe("story push (swell_story_push on)", () => {
@@ -384,13 +404,13 @@ describe("story push (swell_story_push on)", () => {
     expect(rest).toEqual(todayRest);
   });
 
-  it("sends today's text, marked template, with no match or a body past 300 characters", () => {
+  it("sends today's text, marked template, with no match or a body past the character cap", () => {
     const today = buildFirstSightingPayload({ swell, timezone, now: NOW });
     expect(buildFirstSightingPayload({ swell, timezone, now: NOW, storyPush: { story: null } }))
       .toEqual({ ...today, body_source: "template" });
-    const long = buildFirstSightingPayload({ swell: { ...swell, beach: { id: HOME, name: "B".repeat(80) } }, timezone, now: NOW,
+    const long = buildFirstSightingPayload({ swell: { ...swell, beach: { id: HOME, name: "B".repeat(280) } }, timezone, now: NOW,
       storyPush: { story: story({ story: `${"A west storm swell arrives Thursday. ".repeat(6)}`.trim() }) } });
-    expect(long.title).toBe(renderFirstSightingTitle({ ...swell, beach: { id: HOME, name: "B".repeat(80) } }, timezone, NOW));
+    expect(long.title).toBe(renderFirstSightingTitle({ ...swell, beach: { id: HOME, name: "B".repeat(280) } }, timezone, NOW));
     expect(long).toMatchObject({ region_event_key: "San Diego:W:2026-11-20:s", body_source: "template" });
     expect(long.body.length).toBeLessThanOrEqual(FIRST_SIGHTING_BODY_MAX_CHARS);
   });
