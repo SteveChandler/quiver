@@ -5,7 +5,7 @@ CREATE ROLE authenticated;
 CREATE ROLE service_role BYPASSRLS;
 CREATE TABLE public.beaches (id uuid PRIMARY KEY);
 INSERT INTO public.beaches VALUES ('00000000-0000-4000-8000-000000000001');
-\ir ../migrations/20261221184200_create_hrrr_hourly_wind_snapshots.sql
+\ir ../migrations/20261222142527_create_hrrr_hourly_wind_snapshots.sql
 BEGIN;
 DO $$
 BEGIN
