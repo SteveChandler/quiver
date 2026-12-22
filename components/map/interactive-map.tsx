@@ -145,6 +145,7 @@ import {
   planetZoomForContainer,
   planRegionDotTap,
   regionDiveCenter,
+  regionDiveZoom,
   regionDivePadding,
   regionDiveTimelineHour,
   regionDotMetricsForZoom,
@@ -697,6 +698,9 @@ export function InteractiveMap({
   // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
   // stopped mid-air by another command still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
+  // Drops the previous beach dive's landing callback, so a later tap never
+  // lets an earlier beach open when the camera arrives.
+  const cancelBeachDiveRef = useRef<(() => void) | null>(null);
   const planetZoomRef = useRef(GLOBE_INTRO_ZOOM);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
@@ -1731,6 +1735,8 @@ export function InteractiveMap({
           // On the globe, a dot clicked from above the coast dives to the beach
           // first, then opens the same preview a coast-zoom click opens.
           const map = mapRef.current;
+          cancelBeachDiveRef.current?.();
+          cancelBeachDiveRef.current = null;
           if (
             verdictDotMarkers &&
             map &&
@@ -1744,12 +1750,21 @@ export function InteractiveMap({
               zoom: initialZoom,
               duration: GLOBE_INTRO_FLY_DURATION_MS,
             });
-            map.once("moveend", () => {
+            const onLanded = (): void => {
+              map.off("moveend", onLanded);
+              cancelBeachDiveRef.current = null;
               // A gesture that stops the dive mid-air keeps the user where they are.
               if (shouldDiveToBeach(map.getZoom(), initialZoom)) return;
               globeLandingPendingRef.current = false;
               openBeach();
-            });
+            };
+            if (map.isMoving()) {
+              cancelBeachDiveRef.current = () => map.off("moveend", onLanded);
+              map.once("moveend", onLanded);
+            } else {
+              // Mapbox can complete immediately with reduced motion.
+              onLanded();
+            }
             return;
           }
           openBeach();
@@ -3842,13 +3857,16 @@ export function InteractiveMap({
         },
         debounceMs: 0,
       });
+      cancelBeachDiveRef.current?.();
+      cancelBeachDiveRef.current = null;
       if (plan.kind === "region-dive") {
         setDiveTimelineHour(regionDiveTimelineHour(selected));
         const { clientWidth: width, clientHeight: height } = map.getContainer();
-        onRegionSelect?.(selected, regionDiveCenter({
-          center: selected.center,
-          zoom: selected.zoom,
-          bestBeach: selected.bestBeach,
+        const zoomed = { ...selected, zoom: regionDiveZoom(selected.zoom) };
+        onRegionSelect?.(zoomed, regionDiveCenter({
+          center: zoomed.center,
+          zoom: zoomed.zoom,
+          bestBeach: zoomed.bestBeach,
           width,
           height,
           padding: regionDivePadding(width),

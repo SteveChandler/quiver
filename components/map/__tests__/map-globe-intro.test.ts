@@ -15,10 +15,13 @@ import {
   planetLabelZoomRanges,
   planRegionDotTap,
   regionDiveCenter,
+  regionDiveZoom,
   regionDivePadding,
   REGION_DIVE_NARROW_PADDING,
   REGION_DIVE_WIDE_PADDING,
 } from "@/components/map/map-globe-intro";
+import { swellFieldZoomOpacity } from "@/components/map/swell-field/particle-style";
+import { MAP_REGION_SETS } from "@/lib/map/map-region-sets";
 import { isMapGlobeIntroEnabled } from "@/lib/flags/map-globe-intro";
 import { SWELL_MAP_GLOBE_FOG } from "@/components/map/swell-map-theme";
 
@@ -412,5 +415,28 @@ describe("regionDiveCenter", () => {
     expect(REGION_DIVE_WIDE_PADDING.top).toBeGreaterThanOrEqual(92);
     expect(REGION_DIVE_WIDE_PADDING.bottom).toBeGreaterThanOrEqual(118);
     expect(REGION_DIVE_WIDE_PADDING.left).toBeGreaterThanOrEqual(84 + 6);
+  });
+});
+
+describe("regionDiveZoom", () => {
+  it("lifts a wide region's zoom to where the swell particles draw at full strength", () => {
+    expect(regionDiveZoom(5.5)).toBe(8.5);
+    expect(regionDiveZoom(7.5)).toBe(8.5);
+    expect(swellFieldZoomOpacity(regionDiveZoom(5.5))).toBe(1);
+  });
+
+  it("keeps a region that already frames at coast zoom", () => {
+    expect(regionDiveZoom(8.5)).toBe(8.5);
+    expect(regionDiveZoom(11.5)).toBe(11.5);
+  });
+
+  it("falls back to the particle zoom for a bad zoom", () => {
+    expect(regionDiveZoom(Number.NaN)).toBe(8.5);
+  });
+
+  it("puts every map region's dive in full particle opacity", () => {
+    for (const set of MAP_REGION_SETS) {
+      expect(swellFieldZoomOpacity(regionDiveZoom(set.zoom))).toBe(1);
+    }
   });
 });
