@@ -224,6 +224,7 @@ export type EnqueueResult =
       enqueued: false;
       reason:
         | "duplicate"
+        | "recipient_missing"
         | "unknown_type"
         | "internal_error"
         | "invalid_payload";

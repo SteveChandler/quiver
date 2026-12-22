@@ -26,6 +26,7 @@ import type {
 } from "./db-augment";
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
+const POSTGRES_FOREIGN_KEY_VIOLATION = "23503";
 const SURF_ALERT_COALESCE_MS = 5 * 60 * 1000;
 const SLOT_ALERT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -133,6 +134,19 @@ export async function enqueueNotification(
   if (error) {
     if (error.code === POSTGRES_UNIQUE_VIOLATION) {
       return { enqueued: false, reason: "duplicate" };
+    }
+    // Daily Call can load a profile whose auth user has been deleted.
+    if (
+      args.type === "daily_call" &&
+      error.code === POSTGRES_FOREIGN_KEY_VIOLATION &&
+      error.message.includes('"notification_events_recipient_user_id_fkey"')
+    ) {
+      console.warn("[notifications/enqueue] recipient missing:", {
+        type: args.type,
+        recipientUserId: args.recipientUserId,
+        code: error.code,
+      });
+      return { enqueued: false, reason: "recipient_missing" };
     }
     console.error("[notifications/enqueue] insert failed:", {
       type: args.type,

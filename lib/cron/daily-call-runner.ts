@@ -350,6 +350,7 @@ function skippedCounts(): Record<string, number> {
     ranking_beach_not_in_pool: 0,
     ranking_verdict_mismatch: 0,
     not_send_hour: 0,
+    recipient_missing: 0,
     enqueue_failed: 0,
     held_major_event_hold: 0,
     held_water_quality_hold: 0,
@@ -1993,6 +1994,8 @@ export async function runDailyCallCron(args: {
       if (sentKey) increment(summary, sentKey);
     } else if (result.reason === "duplicate") {
       increment(summary, "already_sent_today");
+    } else if (result.reason === "recipient_missing") {
+      increment(summary, "recipient_missing");
     } else {
       increment(summary, "enqueue_failed");
       summary.errors += 1;
