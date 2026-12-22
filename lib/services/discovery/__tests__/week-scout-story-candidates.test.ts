@@ -6,7 +6,7 @@ import {
   type BeachLineFacts, type RegionalDaySignal, type RegionalSwellEvent,
 } from "../week-scout-story-candidates";
 import { sizeWordsFor, type CandidateFacts, type WindHour } from "../week-scout-story-facts";
-import { CLOSED_WORD_SETS } from "../week-scout-story-claims";
+import { CLOSED_WORD_SETS, namesSize } from "../week-scout-story-claims";
 import { buildRegionGateContext, regionGateHolds } from "../week-scout-story-region-gate";
 import { assertStoryArtifactMatchesInput } from "../week-scout-story-validate";
 import { WEEK_SCOUT_STORY_GENERATION_VERSION, type StoryArtifact, type StoryCandidate, type StoryInput } from "../week-scout-story-types";
@@ -684,6 +684,40 @@ describe("event and beach lines the card shows", () => {
     expect(eventStoryText(farOut, TODAY)).toBe("A west mid-period swell comes and goes later on.");
     const longGone = { ...inWater, arrivalAt: "2026-10-18T18:00:00Z", peakAt: "2026-10-19T18:00:00Z", fadeAt: "2026-10-20T18:00:00Z" };
     expect(eventStoryText(longGone, TODAY)).toBe("A west mid-period swell is already in the water and peaked earlier.");
+  });
+
+  describe("push wording", () => {
+    const push = (today: string, arrival: string, peak: string, fade: string | null, overrides: Partial<RegionalSwellEvent> = {}): string =>
+      eventStoryText({ directionDeg: 292, periodS: 16, arrivalAt: `${arrival}T18:00:00Z`, peakAt: `${peak}T20:00:00Z`,
+        fadeAt: fade && `${fade}T22:00:00Z`, timezone: TIMEZONE, confidence: "locked", minimumBeaches: 3, kind: "swell",
+        regionalKey: `San Diego:WNW:${peak}`, ...overrides }, today, null, { datedDays: true });
+
+    it("dates every day of the Christmas swell, so Mon and Tue can't read as this week's", () => {
+      expect(push("2026-12-22", "2026-12-25", "2026-12-28", "2026-12-29"))
+        .toBe("A long-period WNW groundswell looks set to show up Christmas Day, top out Mon Dec 28 and back off Tue Dec 29.");
+      // Four days out or closer, it stops hedging.
+      expect(push("2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29"))
+        .toBe("A long-period WNW groundswell shows up Christmas Day, tops out Mon Dec 28 and backs off Tue Dec 29.");
+    });
+
+    it("fits its verbs to the swell", () => {
+      expect(push("2026-12-28", "2026-12-29", "2026-12-30", "2027-01-02"))
+        .toMatch(/^A long-period WNW groundswell .+ Tue Dec 29, .+ Wed Dec 30 and hangs around until Sat Jan 2\.$/);
+      const storm = { kind: "storm" as const, periodS: 8 };
+      expect(push("2026-12-28", "2026-12-30", "2026-12-30", "2026-12-31", { ...storm, regionalKey: "b" }))
+        .toBe("A short-period WNW storm swell kicks up and peaks Wed Dec 30, then dies down Thu Dec 31.");
+      expect(push("2026-12-28", "2026-12-29", "2026-12-30", null, { ...storm, regionalKey: "a" }))
+        .toBe("A short-period WNW storm swell blows in Tue Dec 29 and tops out Wed Dec 30.");
+      expect(push("2026-12-28", "2026-12-30", "2026-12-30", "2026-12-30")).toBe("A long-period WNW groundswell comes and goes Wed Dec 30.");
+      expect(push("2026-12-28", "2026-12-26", "2026-12-27", "2026-12-29"))
+        .toBe("A long-period WNW groundswell is already in the water, peaked Sun Dec 27 and fades Tue Dec 29.");
+    });
+
+    it("never names a size, which the push's beach line states", () => {
+      for (const kind of ["swell", "storm"] as const) for (const today of ["2026-12-21", "2026-12-25"])
+        for (const arrival of ["2026-12-25", "2026-12-27"]) for (const regionalKey of ["a", "b"])
+          expect(namesSize(push(today, arrival, "2026-12-28", "2026-12-29", { kind, regionalKey }))).toBe(false);
+    });
   });
 
   it("names each day once when arrival, peak and fade share one, and gates a fade only when it names one", () => {
