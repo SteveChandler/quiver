@@ -50,6 +50,7 @@ jest.mock("mapbox-gl", () => ({
     setMaxZoom: jest.fn(),
     setMinZoom: jest.fn(),
     flyTo: jest.fn(),
+    isMoving: jest.fn(() => true),
     easeTo: jest.fn(),
     fitBounds: jest.fn(),
     resize: jest.fn(),
@@ -4400,7 +4401,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
+      expect(onRegionSelect).toHaveBeenCalledWith({ ...regions[1], zoom: 8.5 }, regions[1].center);
       // The marker's edge, outside the dot, is part of the hit area too.
       fireEvent.click(oregon);
       expect(onRegionSelect).toHaveBeenCalledTimes(2);
@@ -4419,7 +4420,7 @@ describe("InteractiveMap", () => {
       await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
       const oregon = liveElements("region-marker").find((el) => el.getAttribute("data-region-id") === "oregon")!;
       fireEvent.click(oregon.querySelector("button")!);
-      expect(onRegionSelect).toHaveBeenCalledWith(regions[1], regions[1].center);
+      expect(onRegionSelect).toHaveBeenCalledWith({ ...regions[1], zoom: 8.5 }, regions[1].center);
       expect(regionTapEvents()).toEqual([
         { action: "region_dot_tap", region_id: "oregon", verdict: "Skip", zoom_level: 1.6, outcome: "region_dive" },
       ]);
@@ -4577,7 +4578,7 @@ describe("InteractiveMap", () => {
         await waitFor(() => expect(liveElements("region-marker")).toHaveLength(3));
         await waitFor(() => expect(slider()).toHaveValue("0"));
         tapRegion("oregon");
-        expect(onRegionSelect).toHaveBeenCalledWith(dark, dark.center);
+        expect(onRegionSelect).toHaveBeenCalledWith({ ...dark, zoom: 8.5 }, dark.center);
         await waitFor(() => expect(slider()).toHaveValue("3"));
       });
 
