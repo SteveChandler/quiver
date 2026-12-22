@@ -402,10 +402,10 @@ describe("story push (swell_story_push on)", () => {
       beach: { id: HOME, name: "Avalanche" }, beachCount: 2, sizeByOrientation: { southFacing: null, westFacing: null },
       source: "unknown", options: [{ beachId: OTHER, beachName: "Mission Beach", relation: "nearby", faceHeightFt: { min: 2, max: 3 } }] });
     const told = buildFirstSightingPayload({ swell: wnw, timezone, now: saturday, storyPush: { story: story({
-      story: "A long-period WNW groundswell fills in Wed Nov 25, peaks Thanksgiving Day and fades Fri.", storySource: "code",
+      story: "A long-period WNW groundswell is lining up to roll in Wed Nov 25, peak Thanksgiving Day and fade Fri Nov 27.", storySource: "code",
       directionLabel: "WNW", kind: "swell", periodS: 17, peakAt: "2026-11-26T20:00:00.000Z" }) } });
     expect(told.title).toBe("Thanksgiving groundswell on the way");
-    expect(told.body).toBe("A long-period WNW groundswell fills in Wed Nov 25, peaks Thanksgiving Day and fades Fri. "
+    expect(told.body).toBe("A long-period WNW groundswell is lining up to roll in Wed Nov 25, peak Thanksgiving Day and fade Fri Nov 27. "
       + "Sets to 3.5 ft at Avalanche and 3 ft at Mission Beach.");
   });
 
