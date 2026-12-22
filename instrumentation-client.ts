@@ -3,7 +3,6 @@ import { init, captureRouterTransitionStart } from "@sentry/nextjs";
 import { initPostHog } from "@/lib/posthog-client";
 import {
   detectSentryEnvironmentFromHostname,
-  getQuiverTraceSampleRate,
   getSentryClientDsn,
   getSentryDist,
   getSentryRelease,
@@ -38,60 +37,40 @@ function detectEnvironment() {
 
 initPostHog();
 
-/**
- * Client-side instrumentation entrypoint (Next.js App Router).
- *
- * Sentry recommends moving `sentry.client.config.ts` into this file because
- * Turbopack will no longer load `sentry.client.config.ts`.
- */
-export async function register(): Promise<void> {
-  init({
-    dsn: getSentryClientDsn(),
-    environment: getSentryRuntimeEnvironment(clientRuntimeEnv),
-    release: getSentryRelease(),
-    dist: getSentryDist(),
+// Next.js runs this module before hydration but, unlike `instrumentation.ts`,
+// never calls an exported `register()`. Sentry has to start at module scope.
+init({
+  dsn: getSentryClientDsn(),
+  environment: getSentryRuntimeEnvironment(clientRuntimeEnv),
+  release: getSentryRelease(),
+  dist: getSentryDist(),
+  debug: false,
+  enabled: isSentryRuntimeEnabled(clientRuntimeEnv),
 
-    // Setting this option to true will print useful information to the console while you're setting up Sentry.
-    debug: false,
+  // Errors only. Browser traces would add an event for a share of every page
+  // view, and their sampling decision would override the server's own rates.
+  integrations: (defaults) =>
+    defaults.filter((integration) => integration.name !== "BrowserTracing"),
 
-    tracesSampler: getQuiverTraceSampleRate,
+  // Override environment based on actual hostname, not just NODE_ENV
+  // This prevents localhost errors from polluting production error tracking
+  beforeSend(event, hint) {
+    const error = hint.originalException;
+    // Drop errors that are intentionally thrown by E2E tests
+    if (error instanceof Error && /^Test error \d+$/.test(error.message)) {
+      return null;
+    }
 
-    enabled: isSentryRuntimeEnabled(clientRuntimeEnv),
+    const detectedEnv = detectEnvironment();
 
-    // Override environment based on actual hostname, not just NODE_ENV
-    // This prevents localhost errors from polluting production error tracking
-    beforeSend(event, hint) {
-      const error = hint.originalException;
-      // Drop errors that are intentionally thrown by E2E tests
-      if (error instanceof Error && /^Test error \d+$/.test(error.message)) {
-        return null;
-      }
+    // Drop localhost and preview events — don't send to Sentry
+    if (shouldDropSentryEnvironment(detectedEnv)) {
+      return null;
+    }
 
-      // Detect environment based on hostname
-      const detectedEnv = detectEnvironment();
+    event.environment = detectedEnv;
 
-      // Drop localhost and preview events — don't send to Sentry
-      if (shouldDropSentryEnvironment(detectedEnv)) {
-        return null;
-      }
-
-      // Override environment based on hostname
-      event.environment = detectedEnv;
-
-      return redactSecrets(event);
-    },
-
-    beforeSendTransaction(event) {
-      const detectedEnv = detectEnvironment();
-
-      if (shouldDropSentryEnvironment(detectedEnv)) {
-        return null;
-      }
-
-      event.environment = detectedEnv;
-      return redactSecrets(event);
-    },
-
-  });
-
-}
+    // Page addresses here can carry one-time sign-in codes.
+    return redactSecrets(event);
+  },
+});
