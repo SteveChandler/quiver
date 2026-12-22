@@ -164,6 +164,8 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
       "sigward.com": "Muir Beach Webcam",
       "video.nest.com": "Nest",
       "vbbound.com": "Virginia Beach Bound",
+      // The district approved a plain link to its cam page only (December 2026).
+      "lwwd.org": "Leucadia Wastewater District",
     };
     const hostname = u.hostname.replace(/^www\./, "");
     if (Object.hasOwn(externalProviders, hostname)) {
