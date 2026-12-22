@@ -215,6 +215,9 @@ export function InteractiveMap({
   // zoom. Cleared by a landing or a hand gesture that ends at the coast, so a dive
   // stopped mid-air by another command still lands later.
   const globeLandingPendingRef = useRef(globeIntro);
+  // Drops the previous beach dive's landing callback, so a later tap never
+  // lets an earlier beach open when the camera arrives.
+  const cancelBeachDiveRef = useRef<(() => void) | null>(null);
   const planetZoomRef = useRef(GLOBE_INTRO_ZOOM);
   // Set when the user takes the globe; later opening commands no longer move the camera.
   const globeUserTookCameraRef = useRef(false);
@@ -927,6 +930,7 @@ export function InteractiveMap({
         activeCalloutRef,
         conditionsCtxRef,
         globeLandingPendingRef,
+        cancelBeachDiveRef,
         waterTempMap,
         displayForecastMap,
         conditionScoreMap,
@@ -1656,6 +1660,7 @@ export function InteractiveMap({
         regionMarkersRef,
         globeIntroPhaseRef,
         globeUserTookCameraRef,
+        cancelBeachDiveRef,
         appliedCameraCommandIdRef,
         latestCameraCommandIdRef,
         setDiveTimelineHour,

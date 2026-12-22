@@ -68,7 +68,8 @@ export function resolveMetroConfig(
  *
  * Intent pages put a state suffix on city names that exist in several states
  * (/tide/long-beach-ca), so the bare hub slug 404s there. Every other hub keeps
- * its route slug: island-suffixed Hawaii slugs differ from slugifyAscii(city).
+ * its route slug. An island hub (/hi/waimea-kauai) has none: only /tide/waimea
+ * exists, and it mixes beaches from both islands.
  * A metro has intent pages only when it is also one of its own cities
  * (San Diego yes, Orange County no).
  */
@@ -84,6 +85,7 @@ export function resolveIntentCitySlug(
     return metroIsOwnCity ? params.city : null;
   }
   if (params.country.toLowerCase() !== "usa") return params.city;
+  if (resolveIslandDisplayName(params.state, params.city)) return null;
   if (!COLLISION_CITY_MAP.has(slugifyAscii(location.city))) return params.city;
   return buildCitySlug(location.city, location.state, COLLISION_CITY_MAP);
 }

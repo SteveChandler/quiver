@@ -183,7 +183,7 @@ export default function DawnPatrolPage() {
                 before setting the alarm. If you are picking a specific zone,
                 start from the{" "}
                 <Link
-                  href="/beaches/usa/ca/san-diego"
+                  href="/ca/san-diego"
                   className="text-[#F78E42] hover:underline"
                 >
                   San Diego beach pages

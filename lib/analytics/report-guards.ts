@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { localDate } from "@/lib/services/discovery/local-date";
+import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 
 export { localDate };
 
@@ -87,8 +88,7 @@ export async function loadProfileExclusions(
 ): Promise<Map<string, ProfileExclusionReason | null>> {
   const ids = [...new Set(userIds)];
   const profiles = new Map<string, ReportProfile>();
-  for (let index = 0; index < ids.length; index += 200) {
-    const chunk = ids.slice(index, index + 200);
+  for (const chunk of splitIntoChunks(ids, 200)) {
     const { data, error } = await client.from("profiles")
       .select("id,deleted_at,is_mock,is_system_account,analytics_is_real_user")
       .in("id", chunk) as { data: ReportProfile[] | null; error: { message: string } | null };

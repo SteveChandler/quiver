@@ -30,6 +30,7 @@ import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { StickySignupBar } from "@/components/ui/sticky-signup-bar";
 import { SITE_URL } from "@/lib/constants/seo";
 import { toMapBeach } from "@/lib/utils/map-client-props";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 /** Intent quick-links shown per city for crawler discovery */
 const CITY_INTENT_PILLS = [
@@ -239,7 +240,7 @@ export default async function UsaStatePage(
   const statePageUrl = `${SITE_URL}/beaches/usa/${stateSlug}`;
   const cityItemListItems = cities.map((c, i) => ({
     name: c.cityName,
-    url: `${SITE_URL}/${stateSlug}/${c.hubSlug}`,
+    url: `${SITE_URL}${buildCityHubUrl(stateSlug, c.hubSlug)}`,
     position: i + 1,
   }));
 
@@ -299,7 +300,7 @@ export default async function UsaStatePage(
                   return (
                     <li key={c.citySlug} className="space-y-1">
                       <Link
-                        href={`/${stateSlug}/${c.hubSlug}`}
+                        href={buildCityHubUrl(stateSlug, c.hubSlug)}
                         className="flex items-center justify-between rounded-lg px-3 py-2 text-slate-800 hover:bg-slate-50 hover:text-ocean-blue transition-colors"
                       >
                         <span>{c.cityName}</span>

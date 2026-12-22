@@ -77,7 +77,6 @@ import { getBeachTimezone, convertToLocalTime } from "@/lib/utils/timezone-utils
 | `beach-to-surfspot-transformer.ts` | Type transformations |
 | `location-slug.ts` | Location slug utilities |
 | `distance-utils.ts` | Distance calculations |
-| `coordinate-parser.ts` | Coordinate parsing |
 | `branded-coordinate-utils.ts` | Type-safe coordinates |
 
 ### Scoring & Recommendations

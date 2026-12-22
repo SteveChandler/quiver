@@ -64,6 +64,21 @@ describe('intent-definitions', () => {
     it('should build correct city hub URL', () => {
       expect(buildCityHubUrl('ca', 'san-diego')).toBe('/ca/san-diego');
     });
+
+    it.each([
+      ['or', 'newport-or', '/or/newport'],
+      ['fl', 'atlantic-beach-fl', '/fl/atlantic-beach'],
+      ['nj', 'ocean-city-nj', '/nj/ocean-city'],
+      ['hi', 'koloa-hi', '/hi/koloa'],
+      ['hi', 'waimea', '/hi/waimea-kauai'],
+    ])('links %s %s straight to its final URL', (state, city, expected) => {
+      expect(buildCityHubUrl(state, city)).toBe(expected);
+    });
+
+    it('keeps a slug whose last part only looks like a collision suffix', () => {
+      expect(buildCityHubUrl('ca', 'newport-beach')).toBe('/ca/newport-beach');
+      expect(buildCityHubUrl('hi', 'waimea-big-island')).toBe('/hi/waimea-big-island');
+    });
   });
 
   describe('parseOldCitySlug', () => {

@@ -8,6 +8,7 @@ import {
   regionDiveCenter,
   regionDivePadding,
   regionDiveTimelineHour,
+  regionDiveZoom,
 } from "@/components/map/map-globe-intro";
 import {
   createRegionVerdictDot,
@@ -25,6 +26,7 @@ interface DrawRegionDotsOptions {
   regionMarkersRef: RefObject<mapboxgl.Marker[]>;
   globeIntroPhaseRef: RefObject<GlobeIntroPhase>;
   globeUserTookCameraRef: RefObject<boolean>;
+  cancelBeachDiveRef: RefObject<(() => void) | null>;
   appliedCameraCommandIdRef: RefObject<number | null>;
   latestCameraCommandIdRef: RefObject<number | null>;
   setDiveTimelineHour: Dispatch<SetStateAction<string | null>>;
@@ -43,6 +45,7 @@ export function drawRegionDots({
   regionMarkersRef,
   globeIntroPhaseRef,
   globeUserTookCameraRef,
+  cancelBeachDiveRef,
   appliedCameraCommandIdRef,
   latestCameraCommandIdRef,
   setDiveTimelineHour,
@@ -74,13 +77,16 @@ export function drawRegionDots({
       },
       debounceMs: 0,
     });
+    cancelBeachDiveRef.current?.();
+    cancelBeachDiveRef.current = null;
     if (plan.kind === "region-dive") {
       setDiveTimelineHour(regionDiveTimelineHour(selected));
       const { clientWidth: width, clientHeight: height } = map.getContainer();
-      onRegionSelect?.(selected, regionDiveCenter({
-        center: selected.center,
-        zoom: selected.zoom,
-        bestBeach: selected.bestBeach,
+      const zoomed = { ...selected, zoom: regionDiveZoom(selected.zoom) };
+      onRegionSelect?.(zoomed, regionDiveCenter({
+        center: zoomed.center,
+        zoom: zoomed.zoom,
+        bestBeach: zoomed.bestBeach,
         width,
         height,
         padding: regionDivePadding(width),

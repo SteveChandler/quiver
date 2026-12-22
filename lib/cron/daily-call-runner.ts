@@ -1583,6 +1583,9 @@ function windowBoardClass(
 /** The Daily Call hazard read's own budget: a push does not wait longer than this for NWS. */
 export const DAILY_CALL_HAZARD_BUDGET_MS = 3_000;
 
+/** Five read budgets: concurrent workers still share a read, but rows stay close to the ranking read (4-5 s per user). */
+export const BEACH_DAY_ROWS_MAX_AGE_MS = 15_000;
+
 /**
  * The station turns the tide-station route serves, from the database only: the same station pick
  * (getTideMetaData) and the same stored or harmonic table getStationSeries serves first. A NOAA read
@@ -1750,21 +1753,41 @@ export function createDailyCallBodyV2Deps(
 ): Required<DailyCallBodyV2Deps> {
   // One NWS reader per run, so a zone outage costs one push its hazard sentence, not every push.
   const runNwsLoader = createDailyCallNwsLoader();
-  return {
-    loadBeachDay: async ({ beach, timezone, localDate }) => {
-      const { start, end, forecastStart } = beachDayRange(beach, localDate, timezone);
+  // Users who share a beach share its forecast read for a short time. The age limit counts from the
+  // start of the read, so it also drops a stalled read. A failed read leaves the map at once.
+  const beachDayRows = new Map<string, { startedAt: number; rows: Promise<EnhancedForecastEntity[]> }>();
+  const readBeachDayRows = (beachId: string, key: string, forecastStart: string, end: string): Promise<EnhancedForecastEntity[]> => {
+    const cached = beachDayRows.get(key);
+    if (cached && Date.now() - cached.startedAt <= BEACH_DAY_ROWS_MAX_AGE_MS) return cached.rows;
+    const startedAt = Date.now();
+    const rows = (async (): Promise<EnhancedForecastEntity[]> => {
       const { data, error } = await supabase
         .from("enhanced_forecasts")
         .select("*")
-        .eq("beach_id", beach.id)
+        .eq("beach_id", beachId)
         .gte("forecast_at", forecastStart)
         .lt("forecast_at", end)
         .order("forecast_at", { ascending: true });
       if (error) throw new Error(`Failed to load daily-call forecasts: ${error.message}`);
+      return (data ?? []) as EnhancedForecastEntity[];
+    })();
+    beachDayRows.set(key, { startedAt, rows });
+    rows.catch(() => {
+      if (beachDayRows.get(key)?.rows === rows) beachDayRows.delete(key);
+    });
+    return rows;
+  };
+  return {
+    loadBeachDay: async ({ beach, timezone, localDate }) => {
+      const { start, end, forecastStart } = beachDayRange(beach, localDate, timezone);
+      // Each caller gets its own copy, as it did with its own read, so no caller sees another's edits.
+      const rows = structuredClone(
+        await readBeachDayRows(beach.id, `${beach.id}|${localDate}|${timezone}`, forecastStart, end),
+      );
       const startMs = Date.parse(start);
       const endMs = Date.parse(end);
       const tideSamples = await loadTideSamples(supabase, tideCache, beach.id, start, end);
-      const served = ((data ?? []) as EnhancedForecastEntity[])
+      const served = rows
         .filter((row) => rowServesDay(row, startMs, endMs));
       return {
         forecasts: bridgeDailyCallRows(

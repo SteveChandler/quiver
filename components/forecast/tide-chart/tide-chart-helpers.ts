@@ -1,6 +1,7 @@
 import type { TidePoint, TideChartProps } from "../tide-chart-recharts";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import { extractMergedTideSchedule } from "@/lib/utils/tide-schedule";
+import { metersToFeet as convertMetersToFeet } from "@/lib/utils/unit-conversions";
 
 // --- Internal Types --------------------------------------------------------
 
@@ -14,7 +15,7 @@ export const defaultDayFmt = (d: Date) =>
   d.toLocaleDateString(undefined, { weekday: "short" });
 
 const metersToFeet = (m?: number | null) =>
-  typeof m === "number" && Number.isFinite(m) ? m * 3.28084 : undefined;
+  typeof m === "number" && Number.isFinite(m) ? convertMetersToFeet(m, null) : undefined;
 
 const parseHeight = (value?: string | null) => {
   if (!value) return undefined;

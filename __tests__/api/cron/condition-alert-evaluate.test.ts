@@ -26,6 +26,7 @@ if (typeof (globalThis as any).Response?.json !== "function") {
 
 import { GET } from "@/app/api/cron/condition-alert-evaluate/route";
 import { readFileSync } from "fs";
+import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 
 // ---- Mocks ----
 
@@ -1537,5 +1538,101 @@ describe("condition-alert-evaluate — skill-aware go checks (SKILL_AWARE_GO_CHE
 
     expect(flagOnRows).toHaveLength(1);
     expect(flagOnRows).toEqual(flagOffRows);
+  });
+});
+
+describe("enhanced_forecasts read memo", () => {
+  const USER_B = "00000000-0000-0000-0000-000000000002";
+  const RULE_2 = "00000000-0000-0000-0000-0000000000a2";
+  const RULE_3 = "00000000-0000-0000-0000-0000000000a3";
+
+  afterEach(() => {
+    mockSupabase.from.mockImplementation(mockFrom);
+  });
+
+  function trackForecastReads(failFirst: boolean): string[] {
+    const reads: string[] = [];
+    mockSupabase.from.mockImplementation((table: string) => {
+      const chain = mockFrom(table);
+      if (table !== "enhanced_forecasts") return chain;
+      const resolveRows = chain.then;
+      chain.then = jest.fn((resolve: any, reject?: any) => {
+        reads.push(chain._filters.beach_id);
+        if (failFirst && reads.length === 1) {
+          return resolve({ data: null, error: new Error("statement timeout") });
+        }
+        return resolveRows(resolve, reject);
+      });
+      return chain;
+    });
+    return reads;
+  }
+
+  it("reads a beach day once for two users and gives each user equal rows", async () => {
+    const reads = trackForecastReads(false);
+    seedBeach();
+    seedProfile();
+    seedProfile({ id: USER_B });
+    seedRule();
+    seedRule({ id: RULE_2, user_id: USER_B });
+    seedForecast();
+
+    await GET(makeRequest());
+
+    expect(reads).toEqual([BEACH_1]);
+    const daylightByCall = mockFindMatchingWindows.mock.calls.map((call) => call[1]);
+    expect(daylightByCall).toHaveLength(2);
+    expect(daylightByCall[0].length).toBeGreaterThan(0);
+    expect(daylightByCall[1]).toEqual(daylightByCall[0]);
+  });
+
+  it("retries a failed beach day for the next user and keeps other beaches apart", async () => {
+    const reads = trackForecastReads(true);
+    seedBeach();
+    seedBeach({ id: BEACH_2, name: "Second Beach", slug: "second-beach" });
+    seedProfile();
+    seedProfile({ id: USER_B });
+    seedRule();
+    seedRule({ id: RULE_2, user_id: USER_B });
+    seedRule({ id: RULE_3, user_id: USER_B, beach_id: BEACH_2 });
+    seedForecast();
+
+    const response = await GET(makeRequest());
+    const body = await response.json();
+
+    expect(reads).toEqual([BEACH_1, BEACH_1, BEACH_2]);
+    expect(mockFindMatchingWindows).toHaveBeenCalledTimes(2);
+    expect(body.errors).toBe(1);
+    expectConsoleErrors([/\[condition-alert-evaluate\] Error evaluating user .*statement timeout/]);
+  });
+
+  it("drops a read that throws, so the next user retries it and another beach is not affected", async () => {
+    const reads: string[] = [];
+    mockSupabase.from.mockImplementation((table: string) => {
+      const chain = mockFrom(table);
+      if (table !== "enhanced_forecasts") return chain;
+      const resolveRows = chain.then;
+      chain.then = jest.fn((resolve: any, reject: any) => {
+        reads.push(chain._filters.beach_id);
+        return reads.length === 1 ? reject(new Error("socket hang up")) : resolveRows(resolve, reject);
+      });
+      return chain;
+    });
+    seedBeach();
+    seedBeach({ id: BEACH_2, name: "Second Beach", slug: "second-beach" });
+    seedProfile();
+    seedProfile({ id: USER_B });
+    seedRule();
+    seedRule({ id: RULE_2, user_id: USER_B });
+    seedRule({ id: RULE_3, user_id: USER_B, beach_id: BEACH_2 });
+    seedForecast();
+
+    const response = await GET(makeRequest());
+    const body = await response.json();
+
+    expect(reads).toEqual([BEACH_1, BEACH_1, BEACH_2]);
+    expect(mockFindMatchingWindows).toHaveBeenCalledTimes(2);
+    expect(body.errors).toBe(1);
+    expectConsoleErrors([/\[condition-alert-evaluate\] Error evaluating user .*socket hang up/]);
   });
 });

@@ -22,6 +22,7 @@ import { SessionGallery } from "./SessionGallery";
 import { ContinueExploring } from "@/components/shared/continue-exploring";
 import { IntentAppHandoffCta } from "@/components/intent/intent-app-handoff-cta";
 import { SectionFadeUp } from "./SectionFadeUp";
+import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
 interface BeginnerPageContentProps {
   cityName: string;
@@ -69,7 +70,7 @@ export function BeginnerPageContent({
           { name: "Quiver", url: `${baseUrl}/` },
           {
             name: `${cityName} Surf`,
-            url: `${baseUrl}/${stateSlug}/${citySlug}`,
+            url: `${baseUrl}${buildCityHubUrl(stateSlug, citySlug)}`,
           },
           {
             name: "Beginner Spots",
@@ -84,7 +85,7 @@ export function BeginnerPageContent({
           className="flex items-center gap-1 text-sm mb-6"
         >
           <Link
-            href={`/${stateSlug}/${citySlug}`}
+            href={buildCityHubUrl(stateSlug, citySlug)}
             className="inline-flex items-center gap-1 text-ocean-blue hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />

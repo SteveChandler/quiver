@@ -40,6 +40,7 @@ interface BuildBeachBadgeOptions {
   activeCalloutRef: RefObject<ActiveCallout | null>;
   conditionsCtxRef: RefObject<CalloutConditions>;
   globeLandingPendingRef: RefObject<boolean>;
+  cancelBeachDiveRef: RefObject<(() => void) | null>;
   waterTempMap: Map<string, string | undefined>;
   displayForecastMap: Map<string, ForecastDisplay | undefined>;
   conditionScoreMap: Map<string, number | undefined>;
@@ -73,6 +74,7 @@ export function buildBeachBadge(
     activeCalloutRef,
     conditionsCtxRef,
     globeLandingPendingRef,
+    cancelBeachDiveRef,
     waterTempMap,
     displayForecastMap,
     conditionScoreMap,
@@ -132,6 +134,8 @@ export function buildBeachBadge(
       // On the globe, a dot clicked from above the coast dives to the beach
       // first, then opens the same preview a coast-zoom click opens.
       const map = mapRef.current;
+      cancelBeachDiveRef.current?.();
+      cancelBeachDiveRef.current = null;
       if (
         verdictDotMarkers &&
         map &&
@@ -145,12 +149,21 @@ export function buildBeachBadge(
           zoom: initialZoom,
           duration: GLOBE_INTRO_FLY_DURATION_MS,
         });
-        map.once("moveend", () => {
+        const onLanded = (): void => {
+          map.off("moveend", onLanded);
+          cancelBeachDiveRef.current = null;
           // A gesture that stops the dive mid-air keeps the user where they are.
           if (shouldDiveToBeach(map.getZoom(), initialZoom)) return;
           globeLandingPendingRef.current = false;
           openBeach();
-        });
+        };
+        if (map.isMoving()) {
+          cancelBeachDiveRef.current = () => map.off("moveend", onLanded);
+          map.once("moveend", onLanded);
+        } else {
+          // Mapbox can complete immediately with reduced motion.
+          onLanded();
+        }
         return;
       }
       openBeach();

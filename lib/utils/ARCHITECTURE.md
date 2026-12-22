@@ -11,7 +11,6 @@ lib/utils/
 ├── beach-card-utils.ts         # Beach card data preparation and formatting
 ├── beach-search-utils.ts       # Beach search and area detection
 ├── condition-tier-utils.ts     # Condition tier calculations and badge configs (NEW)
-├── coordinate-parser.ts        # Geographic coordinate parsing and validation
 ├── current-forecast-utils.ts   # Current forecast time calculations
 ├── date-utils.ts               # Date manipulation and formatting
 ├── distance-utils.ts           # Geographic distance calculations
@@ -39,7 +38,7 @@ lib/utils/
 ```typescript
 UtilityCategories
 ├── Data Processing Utilities
-│   ├── Geographic (coordinate-parser, distance-utils, map-utilities)
+│   ├── Geographic (distance-utils, map-utilities)
 │   ├── Temporal (date-utils, current-forecast-utils)
 │   ├── Formatting (wave-height-formatter, wind-direction)
 │   ├── Transformation (beach-card-utils, wave-height-transformer)
@@ -241,67 +240,6 @@ export function toFaceHeightRangeFeet(params: FaceHeightParams): string | null;
 ```
 
 ### Geographic and Spatial Utilities
-
-#### **coordinate-parser.ts** (Coordinate Processing)
-
-- **Purpose**: Parse and validate geographic coordinates from various formats
-- **Features**:
-  - Multiple coordinate format support
-  - NOAA format parsing
-  - US coordinate validation
-  - HTML entity decoding
-
-```typescript
-export class CoordinateParser {
-  static parseNOAAFormat(coordString: string): [number, number] | null {
-    try {
-      const decoded = this.decodeHTMLEntities(coordString);
-
-      // Try different parsing strategies
-      return (
-        this.parseSimpleFormat(decoded) ||
-        this.parseComplexFormat(decoded) ||
-        this.parseWithRegex(decoded)
-      );
-    } catch (error) {
-      console.error("Error parsing NOAA coordinates:", error);
-      return null;
-    }
-  }
-
-  static isValidUSCoordinates(coordinates: [number, number]): boolean {
-    const [lat, lng] = coordinates;
-
-    // US bounding box (approximate)
-    const US_BOUNDS = {
-      north: 71.5, // Alaska
-      south: 18.0, // Hawaii/Florida Keys
-      east: -66.0, // Maine
-      west: -179.0, // Alaska (Aleutians)
-    };
-
-    return (
-      lat >= US_BOUNDS.south &&
-      lat <= US_BOUNDS.north &&
-      lng >= US_BOUNDS.west &&
-      lng <= US_BOUNDS.east
-    );
-  }
-
-  static validateCoordinates(lat: number, lng: number): boolean {
-    return (
-      !isNaN(lat) &&
-      !isNaN(lng) &&
-      isFinite(lat) &&
-      isFinite(lng) &&
-      lat >= -90 &&
-      lat <= 90 &&
-      lng >= -180 &&
-      lng <= 180
-    );
-  }
-}
-```
 
 #### **distance-utils.ts** (Distance Calculations)
 

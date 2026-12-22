@@ -33,8 +33,8 @@ if (typeof (globalThis as any).Response?.json !== "function") {
 import { GET } from "@/app/api/cron/condition-alert-deliver/route";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { ConsolidatedAlertEmail } from "@/lib/mailer/templates/ConsolidatedAlertEmail";
-import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
-import { readFileSync } from "fs";
+import { expectConsoleErrors, expectConsoleWarnings } from "@/__tests__/setup/test-utils";
+import { readFileSync, readdirSync } from "fs";
 
 // ---- Mock API wrappers ----
 jest.mock("@/lib/middleware/api-wrappers", () => ({
@@ -135,6 +135,7 @@ interface MockStore {
   alertEmailLogRows: { user_id: string; email_type: string; local_date: string; sent_at: string; opened_at: string | null; clicked_at: string | null }[];
   alertEmailLogError: { message: string } | null;
   attemptInserts: AttemptRow[];
+  attemptInsertThrow: Error | null;
   recentAttemptsError: Error | null;
   deliveryInserts: DeliveryRow[];
   queueUpdates: QueueUpdate[];
@@ -159,6 +160,7 @@ const store: MockStore = {
   alertEmailLogRows: [],
   alertEmailLogError: null,
   attemptInserts: [],
+  attemptInsertThrow: null,
   recentAttemptsError: null,
   deliveryInserts: [],
   queueUpdates: [],
@@ -336,6 +338,7 @@ function mockFrom(table: string) {
       }),
     );
     chain.insert = jest.fn((row: AttemptRow) => {
+      if (store.attemptInsertThrow) return Promise.reject(store.attemptInsertThrow);
       store.attemptInserts.push(row);
       return Promise.resolve({ error: null });
     });
@@ -502,6 +505,7 @@ beforeEach(() => {
   store.alertEmailLogRows = [];
   store.alertEmailLogError = null;
   store.attemptInserts = [];
+  store.attemptInsertThrow = null;
   store.recentAttemptsError = null;
   store.deliveryInserts = [];
   store.queueUpdates = [];
@@ -649,10 +653,18 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
   });
 
   it("routes every sent=true write through the reason-accounting helper", () => {
+    // The handler's phases live in sibling modules, so the whole cron is the route plus that folder.
+    const phaseDir = "lib/alerts/condition-alert-deliver";
+    const cronSource = [
+      routeSource,
+      ...readdirSync(phaseDir)
+        .filter((name) => name.endsWith(".ts"))
+        .map((name) => readFileSync(`${phaseDir}/${name}`, "utf8")),
+    ].join("\n");
     expect([
-      ...routeSource.matchAll(/\.update\(\{ sent: true \}\)/g),
+      ...cronSource.matchAll(/\.update\(\{ sent: true \}\)/g),
     ]).toHaveLength(1);
-    expect([...routeSource.matchAll(/result\.queueMarked \+=/g)]).toHaveLength(
+    expect([...cronSource.matchAll(/result\.queueMarked \+=/g)]).toHaveLength(
       1,
     );
     expect(routeSource).toContain("async function markQueueItemsConsumed");
@@ -1215,10 +1227,10 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
     const body = await res.json();
 
     expect(body.errors).toBe(1);
-    expect(body.emailSent).toBe(0);
+    expect(body.emailSent).toBe(1);
     expectConsoleWarnings([/degraded queue consumption/]);
     expect(mockEmailsSend).toHaveBeenCalledTimes(1);
-    expect(mockLogDelivery).not.toHaveBeenCalled();
+    expect(mockLogDelivery).toHaveBeenCalledTimes(1);
     expect(store.deliveryInserts).toHaveLength(1);
     expect(store.attemptInserts).toEqual([
       expect.objectContaining({
@@ -1230,6 +1242,129 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
       }),
     ]);
     expect(store.queueUpdates).toEqual([{ ids: [QUEUE_1], sent: true }]);
+  });
+
+  describe("email accepted by the provider, alert_deliveries insert failed", () => {
+    beforeEach(() => {
+      store.deliveryInsertError = new Error("dedupe insert failed");
+      seedQueueRow({
+        alert_rules: { name: "Test rule", notify_email: true, notify_push: false },
+      });
+      seedProfile({ notif_push_enabled: false });
+    });
+
+    it("logs the email under its attempt id and reports the insert error", async () => {
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ status: "degraded", emailSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(mockLogDelivery).toHaveBeenCalledTimes(1);
+      expect(mockLogDelivery).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          userId: USER_A,
+          emailType: "conditions_alert",
+          resendMessageId: "msg-1",
+          messageInstanceId: store.attemptInserts[0].message_instance_id,
+        }),
+      );
+      expectConsoleErrors([/alert_deliveries insert failed.*dedupe insert failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not email the item again when the queue row also stays unsent", async () => {
+      store.queueConsumeError = { message: "queue update failed" };
+      await GET(makeRequest());
+      const [sent] = store.attemptInserts;
+      store.seededAttempts.push({ ...sent, attempted_at: new Date().toISOString() });
+      store.attemptInserts = [];
+      store.queueConsumeError = null;
+      jest.setSystemTime(new Date("2026-04-26T18:00:00Z"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(mockEmailsSend).toHaveBeenCalledTimes(1);
+      expect(body).toMatchObject({ emailSent: 0, errors: 0 });
+      expect(body.queue_marked_by_reason.cooldown).toBe(1);
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ queue_id: QUEUE_1, status: "skipped_cooldown" }),
+      ]);
+      expectConsoleErrors([
+        /alert_deliveries insert failed/,
+        /Failed to mark queue items consumed/,
+      ]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("keeps the count and the sent attempt when the email log write throws", async () => {
+      mockLogDelivery.mockRejectedValue(new Error("email log unavailable"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ status: "degraded", emailSent: 1 });
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ queue_id: QUEUE_1, channel: "email", status: "sent" }),
+      ]);
+      expectConsoleErrors([/alert_deliveries insert failed/, /email log failed.*email log unavailable/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not count or log an email that the provider rejects", async () => {
+      mockEmailsSend.mockResolvedValue({ data: null, error: { message: "provider unavailable" } });
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(body).toMatchObject({ emailSent: 0, errors: 1 });
+      expect(mockLogDelivery).not.toHaveBeenCalled();
+      expect(store.deliveryInserts).toEqual([]);
+      expect(store.attemptInserts).toEqual([
+        expect.objectContaining({ status: "failed_provider" }),
+      ]);
+      expectConsoleErrors([/Email send failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+  });
+
+  describe("rule with email and push, a step throws", () => {
+    beforeEach(() => {
+      seedQueueRow();
+      seedProfile();
+    });
+
+    it("still enqueues the push in the same run when the email log throws", async () => {
+      mockLogDelivery.mockRejectedValue(new Error("email log unavailable"));
+
+      const res = await GET(makeRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body).toMatchObject({ emailSent: 1, pushSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(mockEmailsSend).toHaveBeenCalledTimes(1);
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expectConsoleErrors([/email log failed.*email log unavailable/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it.each([
+      { step: "provider send", emailSent: 0 },
+      { step: "sent attempt write", emailSent: 1 },
+    ])("stops the payload, not the email log catch, when the $step throws", async ({ step, emailSent }) => {
+      const error = new Error(`${step} broke`);
+      if (step === "provider send") mockEmailsSend.mockRejectedValue(error);
+      else store.attemptInsertThrow = error;
+      const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+      const body = await (await GET(makeRequest())).json();
+      const errorLines = consoleErrorSpy.mock.calls.map(([line]) => String(line));
+      consoleErrorSpy.mockRestore();
+
+      expect(errorLines).toEqual([expect.stringContaining("Error processing user")]);
+      expect(body).toMatchObject({ emailSent, pushSent: 0, errors: 1, queueMarked: 0 });
+      expect(mockLogDelivery).not.toHaveBeenCalled();
+      expect(mockEnqueueNotification).not.toHaveBeenCalled();
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
   });
 
   it("sends every matching forecast alert instead of selecting one canonical beach", async () => {
@@ -2679,7 +2814,7 @@ describe("condition-alert-deliver — push branch enqueues via notifications pip
     const body = await res.json();
 
     expect(body.errors).toBe(1);
-    expect(body.pushSent).toBe(0);
+    expect(body.pushSent).toBe(1);
     expectConsoleWarnings([/degraded queue consumption/]);
     expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
     expect(store.deliveryInserts).toHaveLength(1);
@@ -2687,6 +2822,69 @@ describe("condition-alert-deliver — push branch enqueues via notifications pip
       store.attemptInserts.find((a) => a.channel === "push"),
     ).toBeUndefined();
     expect(store.queueUpdates).toEqual([{ ids: [QUEUE_1], sent: true }]);
+  });
+
+  describe("push accepted by the queue, alert_deliveries insert failed", () => {
+    beforeEach(() => {
+      store.deliveryInsertError = new Error("dedupe insert failed");
+      seedQueueRow({
+        alert_rules: { name: "Test rule", notify_email: false, notify_push: true },
+      });
+      seedProfile({ notif_email_enabled: false });
+    });
+
+    it("counts and logs the push and reports the insert error", async () => {
+      const res = await GET(makeRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body).toMatchObject({ status: "degraded", pushSent: 1, errors: 1, queueMarked: 1 });
+      expect(body.queue_marked_by_reason.delivered).toBe(1);
+      expect(consoleLogSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`Push enqueued for user ${USER_A} (event evt-mock)`),
+      );
+      expectConsoleErrors([/alert_deliveries insert failed.*dedupe insert failed/]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it("does not enqueue again after the worker sent it when the queue row also stays unsent", async () => {
+      store.queueConsumeError = { message: "queue update failed" };
+      await GET(makeRequest());
+      // The notifications worker writes this row once the push is delivered.
+      store.seededAttempts.push({
+        queue_id: QUEUE_1, rule_id: RULE_1, user_id: USER_A, channel: "push",
+        status: "sent", skip_reason: "sent", attempted_at: new Date().toISOString(),
+      });
+      store.queueConsumeError = null;
+      jest.setSystemTime(new Date("2026-04-26T18:00:00Z"));
+
+      const body = await (await GET(makeRequest())).json();
+
+      expect(mockEnqueueNotification).toHaveBeenCalledTimes(1);
+      expect(body).toMatchObject({ pushSent: 0, errors: 0 });
+      expect(body.queue_marked_by_reason.cooldown).toBe(1);
+      expectConsoleErrors([
+        /alert_deliveries insert failed/,
+        /Failed to mark queue items consumed/,
+      ]);
+      expectConsoleWarnings([/degraded queue consumption/]);
+    });
+
+    it.each(["internal_error", "invalid_payload", "duplicate"])(
+      "does not count a push that the enqueue refuses: %s",
+      async (reason) => {
+        mockEnqueueNotification.mockResolvedValue({ enqueued: false, reason });
+
+        const body = await (await GET(makeRequest())).json();
+
+        expect(body.pushSent).toBe(0);
+        expect(store.deliveryInserts).toEqual([]);
+        expect(consoleLogSpy).not.toHaveBeenCalledWith(expect.stringContaining("Push enqueued"));
+        if (reason === "duplicate") return;
+        expectConsoleErrors([/enqueue failed for user/]);
+        expectConsoleWarnings([/degraded queue consumption/]);
+      },
+    );
   });
 
   it("records skipped_dedup_collision when enqueue returns duplicate", async () => {

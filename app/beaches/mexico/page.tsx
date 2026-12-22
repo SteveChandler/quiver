@@ -15,7 +15,8 @@ import {
   normalizeCountry,
 } from "@/lib/utils/location-slug";
 
-export const dynamic = "force-dynamic";
+// Both reads use the cookie-free public client, so the page can be cached like /beaches/usa.
+export const revalidate = 86400;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Surf Beaches in Mexico",
