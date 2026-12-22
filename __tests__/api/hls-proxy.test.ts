@@ -81,6 +81,22 @@ function mockUpstreamResponse(
 // =============================================================================
 
 describe("HLS Proxy Route", () => {
+  it("does not reach upstream when sharing lacks service credentials", async () => {
+    const env = jest.replaceProperty(process, "env", {
+      ...process.env, CAM_RELAY_ENABLED: "true", SUPABASE_SERVICE_ROLE_KEY: "",
+    });
+    try {
+      mockFetch.mockClear();
+      const path = ["watch.hdrelay.io", "live", "a", "playlist.m3u8"];
+      const response = await GET(createRequest("/api/hls-proxy/" + path.join("/")), createContext(path));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      env.restore();
+    }
+  });
+
   beforeEach(() => {
     mockFetch.mockReset();
   });
@@ -139,6 +155,13 @@ describe("HLS Proxy Route", () => {
 
       expect(response.status).toBe(403);
       expect(json.error).toBe("Host not allowed");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it.each(["b16.hdrelay.com", "relay99.hdrelay.com"])("keeps resolved HDRelay media %s off the unshared path", async (host) => {
+      const path = [host, "camera", "cam1", "relay", "playlist.m3u8"];
+      const response = await GET(createRequest("/api/hls-proxy/" + path.join("/")), createContext(path));
+      expect(response.status).toBe(403);
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
@@ -638,6 +661,39 @@ describe("HLS Proxy Route", () => {
       expect(fetchCall[1].headers.Range).toBe("bytes=0-1023");
     });
 
+    function rangeRequest(range: string) {
+      const path = ["hls.cdn-surfline.com", "segment.ts"];
+      return GET(createRequest("http://localhost/api/hls-proxy/" + path.join("/"), { Range: range }), createContext(path));
+    }
+
+    it("passes the provider Content-Range and Accept-Ranges on a 206", async () => {
+      mockUpstreamResponse(new ArrayBuffer(100), {
+        status: 206,
+        headers: { "content-range": "bytes 100-199/4096", "accept-ranges": "bytes" },
+      });
+      const response = await rangeRequest("bytes=100-199");
+      expect(response.status).toBe(206);
+      expect(response.headers.get("Content-Range")).toBe("bytes 100-199/4096");
+      expect(response.headers.get("Accept-Ranges")).toBe("bytes");
+      expect((await response.arrayBuffer()).byteLength).toBe(100);
+    });
+
+    it("refuses a 206 without Content-Range for a part of the resource", async () => {
+      mockUpstreamResponse(new ArrayBuffer(100), { status: 206 });
+      const response = await rangeRequest("bytes=100-199");
+      expect(response.status).toBe(502);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.has("Content-Range")).toBe(false);
+    });
+
+    it("serves a 206 without Content-Range as 200 when it holds the full resource", async () => {
+      mockUpstreamResponse(new ArrayBuffer(4096), { status: 206 });
+      const response = await rangeRequest("bytes=0-");
+      expect(response.status).toBe(200);
+      expect(response.headers.has("Content-Range")).toBe(false);
+      expect((await response.arrayBuffer()).byteLength).toBe(4096);
+    });
+
     it("should not send Range header if not present in request", async () => {
       mockUpstreamResponse(new ArrayBuffer(1024));
 
@@ -854,6 +910,15 @@ describe("HLS Proxy Route", () => {
         cache: "no-store",
         redirect: "error",
       });
+    });
+
+    it("forwards any query unchanged while sharing is off", async () => {
+      mockUpstreamResponse("#EXTM3U\n");
+      const query = "?cb=1&t=abc&" + "x=".padEnd(1_100, "y");
+      const path = ["hls.cdn-surfline.com", "live", "playlist.m3u8"];
+      const response = await GET(createRequest("http://localhost/api/hls-proxy/" + path.join("/") + query), createContext(path));
+      expect(response.status).toBe(200);
+      expect(mockFetch.mock.calls[0][0]).toBe("https://hls.cdn-surfline.com/live/playlist.m3u8" + query);
     });
 
     it("should not append query string when none is present (Surfline regression)", async () => {

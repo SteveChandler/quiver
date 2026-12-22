@@ -7,8 +7,11 @@ import {
   createSuccessResponse,
   handleApiError,
 } from "@/lib/middleware/api-wrappers";
-import { buildCamEmbed, getViewableUrl, isWebCamPlaybackUnverified, toProxiedHlsUrl } from "@/lib/media/cam-embed";
+import { buildCamEmbed, getViewableUrl, isWebCamPlaybackUnverified } from "@/lib/media/cam-embed";
 import { toNativeCamEmbed } from "@/lib/media/native-cam-embed";
+import { playbackUrlWithRelay } from "@/lib/media/hls-path";
+import { surflineEmbedIds } from "@/lib/media/cam-constants";
+import { sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { getCamPreflight, playbackFromPreflight } from "@/lib/media/cam-embed-preflight";
 
@@ -96,14 +99,26 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
     const unavailable = Boolean(data?.camera_url && !cameraUrl);
 
     // Cached per camera URL and shared with the cam directory, so both read one answer.
-    const preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
+    let preflight = cameraUrl ? await getCamPreflight(cameraUrl) : null;
+    if (cameraUrl && preflight?.coordinationUnavailable) {
+      // Installed apps do not retry. Keep the reviewed camera and treat its health as unknown.
+      console.warn("[cam-relay] preflight coordination unavailable", { beachId, host: new URL(cameraUrl).hostname });
+      preflight = null;
+    }
     if (preflight?.surflineHls === "down") {
       cameraUrl = null;
     }
 
-    const proxiedCamera = cameraUrl ? toProxiedHlsUrl(cameraUrl) : null;
-    if (proxiedCamera?.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
-      cameraUrl = new URL(proxiedCamera, request.url).href;
+    const shared = sharedCameraEnabled();
+    const intent = buildCamEmbed(cameraUrl);
+    const direct = shared && cameraUrl && intent.kind !== "none"
+      ? new URL(cameraUrl) : null;
+    if (direct && /\.m3u8$/i.test(direct.pathname)) {
+      const source = playbackUrlWithRelay(direct);
+      if (!source) console.warn("[cam-relay] camera rejected by relay", { beachId, host: direct.hostname });
+      cameraUrl = source ? new URL(source, request.url).href : null;
+    } else if (intent.kind === "hls" && intent.src.startsWith("/api/hls-proxy/watch.hdrelay.io/")) {
+      cameraUrl = new URL(intent.src, request.url).href;
     }
 
     // Diorama: match to condition_key if provided, fallback chain: exact -> medium_day -> any
@@ -164,6 +179,8 @@ async function handleGet(request: NextRequest, props: { params: Promise<{ id: st
       cam_thumbnail_url: cameraThumbnailUrl,
       cam_kind: camIntent.kind,
       cam_embed: toNativeCamEmbed(camIntent),
+      ...(camIntent.kind === "iframe" && direct && surflineEmbedIds(direct)
+        ? { resolve_hls: true } : {}),
       ...(webCamUnavailable ? { web_cam_unavailable: true } : {}),
       ...(unavailable || preflight?.youtube === "offline" || (!cameraUrl && RETIRED_CAMERA_BEACH_IDS.has(beachId))
         ? { cam_unavailable: true } : {}),

@@ -1,5 +1,5 @@
 import { buildCamEmbed, getCamPlaybackState } from "@/lib/media/cam-embed";
-import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
+import { getCamPreflight, resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
 import { isLiveCamBeach } from "@/lib/media/cam-directory";
 
 // The camera preflight is cached per URL with unstable_cache, which needs a Next request context.
@@ -127,6 +127,26 @@ describe("YouTube broadcast status", () => {
       expect.stringMatching(/^https:\/\/www\.googleapis\.com\/youtube\/v3\/videos\?id=Fp7l8XASb9Y&/),
       expect.objectContaining({ headers: { "X-Goog-Api-Key": "test-key" } }),
     );
+  });
+
+  it("keeps checking YouTube when shared Surfline health checks are unavailable", async () => {
+    const env = jest.replaceProperty(process, "env", {
+      ...process.env, CAM_RELAY_ENABLED: "true", SUPABASE_SERVICE_ROLE_KEY: "",
+    });
+    try {
+      const items = [{ ...video, liveStreamingDetails: { actualStartTime: "start" } }];
+      globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ items }) });
+
+      const stream = "https://hls.cdn-surfline.com/oregon/cam/playlist.m3u8";
+      expect(await getCamPreflight(stream)).toMatchObject({
+        coordinationUnavailable: true, surflineHls: null, youtube: null,
+      });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(await resolveCamPlayback(url)).toEqual({ kind: "inline", verifiedLive: true });
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      env.restore();
+    }
   });
 
   it("keeps the link without a live claim on quota errors, timeouts and missing configuration", async () => {

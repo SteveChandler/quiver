@@ -882,8 +882,12 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'android_waitlist_cta_view',
   'cam_install_sheet_dismiss',
   'cam_install_sheet_view',
+  'cam_playback',
   'forecast_alerts_enabled',
   'forecast_link_expired',
+  'home_call_rendered',
+  'home_discovery_request',
+  'home_geolocation_request',
   'install_bar_dismiss',
   'install_bar_view',
   'install_pwa',
@@ -896,6 +900,7 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'landing_nav_click',
   'login_started',
   'magic_link_sent',
+  'map_load_retried',
   'post_beach_intel',
   'public_page_view',
   'quick_log_expanded',
@@ -904,7 +909,10 @@ export const EXTERNAL_ANALYTICS_ONLY_EVENTS = [
   'set_alarm_clicked',
   'share_session_clicked',
   'share_sheet_opened',
+  'tide_station_predictions_rendered',
   'user_signed_in',
+  'user_signed_out',
+  'user_signed_up',
 ] as const;
 
 /**

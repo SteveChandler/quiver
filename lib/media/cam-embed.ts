@@ -1,4 +1,5 @@
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
+import { hlsProxyPath } from "@/lib/media/hls-path";
 import { findLicensedCamOverride } from "@/lib/media/licensed-cam-overrides";
 
 export type CamEmbedIntent =
@@ -29,7 +30,7 @@ export function getViewableUrl(url: string | null | undefined): string | null {
   try {
     const u = new URL(url);
     if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
-    if (u.pathname.endsWith(".m3u8")) return null;
+    if (/\.m3u8$/i.test(u.pathname)) return null;
     return url;
   } catch {
     return null;
@@ -42,7 +43,7 @@ export function toProxiedHlsUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.hostname === "watch.hdrelay.io") {
-      return `/api/hls-proxy/${parsed.hostname}${parsed.pathname}${parsed.search}`;
+      return hlsProxyPath(parsed);
     }
     return url;
   } catch {
@@ -89,9 +90,10 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
     }
 
     // HLS — route CORS-blocked hosts through our proxy
-    if (href.endsWith(".m3u8")) {
-      if (u.hostname === "hls.cdn-surfline.com") {
-        return { kind: "hls", src: `/api/hls-proxy/${u.hostname}${u.pathname}` };
+    if (/\.m3u8$/i.test(u.pathname)) {
+      if (u.hostname === "hls.cdn-surfline.com" || u.hostname === "watch.hdrelay.io") {
+        const src = hlsProxyPath(u);
+        return src ? { kind: "hls", src } : { kind: "none" };
       }
       return { kind: "hls", src: toProxiedHlsUrl(href) ?? href };
     }
@@ -192,7 +194,7 @@ export function buildCamEmbed(url: string | null | undefined): CamEmbedIntent {
 export type CamPlaybackState =
   | { kind: "inline"; verifiedLive?: true }
   | { kind: "external"; provider: string; pageUrl: string }
-  | { kind: "none" };
+  | { kind: "none"; temporary?: true };
 
 export function getCamPlaybackState(
   intent: CamEmbedIntent,
