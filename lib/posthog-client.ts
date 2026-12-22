@@ -20,6 +20,16 @@ const MAX_PENDING_POSTHOG_EVENTS = 50;
 let postHogTrackingState: PostHogTrackingState = "unknown";
 let postHogTrackingRevision = 0;
 const pendingPostHogEvents: PendingPostHogEvent[] = [];
+const trackingResetListeners = new Set<() => void>();
+
+export function onPostHogTrackingReset(listener: () => void): () => void {
+  trackingResetListeners.add(listener);
+  return () => trackingResetListeners.delete(listener);
+}
+
+function discardTrackingSession(): void {
+  for (const listener of trackingResetListeners) listener();
+}
 
 function getPostHogToken(): string {
   return process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? "";
@@ -180,6 +190,7 @@ export function setClientPostHogTrackingAllowed(
 
   if (allowed === null) {
     postHogTrackingState = "unknown";
+    if (previousState === "allowed") discardTrackingSession();
     if (isPostHogInitialized()) {
       safelySetPostHogCapturing(false);
     }
@@ -191,6 +202,7 @@ export function setClientPostHogTrackingAllowed(
 
   if (!allowed) {
     pendingPostHogEvents.length = 0;
+    if (previousState === "allowed") discardTrackingSession();
     if (isPostHogInitialized()) {
       safelySetPostHogCapturing(false);
     }
@@ -273,6 +285,10 @@ function queueClientPostHogEvent(
     timestamp: new Date(),
   });
   return true;
+}
+
+export function isClientPostHogTrackingAllowed(): boolean {
+  return postHogTrackingState === "allowed" && isPostHogEnabled();
 }
 
 /**
@@ -390,6 +406,7 @@ export function identifyPostHogUser(
   if (postHogTrackingState !== "allowed") return;
   if (!initPostHog()) return;
 
+  if (getClientPostHogDistinctId() !== userId) discardTrackingSession();
   try {
     // Person properties stay stable: page context belongs on events, and a
     // changed property set makes posthog-js send another $set.
@@ -403,6 +420,7 @@ export function identifyPostHogUser(
 
 export function resetPostHog(): void {
   pendingPostHogEvents.length = 0;
+  discardTrackingSession();
   if (!isPostHogInitialized()) return;
 
   try {

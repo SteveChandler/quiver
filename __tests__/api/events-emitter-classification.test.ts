@@ -14,6 +14,12 @@ import {
 
 const SOURCE_ROOTS = ["actions", "app", "components", "context", "hooks", "lib"];
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx"]);
+const ANALYTICS_EMITTERS = new Set([
+  "track",
+  "fireToPostHog",
+  "captureClientPostHogEvent",
+  "captureClientPostHogEventAfterConsent",
+]);
 const IGNORED_DIRS = new Set([
   "__tests__",
   "__mocks__",
@@ -91,27 +97,29 @@ function propertyNameText(name: ts.PropertyName): string | null {
   return null;
 }
 
-function classifyCurrentEmitters(): EmitterClassification {
-  const validEvents = new Set<string>(VALID_EVENTS);
-  const analyticsOnlyEventNames = new Set<string>();
-  const rejectedUserEventNames = new Set<string>();
-  const files = SOURCE_ROOTS.flatMap(sourceFiles);
-
-  for (const file of files) {
-    const sourceText = fs.readFileSync(file, "utf8");
-    const sourceFile = ts.createSourceFile(
+function* currentSources(): Generator<ts.SourceFile> {
+  for (const file of SOURCE_ROOTS.flatMap(sourceFiles)) {
+    yield ts.createSourceFile(
       file,
-      sourceText,
+      fs.readFileSync(file, "utf8"),
       ts.ScriptTarget.Latest,
       true,
       file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     );
+  }
+}
+
+function classifyEmitters(sources: Iterable<ts.SourceFile>): EmitterClassification {
+  const validEvents = new Set<string>(VALID_EVENTS);
+  const analyticsOnlyEventNames = new Set<string>();
+  const rejectedUserEventNames = new Set<string>();
+
+  for (const sourceFile of sources) {
     const constants = collectStringConstants(sourceFile);
 
     function visit(node: ts.Node): void {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-        const calledName = node.expression.text;
-        if (calledName === "track" || calledName === "fireToPostHog") {
+        if (ANALYTICS_EMITTERS.has(node.expression.text)) {
           const eventName = node.arguments[0]
             ? eventNameFromNode(node.arguments[0], constants)
             : null;
@@ -144,18 +152,39 @@ function classifyCurrentEmitters(): EmitterClassification {
 }
 
 describe("event emitter classification", () => {
-  it("classifies current non-internal analytics emitters", () => {
-    const { analyticsOnlyEventNames } = classifyCurrentEmitters();
+  let current: EmitterClassification;
+  beforeAll(() => {
+    current = classifyEmitters(currentSources());
+  });
 
-    expect(analyticsOnlyEventNames).toEqual(
+  it("detects unregistered direct PostHog calls without counting internal or dynamic events", () => {
+    const source = ts.createSourceFile("fixture.ts", `
+      const name = "new_camera_event";
+      captureClientPostHogEvent(name);
+      captureClientPostHogEvent("another_event");
+      captureClientPostHogEventAfterConsent("delegated_event");
+      captureClientPostHogEventAfterConsent("page_view");
+      captureClientPostHogEventAfterConsent(eventType);
+      captureClientPostHogEvent("beach_view");
+      captureClientPostHogEvent(eventType);
+      unrelated("ignore_me");
+    `, ts.ScriptTarget.Latest);
+
+    expect(classifyEmitters([source]).analyticsOnlyEventNames).toEqual([
+      "another_event",
+      "delegated_event",
+      "new_camera_event",
+    ]);
+  });
+
+  it("classifies current non-internal analytics emitters", () => {
+    expect(current.analyticsOnlyEventNames).toEqual(
       [...EXTERNAL_ANALYTICS_ONLY_EVENTS].sort()
     );
   });
 
   it("documents current /api/events literals rejected by the internal allowlist", () => {
-    const { rejectedUserEventNames } = classifyCurrentEmitters();
-
-    expect(rejectedUserEventNames).toEqual(
+    expect(current.rejectedUserEventNames).toEqual(
       [...KNOWN_REJECTED_USER_EVENT_EMITTERS].sort()
     );
   });

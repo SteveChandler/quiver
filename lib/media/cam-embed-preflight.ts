@@ -3,6 +3,9 @@ import { unstable_cache } from "next/cache";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { getYouTubeVideoId } from "@/lib/media/cam-thumbnail";
 import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
+import { surflineEmbedIds } from "@/lib/media/cam-constants";
+import { hlsProxyPath, playbackUrlWithRelay } from "@/lib/media/hls-path";
+import { readSharedCamera, sharedCameraEnabled } from "@/lib/media/shared-camera-cache";
 import {
   buildCamEmbed,
   getCamPlaybackState,
@@ -28,7 +31,7 @@ function isSurflineHlsUrl(url: string | null): url is string {
 
   try {
     const parsed = new URL(url);
-    return parsed.hostname === SURFLINE_HLS_HOST && parsed.pathname.endsWith(".m3u8");
+    return parsed.hostname === SURFLINE_HLS_HOST && /\.m3u8$/i.test(parsed.pathname) && !!hlsProxyPath(parsed);
   } catch {
     return false;
   }
@@ -140,6 +143,7 @@ async function checkYouTubeBroadcast(videoId: string): Promise<BroadcastStatus> 
 }
 
 interface CamPreflightResult extends CamEmbedPreflight {
+  coordinationUnavailable?: true;
   youtube: BroadcastStatus | null;
   /** null when the camera is not a Surfline HLS stream. */
   surflineHls: SurflineHlsHealth | null;
@@ -157,14 +161,42 @@ async function runCamPreflight(cameraUrl: string): Promise<CamPreflightResult> {
  * One stored answer per camera URL, read by GET /api/beaches/[id]/sources and
  * by the cam directory, so a card and the page it opens always agree.
  */
-export const getCamPreflight = unstable_cache(runCamPreflight, ["cam-embed-preflight-v2"], {
+const cachedPreflight = unstable_cache(runCamPreflight, ["cam-embed-preflight-v2"], {
   revalidate: PREFLIGHT_REVALIDATE_SECONDS,
 });
+
+export async function getCamPreflight(cameraUrl: string): Promise<CamPreflightResult> {
+  if (!sharedCameraEnabled() || buildCamEmbed(cameraUrl).kind === "none") return cachedPreflight(cameraUrl);
+  const direct = isSurflineHlsUrl(cameraUrl);
+  if (!direct && !surflineEmbedIds(new URL(cameraUrl))) return cachedPreflight(cameraUrl);
+
+  // Coalesce the initial HEAD too. Do not cache an outage for the normal hour.
+  try {
+    const { resource } = await readSharedCamera("health:" + cameraUrl, async () => ({
+      status: 200,
+      type: "application/json",
+      body: Buffer.from(JSON.stringify(await runCamPreflight(cameraUrl))),
+      ttlMs: PREFLIGHT_REVALIDATE_SECONDS * 1000,
+    }));
+    // On a bypass the loading request gets its own result. A concurrent request gets null and fails safe.
+    if (resource?.status !== 200) throw new Error("Camera health check failed");
+    return JSON.parse(resource.body.toString());
+  } catch {
+    return {
+      embedAllowed: false,
+      redirectsToBlockedProvider: false,
+      coordinationUnavailable: true,
+      surflineHls: null,
+      youtube: null,
+    };
+  }
+}
 
 export function playbackFromPreflight(
   cameraUrl: string,
   preflight: CamPreflightResult,
 ): CamPlaybackState {
+  if (preflight.coordinationUnavailable) return { kind: "none", temporary: true };
   if (preflight.surflineHls === "down" || preflight.redirectsToBlockedProvider || preflight.youtube === "offline") {
     return { kind: "none" };
   }
@@ -179,6 +211,10 @@ export async function resolveCamPlayback(
   cameraUrl: string | null | undefined,
 ): Promise<CamPlaybackState> {
   if (!cameraUrl || isWebCamPlaybackUnverified(cameraUrl)) return { kind: "none" };
-  if (buildCamEmbed(cameraUrl).kind === "none") return { kind: "none" };
+  const intent = buildCamEmbed(cameraUrl);
+  if (intent.kind === "none") return { kind: "none" };
+  if (intent.kind === "hls" && sharedCameraEnabled() && !playbackUrlWithRelay(new URL(cameraUrl))) {
+    return { kind: "none" };
+  }
   return playbackFromPreflight(cameraUrl, await getCamPreflight(cameraUrl));
 }

@@ -203,6 +203,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/cleanup-camera-relay",
+      "schedule": "*/2 * * * *"
+    },
+    {
       "path": "/api/cron/cleanup-pending-alert-captures",
       "schedule": "30 3 * * *"
     },

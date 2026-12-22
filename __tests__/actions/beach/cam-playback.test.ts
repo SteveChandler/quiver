@@ -5,8 +5,18 @@
 import { createThenableQuery } from "@/__tests__/setup/admin-action-test-utils";
 
 jest.mock("next/cache", () => ({
-  unstable_cache: (fn: unknown) => fn,
+  unstable_cache: (fn: () => Promise<unknown>) => async () => {
+    const value = await fn();
+    mockCacheWrite(value);
+    return value;
+  },
+  unstable_noStore: jest.fn(),
 }));
+
+const mockCacheWrite = jest.fn();
+
+jest.mock("@/components/seo/funnel/CamRegionPage", () => ({ CamRegionPage: () => null }));
+jest.mock("@/lib/services/cam-region-headlines", () => ({ loadCamRegionCams: jest.fn() }));
 
 jest.mock("@/lib/community-photos", () => ({
   getResolvedSpotPhotoMap: jest.fn(async () => new Map()),
@@ -38,6 +48,140 @@ function sourceRow(id: string, name: string, state: string, cameraUrl: string) {
 }
 
 describe("camera directory playback state", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("retains the last complete write through source failures, recovers, and caches a real empty read", async () => {
+    const { createPublicReadClient } = await import("@/lib/supabase/server");
+    const { unstable_noStore } = await import("next/cache");
+    const { getBeachesWithCameras } = await import("@/actions/beach/cam-actions");
+    const { default: regionPage, generateMetadata } = await import("@/app/surf-cams/[region]/page");
+    const props = { params: Promise.resolve({ region: "hawaii" }) };
+    const photos = createThenableQuery({ data: [], error: null });
+    Object.assign(photos, { in: () => photos });
+    const setRows = (data: ReturnType<typeof sourceRow>[] | null, error: { message: string } | null = null): void => {
+      const sources = createThenableQuery({ data, error });
+      Object.assign(sources, { neq: () => sources });
+      (createPublicReadClient as jest.Mock).mockReturnValue({
+        from: (table: string) => table === "beach_sources" ? sources : photos,
+      });
+    };
+    const good = sourceRow("first", "First", "HI", "https://www.youtube.com/watch?v=Fp7l8XASb9Y");
+    setRows([good]);
+    const healthy = await getBeachesWithCameras();
+    expect(healthy).toMatchObject([{ id: "first" }]);
+
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+    setRows(null, { message: "directory unavailable" });
+    expect(await getBeachesWithCameras()).toEqual([]);
+    expect(logged).toHaveBeenCalledWith("Failed to fetch beaches with cameras:", "directory unavailable");
+    expect(unstable_noStore).toHaveBeenCalledTimes(1);
+    await expect(generateMetadata(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    await expect(regionPage(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    setRows(null);
+    await expect(regionPage(props)).rejects.toThrow("Camera directory temporarily unavailable");
+    expect(mockCacheWrite).toHaveBeenCalledTimes(1);
+    expect(mockCacheWrite).toHaveBeenLastCalledWith(healthy);
+
+    setRows([sourceRow("second", "Second", "HI", "https://www.youtube.com/watch?v=F9UE6mCAWbE")]);
+    const recovered = await getBeachesWithCameras();
+    expect(recovered).toMatchObject([{ id: "second" }]);
+    expect(mockCacheWrite).toHaveBeenLastCalledWith(recovered);
+    setRows([]);
+    expect(await getBeachesWithCameras()).toEqual([]);
+    expect(mockCacheWrite).toHaveBeenCalledTimes(3);
+    expect(mockCacheWrite).toHaveBeenLastCalledWith([]);
+    await expect(generateMetadata(props)).resolves.toMatchObject({ robots: { index: true } });
+    logged.mockRestore();
+  });
+
+  it("serves the unaffected cameras but only caches the recovered directory", async () => {
+    const { createPublicReadClient } = await import("@/lib/supabase/server");
+    const { resolveCamPlayback } = await import("@/lib/media/cam-embed-preflight");
+    const { unstable_noStore } = await import("next/cache");
+    const { getBeachesWithCameras } = await import("@/actions/beach/cam-actions");
+    const sources = createThenableQuery({
+      data: [
+        sourceRow("first", "First", "CA", "https://hls.cdn-surfline.com/live/cam.m3u8"),
+        sourceRow("second", "Second", "OR", "https://www.youtube.com/watch?v=Fp7l8XASb9Y"),
+      ],
+      error: null,
+    });
+    const photos = createThenableQuery({ data: [], error: null });
+    Object.assign(sources, { neq: () => sources });
+    Object.assign(photos, { in: () => photos });
+    (createPublicReadClient as jest.Mock).mockReturnValue({
+      from: (table: string) => table === "beach_sources" ? sources : photos,
+    });
+    jest.mocked(resolveCamPlayback).mockResolvedValueOnce({ kind: "none", temporary: true });
+    const partial = await getBeachesWithCameras();
+    expect(partial.map(row => row.playback.kind)).toEqual(["none", "inline"]);
+    expect(mockCacheWrite).not.toHaveBeenCalled();
+    expect(unstable_noStore).toHaveBeenCalledTimes(1);
+
+    const recovered = await getBeachesWithCameras();
+    expect(recovered.map(row => row.playback.kind)).toEqual(["inline", "inline"]);
+    expect(mockCacheWrite).toHaveBeenCalledWith(recovered);
+  });
+
+  it("keeps prerendered pages static: fails regeneration at runtime and renders the partial list during a build", async () => {
+    const { createPublicReadClient } = await import("@/lib/supabase/server");
+    const { resolveCamPlayback } = await import("@/lib/media/cam-embed-preflight");
+    const { unstable_noStore } = await import("next/cache");
+    const { PHASE_PRODUCTION_BUILD } = await import("next/constants");
+    const { generateMetadata: camsMetadata, default: camsPage } = await import("@/app/cams/page");
+    const { default: vsFreePage } = await import("@/app/vs/surfline/free/page");
+    const photos = createThenableQuery({ data: [], error: null });
+    Object.assign(photos, { in: () => photos });
+    const setRows = (data: ReturnType<typeof sourceRow>[] | null): void => {
+      const sources = createThenableQuery({ data, error: data ? null : { message: "directory unavailable" } });
+      Object.assign(sources, { neq: () => sources });
+      (createPublicReadClient as jest.Mock).mockReturnValue({
+        from: (table: string) => table === "beach_sources" ? sources : photos,
+      });
+    };
+    const rows = [
+      sourceRow("first", "First", "CA", "https://hls.cdn-surfline.com/live/cam.m3u8"),
+      sourceRow("second", "Second", "OR", "https://www.youtube.com/watch?v=Fp7l8XASb9Y"),
+    ];
+    const temporary = () => jest.mocked(resolveCamPlayback)
+      .mockImplementation(async (url) => url?.includes("surfline") ? { kind: "none", temporary: true } : { kind: "inline" });
+    const original = jest.mocked(resolveCamPlayback).getMockImplementation();
+    const phase = process.env.NEXT_PHASE;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      delete process.env.NEXT_PHASE;
+      temporary();
+      setRows(rows);
+      await expect(camsMetadata()).rejects.toThrow("Camera directory temporarily unavailable");
+      await expect(camsPage()).rejects.toThrow("Camera directory temporarily unavailable");
+      await expect(vsFreePage()).rejects.toThrow("Camera directory temporarily unavailable");
+      setRows(null);
+      await expect(camsPage()).rejects.toThrow("Camera directory temporarily unavailable");
+
+      process.env.NEXT_PHASE = PHASE_PRODUCTION_BUILD;
+      await expect(camsMetadata()).resolves.toMatchObject({ title: expect.stringContaining("0+ Cameras") });
+      setRows(rows);
+      await expect(camsMetadata()).resolves.toMatchObject({ title: expect.stringContaining("1+ Cameras") });
+      await expect(vsFreePage()).resolves.toBeTruthy();
+      expect(unstable_noStore).not.toHaveBeenCalled();
+      expect(mockCacheWrite).not.toHaveBeenCalled();
+
+      delete process.env.NEXT_PHASE;
+      jest.mocked(resolveCamPlayback).mockImplementation(async () => ({ kind: "inline" }));
+      await expect(camsMetadata()).resolves.toMatchObject({ title: expect.stringContaining("2+ Cameras") });
+      expect(mockCacheWrite).toHaveBeenCalledTimes(1);
+    } finally {
+      if (phase === undefined) delete process.env.NEXT_PHASE;
+      else process.env.NEXT_PHASE = phase;
+      jest.mocked(resolveCamPlayback).mockImplementation(original);
+      warn.mockRestore();
+      logged.mockRestore();
+    }
+  });
+
   it("separates shared URLs before deduplication and excludes the rejected photo even as a fallback", async () => {
     const { createPublicReadClient } = await import("@/lib/supabase/server");
     const old = "https://www.youtube.com/watch?v=kB2PZC-ow68";

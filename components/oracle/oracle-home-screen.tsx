@@ -39,7 +39,7 @@ import type { SurfDiscoveryRecommendation } from "@/types/personalization";
 import { buildRecommendationLogUrl } from "@/lib/recommendations/attribution";
 import type { LocalActivityItem } from "@/actions/oracle-actions";
 import type { CanonicalDecisionVerdict } from "@/lib/recommendations/canonical-decision/types";
-import type { BeachSources } from "@/hooks/use-beach-detail-data";
+import { useBeachSources } from "@/hooks/use-beach-sources";
 import { isFutureDayInTimezone } from "@/lib/utils/condition-tier-utils";
 import { getHourInTimezone, getMinuteInTimezone } from "@/lib/utils/date-time";
 import { track } from "@/lib/analytics";
@@ -521,16 +521,7 @@ export function OracleHomeScreen() {
   // Cam availability for the hero media card. Custom spots have no sources.
   const heroSourcesBeachId =
     heroRec && !isCustomSpotRecommendation(heroRec) ? heroRec.beach.id : null;
-  const fetchHeroSources = useCallback(async (): Promise<BeachSources | null> => {
-    if (!heroSourcesBeachId) return null;
-    const res = await fetch(`/api/beaches/${heroSourcesBeachId}/sources`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    return json?.data?.sources ?? json?.sources ?? null;
-  }, [heroSourcesBeachId]);
-  const { data: heroSources } = useDataFetcher(fetchHeroSources, {
-    skip: !heroSourcesBeachId,
-  });
+  const { sources: heroSources } = useBeachSources(heroSourcesBeachId);
 
   // Session and follow counts pick the ask card the same way native does.
   const fetchAskCounts = useCallback(async () => {

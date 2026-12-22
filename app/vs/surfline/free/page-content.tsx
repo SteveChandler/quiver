@@ -363,7 +363,7 @@ function StickerBadge({
 // ---------------------------------------------------------------------------
 
 export default async function VsSurflineFreePage() {
-  const camBeaches = (await getBeachesWithCameras()).filter(isLiveCamBeach);
+  const camBeaches = (await getBeachesWithCameras({ prerendered: true })).filter(isLiveCamBeach);
   const camCount = camBeaches.length;
 
   return (

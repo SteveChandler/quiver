@@ -24,6 +24,7 @@
     "test:coverage": "jest --coverage",
     "test:watch": "jest --watch",
     "test:unit": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --disable-warning=DEP0040\" jest",
+    "test:camera-relay": "tsx scripts/verify-shared-cameras.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",

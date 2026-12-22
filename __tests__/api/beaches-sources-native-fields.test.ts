@@ -3,6 +3,17 @@ import { join } from "node:path";
 import { GET } from "@/app/api/beaches/[id]/sources/route";
 import { CAM_MEDIA_HEADERS } from "@/lib/media/cam-browser-identity";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readSharedCamera, type CameraResource } from "@/lib/media/shared-camera-cache";
+import { hlsProxyPath } from "@/lib/media/hls-path";
+import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
+import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
+
+jest.mock("@/lib/media/shared-camera-cache", () => ({
+  ...jest.requireActual("@/lib/media/shared-camera-cache"),
+  readSharedCamera: jest.fn(async (_id: string, load: () => Promise<CameraResource>) => ({
+    resource: await load(), cache: "miss",
+  })),
+}));
 
 // The camera preflight is cached per URL with unstable_cache, which needs a Next request context.
 jest.mock("next/cache", () => ({
@@ -131,6 +142,33 @@ describe("GET /api/beaches/[id]/sources", () => {
 
     expect(source).not.toMatch(/@\/lib\/api-utils/);
     expect(source).toMatch(/@\/lib\/middleware\/api-wrappers/);
+  });
+
+  it.each([
+    ["https://hls.cdn-surfline.com/live/a.m3u8?sig=a%2Bb", {
+      cam_kind: "hls",
+      camera_url: "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/live/a.m3u8?sig=a%2Bb",
+    }],
+    ["https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584", {
+      cam_kind: "iframe", resolve_hls: true,
+      camera_url: "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584",
+    }],
+    ["https://unsupported.invalid/camera.m3u8", { cam_kind: "none", camera_url: null }],
+  ] as const)("gives the app and website the same shared entry point for %s", async (camera, expected) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, status: 200, headers: new Headers(),
+    } as Response);
+    const source = makeChain({ data: { beach_id: VALID_BEACH_UUID, camera_url: camera }, error: null });
+    const other = makeChain({ data: null, error: null });
+    mockCreateSupabaseServerClient.mockResolvedValue({
+      from: (table: string) => table === "beach_sources" ? source : other,
+    });
+    const url = new URL(`https://www.quiversurf.app/api/beaches/${VALID_BEACH_UUID}/sources`);
+    const response = await GET({ url: url.href, nextUrl: url } as any, { params: Promise.resolve({ id: VALID_BEACH_UUID }) });
+    const { data: { sources } } = await response.json();
+    expect(sources).toMatchObject(expected);
+    expectConsoleWarnings([/^\[cam-relay\] camera rejected by relay/]);
   });
 
   it("preserves web fields and exposes native-friendly cam fields", async () => {
@@ -496,7 +534,7 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
     jest.restoreAllMocks();
   });
 
-  async function getSources(cameraUrl: string): Promise<Record<string, unknown>> {
+  async function requestSources(cameraUrl: string): Promise<Response> {
     const sourceChain = makeChain({
       data: { beach_id: VALID_BEACH_UUID, forecast_source_id: null, camera_url: cameraUrl, thumbnail_url: null },
       error: null,
@@ -505,12 +543,101 @@ describe("GET /api/beaches/[id]/sources and the cam directory share one prefligh
     mockCreateSupabaseServerClient.mockResolvedValue({
       from: jest.fn((table: string) => (table === "beach_sources" ? sourceChain : dioramaChain)),
     });
-    const response = await GET(
-      { nextUrl: new URL(`https://www.quiversurf.app/api/beaches/${VALID_BEACH_UUID}/sources`) } as any,
+    const url = new URL(`https://www.quiversurf.app/api/beaches/${VALID_BEACH_UUID}/sources`);
+    return GET(
+      { nextUrl: url, url: url.href } as any,
       { params: Promise.resolve({ id: VALID_BEACH_UUID }) },
     );
+  }
+
+  async function getSources(cameraUrl: string): Promise<Record<string, unknown>> {
+    const response = await requestSources(cameraUrl);
+    expect(response.status).toBe(200);
     return (await response.json()).data.sources;
   }
+
+  it.each([
+    "https://live5.brownrice.com:444/pawleys1/pawleys1.stream/playlist.m3u8",
+    "https://streams.surfchex.com:8443/live/nh1.stream/playlist.m3u8",
+    "https://beachcam.pelicanbrewing.com/stream/53e4366f-8e2f-4252-a39d-1b4d0139db6a/channel/0/hls/live/index.m3u8",
+    "https://5a5f765a4fcc2.streamlock.net:1936/live/folly.stream/playlist.m3u8",
+  ])("preserves direct playback outside the relay for %s", async (camera) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    jest.mocked(readSharedCamera).mockClear();
+    const url = camera + "?sig=a%2Bb";
+    expect(await getSources(url)).toMatchObject({ cam_kind: "hls", camera_url: url });
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "inline" });
+    expect(hlsProxyPath(new URL(url))).toBeNull();
+    expect(readSharedCamera).not.toHaveBeenCalled();
+  });
+
+  it.each(["true", "false"])("does not revive a rejected HDRelay path with sharing %s", async (flag) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: flag });
+    const rejected = "https://watch.hdrelay.io/archive/stream.m3u8?sig=untrusted";
+    expect(await resolveCamPlayback(rejected)).toEqual({ kind: "none" });
+    expect(await getSources(rejected)).toMatchObject({
+      cam_kind: "none", camera_url: null, cam_open_url: null, cam_embed: null,
+    });
+    const live = "https://watch.hdrelay.io/live/cam/index.m3u8?sig=a%2Bb";
+    expect(await resolveCamPlayback(live)).toEqual({ kind: "inline" });
+    expect(await getSources(live)).toMatchObject({
+      cam_kind: "hls",
+      camera_url: "https://www.quiversurf.app/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8?sig=a%2Bb",
+    });
+  });
+
+  it.each([
+    "https://live5.brownrice.com:444/unreviewed.m3u8",
+    "https://user@streams.surfchex.com:8443/live/nh1.stream/playlist.m3u8",
+    "https://live.hdontap.com/live/stream.m3u8",
+    "https://unlisted.invalid/fake.m3u8",
+  ])("keeps an unapproved stream out of both surfaces: %s", async (url) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    expect(await getSources(url)).toMatchObject({ cam_kind: "none", camera_url: null });
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "none" });
+    expectConsoleWarnings([/^\[cam-relay\] camera rejected by relay/]);
+  });
+
+  it("logs the host of a camera that the relay rejects, without its query", async () => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await getSources("https://unlisted.invalid/fake.m3u8?sig=secret")).toMatchObject({ camera_url: null });
+    expect(warn).toHaveBeenCalledWith("[cam-relay] camera rejected by relay", {
+      beachId: VALID_BEACH_UUID, host: "unlisted.invalid",
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret");
+  });
+
+  it.each([
+    "https://hls.cdn-surfline.com/live/index.m3u8",
+    "https://embed.cdn-surfline.com/cams/5834a0733421b20545c4b584",
+  ])("keeps the reviewed camera with unknown health when the health lease fails, then recovers, for %s", async (url) => {
+    jest.replaceProperty(process, "env", { ...process.env, CAM_RELAY_ENABLED: "true" });
+    const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    fetch.mockClear();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const read = jest.mocked(readSharedCamera);
+    const expectedUrl = url.replace(
+      "https://hls.cdn-surfline.com/", "https://www.quiversurf.app/api/hls-proxy/hls.cdn-surfline.com/",
+    );
+    read.mockRejectedValueOnce(new Error("lease unavailable"));
+    const response = await requestSources(url);
+    // Installed apps do not retry, so a degraded answer is a normal body that no cache keeps.
+    expect(response.status).toBe(200);
+    expect(response.headers.set).toHaveBeenCalledWith("Cache-Control", "no-store");
+    const degraded = (await response.json()).data.sources;
+    expect(degraded).toMatchObject({ camera_url: expectedUrl, embed_allowed: null });
+    expect(degraded.cam_kind).not.toBe("none");
+    expect(degraded).not.toHaveProperty("cam_unavailable");
+    expect(warn).toHaveBeenCalledWith("[cam-relay] preflight coordination unavailable", {
+      beachId: VALID_BEACH_UUID, host: new URL(url).hostname,
+    });
+    read.mockRejectedValueOnce(new Error("lease unavailable"));
+    expect(await resolveCamPlayback(url)).toEqual({ kind: "none", temporary: true });
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getSources(url)).camera_url).toBe(expectedUrl);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ["https://www.earthcam.com/usa/hawaii/waikiki/beach/", true],
