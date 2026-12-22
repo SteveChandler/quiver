@@ -82,7 +82,7 @@ export const CREST_WAKE_START_ALPHA = 0.85;
 // region dive) crests grow km long and flow data bunches near beaches, so the
 // field fades out between these zooms.
 const SWELL_FIELD_FADE_OUT_ZOOM = 7.5;
-const SWELL_FIELD_FULL_ZOOM = 8.5;
+export const SWELL_FIELD_FULL_ZOOM = 8.5;
 
 /** Swell-field opacity factor at `zoom`: 0 at region zoom, 1 at coast zoom. */
 export function swellFieldZoomOpacity(zoom: number): number {
