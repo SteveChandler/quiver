@@ -107,6 +107,14 @@ const getTidePageData = cache(
   (cityName: string, state: string): Promise<CityTideDataExpanded | null> => getCityTideDataExpanded(cityName, state)
 );
 
+// generateMetadata and the page body share one longboard list per render, so the
+// title counts the spots the page shows, not every beach in the city.
+const getLongboardBeachesForPage = cache((cityName: string, state: string) =>
+  getBeachesByIntentAndCity("longboard", cityName, state.toLowerCase(), {
+    revalidateSeconds: LIVE_RECOMMENDATION_WINDOW_SECONDS,
+  })
+);
+
 // The chart and 7-day table draw only from `view`, so without it the title and
 // description get no tide times and fall back to the no-data copy.
 function toTideTemplateData(data: CityTideDataExpanded): { nextTideType: string | null; nextTideTime: string | null; nextTideHeight: string | null } | null {
@@ -350,10 +358,21 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
   let tideDataForMeta: CityTideDataExpanded | null = null;
   let waterTempDataForMeta: CityWaterTempData | null = null;
   let beginnerSpotNamesForMeta: string[] | null = null;
+  let longboardSpotNamesForMeta: string[] | null = null;
   let intentDataAvailability: CityIntentDataAvailability = "available";
   if (params.intent === "beginner") {
     const beginnerBeaches = await getBeginnerBeachesForPage(params.city, cityMetadata.state.toLowerCase());
     beginnerSpotNamesForMeta = beginnerBeaches.map((beach) => beach.name);
+  } else if (params.intent === "longboard" && isValidStateSlug(cityMetadata.state)) {
+    // International cities redirect to their hub before the page reads this list.
+    const longboardBeaches = await getLongboardBeachesForPage(cityMetadata.cityName, cityMetadata.state);
+    if (!longboardBeaches.success) {
+      throw createPageLookupError("Beach lookup failed", longboardBeaches.error, {
+        city: canonicalCitySlug,
+        intent: params.intent,
+      });
+    }
+    longboardSpotNamesForMeta = (longboardBeaches.data ?? []).map((beach) => beach.name);
   } else if (params.intent === "tide") {
     // Same series as the page body, so the title matches the page's WebPage name.
     tideDataForMeta = await getTidePageData(cityMetadata.cityName, cityMetadata.state);
@@ -374,6 +393,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
       tideData: tideDataForMeta ? toTideTemplateData(tideDataForMeta) : null,
       waterTempData: waterTempDataForMeta ? { currentTemp: waterTempDataForMeta.currentTemp, source: waterTempDataForMeta.source } : null,
       beginnerSpotNames: beginnerSpotNamesForMeta,
+      longboardSpotNames: longboardSpotNamesForMeta,
     }
   );
 
@@ -1081,17 +1101,16 @@ export default async function IntentPage(props: IntentPageParams) {
     // Fall through to generic intent flow if sun times unavailable
   }
 
-  // Generate content from templates
-  const pageContent = buildIntentPageContent(params.intent as SurfIntentSlug, cityMetadata);
-
   // Parallelize data fetching: beaches + intent-specific data + editorial run concurrently
   const [beachesResult, intentData, bestTimeToSurfUrl, editorialBeaches] = await Promise.all([
-    getBeachesByIntentAndCity(
-      params.intent,
-      cityMetadata.cityName,
-      cityMetadata.state.toLowerCase(),
-      { revalidateSeconds: LIVE_RECOMMENDATION_WINDOW_SECONDS },
-    ),
+    params.intent === "longboard"
+      ? getLongboardBeachesForPage(cityMetadata.cityName, cityMetadata.state)
+      : getBeachesByIntentAndCity(
+          params.intent,
+          cityMetadata.cityName,
+          cityMetadata.state.toLowerCase(),
+          { revalidateSeconds: LIVE_RECOMMENDATION_WINDOW_SECONDS },
+        ),
     params.intent === "tide"
       ? getCityTideData(cityMetadata.cityName, cityMetadata.state)
       : params.intent === "water-temp"
@@ -1135,6 +1154,17 @@ export default async function IntentPage(props: IntentPageParams) {
       </div>
     );
   }
+
+  // Generate content from templates
+  const pageContent = buildIntentPageContent(params.intent as SurfIntentSlug, cityMetadata, {
+    longboardSpotNames: params.intent === "longboard" ? beachesResult.data.map((beach) => beach.name) : null,
+  });
+
+  // "Longboard-friendly breaks" covers the listed spots, not every beach in the city.
+  const listedBeachIds = new Set(beachesResult.data.map((beach) => beach.id));
+  const editorialForPage = params.intent === "longboard"
+    ? editorialBeaches.filter((beach) => listedBeachIds.has(beach.id))
+    : editorialBeaches;
 
   // Hide least-crowded links if city has no light/moderate crowd-level beaches
   const hasLightModerateCrowdBeaches = beachesResult.data.some(
@@ -1353,9 +1383,9 @@ export default async function IntentPage(props: IntentPageParams) {
           />
 
           {/* Beach Editorial Section — intent-specific local tips */}
-          {editorialBeaches.length > 0 && (
+          {editorialForPage.length > 0 && (
             <BeachEditorialSection
-              beaches={editorialBeaches}
+              beaches={editorialForPage}
               intentSlug={params.intent as SurfIntentSlug}
               cityName={cityMetadata.cityName}
               stateSlug={cityMetadata.state.toLowerCase()}
