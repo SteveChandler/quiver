@@ -7,6 +7,7 @@ import {
   useState,
   useMemo,
 } from "react";
+import { LoaderCircle } from "lucide-react";
 import mapboxgl from "mapbox-gl";
 import type { PaintSpecification } from "mapbox-gl";
 import { UnifiedAuthModal } from "@/components/auth/unified-auth-modal";
@@ -115,10 +116,8 @@ import {
 import { drawPlacementPin } from "@/components/map/map-placement-pin";
 import { drawRegionDots } from "@/components/map/map-region-dots";
 import {
-  MapFailureOverlay,
   MapGlobeViewButton,
   MapLeashHint,
-  MapLoadingOverlay,
   RegionNextLightChip,
   SwellFieldEmptyNote,
   SwellFieldLoadingNote,
@@ -1743,22 +1742,43 @@ export function InteractiveMap({
         tabIndex={-1}
       />
       {mapLoadFailure ? (
-        <MapFailureOverlay
-          retryButtonRef={mapRetryButtonRef}
-          onRetry={() => {
-            shouldRestoreMapFocusRef.current = true;
-            setMapLoadFailure(null);
-            setIsMapReady(false);
-            setIsMapPresentationReady(false);
-            hasNotifiedMapPresentationReadyRef.current = false;
-            setMapRetryNonce((current) => current + 1);
-          }}
-        />
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#80C8E2] px-4"
+          data-testid="map-error-overlay"
+          role="alert"
+        >
+          <div className="max-w-sm rounded-lg border border-white/25 bg-[#151C36]/95 px-5 py-4 text-center text-white shadow-lg">
+            <p className="text-sm font-semibold">Map unavailable</p>
+            <p className="mt-1 text-xs text-white/80">
+              Nearby break details are still available. Retry the map when you’re ready.
+            </p>
+            <button
+              ref={mapRetryButtonRef}
+              type="button"
+              className="mt-3 min-h-11 rounded-full bg-[#F78E42] px-4 py-2 text-sm font-semibold text-[#151C36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              onClick={() => {
+                shouldRestoreMapFocusRef.current = true;
+                setMapLoadFailure(null);
+                setIsMapReady(false);
+                setIsMapPresentationReady(false);
+                hasNotifiedMapPresentationReadyRef.current = false;
+                setMapRetryNonce((current) => current + 1);
+              }}
+            >
+              Retry map
+            </button>
+          </div>
+        </div>
       ) : !isMapPresentationReady ? (
-        <MapLoadingOverlay
-          // The globe opening must not flash a coast still before the planet, and
-          // verdict-dot markers must not show its wave-height pills.
-          preview={!globeIntroAtMountRef.current && !verdictDotMarkers && (
+        <div
+          className="pointer-events-none absolute inset-0 z-20 flex items-start justify-center bg-[#80C8E2] pt-3"
+          data-testid="map-loading-overlay"
+          role="status"
+          aria-live="polite"
+        >
+          {/* The globe opening must not flash a coast still before the planet, and
+              verdict-dot markers must not show its wave-height pills. */}
+          {!globeIntroAtMountRef.current && !verdictDotMarkers && (
             <MapPreloadPreview
               beaches={markerBeaches}
               center={initialCenterRef.current}
@@ -1767,7 +1787,14 @@ export function InteractiveMap({
               displayForecastMap={displayForecastMap}
             />
           )}
-        />
+          <div className="relative flex items-center gap-2 rounded-lg border border-white/25 bg-[#151C36]/90 px-4 py-3 text-sm font-medium text-white shadow-lg">
+            <LoaderCircle
+              className="h-4 w-4 motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            Charting nearby breaks…
+          </div>
+        </div>
       ) : null}
       {showMapChrome && displayMode === "wave-height" && (
         <MapConditionLegend
