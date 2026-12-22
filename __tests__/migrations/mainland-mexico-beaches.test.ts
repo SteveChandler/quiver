@@ -11,6 +11,10 @@ const { beaches } = JSON.parse(
   }>;
 };
 
+const tides = JSON.parse(readFileSync("lib/services/tides/fes2022-constituents.json", "utf8")) as {
+  beaches: Record<string, { constituents: unknown[] }>;
+};
+
 const TIMEZONES: Record<string, string[]> = {
   Sinaloa: ["America/Mazatlan"],
   Nayarit: ["America/Mazatlan", "America/Bahia_Banderas"],
@@ -42,6 +46,10 @@ describe("mainland Mexico catalog", () => {
       expect(source.url).toMatch(/^https:\/\//);
       expect(source.fields.length).toBeGreaterThan(0);
     }
+  });
+
+  it("has tide constants for every beach", () => {
+    expect(beaches.filter((beach) => tides.beaches[beach.id]?.constituents.length !== 34)).toEqual([]);
   });
 
   it("uses the Bahia de Banderas time zone only in the south of Nayarit", () => {

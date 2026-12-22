@@ -27,7 +27,17 @@ A separate reviewer looked up all 49 again on 2026-12-22 from its own sources. T
 
 ## Known limits
 
-1. **Tides are blank.** No NOAA station serves this coast and `fes2022-constituents.json` has no entry for these ids. Follow `scripts/tides/README.md` to add them. That needs an AVISO account.
+1. **Tides are modeled.** All 49 use FES2022 constants, extracted at the pin (grid cell within 2.3 km). NOAA has stations within 120 km of 46 of them, but its Mazatlan, Puerto Vallarta, Manzanillo and Acapulco predictions are poor, so the tide cron now prefers model constants when a beach has them. Checked for 2026-12-23 to 12-29 against TICON-4 gauge constants:
+
+   | Gauge | Model: median time error | Nearest NOAA station: median time error |
+   | --- | --- | --- |
+   | Puerto Vallarta | 6 min | 121 min |
+   | Manzanillo | 8 min | 135 min |
+   | Acapulco | 3 min | 26 min |
+   | Huatulco | 7 min | 3 min |
+   | Salina Cruz | 4 min | 5 min |
+
+   No gauge was available near Mazatlan, where the model and NOAA differ by about an hour. If a pin moves, extract that beach again with `scripts/tides/README.md`.
 2. **Waves come from Open-Meteo.** On 2026-12-22 all 49 pins returned 48 hours of wave height, swell height, direction and period. The model point is up to 10.3 km from the pin (`wave_grid_km`), so nearby beaches can share a forecast.
 3. **No swell windows.** They are null until a source or logged sessions support them. Keep recommendations off until then.
 4. **No photos.** The pages use the standard fallback.
