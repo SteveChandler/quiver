@@ -4,7 +4,11 @@
  * createDailyCallBodyV2Deps shares one enhanced_forecasts read per beach day per run.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createDailyCallBodyV2Deps } from "@/lib/cron/daily-call-runner";
+import {
+  BEACH_DAY_ROWS_MAX_AGE_MS,
+  createDailyCallBodyV2Deps,
+  DAILY_CALL_HAZARD_BUDGET_MS,
+} from "@/lib/cron/daily-call-runner";
 import type { Beach } from "@/types/database";
 import type { Database } from "@/types/database.generated";
 
@@ -19,7 +23,7 @@ const TIMEZONE = "America/Los_Angeles";
 
 type ForecastResult = { data: Array<Record<string, unknown>> | null; error: { message: string } | null };
 
-function fakeSupabase(respond: (beachId: string, call: number) => ForecastResult): {
+function fakeSupabase(respond: (beachId: string, call: number) => ForecastResult | Promise<ForecastResult>): {
   client: SupabaseClient<Database>;
   forecastReads: string[];
 } {
@@ -100,5 +104,72 @@ describe("daily call beach day read memo", () => {
     expect(other.forecasts.map((forecast) => forecast.beach_id)).toEqual(["beach-b"]);
     expect(retried.forecasts.map((forecast) => forecast.beach_id)).toEqual(["beach-a"]);
     expect(forecastReads).toEqual(["beach-a", "beach-b", "beach-a"]);
+  });
+});
+
+describe("daily call beach day read memo age limit", () => {
+  const request = { beach: BEACH_A, timezone: TIMEZONE, localDate: LOCAL_DATE };
+  const rowOfCall = (beachId: string, call: number): ForecastResult =>
+    ({ data: [{ ...row(beachId), id: `read-${call}` }], error: null });
+  const ids = (result: { forecasts: Array<{ id: string }> }): string[] => result.forecasts.map(({ id }) => id);
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2026-12-21T14:08:00.000Z") });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("is not shorter than the read budget", () => {
+    expect(BEACH_DAY_ROWS_MAX_AGE_MS).toBeGreaterThanOrEqual(DAILY_CALL_HAZARD_BUDGET_MS);
+  });
+
+  it("shares rows up to the limit", async () => {
+    const { client, forecastReads } = fakeSupabase(rowOfCall);
+    const { loadBeachDay } = createDailyCallBodyV2Deps(client);
+
+    await loadBeachDay(request);
+    jest.setSystemTime(Date.now() + BEACH_DAY_ROWS_MAX_AGE_MS);
+
+    expect(ids(await loadBeachDay(request))).toEqual(["read-1"]);
+    expect(forecastReads).toEqual(["beach-a"]);
+  });
+
+  it("reads again past the limit and gives the caller the new rows", async () => {
+    const { client, forecastReads } = fakeSupabase(rowOfCall);
+    const { loadBeachDay } = createDailyCallBodyV2Deps(client);
+
+    expect(ids(await loadBeachDay(request))).toEqual(["read-1"]);
+    jest.setSystemTime(Date.now() + BEACH_DAY_ROWS_MAX_AGE_MS + 1);
+
+    expect(ids(await loadBeachDay(request))).toEqual(["read-2"]);
+    expect(forecastReads).toEqual(["beach-a", "beach-a"]);
+  });
+
+  it("does not make a later caller wait on a stalled read, and its late failure keeps the new rows", async () => {
+    let failStalled: (result: ForecastResult) => void = () => undefined;
+    const { client, forecastReads } = fakeSupabase((beachId, call) => call === 1
+      ? new Promise<ForecastResult>((resolve) => { failStalled = resolve; })
+      : rowOfCall(beachId, call));
+    const { loadBeachDay } = createDailyCallBodyV2Deps(client);
+
+    let stalledSettled = false;
+    const stalled = loadBeachDay(request).catch((error: Error) => error.message).finally(() => { stalledSettled = true; });
+    jest.setSystemTime(Date.now() + BEACH_DAY_ROWS_MAX_AGE_MS + 1);
+
+    // Races the read against a tick, so a caller that joins the stalled read fails here instead of hanging.
+    const later = Promise.race([
+      loadBeachDay(request).then(ids),
+      new Promise<string>((resolve) => { setTimeout(() => resolve("still waiting"), 1); }),
+    ]);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(await later).toEqual(["read-2"]);
+    expect(stalledSettled).toBe(false);
+
+    failStalled({ data: null, error: { message: "statement timeout" } });
+    expect(await stalled).toBe("Failed to load daily-call forecasts: statement timeout");
+    expect(ids(await loadBeachDay(request))).toEqual(["read-2"]);
+    expect(forecastReads).toEqual(["beach-a", "beach-a"]);
   });
 });

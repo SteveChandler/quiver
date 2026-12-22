@@ -1605,4 +1605,34 @@ describe("enhanced_forecasts read memo", () => {
     expect(body.errors).toBe(1);
     expectConsoleErrors([/\[condition-alert-evaluate\] Error evaluating user .*statement timeout/]);
   });
+
+  it("drops a read that throws, so the next user retries it and another beach is not affected", async () => {
+    const reads: string[] = [];
+    mockSupabase.from.mockImplementation((table: string) => {
+      const chain = mockFrom(table);
+      if (table !== "enhanced_forecasts") return chain;
+      const resolveRows = chain.then;
+      chain.then = jest.fn((resolve: any, reject: any) => {
+        reads.push(chain._filters.beach_id);
+        return reads.length === 1 ? reject(new Error("socket hang up")) : resolveRows(resolve, reject);
+      });
+      return chain;
+    });
+    seedBeach();
+    seedBeach({ id: BEACH_2, name: "Second Beach", slug: "second-beach" });
+    seedProfile();
+    seedProfile({ id: USER_B });
+    seedRule();
+    seedRule({ id: RULE_2, user_id: USER_B });
+    seedRule({ id: RULE_3, user_id: USER_B, beach_id: BEACH_2 });
+    seedForecast();
+
+    const response = await GET(makeRequest());
+    const body = await response.json();
+
+    expect(reads).toEqual([BEACH_1, BEACH_1, BEACH_2]);
+    expect(mockFindMatchingWindows).toHaveBeenCalledTimes(2);
+    expect(body.errors).toBe(1);
+    expectConsoleErrors([/\[condition-alert-evaluate\] Error evaluating user .*socket hang up/]);
+  });
 });
