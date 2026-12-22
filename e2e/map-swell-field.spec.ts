@@ -751,25 +751,32 @@ const DIVE_REGIONS = [
   { id: "hawaii", name: "Hawaii", lat: 21.3, lon: -157.9, zoom: 6.5 },
   { id: "oregon", name: "Oregon", lat: 44.2, lon: -124.1, zoom: 5.5 },
   { id: "san-diego", name: "San Diego", lat: 32.77, lon: -117.25, zoom: 8.5 },
-];
-const HAWAII_BEACHES = [
-  { id: "waikiki", name: "Waikiki", lat: 21.2767, lon: -157.8263 },
-  { id: "ala-moana", name: "Ala Moana", lat: 21.2906, lon: -157.8508 },
-].map((beach) => ({
-  ...beach,
-  slug: beach.id,
-  city: "Honolulu",
-  state: "HI",
-  country: "USA",
-  timezone: "Pacific/Honolulu",
-}));
+] as const;
+const DIVE_BEACHES = {
+  hawaii: [
+    { id: "sandy-beach", name: "Sandy Beach", lat: 21.2854, lon: -157.6721, city: "Honolulu", state: "HI", timezone: "Pacific/Honolulu" },
+    { id: "ala-moana", name: "Ala Moana", lat: 21.2906, lon: -157.8508, city: "Honolulu", state: "HI", timezone: "Pacific/Honolulu" },
+  ],
+  oregon: [
+    { id: "newport", name: "Newport", lat: 44.232, lon: -124.104, city: "Newport", state: "OR", timezone: "America/Los_Angeles" },
+  ],
+  "san-diego": [
+    { id: "mission-beach", name: "Mission Beach", lat: 32.7702, lon: -117.2525, city: "San Diego", state: "CA", timezone: "America/Los_Angeles" },
+  ],
+};
 
-async function routeDiveFixtures(page: Page, regionId: string): Promise<void> {
+async function routeDiveFixtures(page: Page, regionId: keyof typeof DIVE_BEACHES): Promise<void> {
   await page.route("**/api/map/region-verdicts*", async (route: Route) => {
+    const set = new URL(route.request().url()).searchParams.get("set");
+    if (set) {
+      const beaches = set === regionId
+        ? DIVE_BEACHES[regionId].map((beach) => ({ ...beach, slug: beach.id, country: "USA" }))
+        : [];
+      await route.fulfill({ json: { data: { set, beaches } } });
+      return;
+    }
     await route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        success: true,
+      json: {
         data: {
           regions: DIVE_REGIONS.filter(({ id }) => id === regionId).map((region) => ({
             id: region.id,
@@ -779,16 +786,7 @@ async function routeDiveFixtures(page: Page, regionId: string): Promise<void> {
             best: "Worth it",
           })),
         },
-      }),
-    });
-  });
-}
-
-async function routeHawaiiBeaches(page: Page): Promise<void> {
-  await page.route("**/api/beaches/nearby?*", async (route: Route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ success: true, data: HAWAII_BEACHES }),
+      },
     });
   });
 }
@@ -827,7 +825,7 @@ async function cameraState(
   }, target);
 }
 
-async function regionDot(page: Page, regionId: string): Promise<ReturnType<Page["locator"]>> {
+async function regionDot(page: Page, regionId: keyof typeof DIVE_BEACHES): Promise<ReturnType<Page["locator"]>> {
   await routeDiveFixtures(page, regionId);
   await page.goto("/map", { waitUntil: "domcontentloaded" });
   const dot = page.locator(`[data-testid="region-marker"][data-region-id="${regionId}"] button`);
@@ -842,6 +840,7 @@ for (const viewport of [
   test.describe(`globe dives — ${viewport.name}`, () => {
     let errorCapture: ErrorCapture;
 
+    // eslint-disable-next-line playwright/no-skipped-test -- the legacy /map build has no globe to test
     test.skip(process.env.NEXT_PUBLIC_MAP_GLOBE_INTRO_ENABLED !== "true", "Requires the globe-enabled web build");
 
     test.beforeEach(async ({ page }) => {
@@ -889,10 +888,9 @@ for (const viewport of [
     }
 
     test("a second beach tap during a dive cancels the first beach's landing", async ({ page }) => {
-      await routeHawaiiBeaches(page);
       const dot = await regionDot(page, "hawaii");
       await dot.click();
-      const first = page.locator('[data-testid="beach-marker"][data-beach-id="waikiki"] button');
+      const first = page.locator('[data-testid="beach-marker"][data-beach-id="sandy-beach"] button');
       const second = page.locator('[data-testid="beach-marker"][data-beach-id="ala-moana"] button');
       await expect(first).toBeAttached({ timeout: 30000 });
       await expect(second).toBeAttached();
