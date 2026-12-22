@@ -6,6 +6,8 @@ import { basename, join } from "node:path";
 import { parseEnv } from "node:util";
 
 const migration = "20261213224407_shared_camera_cache";
+// Production got the first file in its original form. The second carries the publish deadline.
+const followUp = "20261222161000_camera_relay_publish_deadline";
 
 // The project is generated from scratch, with no access to the checkout's
 // Supabase link, credentials or volumes. Never stop a pre-existing stack.
@@ -24,7 +26,9 @@ export function cameraTestStack() {
     .replace(/(\[db.seed\][^[]*?enabled = )true/, "$1false"));
   const migrations = join(cwd, "supabase/migrations");
   mkdirSync(migrations, { recursive: true });
-  copyFileSync(`supabase/migrations/${migration}.sql`, join(migrations, migration + ".sql"));
+  for (const name of [migration, followUp]) {
+    copyFileSync(`supabase/migrations/${name}.sql`, join(migrations, name + ".sql"));
+  }
   const docker = (...args: string[]): string => execFileSync("docker", args, { encoding: "utf8" }).trim();
   return {
     start() {
