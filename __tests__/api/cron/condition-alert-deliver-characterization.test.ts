@@ -467,6 +467,27 @@ describe("condition-alert-deliver — watched item without a profile", () => {
     expectConsoleWarnings([/degraded queue consumption/]);
   });
 
+  // alert_delivery_attempts.user_id references profiles(id), so a real orphan has no attempt row.
+  it("consumes the item once when the attempt insert breaks the profile foreign key", async () => {
+    seedWatchedRow();
+    store.attemptInsertError = {
+      message:
+        'insert or update on table "alert_delivery_attempts" violates foreign key constraint "alert_delivery_attempts_user_id_fkey"',
+    };
+
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body).toMatchObject({ status: "degraded", processed: 1, errors: 1, queueMarked: 1 });
+    expect(body.queue_marked_by_reason.orphaned_profile).toBe(1);
+    expect(store.queueUpdates).toEqual([{ ids: [QUEUE] }]);
+    expect(store.attemptInserts).toEqual([]);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expectConsoleErrors([/attempt-write-failed.*alert_delivery_attempts_user_id_fkey/]);
+    expectConsoleWarnings([/degraded queue consumption/]);
+  });
+
   it("counts one error, not two, when the orphaned item cannot be marked consumed", async () => {
     seedWatchedRow();
     store.queueConsumeError = { message: "queue update failed" };
