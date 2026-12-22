@@ -53,7 +53,8 @@ describe("provider run receipt store", () => {
   it("matches the whole frozen scope without shrinking the expected cohort", async () => {
     const scopes = [source, { ...source, sourcePointId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }];
     const data = { providerBatchId: ids.run_batch_id, evaluationId: `genuine_completed:${ids.run_batch_id}`,
-      issuedAt: input.runUtc, scopeHash: "a".repeat(64), expectedComponentCount: 96,
+      // Postgres serializes run_time (timestamptz) with seconds and an offset.
+      issuedAt: "2026-09-03T06:00:00+00:00", scopeHash: "a".repeat(64), expectedComponentCount: 96,
       scopes: scopes.map((scope) => ({ ...scope, forecastDays: 1 })) };
     const value = { providerBatchId: ids.run_batch_id, forecastDays: 1, scopes };
     const rpc = jest.fn().mockResolvedValue({ data, error: null });
