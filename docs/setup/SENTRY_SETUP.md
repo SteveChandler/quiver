@@ -20,10 +20,10 @@ yarn add @sentry/nextjs
 
 **File**: `instrumentation-client.ts`
 
-- Initializes Sentry for client-side errors
-- Enabled only in production (`NODE_ENV === "production"`)
-- Includes Session Replay integration (10% sample rate, 100% on errors)
-- Traces sample rate: 100% (adjust in production if needed)
+- Starts Sentry at module scope. Next.js never calls an exported `register()` in this file
+- Enabled only in Vercel production
+- Sends errors only: browser traces and Session Replay are off
+- Redacts one-time codes in page addresses with `redactSecrets`
 
 ### 2. Server Configuration
 

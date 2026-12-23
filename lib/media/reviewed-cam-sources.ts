@@ -16,6 +16,11 @@ const corrections = new Map<string, Correction>([
     from: "https://www.livebeaches.com/city/imperial-beach-ca/",
     to: "https://www.livebeaches.com/webcams/imperial-pier-surf-cam/",
   }],
+  // Oceanside Pier • Surfline refuses to load Visit Oceanside's player on other sites.
+  ["cceecad1-7668-4ad8-88ff-ade893c605cd", {
+    from: "https://embed.cdn-surfline.com/cams/609b054b526c015dd9335c7f/3549b6ac67e4bc4f93e87416e1981571cc992056",
+    to: youtube("cvP_F-c2Upw"),
+  }],
   // Linda Mar, Rockaway and Sharp Park. The Mori Point successor faces a different beach.
   ["f2cc331f-6569-40d9-a98b-9f50fb3da67f", { from: "16hHfZzf8-I", to: youtube("TDcKozRHlKs") }],
   ["49739de1-95fb-4e26-b890-56fafd8d2622", { from: "UYu-TjvAVFs", to: null }],

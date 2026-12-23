@@ -640,6 +640,29 @@ describe("/api/cron/forecasts/refresh (tides)", () => {
       expect(failureReason).toBeNull();
     });
 
+    it("prefers model tides over a NOAA station inside the 120 km radius", async () => {
+      // NOAA's Mazatlan predictions run about an hour off, so a beach with its
+      // own constants must not be written with them.
+      mockGetNearestTideStation.mockResolvedValue({ id: "TWC0385", name: "Mazatlan", lat: 23.2, lon: -106.417 });
+      mockGetBeachModelTides.mockReturnValue({ beachId: "los-pinos", model: "FES2022", mllwOffsetM: 0, constituents: [{ name: "M2", amplitudeM: 1, phaseDeg: 0 }] });
+      const upsertTides = jest.fn(async () => ({ error: null }));
+      mockSupabaseFrom.mockImplementation((table: string) => {
+        if (table === "beaches") return thenable({ data: [{ id: "los-pinos", name: "Los Pinos", lat: 23.209, lon: -106.428, country: "Mexico", tide_forecasts: [] }], error: null });
+        if (table === "tide_forecasts") return tideForecastsMock(upsertTides);
+        return { upsert: jest.fn(async () => ({ error: null })) };
+      });
+
+      const { json, failureReason } = await runTideRefresh("tidesBackfillMissing=1");
+
+      expect(mockFetchHourlyTidePredictions).not.toHaveBeenCalled();
+      expect(upsertTides).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ beach_id: "los-pinos", source: "fes2022", station_id: "FES2022" })]),
+        { onConflict: "beach_id,ts,source" },
+      );
+      expect(json.data.tideIngest).toEqual(expect.objectContaining({ modelBeachesWritten: 1 }));
+      expect(failureReason).toBeNull();
+    });
+
     it("alarms when model tides cannot be written and coverage is under seven days", async () => {
       mockGetNearestTideStation.mockResolvedValue(null);
       mockGetBeachModelTides.mockReturnValue({ beachId: "model-beach", model: "FES2022", mllwOffsetM: 0, constituents: [{ name: "M2", amplitudeM: 1, phaseDeg: 0 }] });
@@ -794,8 +817,8 @@ describe("/api/cron/forecasts/refresh (tides)", () => {
     it.each(["model-to-station", "station-to-model"])("reconciles %s transitions", async (direction) => {
       const store = installTideStore();
       let useModel = direction === "model-to-station";
-      mockGetNearestTideStation.mockImplementation(async () => useModel ? null : station("S1"));
-      mockGetBeachModelTides.mockReturnValue({ beachId: "beach-a", model: "FES2022", constituents: [] });
+      mockGetNearestTideStation.mockResolvedValue(station("S1"));
+      mockGetBeachModelTides.mockImplementation(() => useModel ? { beachId: "beach-a", model: "FES2022", constituents: [] } : null);
       mockFetchHourlyTidePredictions.mockResolvedValue(hourlyPoints(3));
       await runTideRefresh("tidesBackfillMissing=1");
       useModel = !useModel;

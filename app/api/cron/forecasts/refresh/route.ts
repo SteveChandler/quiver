@@ -743,7 +743,10 @@ async function _GET(request: Request): Promise<Response> {
         // No NOAA station may stand in for a beach outside NOAA waters: Long
         // Beach (Pacific Rim) is ~110 km from Neah Bay, inside the nearest-
         // station radius, and would otherwise be written with its tides.
-        if (!hasNoaaTideCoverage(b)) {
+        // A beach with its own model constants keeps them even inside a station's
+        // radius: NOAA's Mazatlan, Puerto Vallarta and Manzanillo predictions are
+        // subordinate to San Diego and run one to two hours off local gauges.
+        if (!hasNoaaTideCoverage(b) || getBeachModelTides(b.id)) {
           beachIdsWithoutStation.add(b.id);
           continue;
         }

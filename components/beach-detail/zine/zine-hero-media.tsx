@@ -6,6 +6,7 @@ import { useState, type ReactElement } from "react";
 import type { BeachSources } from "@/hooks/use-beach-detail-data";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { CamsSection } from "@/components/beach-detail/cams-section";
+import { ExternalCamOverlay, type ExternalCamLink } from "@/components/beach-detail/external-cam-overlay";
 import { PhotoAttribution } from "@/components/photos/photo-attribution";
 import { getOptimizedImageUrl } from "@/lib/image-proxy";
 import { MapDoodle } from "./atoms";
@@ -14,6 +15,8 @@ interface ZineHeroMediaProps {
   photoUrl?: string | null;
   sources?: BeachSources | null;
   hasLiveCam: boolean;
+  /** A camera that opens on its provider's site, linked from a button over the picture. */
+  externalCam?: ExternalCamLink | null;
   beachName: string;
   locationName: string;
   attributionKind?: "profile" | "community" | null;
@@ -31,6 +34,7 @@ export function ZineHeroMedia({
   photoUrl: beachPhotoUrl,
   sources,
   hasLiveCam,
+  externalCam,
   beachName,
   locationName,
   attributionKind,
@@ -85,7 +89,7 @@ export function ZineHeroMedia({
           <video
             src={videoUrl}
             autoPlay={!reducedMotion}
-            controls={reducedMotion}
+            controls={reducedMotion && !externalCam}
             loop={!reducedMotion}
             muted
             playsInline
@@ -118,6 +122,9 @@ export function ZineHeroMedia({
               backgroundSize: "6px 6px",
             }}
           />
+        ) : null}
+        {externalCam ? (
+          <ExternalCamOverlay {...externalCam} camLabel={`Camera at ${beachName}`} />
         ) : null}
         {photoUrl && (attributionKind || attributionHtml) ? (
           <PhotoAttribution

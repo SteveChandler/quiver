@@ -70,7 +70,14 @@ export function SignedOutHeader({ pathname, authPending, hideAppCta = false }: S
       style={safeAreaStyles}
       data-testid="signed-out-header"
     >
-      <div className="flex w-full items-center gap-4 px-4 md:gap-8 md:px-8">
+      {/* Reserves the 44px of the actions while auth is pending, so the page below does not move when they appear. */}
+      <div
+        className={cn(
+          "flex w-full items-center gap-4 px-4 md:gap-8 md:px-8",
+          hideAppCta ? "md:min-h-11" : "min-h-11",
+        )}
+        data-testid="signed-out-header-row"
+      >
         {/* Signed-out links render on every public page; no prefetch, as crawlers fetch most of them. */}
         <Link href="/" prefetch={false} className={cn("flex shrink-0 items-center gap-2.5 text-[#F5EEDC]", LINK_FOCUS)}>
           <Image src="/quiver-app-icon-128.png" alt="" width={32} height={32} className="h-8 w-8 rounded-lg" aria-hidden="true" />

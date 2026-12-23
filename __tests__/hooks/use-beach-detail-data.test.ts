@@ -70,7 +70,7 @@ function makeSuccessMocks({
       reset: jest.fn(),
     })
     .mockReturnValueOnce({
-      data: { data: { sources } },
+      data: { requestedId: "beach-1", sources },
       loading: sourcesLoading,
       error: sourcesError,
       refetch: jest.fn(),
@@ -343,7 +343,7 @@ describe("useBeachDetailData", () => {
         reset: jest.fn(),
       })
       .mockReturnValueOnce({
-        data: { data: { sources: mockSources } },
+        data: { requestedId: "beach-1", sources: mockSources },
         loading: false,
         error: null,
         refetch: jest.fn(),

@@ -289,40 +289,66 @@ function joinClauses(clauses: readonly string[]): string {
   return clauses.length === 1 ? clauses[0] : `${clauses.slice(0, -1).join(", ")} and ${clauses[clauses.length - 1]}`;
 }
 
-/**
- * A push day: the holiday's name ("Thanksgiving Day"), else "Wed Nov 25". Within six days after the day named before
- * it, the short weekday alone ("Fri") still reads right when the push is read days later.
- */
-function pushDay(date: string, after: string | null): string {
+/** A push day: the holiday's name ("Thanksgiving Day"), else "Wed Nov 25". A bare weekday reads as this week's. */
+function pushDay(date: string): string {
   const holiday = surfHoliday(date);
   if (holiday) return holiday.day;
-  const short = weekday(date).slice(0, 3);
-  const gap = after === null ? 0 : localDayDiff(after, date);
-  if (gap > 0 && gap <= 6) return short;
   const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
     .format(new Date(`${date}T12:00:00Z`));
-  return `${short} ${monthDay}`;
+  return `${weekday(date).slice(0, 3)} ${monthDay}`;
 }
 
-/** "A long-period WNW groundswell fills in Wed Nov 25, peaks Thanksgiving Day and fades Fri." Days compare by date. */
+/** Plain verbs, each taking an "s" on its first word: how a swell arrives, peaks and fades. */
+type PushVerbs = readonly [arrive: string, peak: string, fade: string];
+const PUSH_VERBS: Record<"storm" | "slowBuild" | "quick", readonly PushVerbs[]> = {
+  storm: [["kick up", "peak", "die down"], ["blow in", "top out", "settle"]],
+  slowBuild: [["build from", "peak", "ease"], ["show up", "top out", "back off"]],
+  quick: [["roll in", "peak", "fade"], ["fill in", "top out", "back off"]],
+};
+/** Openers for a peak too far out to call certain. */
+const PUSH_FAR_OPENERS = ["is lining up to", "looks set to"] as const;
+
+/** One of `options`, the same one every time for the same swell. */
+function pickFor<T>(options: readonly T[], key: string): T {
+  const sum = [...key].reduce((total, char) => total + char.charCodeAt(0), 0);
+  return options[sum % options.length];
+}
+
+function thirdPerson(verb: string): string {
+  return verb.replace(/^\w+/, "$&s");
+}
+
+/**
+ * "A long-period WNW groundswell is lining up to build from Christmas Day, peak Mon Dec 28 and ease Tue Dec 29."
+ * The verbs follow the swell: a storm, a build of two days or more, a slow fade, a peak still days out. Days compare
+ * by date, and every one carries its date.
+ */
 function pushStoryParts(event: RegionalSwellEvent, today: string): { text: string; namesFade: boolean } {
   const arrival = eventLocalDate(event.arrivalAt, event.timezone);
   const peak = eventLocalDate(event.peakAt, event.timezone);
   const fade = event.fadeAt ? eventLocalDate(event.fadeAt, event.timezone) : null;
-  const fadeClause = fade !== null && fade !== peak ? `${fade < today ? "faded" : "fades"} ${pushDay(fade, peak)}` : null;
+  const laterFade = fade !== null && fade !== peak ? fade : null;
   const [length, ...noun] = periodWords(event.periodS, event.kind).split(" ");
   const name = withArticle(`${length} ${COMPASS_ABBREVIATIONS[directionIndex(event.directionDeg)]} ${noun.join(" ")}`);
   let predicate: string;
-  let namesFade = fadeClause !== null;
+  let namesFade = laterFade !== null;
   if (arrival < today) {
-    predicate = joinClauses(["is already in the water", `${peak < today ? "peaked" : "peaks"} ${pushDay(peak, null)}`, ...(fadeClause ? [fadeClause] : [])]);
+    predicate = joinClauses(["is already in the water", `${peak < today ? "peaked" : "peaks"} ${pushDay(peak)}`,
+      ...(laterFade ? [`${laterFade < today ? "faded" : "fades"} ${pushDay(laterFade)}`] : [])]);
   } else if (arrival === peak && fade === peak) {
-    predicate = `comes and goes ${pushDay(peak, null)}`;
+    predicate = `comes and goes ${pushDay(peak)}`;
     namesFade = true;
-  } else if (arrival === peak) {
-    predicate = `arrives and peaks ${pushDay(peak, null)}${fadeClause ? `, then ${fadeClause}` : ""}`;
   } else {
-    predicate = joinClauses([`fills in ${pushDay(arrival, null)}`, `peaks ${pushDay(peak, arrival)}`, ...(fadeClause ? [fadeClause] : [])]);
+    const shape = event.kind === "storm" ? "storm" : localDayDiff(arrival, peak) >= 2 ? "slowBuild" : "quick";
+    const [arrive, top, drop] = pickFor(PUSH_VERBS[shape], event.regionalKey);
+    const far = confidenceFor(localDayDiff(today, peak)) !== "on_the_way";
+    const verb = (base: string): string => far ? base : thirdPerson(base);
+    const fadeClause = laterFade
+      ? `${verb(localDayDiff(peak, laterFade) >= 2 ? "hang around until" : drop)} ${pushDay(laterFade)}` : null;
+    const clauses = arrival === peak
+      ? `${verb(arrive)} and ${verb(top)} ${pushDay(peak)}${fadeClause ? `, then ${fadeClause}` : ""}`
+      : joinClauses([`${verb(arrive)} ${pushDay(arrival)}`, `${verb(top)} ${pushDay(peak)}`, ...(fadeClause ? [fadeClause] : [])]);
+    predicate = far ? `${pickFor(PUSH_FAR_OPENERS, event.regionalKey)} ${clauses}` : clauses;
   }
   const sentence = `${name} ${predicate}.`;
   return { text: sentence.charAt(0).toUpperCase() + sentence.slice(1), namesFade };
@@ -364,7 +390,7 @@ function eventStoryParts(event: RegionalSwellEvent, today: string, datedDays = f
 /**
  * The card's story line for one event: direction, kind and period, then its days. "A west short-period
  * storm swell arrives Thursday, peaks Friday and fades Saturday." With `datedDays`, the push wording that still
- * reads right days later: "A long-period WNW groundswell fills in Wed Nov 25, peaks Thanksgiving Day and fades Fri."
+ * reads right days later: "A long-period WNW groundswell rolls in Wed Nov 25, peaks Thanksgiving Day and fades Fri Nov 27."
  */
 export function eventStoryText(event: RegionalSwellEvent, today: string, facts: CandidateFacts | null = null,
   options: { datedDays?: boolean } = {}): string {

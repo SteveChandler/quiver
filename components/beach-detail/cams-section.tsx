@@ -1,6 +1,7 @@
 "use client";
 
 import { getCameraViewLabel } from "@/lib/media/cam-directory";
+import { cameraRetryDelayMs } from "@/lib/media/cam-constants";
 import { isBlockedCameraUrl } from "@/lib/media/camera-provider-policy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -21,12 +22,14 @@ import {
 } from "@/lib/media/cam-thumbnail";
 import type { BeachSources } from "@/hooks/use-beach-detail-data";
 import { useCamPlaybackReport } from "@/hooks/use-cam-playback-report";
+import { ExternalCamOverlay } from "@/components/beach-detail/external-cam-overlay";
 
 const HLSVideoPlayer = dynamic(() => import("./hls-video-player"), {
   ssr: false,
 });
 
 interface CamsSectionProps {
+  surface?: "home" | "beach_detail";
   sources?: BeachSources | null;
   variant?: "default" | "hero";
   /** Beach name used for accessible video labels, e.g. "Camera at Malibu Surfrider" */
@@ -34,6 +37,7 @@ interface CamsSectionProps {
 }
 
 export function CamsSection({
+  surface = "beach_detail",
   sources,
   variant = "default",
   beachName,
@@ -56,8 +60,9 @@ export function CamsSection({
   }, [cameraUrl]);
 
   const intent = cameraUrl ? buildCamEmbed(cameraUrl) : null;
-  // Direct video cams feed the cam install sheet's playback clock.
-  useCamPlaybackReport(directVideoRef, `${intent?.kind === "video" ? intent.src : ""}:${playerKey}`);
+  const beachId = sources?.beach_id;
+  const directKey = `${intent?.kind === "video" ? intent.src : ""}:${playerKey}`;
+  useCamPlaybackReport(directVideoRef, directKey, beachId, surface);
   const viewableUrl = useMemo(() => getViewableUrl(cameraUrl), [cameraUrl]);
   const youtubeThumbnailUrl = useMemo(() => getCamThumbnailUrl(cameraUrl), [cameraUrl]);
   const youtubeClickoutUrl = useMemo(() => {
@@ -67,33 +72,57 @@ export function CamsSection({
   const externalClickoutIntent = intent?.kind === "external" ? intent : null;
   const storedThumbnailUrl = blockedCamera || isBlockedCameraUrl(sources?.cam_thumbnail_url)
     ? null : sources?.cam_thumbnail_url ?? null;
+  const partnerCameraPageUrl = intent?.kind === "hdontap" ? intent.pageUrl
+    : sources?.resolve_hls && intent?.kind === "iframe" && sources.embed_allowed !== false
+      ? intent.src : null;
+  // The provider embed still plays when a resolved Surfline stream fails.
   const allowIframe =
+    (!partnerCameraPageUrl || hlsError) &&
     intent &&
     intent.kind === "iframe" &&
     iframeBlocked === false &&
     sources?.embed_allowed !== false;
 
   // Resolve supported partner pages to HLS server-side
-  const partnerCameraPageUrl = intent?.kind === "hdontap" ? intent.pageUrl : null;
   const openCamUrl = intent?.kind === "hdontap" ? null : viewableUrl;
   useEffect(() => {
     if (!partnerCameraPageUrl) return;
-    let cancelled = false;
+    const endpoint = `/api/cam-resolve?url=${encodeURIComponent(partnerCameraPageUrl)}`;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setResolvedHlsUrl(null);
     setHlsError(false);
-    fetch(`/api/cam-resolve?url=${encodeURIComponent(partnerCameraPageUrl)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((data: { hlsUrl?: string }) => {
-        if (cancelled) return;
+
+    async function resolvePartner(canRetry: boolean): Promise<void> {
+      try {
+        const response = await fetch(endpoint, { cache: "no-store", signal });
+        if (signal.aborted) return;
+        const delay = canRetry ? cameraRetryDelayMs(response) : null;
+        if (delay !== null) {
+          timer = setTimeout(() => void resolvePartner(false), delay);
+          return;
+        }
+        if (!response.ok) {
+          setHlsError(true);
+          return;
+        }
+        const data: { hlsUrl?: string } = await response.json();
+        if (signal.aborted) return;
         const src = data.hlsUrl ? toProxiedHlsUrl(data.hlsUrl) : null;
         if (src) setResolvedHlsUrl(src);
         else setHlsError(true);
-      })
-      .catch(() => {
-        if (!cancelled) setHlsError(true);
-      });
-    return () => { cancelled = true; };
-  }, [partnerCameraPageUrl, playerKey]);
+      } catch {
+        if (!signal.aborted) setHlsError(true);
+      }
+    }
+
+    void resolvePartner(true);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cameraUrl, partnerCameraPageUrl, playerKey]);
 
   const handleRefresh = () => {
     setHlsError(false);
@@ -193,11 +222,12 @@ export function CamsSection({
         />
       </div>
     );
-  } else if (intent?.kind === "hdontap") {
+  } else if (partnerCameraPageUrl) {
     visual = hlsError ? (
       storedStillVisual ?? dioramaVisual ?? streamUnavailableVisual
     ) : resolvedHlsUrl ? (
-      <HLSVideoPlayer key={playerKey} src={resolvedHlsUrl} title={camLabel} onError={() => setHlsError(true)} />
+      <HLSVideoPlayer key={playerKey} src={resolvedHlsUrl} title={camLabel}
+        beachId={beachId} surface={surface} onError={() => setHlsError(true)} />
     ) : (
       <div className="flex h-64 flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-100/70 via-white to-blue-50 text-muted-foreground">
         <Loader2 className="h-6 w-6 animate-spin text-ocean-blue" />
@@ -207,7 +237,8 @@ export function CamsSection({
   } else if (intent?.kind === "hls") {
     visual = hlsError
       ? (storedStillVisual ?? dioramaVisual ?? streamUnavailableVisual)
-      : <HLSVideoPlayer key={playerKey} src={intent.src} title={camLabel} onError={() => setHlsError(true)} />;
+      : <HLSVideoPlayer key={playerKey} src={intent.src} title={camLabel}
+          beachId={beachId} surface={surface} onError={() => setHlsError(true)} />;
   } else if (intent?.kind === "video") {
     visual = (
       <div key={playerKey} className="relative aspect-video w-full overflow-hidden bg-black">
@@ -337,25 +368,7 @@ function ExternalCamClickout({
           className="h-full w-full object-cover opacity-75 saturate-[0.95]"
         />
       ) : null}
-      <div className="absolute inset-0 bg-black/45" aria-hidden />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center">
-        <PlayCircle className="h-12 w-12 text-white drop-shadow" aria-hidden />
-        <Button
-          asChild
-          size="sm"
-          className="bg-[#F78E42] text-[#11100D] shadow-[3px_4px_0_rgba(0,0,0,0.35)] hover:bg-[#F78E42]/90"
-        >
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${camLabel}: open camera on ${provider}`}
-          >
-            Open camera on {provider}
-            <ExternalLink className="ml-1 h-4 w-4" aria-hidden />
-          </a>
-        </Button>
-      </div>
+      <ExternalCamOverlay href={href} provider={provider} camLabel={camLabel} />
     </div>
   );
 }

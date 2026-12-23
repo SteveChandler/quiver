@@ -1023,6 +1023,29 @@ describe("AppHeader", () => {
       expect(screen.queryByTestId("header-app-cta")).not.toBeInTheDocument();
     });
 
+    // Jest cannot measure pixels: this pins the classes that hold the row at the height of its tallest action.
+    it("holds the row at the action height while auth is pending, so the page below does not move", () => {
+      const row = (): HTMLElement => screen.getByTestId("signed-out-header-row");
+      (usePathname as jest.Mock).mockReturnValue("/tools/wind-checker");
+      (useAuth as jest.Mock).mockReturnValue({ user: null, isLoading: true, signOut: jest.fn() });
+      const { rerender } = render(<AppHeader />);
+      expect(screen.queryByTestId("header-app-cta")).not.toBeInTheDocument();
+      const pendingClass = row().className;
+      expect(pendingClass.split(" ")).toContain("min-h-11");
+
+      (useAuth as jest.Mock).mockReturnValue({ user: null, isLoading: false, signOut: jest.fn() });
+      rerender(<AppHeader />);
+      expect(screen.getByTestId("header-app-cta").className.split(" ")).toContain("min-h-11");
+      expect(row().className).toBe(pendingClass);
+    });
+
+    it("reserves the /redeem row on desktop only, as its phone bar has no 44px action", () => {
+      renderGuestHeader("/redeem");
+      const classes = screen.getByTestId("signed-out-header-row").className.split(" ");
+      expect(classes).toContain("md:min-h-11");
+      expect(classes).not.toContain("min-h-11");
+    });
+
     it("hides Get the app on /redeem and keeps Log in", () => {
       renderGuestHeader("/redeem");
 

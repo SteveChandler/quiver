@@ -2289,7 +2289,7 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
         increment(summary, "swell_no_copy");
         continue;
       }
-      // The story body: the card's sentence, the personal call, then the rarity line; today's body past 300 characters.
+      // The story body: the card's sentence, the personal call, then the rarity line; today's body past the character cap.
       const storyBody = story ? `${story.story} ${call} ${rarity.rarityLine}` : null;
       const toldBody = storyBody && storyBody.length <= FIRST_SIGHTING_BODY_MAX_CHARS ? storyBody : null;
       const bodySource = toldBody && story ? story.storySource : "template";

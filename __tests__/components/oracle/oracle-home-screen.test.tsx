@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OracleHomeScreen } from "@/components/oracle/oracle-home-screen";
 import type { OracleData } from "@/hooks/use-oracle-data";
@@ -21,7 +21,7 @@ afterAll(() => {
 // ---------------------------------------------------------------------------
 // Fix Date so greeting always says "Good morning"
 // ---------------------------------------------------------------------------
-beforeAll(() => {
+function configureGreetingClock(): void {
   // Only fake Date (not setTimeout/setInterval/etc.) so userEvent still works.
   jest.useFakeTimers({
     doNotFake: [
@@ -38,7 +38,9 @@ beforeAll(() => {
   // Set to 3pm UTC (8am PDT) on the same date as MOCK_WINDOW so isTomorrow=false
   // and currentHour in America/Los_Angeles = 8 (morning slot)
   jest.setSystemTime(new Date("2026-03-11T15:00:00.000Z"));
-});
+}
+
+beforeAll(configureGreetingClock);
 
 afterAll(() => {
   jest.useRealTimers();
@@ -443,6 +445,30 @@ beforeAll(() => {
 });
 
 describe("OracleHomeScreen", () => {
+  it("restores the Cam tab when a retryable sources outage clears", async () => {
+    jest.useFakeTimers({ now: Date.now() });
+    const fallback = mockFetch.getMockImplementation()!;
+    const sources = jest.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, headers: new Headers({ "Retry-After": "2" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ sources: { camera_url: "https://example.com/index.m3u8" } }) });
+    mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+      url.endsWith("/sources") ? sources(url, init) : fallback(url, init));
+    try {
+      render(<OracleHomeScreen />);
+      await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+      await act(async () => { await jest.advanceTimersByTimeAsync(1_999); });
+      expect(sources).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("tab", { name: "Cam" })).not.toBeInTheDocument();
+      await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+      expect(sources).toHaveBeenCalledTimes(2);
+      expect(sources.mock.calls[1][0]).toBe(sources.mock.calls[0][0]);
+      expect(screen.getByRole("tab", { name: "Cam" })).toBeInTheDocument();
+    } finally {
+      mockFetch.mockImplementation(fallback);
+      configureGreetingClock();
+    }
+  });
+
   it("exports an OracleHomeScreen component", () => {
     expect(typeof OracleHomeScreen).toEqual("function");
   });

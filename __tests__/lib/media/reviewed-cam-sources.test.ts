@@ -20,6 +20,16 @@ describe("reviewed camera sources", () => {
     );
   });
 
+  it("replaces the Oceanside Pier player that Surfline refuses to load on Quiver", () => {
+    expect(reviewedCameraSource("cceecad1-7668-4ad8-88ff-ade893c605cd", {
+      camera_url: "https://embed.cdn-surfline.com/cams/609b054b526c015dd9335c7f/3549b6ac67e4bc4f93e87416e1981571cc992056",
+      thumbnail_url: "https://camstills.cdn-surfline.com/609b054b526c015dd9335c7f/latest_small.jpg",
+    })).toEqual({
+      cameraUrl: "https://www.youtube.com/watch?v=cvP_F-c2Upw",
+      thumbnailUrl: "https://img.youtube.com/vi/cvP_F-c2Upw/mqdefault.jpg",
+    });
+  });
+
   it("preserves a later replacement and never resurrects a cleared or retired camera", () => {
     const next = "https://www.youtube.com/watch?v=updated1234";
     expect(reviewedCameraUrl(pipeline, next)).toBe(next);

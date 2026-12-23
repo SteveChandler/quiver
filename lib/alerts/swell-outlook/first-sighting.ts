@@ -15,8 +15,11 @@ import { getLocalDateString, getLocalHour } from '@/lib/utils/timezone-utils';
 import { surfHoliday } from '@/lib/utils/us-holidays';
 
 const SERIOUS_FACE_HEIGHT_FT = 8;
-/** Android shows the full text when expanded; iOS shows about four lines and the rest on long-press. */
-export const FIRST_SIGHTING_BODY_MAX_CHARS = 300;
+/**
+ * Room for every sentence of a full report. A phone may show only the first lines until the push is opened out, so
+ * the most useful sentences and any official alert come first.
+ */
+export const FIRST_SIGHTING_BODY_MAX_CHARS = 500;
 
 export type FirstSightingHazard = 'high_surf' | 'high_rip_current' | 'tropical_cyclone';
 
@@ -232,7 +235,7 @@ function orientationSentence(swell: OutlookSwell): string | null {
 }
 
 /**
- * Reads like a short swell report: what is coming, when, how big and where, then anything official.
+ * Reads like a short swell report: what is coming, when, how big and where, anything official, then the extras.
  * Lower-priority sentences drop first so the text never runs past what a notification can carry.
  */
 export function renderFirstSightingBody(args: {
@@ -269,10 +272,10 @@ export function renderFirstSightingBody(args: {
     const tideSentence = tideReasonSentence(args.surfWindow?.reasons ?? []);
     if (tideSentence) sentences.push({ text: tideSentence, priority: 1 });
   }
+  if (hazard) sentences.push({ text: HAZARD_SENTENCES[hazard], priority: 1 });
   const orientation = orientationSentence(swell);
   if (orientation) sentences.push({ text: orientation, priority: 2 });
   if (swell.fit.boards.length === 1) sentences.push({ text: boardSizeSentence(swell.fit.boards[0]), priority: 3 });
-  if (hazard) sentences.push({ text: HAZARD_SENTENCES[hazard], priority: 1 });
 
   const kept = [...sentences];
   const length = (): number => kept.map(({ text }) => text).join(' ').length;
@@ -308,7 +311,7 @@ export function buildFirstSightingPayload(args: {
     ? renderFirstSightingBody({ swell, timezone, hazard: args.hazard ?? null, surfWindow: args.surfWindow,
       anchorSource: args.anchorSource, now, story: story.story })
     : null;
-  // A story push that can't keep the 300-character cap goes out as today's text, title included, so both name one swell.
+  // A story push that can't keep the character cap goes out as today's text, title included, so both name one swell.
   const told = story && storyTitle && storyBody && storyBody.length <= FIRST_SIGHTING_BODY_MAX_CHARS
     ? { title: storyTitle, body: storyBody, source: story.storySource } : null;
   const faceHeightFt = firstSightingFaceHeightFt(swell);

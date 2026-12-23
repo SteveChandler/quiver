@@ -454,13 +454,10 @@ describe("wave-formatters", () => {
         expect(parseFloat(result!)).toBeGreaterThanOrEqual(0.5);
       });
 
-      it("should clamp maximum to 15ft", () => {
-        const result = toFaceHeightFeet({
-          cdipSigFt: 10.0,
-          periodS: 20, // Max period factor 1.2
-        });
-        // 10 * 1.0 * 1.2 = 12.0, under 15 but test validates clamping works
-        expect(parseFloat(result!)).toBeLessThanOrEqual(15);
+      it("keeps a big swell above 15ft and clamps only at 50ft", () => {
+        // 20 ft * 1.2 (max period factor) = 24 ft
+        expect(toFaceHeightFeet({ modelSwellM: 20 / 3.28084, periodS: 20 })).toBe("24 ft");
+        expect(toFaceHeightFeet({ modelSwellM: 60 / 3.28084, periodS: 20 })).toBe("50 ft");
       });
     });
 
@@ -521,7 +518,7 @@ describe("wave-formatters", () => {
         expect(result).toBe("3.6 ft");
       });
 
-      it.each([12, 15, 18])("uses the CDIP bucket and caps the face at 15 ft for %s ft Hs", (cdipSigFt) => {
+      it.each([[12, "25.2 ft"], [15, "31.5 ft"], [18, "37.8 ft"]])("uses the CDIP bucket without flattening the face for %s ft Hs", (cdipSigFt, expected) => {
         const result = toFaceHeightFeet({
           cdipSigFt,
           cdipHasStationBucket: true,
@@ -530,7 +527,7 @@ describe("wave-formatters", () => {
           periodS: 14,
           beach: blacksBeach,
         });
-        expect(result).toBe("15 ft");
+        expect(result).toBe(expected);
       });
 
       it("SKIPS short-circuit when CDIP is an outlier vs model swell", () => {
@@ -560,7 +557,7 @@ describe("wave-formatters", () => {
           beach: blacksBeach,
         });
 
-        expect(result).toBe("15 ft");
+        expect(result).toBe("16.8 ft");
       });
 
       it("SKIPS short-circuit when cdipSigFt is null (model_swell takes over)", () => {
@@ -730,16 +727,16 @@ describe("wave-formatters", () => {
       expect(clampWaveHeight(-1)).toBe(0.5);
     });
 
-    it("should clamp values above maximum (15ft)", () => {
-      expect(clampWaveHeight(16)).toBe(15);
-      expect(clampWaveHeight(20)).toBe(15);
-      expect(clampWaveHeight(100)).toBe(15);
+    it("should clamp values above maximum (50ft)", () => {
+      expect(clampWaveHeight(51)).toBe(50);
+      expect(clampWaveHeight(100)).toBe(50);
     });
 
     it("should not clamp values within range", () => {
       expect(clampWaveHeight(0.5)).toBe(0.5);
       expect(clampWaveHeight(5)).toBe(5);
-      expect(clampWaveHeight(15)).toBe(15);
+      expect(clampWaveHeight(16)).toBe(16);
+      expect(clampWaveHeight(50)).toBe(50);
     });
   });
 

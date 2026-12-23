@@ -312,62 +312,34 @@ store only GET (HEAD is answered from GET).
 
 ---
 
-### 📹 `/hls-proxy` - HLS Video Stream Proxy
+### Shared camera playback
 
-**Access Level**: Public (unauthenticated)
-**Authentication**: None (rate limited by IP)
+The app and web player use `GET /api/beaches/[id]/sources` and, for supported partner pages, `GET /api/cam-resolve`. In shared mode both receive absolute first-party HLS URLs for eligible streams. The web player uses `resolve_hls` for eligible Surfline embed pages. The recorded Brownrice, Surfchex, Pelican and StreamLock playlists play directly. Their exact paths in `DIRECT_PLAYLISTS` do not grant the proxy permission to fetch them. Existing clients must refresh cached sources. Third-party players, external links and stills use separate paths.
 
-#### `/hls-proxy/[...path]/route.ts`
+`GET /api/hls-proxy/[...path]` accepts public media only when `hlsProxyPath` approves the host and path. The route rejects retired feeds, untrusted paths, redirects and responses over 10 MiB. The upstream timeout is 15 seconds. Each worker limits shared requests per IP to 40 in five seconds, 300 per minute and 18,000 per hour. A missing or false `CAM_RELAY_ENABLED` retains the original playback path and limits.
 
-- **Methods**: `GET`
-- **Function**: Server-side proxy for CORS-blocked HLS live cam streams
-- **Why it exists**: Surfline's HLS CDN (`hls.cdn-surfline.com`) blocks cross-origin requests. Chrome and Firefox use hls.js which makes XHR/fetch calls subject to CORS policy. Safari plays HLS natively without CORS issues, so the proxy is only needed for non-Safari browsers.
-- **Path Design**: URL encodes the upstream hostname and path: `/api/hls-proxy/<hostname>/<rest-of-path>`. This path-based design means relative segment URLs inside `.m3u8` manifests (e.g., `segment_001.ts`) resolve through the proxy automatically without rewriting manifest content.
+#### How sharing works
 
-**Security**:
+- The relay chooses one video rendition. It selects the highest advertised bitrate up to 3 Mbps or the lowest available if all exceed that limit. A separate audio track or init map needs its own requests. The relay rejects encrypted playlists, unsupported destinations and incomplete responses. It does not share private responses or media marked `no-store`; see the direct fallback below.
+- The existing API groups concurrent requests in one process. Across processes, Supabase Postgres gives one worker a 40-second lease for a SHA-256 digest of the complete upstream URL. The query string is part of the identity. The worker releases the database transaction before it fetches media. Readers wait for up to 30 seconds. Only the current owner can publish before the lease ends.
+- Shared discovery checks every page and configuration response. It rejects partial responses. It does not share private, cookie-bearing and non-reusable responses; see the direct fallback below. Discovery and media both refuse to share a response with a wildcard anywhere in combined or repeated `Vary` headers. The earliest upstream expiry caps the 60-second discovery lifetime. Master playlists last up to 30 seconds. Live playlists last half a target duration, bounded to 1–3 seconds before provider limits. The parser rejects delta playlists before filtering low-latency tags.
+- The Surfline health result lasts one hour. Home and beach detail retry each sources or partner discovery request once when a 503 includes `Retry-After` of 1–10 whole seconds. Changing cameras, refreshing or unmounting the player cancels pending discovery. The player keeps the connecting state during the wait and uses the existing fallback if the retry fails.
+- The directory keeps unaffected cameras and only caches complete results. A failed source query cannot replace the last complete directory. A successful empty query can. An affected static region fails regeneration to preserve the previous page and metadata. `/cams` and `/vs/surfline/free` do the same for any incomplete directory, but a build renders the partial list so a deploy does not fail. A cold request can fail until recovery. Navigation and the sitemap retain pending regions. A failed relay load suppresses retries for 2 seconds. Row level security and grants limit access to the server role.
+- Direct fallback: some valid provider 200 responses cannot be shared. Examples are `Set-Cookie`, `Content-Range`, `private`, `no-store` or `no-cache`, `Vary: *`, a malformed `Age` or `Date`, an expired lifetime, and a segment with less than seven seconds of freshness. The worker that loaded such a response serves its body only to its own viewer, with `no-store` and `X-HLS-Proxy-Cache: bypass`. It does not forward provider headers such as `Set-Cookie`. It does not upload the body or sign a URL. It publishes a 2-second bypass marker without content. A viewer that finds the marker fetches the provider once directly and nothing is stored. Each media fallback also counts against the unshared `hls-proxy` limit. A viewer over that limit gets 429. A viewer that found the marker gets the 429 before any provider fetch. Playlists keep the shared validation, so `#EXT-X-SKIP`, keys and unapproved destinations still fail. Discovery returns the first-party path with `no-store`. Non-200 responses, network errors, timeouts and Storage failures keep their current errors. Older workers read the marker as a stored 503.
+- Before uploading a segment and again before signing it, the worker requires at least seven seconds of freshness. This allows one second for signing, five seconds for the player to follow the redirect and at least one whole second to issue it. If the upload consumes too much time, cleanup can reclaim the unsigned object.
+- The worker uploads each eligible segment to a unique object in the private `camera-relay` bucket. Without an upstream deadline, the worker signs the path for 180 seconds and shares the same 307 redirect for 120 seconds. Storage handles full and single-range reads and can cache this object for 120 seconds. Reusing the same signed URL allows [Smart CDN](https://supabase.com/docs/guides/storage/cdn/smart-cdn) to reuse responses. Treat signed URLs as temporary bearer credentials. Edge copies can persist past token expiry.
+- The relay uses the greater of the age from `Date` and the reported `Age`. When the provider limits freshness, the worker sets Storage max-age to zero and limits the signature to the time left after upload. It refuses a signature that could outlast the deadline. The relay stops issuing redirects five seconds before estimated signature expiry so the player has time to request the segment. Postgres caps publication at the absolute deadline. Workers check freshness again before serving a hit or a publication response. Shared playlist responses and redirects use `no-store`.
+- The authenticated `/api/cron/cleanup-camera-relay` job runs every two minutes while enabled. It removes up to 2,500 objects older than five minutes via the Storage API, including orphaned uploads. It removes database records five minutes after expiry. At 3 Mbps, five to seven minutes of continuous video takes about 113–158 MB per active camera before overhead. Watch backlog, Storage egress and database traffic. Each viewer still downloads the video.
+- A healthy shared database permits one origin loader for a given resource during its lease and cache lifetime. A new segment, a new signature, an expired entry or a failed worker can require another fetch. HLS uses repeated HTTP requests. It does not keep one permanent connection to the camera. Coordination errors return 503 without a direct fallback. A stored failed load, which is not a bypass marker, also returns 503 from `/api/cam-resolve` and `/api/hls-proxy`, with `Retry-After: 2` to match its 2-second cache lifetime. If Storage fails after the first origin fetch, viewers get an error and the failed attempt is cached briefly. If the segment only lacks the freshness to upload or sign, the direct fallback serves it.
 
-- Strict hostname whitelist (`ALLOWED_HOSTS`) -- prevents use as an open proxy / SSRF vector. Currently allows only `hls.cdn-surfline.com`.
-- Path traversal validation (rejects `..` and `.` segments)
-- Request timeout: 15 seconds, including response body reads
-- Response size limit: 10 MB (typical HLS segments are 2-6 MB)
-- Rate limiting via `withRateLimit("hls-proxy")`: 120 req/min, 5000 req/hour, burst 60
+#### Verification and rollout
 
-**Upstream Request Headers**:
+Run `yarn test:camera-relay` with the Supabase CLI and Docker. It creates a disposable local project on ports 57320–57329, applies the migration and exercises two API processes against a counting loopback provider. It checks 100 viewers, full and partial reads, warm replays, expiry, signatures, failed workers, private data, cleanup, service outages and rollback. Add `--playback` with Chrome and FFmpeg installed to verify decoding. Add `--avplayer` on macOS with Swift to check a decoded AVPlayer frame. No test contacts a live camera.
 
-- Per-host header injection (e.g., `Referer: https://www.surfline.com/` for Surfline)
-- Browser-like `User-Agent`
-- Forwards `Range` header for partial segment loads
-
-**Caching**:
-
-Camera media routes reject the retired provider by hostname and reject upstream redirects. The HLS proxy checks playlist URIs in media lines and attributes before returning a manifest. The HDRelay and Surfline allowlists continue to apply.
-
-| Resource Type | `Cache-Control` |
-|---------------|-----------------|
-| `.m3u8` manifests | `no-store` (live playlists can reference expired segments) |
-| `.ts` / `.aac` segments | `public, max-age=3600, immutable` (immutable once written) |
-| Other | `public, max-age=60` |
-
-**Monitoring**:
-
-- Structured `console.log("[hls-proxy]", { host, path, type, bytes, ms })` on every proxied request (visible in Vercel Logs)
-- `X-HLS-Proxy-Host`, `X-HLS-Proxy-Bytes`, `X-HLS-Proxy-Ms` response headers for debugging
-- Warnings logged for blocked hosts and upstream errors
-
-**Error Responses**:
-
-| Status | Condition |
-|--------|-----------|
-| 400 | Missing or invalid path, path traversal attempt |
-| 403 | Hostname not in whitelist |
-| 413 | Response exceeds 10 MB limit |
-| 429 | Rate limit exceeded |
-| 502 | Upstream fetch error |
-| 504 | Upstream request timed out (15s) |
-
-**Integration**: Called by `HLSVideoPlayer` component (`components/beach-detail/hls-video-player.tsx`). Proxy URL rewriting happens in `buildCamEmbed()` (`lib/media/cam-embed.ts`) which converts `https://hls.cdn-surfline.com/...` to `/api/hls-proxy/hls.cdn-surfline.com/...`.
-
-**Adding a new HLS host**: Add an entry to `ALLOWED_HOSTS` in the route file with any required upstream headers. No other changes needed -- the proxy is host-agnostic by design.
+1. Get approval for the migration, configuration and release. Verify that each participating provider permits shared delivery, supplies stable URLs and supports the chosen quality. Keep retired feeds blocked. Check expected video egress against the project's plan.
+2. Apply `20261213224407_shared_camera_cache.sql` and then `20261222161000_camera_relay_publish_deadline.sql`. The first creates the service-only table, two RPCs and a private bucket. Production has had it since 2026-12-14 in its first form, so production needs only the second, which replaces `publish_camera_resource` to honor the provider deadline. Preview and Production share one Supabase project, so there is no isolated preview database. Use the existing Supabase URL and server service role key. All instances in one environment must use the same project. Confirm the scheduled cleanup can authenticate with the existing cron secret.
+3. Enable `CAM_RELAY_ENABLED=true` on the server after approval. Verify a refreshed physical app and a web player with controlled media. Check advancing video, matching signed destinations and upstream counts. Compare the `[cam-relay] origin load` hashes with the controlled source's counts. Check `X-HLS-Proxy-Cache` for `miss`, `joined`, `hit`, `bypass` or `off`. Each `bypass` response is a direct provider fetch. Redact signed query strings from evidence. Watch for duplicate pulls within TTL, HTTP 503, unbounded storage growth and abnormal egress. See [viewer measurement](../../docs/analytics/camera-playback.md).
+4. Repeat in production only with separate approval. For rollback, pause affected feeds first. Leave cleanup enabled until the bucket drains, then disable the flag. Turning it off immediately restores legacy behavior and can increase provider traffic. If an immediate rollback is necessary, remove expired objects through the Storage API. Use the matching rollback SQL only after disabling all workers and deleting the empty bucket through Storage.
 
 ---
 

@@ -12,6 +12,7 @@ describe("buildCamEmbed", () => {
     ["https://www.sigward.com/", "Muir Beach Webcam"],
     ["https://video.nest.com/live/JKTTcsayyN", "Nest"],
     ["https://vbbound.com/webcams/courtyard-virginia-beach-boardwalk-webcam/", "Virginia Beach Bound"],
+    ["https://www.lwwd.org/community-info/surf-cam-0", "Leucadia Wastewater District"],
     ["https://marriott.ozolio.com/mauna-kea-beach-hotel/", "Mauna Kea Beach Hotel"],
   ])("opens verified provider page %s externally", (pageUrl, provider) => {
     expect(buildCamEmbed(pageUrl)).toEqual({ kind: "external", pageUrl, provider });
@@ -213,7 +214,11 @@ describe("buildCamEmbed", () => {
 });
 
 describe("toProxiedHlsUrl", () => {
-
+  it("only rewrites approved HDRelay paths even when called outside the sources route", () => {
+    expect(toProxiedHlsUrl("https://watch.hdrelay.io/archive/cam.m3u8")).toBeNull();
+    expect(toProxiedHlsUrl("https://watch.hdrelay.io/live/cam.m3u8?sig=a%2Bb"))
+      .toBe("/api/hls-proxy/watch.hdrelay.io/live/cam.m3u8?sig=a%2Bb");
+  });
 
   it("passes through non-HDOnTap URLs unchanged", () => {
     const surflineUrl =
