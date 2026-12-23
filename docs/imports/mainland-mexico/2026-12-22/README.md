@@ -40,7 +40,7 @@ A separate reviewer looked up all 49 again on 2026-12-22 from its own sources. T
    No gauge was available near Mazatlan, where the model and NOAA differ by about an hour. If a pin moves, extract that beach again with `scripts/tides/README.md`.
 2. **Waves come from Open-Meteo.** On 2026-12-22 all 49 pins returned 48 hours of wave height, swell height, direction and period. The model point is up to 10.3 km from the pin (`wave_grid_km`), so nearby beaches can share a forecast.
 3. **No swell windows.** They are null until a source or logged sessions support them. Keep recommendations off until then.
-4. **No photos.** The pages use the standard fallback.
+4. **Photos are not all of the beach itself.** 18 beaches have a photo of that beach. The other 31 use the nearest suitable coast, and the credit line says it is not this exact break. See [`beach-photos.json`](beach-photos.json), applied by `20261223160000_add_mainland_mexico_beach_photos.sql`. All photos are openly licensed Wikimedia Commons files.
 5. **Globe region dots.** `lib/map/map-region-sets.ts` has no mainland Mexico groups, so these beaches are not in the globe intro. Add groups after the import. Adding them earlier would show empty dots.
 6. **Public counts.** `PUBLIC_BREAK_COUNT` and `docs/COVERAGE_AREAS.md` describe production, so update them after the import.
 
