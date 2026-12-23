@@ -13,6 +13,9 @@ import { ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/
 import { ForecastDecisionLoginLink } from "@/components/beach-detail/forecast-decision-login-link";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
+import { resolveTodayCall } from "@/components/beach-detail/today-call";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { buildTodayWindowLine, isBoundedWindow, reasonForLine } from "@/lib/utils/today-window-line";
 import { CARDINAL_TO_DEGREES } from "@/lib/domains/shared/angle-utils";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
 import {
@@ -34,6 +37,9 @@ const STRIP_COLUMNS: Record<number, string> = {
   3: "grid-cols-2 lg:grid-cols-3",
   4: "grid-cols-2 lg:grid-cols-4",
 };
+/** The window line, in the type that the deck's window row had. */
+const DECK_LINE =
+  "mt-1 font-mono text-lg font-bold leading-none text-[#11100D] sm:text-xl";
 const STRIP_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#11100D]";
 
@@ -185,6 +191,7 @@ export function PublicForecastAnswer({
   const authenticatedDecision = useAuthenticatedForecastDecision();
   const { expiredWindow } = authenticatedDecision;
   const forecastsLoading = useContext(ForecastDataLoadingContext);
+  const nowMs = useMinuteClock(publicReport?.updatedAt);
   const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
   const selectedEnd = normalizeForecastWindowParam(searchParams?.get("windowEnd"));
 
@@ -212,7 +219,7 @@ export function PublicForecastAnswer({
     : { start: publicDecisionWindow?.start ?? null, end: publicDecisionWindow?.end ?? null };
   const hasDisplayedWindow = Boolean(windowStart && windowEnd);
   // A link carries the raw selector window. The status line names the deck's
-  // pair, as the Best window row does, when the scoped call resolves to that
+  // pair when the scoped call resolves to that
   // window, or when the deck settles on the public call and the link span holds it.
   const settledOnPublicCall = !hasResolvedAuthenticatedDecision && !authenticatedDecision.isLoading;
   const [statusStart, statusEnd] =
@@ -223,30 +230,46 @@ export function PublicForecastAnswer({
       ? [windowStart, windowEnd]
       : [selectedWindow, selectedEnd];
   const decisionCall = decisionReport?.verdict
-    ? getSurfCallVerdictCall(
-        decisionReport.verdict,
-        decisionReport.score,
-        isTomorrow ? "upcoming" : "now",
-        { beachId: beach.id, instantIso: windowStart ?? decisionReport.peakTime },
-      )
+    ? resolveTodayCall({
+        report: decisionReport,
+        context: decisionContext,
+        presentReport: authenticatedDecision.presentReport,
+        isTomorrow,
+        timezone,
+        nowMs,
+      })
     : null;
   // Native's guest view: the general call, the same for every surfer, until a
   // personal call resolves. It is the latest call, so a selected day or window
   // never shows it.
   const generalDecisionCall =
-    generalCall && !hasSelection && !hasResolvedAuthenticatedDecision
-      ? getSurfCallVerdictCall(
-          generalCall.verdict,
-          generalCall.score,
-          isTomorrow ? "upcoming" : "now",
-          { beachId: beach.id, instantIso: windowStart ?? context?.selectedRowTime },
-        )
+    generalCall && !hasSelection && !hasResolvedAuthenticatedDecision ? generalCall : null;
+  const windowLabel = generalDecisionCall
+    ? getSurfCallVerdictCall(generalDecisionCall.verdict, generalDecisionCall.score).label
+    : null;
+  const present = isTomorrow ? null : generalDecisionCall?.present ?? null;
+  const presentLabel = present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
+  const generalLabel = presentLabel ?? windowLabel;
+  // The surf call card prints the personal call's window, so the deck prints
+  // one only where no card does: until a personal call resolves.
+  const publicLine = hasResolvedAuthenticatedDecision
+    ? null
+    : buildTodayWindowLine({
+        windowStart,
+        windowEnd,
+        windowLabel,
+        presentLabel,
+        isSkip: (present ?? generalDecisionCall)?.verdict === "NO",
+        isTomorrow,
+        timezone,
+        nowMs,
+      });
+  const reason = hasResolvedAuthenticatedDecision
+    ? decisionCall?.reason ?? null
+    : generalDecisionCall
+      ? reasonForLine(publicLine, generalDecisionCall.whySentence, generalDecisionCall.verdict === "NO")
       : null;
-  const bestWindow = formatTimeRangeInTimezone(
-    windowStart,
-    windowEnd,
-    timezone,
-  );
+  const showsRevealLink = !authenticatedDecision.isAuthenticated && !hasDisplayedWindow;
   const primarySwell = buildSwell(
     context?.primarySwellHeight,
     context?.swellPeriod,
@@ -287,7 +310,7 @@ export function PublicForecastAnswer({
     decisionReport?.verdict ||
     generalDecisionCall ||
     (context?.selectedRowTime && waveHeight) ||
-      (hasDisplayedWindow && (waveHeight || bestWindow || wind || tide)),
+      (hasDisplayedWindow && (waveHeight || publicLine || wind || tide)),
   );
   const todayWaveHeight = expiredWindow &&
     !isTomorrow &&
@@ -343,7 +366,8 @@ export function PublicForecastAnswer({
       ) : hasSelection ? (
         <p className="mt-3 text-base font-semibold" role="status">
           {statusStart ? <>Selected comparison window: {formatBeachDateTime(statusStart, timezone, "EEE, MMM d")}{" · "}
-            {statusEnd && Date.parse(statusEnd) > Date.parse(statusStart)
+            {/* A link can carry raw bounds that run to last light; then only the start is a fact. */}
+            {isBoundedWindow(statusStart, statusEnd)
               ? formatTimeRangeInTimezone(statusStart, statusEnd, timezone)
               : formatBeachDateTime(statusStart, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
@@ -387,16 +411,15 @@ export function PublicForecastAnswer({
                 <dd className={DECK_VALUE} style={{ color: SCORE_LABEL_INK[decisionCall.label] }}>
                   {decisionCall.label}
                 </dd>
-                <dd className="mt-1 text-base font-bold text-[#11100D]">{decisionCall.action}</dd>
               </div>
             )}
-            {generalDecisionCall && (
+            {generalDecisionCall && generalLabel && (
               <div data-testid="public-general-call">
                 <dt className={DECK_LABEL}>General forecast</dt>
-                <dd className={DECK_VALUE} style={{ color: SCORE_LABEL_INK[generalDecisionCall.label] }}>
-                  {generalDecisionCall.label}
+                <dd className={DECK_VALUE} style={{ color: SCORE_LABEL_INK[generalLabel] }}>
+                  {generalLabel}
                 </dd>
-                <dd className="mt-1 text-base font-bold text-[#11100D]">{generalDecisionCall.action}</dd>
+                {publicLine && <dd className={DECK_LINE}>{publicLine.text}</dd>}
                 <dd className="mt-1 max-w-[17rem] text-sm leading-snug text-[#4A463C]">
                   Same for every surfer. Not adjusted for your level or boards.
                 </dd>
@@ -407,28 +430,15 @@ export function PublicForecastAnswer({
                 )}
               </div>
             )}
-            {bestWindow && (
+            {!decisionCall && !generalDecisionCall && (publicLine || showsRevealLink) && (
               <div>
-                <dt className={DECK_LABEL}>Best window</dt>
-                <dd className="mt-0.5 font-mono text-lg font-bold leading-none text-[#11100D] sm:text-xl">
-                  {bestWindow}
-                </dd>
-              </div>
-            )}
-            {!decisionReport?.verdict && !generalDecisionCall && !bestWindow && !hasDisplayedWindow && (
-              <div>
-                <dt className={DECK_LABEL}>Verdict &amp; best window</dt>
-                <dd className="mt-1.5">
-                  {authenticatedDecision.isAuthenticated ? (
-                    <span className="font-mono text-xs font-bold uppercase tracking-[0.1em] text-[#11100D]/60">
-                      {authenticatedDecision.isLoading
-                        ? "Loading your call…"
-                        : "Call unavailable"}
-                    </span>
-                  ) : (
+                <dt className={DECK_LABEL}>Call</dt>
+                {publicLine && <dd className={DECK_LINE}>{publicLine.text}</dd>}
+                {showsRevealLink && (
+                  <dd className="mt-1.5">
                     <ForecastDecisionLoginLink returnTo={returnTo} />
-                  )}
-                </dd>
+                  </dd>
+                )}
               </div>
             )}
           </dl>
@@ -486,9 +496,9 @@ export function PublicForecastAnswer({
         </p>
       )}
 
-      {decisionReport?.whySentence && (
+      {reason && (
         <p className="mt-5 max-w-2xl font-mono text-sm leading-6 text-[#11100D]">
-          <strong className="font-bold">Why:</strong> {decisionReport.whySentence}
+          <strong className="font-bold">Why:</strong> {reason}
         </p>
       )}
 

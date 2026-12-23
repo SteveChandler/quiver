@@ -10,6 +10,7 @@ import {
   type BeachPageHeadline,
 } from "@/lib/utils/beach-page-headline";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
+import type { PublicPresentCall } from "@/lib/utils/public-forecast-facts";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 
 const beach = { id: "beach-1", timezone: "America/Los_Angeles" };
@@ -99,8 +100,10 @@ function headlineFor(
   report: SurfCallResult | null,
   forecastContext: ForecastRecommendationContext | null,
   isTomorrow = false,
+  presentCall: PublicPresentCall | null = null,
+  now = new Date("2026-12-08T15:00:00Z"),
 ): BeachPageHeadline {
-  const headline = selectBeachPageHeadline({ report, forecastContext, isTomorrow }, beach);
+  const headline = selectBeachPageHeadline({ report, forecastContext, isTomorrow, presentCall }, beach, now);
   if (!headline) throw new Error("expected a headline");
   return headline;
 }
@@ -114,6 +117,26 @@ describe("selectBeachPageHeadline best window", () => {
 
     expect(headline.bestWindowLabel).toEqual(expect.stringMatching(/8(:00)?\s?(AM)?.*10:30\s?AM/));
     expect(headline.timeLabel).toBe(headline.bestWindowLabel);
+  });
+
+  const window = { displayWindowStart: "2026-12-08T16:00:00Z", displayWindowEnd: "2026-12-08T18:30:00Z" };
+
+  it("rates the hour in progress, and gives the window its own rating when that differs", () => {
+    const headline = headlineFor(makeReport({ score: 75 }), makeContext(window), false, { verdict: "MAYBE", score: 58 });
+
+    expect(headline).toMatchObject({ callLabel: "FAIR", pageScore: 58, bestWindowLabel: "8:00 AM–10:30 AM · GOOD" });
+  });
+
+  it("names no window that rates below the hour in progress", () => {
+    const headline = headlineFor(makeReport({ verdict: "MAYBE", score: 58 }), makeContext(window), false, { verdict: "YES", score: 75 });
+
+    expect(headline).toMatchObject({ callLabel: "GOOD", bestWindowLabel: null, timeLabel: "Now" });
+  });
+
+  it("names no window that has ended", () => {
+    const headline = headlineFor(makeReport({}), makeContext(window), false, null, new Date("2026-12-08T18:30:00Z"));
+
+    expect(headline).toMatchObject({ bestWindowLabel: null, timeLabel: "Now" });
   });
 
   it("gives no best window when the page prints only the selected row time", () => {

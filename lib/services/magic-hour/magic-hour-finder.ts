@@ -36,6 +36,8 @@ import {
 } from "@/lib/services/discovery/daylight-eligibility";
 import { getLocalDateStr } from "@/lib/services/discovery/window-selector/time-slot-utils";
 
+const END_MARK_MS = 15 * 60 * 1000;
+
 /**
  * Replaces the fixed 6 AM-8 PM band with Discovery's usable-light rule
  * (sunrise -30 min to sunset +20 min; 06:00-18:00 local without sun data).
@@ -166,7 +168,11 @@ function findLitMagicHour(
 
   const light = lightOf(peak.peakTime);
   const startMs = Math.max(peak.peakTime.getTime() - WINDOW_HALF_SIZE_MS, light.start.getTime());
-  const endMs = Math.min(peak.peakTime.getTime() + WINDOW_HALF_SIZE_MS, light.end.getTime());
+  const halfEndMs = peak.peakTime.getTime() + WINDOW_HALF_SIZE_MS;
+  // Last light is not the end of a surf window: a cut window stops at the 15-minute mark before it.
+  const endMs = halfEndMs < light.end.getTime()
+    ? halfEndMs
+    : Math.floor((light.end.getTime() - 1) / END_MARK_MS) * END_MARK_MS;
   const windowStartAt = new Date(startMs);
   const windowEndAt = new Date(endMs);
 

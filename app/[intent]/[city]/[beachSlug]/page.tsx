@@ -61,6 +61,7 @@ import {
   selectPublicDecisionWindow,
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
+  isPublicWindowOutranked,
   selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
@@ -268,7 +269,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
   const publicForecastContext =
     selectPublicForecastContextFacts(forecastContext);
   // getSpotSurfReportPublic computes without a user: the general call.
-  const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+  const publicGeneralCall = selectPublicGeneralCall(surfCallReport, surfReportResult?.presentCall);
   // The CDN can serve this expiry snapshot for up to 15 minutes.
   const expiredWindow = getExpiredForecastWindow(
     (await props.searchParams) ?? {},
@@ -382,7 +383,8 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 forecastDay={hourlyForecastDay}
                 returnTo={returnTo}
                 publicWindow={
-                  hourlyForecastDay === (surfCallIsTomorrow ? "tomorrow" : "today")
+                  hourlyForecastDay === (surfCallIsTomorrow ? "tomorrow" : "today") &&
+                  !isPublicWindowOutranked(publicGeneralCall)
                     ? publicDecisionWindow
                     : null
                 }

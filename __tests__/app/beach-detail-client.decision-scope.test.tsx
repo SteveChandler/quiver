@@ -143,9 +143,10 @@ function probe(): ProbeSnapshot {
   return mockProbe;
 }
 
+/** Requests for the day's call; the read of the hour in progress carries forecastAt. */
 function surfCallRequests(fetchMock: jest.Mock): number {
   return fetchMock.mock.calls.filter(([input]: [RequestInfo | URL]) =>
-    String(input).startsWith("/api/surf/call"),
+    String(input).startsWith("/api/surf/call") && !String(input).includes("forecastAt"),
   ).length;
 }
 
@@ -266,7 +267,7 @@ describe("BeachDetailClient decision scope on the old route", () => {
     expect(probe().decision.context).toBeNull();
   });
 
-  it("keeps the raw pair when the response has no forecast context", async () => {
+  it("names no window when the response has no forecast context: the raw pair can run to last light", async () => {
     surfCallBody = { data: { report: fetchedReport, isTomorrow: false } };
     const idleGate = installIdleGate();
     render(<BeachDetailClient beach={beach} slug="test-beach" />);
@@ -278,8 +279,8 @@ describe("BeachDetailClient decision scope on the old route", () => {
     expect(decision.context).toBeNull();
     expect(decision.report).toBe(surfCallReport);
     expect(selectPublicDecisionWindow(decision.context, surfCallReport)).toEqual({
-      start: RAW_START,
-      end: RAW_END,
+      start: null,
+      end: null,
     });
   });
 

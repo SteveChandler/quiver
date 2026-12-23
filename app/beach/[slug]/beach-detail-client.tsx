@@ -17,6 +17,7 @@ import type { WaterQuality } from "@/components/beach-detail/water-quality-badge
 import type { ZineBeachPhoto } from "@/components/beach-detail/zine/types";
 import type { ZineHeroHeadingLevel } from "@/components/beach-detail/zine/zine-hero";
 import {
+  fetchPresentSurfCall,
   LegacyForecastDecisionScope,
   useAuthenticatedForecastDecision,
 } from "@/components/beach-detail/authenticated-forecast-decision";
@@ -25,6 +26,7 @@ interface EffectiveSurfCall {
   report: SurfCallResult | null;
   context: ForecastRecommendationContext | null;
   isTomorrow: boolean;
+  presentReport: SurfCallResult | null;
   /** `${userId}:${beachId}` for a call that the own fetch wrote; null for a call from the prop or the real provider. */
   scope: string | null;
 }
@@ -35,6 +37,7 @@ function applySurfCall(prev: EffectiveSurfCall, patch: Partial<EffectiveSurfCall
   return next.report === prev.report &&
     next.context === prev.context &&
     next.isTomorrow === prev.isTomorrow &&
+    next.presentReport === prev.presentReport &&
     next.scope === prev.scope
     ? prev
     : next;
@@ -100,12 +103,13 @@ export function BeachDetailClient({
     report: surfCallReport ?? null,
     context: null,
     isTomorrow: surfCallIsTomorrow ?? false,
+    presentReport: null,
     scope: null,
   });
   const [personalizationReady, setPersonalizationReady] = useState(false);
 
   useEffect(() => {
-    setEffectiveSurfCall((prev) => applySurfCall(prev, { report: surfCallReport ?? null, context: null, scope: null }));
+    setEffectiveSurfCall((prev) => applySurfCall(prev, { report: surfCallReport ?? null, context: null, presentReport: null, scope: null }));
   }, [surfCallReport]);
 
   useEffect(() => {
@@ -119,6 +123,7 @@ export function BeachDetailClient({
         report: authenticatedForecastDecision.report,
         context: null,
         isTomorrow: authenticatedForecastDecision.isTomorrow,
+        presentReport: authenticatedForecastDecision.presentReport,
         scope: null,
       }),
     );
@@ -240,6 +245,7 @@ export function BeachDetailClient({
     // A failed fetch keeps the last good call: this effect runs again on each auth event for the same user.
     const fetchPersonalizedSurfCall = async (): Promise<void> => {
       try {
+        const presentRead = fetchPresentSurfCall(beach.id, controller.signal);
         const res = await fetch(`/api/surf/call?beachId=${beach.id}`, {
           cache: "no-store",
           signal: controller.signal,
@@ -251,11 +257,15 @@ export function BeachDetailClient({
         if (controller.signal.aborted) return;
         const data = json?.data;
         if (!data?.report) return;
+        const isTomorrow = Boolean(data.isTomorrow);
+        const presentReport = isTomorrow ? null : await presentRead;
+        if (controller.signal.aborted) return;
 
         setEffectiveSurfCall({
           report: data.report,
           context: data.forecastContext ?? null,
-          isTomorrow: Boolean(data.isTomorrow),
+          isTomorrow,
+          presentReport,
           scope,
         });
       } catch (error) {
@@ -278,6 +288,7 @@ export function BeachDetailClient({
   const isCallInScope = effectiveSurfCall.scope === null || effectiveSurfCall.scope === currentScope;
   const shownReport = isCallInScope ? effectiveSurfCall.report : surfCallReport ?? null;
   const shownContext = isCallInScope ? effectiveSurfCall.context : null;
+  const shownPresentReport = isCallInScope ? effectiveSurfCall.presentReport : null;
   const shownIsTomorrow = isCallInScope ? effectiveSurfCall.isTomorrow : surfCallIsTomorrow ?? false;
 
   return (
@@ -285,6 +296,7 @@ export function BeachDetailClient({
       report={shownReport}
       context={shownContext}
       isTomorrow={shownIsTomorrow}
+      presentReport={shownPresentReport}
       isAuthenticated={Boolean(user)}
     >
       <BeachDetail

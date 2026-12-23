@@ -206,7 +206,7 @@ async function renderPage(beach: Beach): Promise<{ word: string; height: string;
       beach,
       report: selectPublicForecastReportFacts(page?.report ?? null),
       context: selectPublicForecastContextFacts(page?.forecastContext ?? null),
-      generalCall: selectPublicGeneralCall(page?.report ?? null),
+      generalCall: selectPublicGeneralCall(page?.report ?? null, page?.presentCall),
       isTomorrow: page?.isTomorrow ?? false,
       publicDecisionWindow: selectPublicDecisionWindow(page?.forecastContext, page?.report),
       headingLevel: "h1",
@@ -217,7 +217,7 @@ async function renderPage(beach: Beach): Promise<{ word: string; height: string;
   const general = doc.querySelector('[data-testid="public-general-call"] dd');
   const cell = (label: string) =>
     text([...doc.querySelectorAll('[data-testid="public-forecast-answer"] dt')].find((dt) => text(dt) === label)?.nextElementSibling);
-  return { word: text(general), height: cell("Surf"), window: cell("Best window"), ink: general?.getAttribute("style") ?? null };
+  return { word: text(general), height: cell("Surf"), window: text([...doc.querySelectorAll('[data-testid="public-general-call"] dd')][1]).replace(/^BEST /, ""), ink: general?.getAttribute("style") ?? null };
 }
 
 /** The /forecast list as a visitor sees it. */
@@ -257,17 +257,19 @@ describe("/forecast top spots equal each beach page", () => {
   it("shows each page's call word, its colour, headline height and best window", async () => {
     const point = await renderPage(mockBeaches[0]);
     const hook = await renderPage(mockBeaches[1]);
-    expect([point.word, hook.word]).toEqual(["FAIR", "GOOD"]);
+    // The words rate the hour in progress; the 1 PM windows carry their own rating.
+    expect([point.word, hook.word]).toEqual(["MEH", "FAIR"]);
+    expect([point.window, hook.window]).toEqual(["1:00 PM–3:30 PM · FAIR", "1:00 PM–3:30 PM · GOOD"]);
     expect(point.height).toBe("5-6 ft");
 
     const rows = await renderTopSpots();
     const row = (name: string) => rows.find((r) => r.name === name);
 
-    expect(row("Pleasure Point")).toMatchObject({ word: point.word, height: point.height, fill: "#8A5E00" });
+    expect(row("Pleasure Point")).toMatchObject({ word: point.word, height: point.height, fill: "#4A463C" });
     expect(row("Pleasure Point")).toMatchObject({ region: "Santa Cruz", time: point.window });
-    expect(row("The Hook")).toMatchObject({ word: hook.word, height: hook.height, fill: "#06765F" });
-    expect(point.ink).toBe("color:#8A5E00");
-    expect(hook.ink).toBe("color:#06765F");
+    expect(row("The Hook")).toMatchObject({ word: hook.word, height: hook.height, fill: "#8A5E00" });
+    expect(point.ink).toBe("color:#11100D");
+    expect(hook.ink).toBe("color:#8A5E00");
   });
 
   it("ranks by the page call, not the hub's own score or raw next-hour row", async () => {
@@ -282,7 +284,7 @@ describe("/forecast top spots equal each beach page", () => {
     expect(entries[0]).not.toHaveProperty("score");
 
     const rows = await renderTopSpots();
-    expect(rows.map((r) => r.word)).toEqual(["GOOD", "FAIR"]);
+    expect(rows.map((r) => r.word)).toEqual(["FAIR", "MEH"]);
   });
 
   it("caches each beach's page headline per beach for the regional window", async () => {

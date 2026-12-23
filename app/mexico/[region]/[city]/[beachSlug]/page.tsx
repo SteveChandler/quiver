@@ -199,7 +199,7 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
                 report={selectPublicForecastReportFacts(surfCallReport)}
                 context={selectPublicForecastContextFacts(forecastContext)}
                 // getSpotSurfReportPublic computes without a user: the general call.
-                generalCall={selectPublicGeneralCall(surfCallReport)}
+                generalCall={selectPublicGeneralCall(surfCallReport, surfReportResult?.presentCall)}
                 isTomorrow={surfCallIsTomorrow}
                 publicDecisionWindow={selectPublicDecisionWindow(forecastContext, surfCallReport)}
                 nearbyBeaches={nearbyBeachesRaw.map(({ id, name, slug, city, state, country }) => ({

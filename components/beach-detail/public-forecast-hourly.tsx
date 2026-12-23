@@ -6,6 +6,8 @@ import type {
 } from "@/lib/services/spot-surf-report-service";
 import { formatTimeInTimezone, formatBeachDateTime } from "@/lib/utils/date-time";
 import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
+import { isDecisionWindowOutranked } from "@/components/beach-detail/today-call";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { ForecastDecisionLoginLink } from "@/components/beach-detail/forecast-decision-login-link";
 import type { PublicForecastContextFacts } from "@/lib/utils/public-forecast-facts";
@@ -84,6 +86,12 @@ export function PublicForecastHourly({
       ? { start: publicWindow.start, end: publicWindow.end }
       : null;
 
+  // The badge marks the window that the surf call card names, so an outranked window has none.
+  const decisionWindow =
+    authenticatedDecision.report && !isDecisionWindowOutranked(authenticatedDecision)
+      ? selectPublicDecisionWindow(authenticatedDecision.context, authenticatedDecision.report)
+      : null;
+
   const timezone = context?.timezone ?? "UTC";
   const dayLabel = forecastDay === "tomorrow" ? "Tomorrow" : "Today";
 
@@ -142,12 +150,8 @@ export function PublicForecastHourly({
                     (authenticatedDecision.isTomorrow ? "tomorrow" : "today") &&
                   isWithinCallWindow(
                     hour.forecast_at,
-                    authenticatedDecision.context?.displayWindowStart ??
-                      authenticatedDecision.report?.bestWindowStart ??
-                      "",
-                    authenticatedDecision.context?.displayWindowEnd ??
-                      authenticatedDecision.report?.bestWindowEnd ??
-                      "",
+                    decisionWindow?.start ?? "",
+                    decisionWindow?.end ?? "",
                   );
 
               return (

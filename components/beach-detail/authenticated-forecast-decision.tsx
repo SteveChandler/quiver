@@ -22,6 +22,8 @@ interface AuthenticatedForecastDecision {
   report: SurfCallResult | null;
   context: ForecastRecommendationContext | null;
   isTomorrow: boolean;
+  /** The call for the hour in progress. Null when it is not known, or when `report` is for a linked window or tomorrow. */
+  presentReport: SurfCallResult | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   /** False when no provider is mounted above the consumer (legacy /beach/[slug] route) — tells it to keep its own fetch. */
@@ -38,8 +40,32 @@ const DEFAULT_DECISION: ForecastDecisionState = {
   report: null,
   context: null,
   isTomorrow: false,
+  presentReport: null,
   isLoading: false,
 };
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The surf call for the hour in progress. The call without `forecastAt` names
+ * the day's best window, whose rating can differ from the rating now. A failed
+ * read gives null, and the page then shows the best window's own call.
+ */
+export async function fetchPresentSurfCall(beachId: string, signal: AbortSignal): Promise<SurfCallResult | null> {
+  const forecastAt = new Date(Math.floor(Date.now() / HOUR_MS) * HOUR_MS).toISOString();
+  try {
+    const response = await fetch(`/api/surf/call?${new URLSearchParams({ beachId, forecastAt })}`, { cache: "no-store", signal });
+    if (!response.ok) return null;
+    const data = (await response.json())?.data;
+    const report = data?.report as SurfCallResult | undefined;
+    // A dark hour, a hold or a missing row carries no score, so it is no rating of the
+    // hour. An hour under the score floor carries none either, and that one is a skip.
+    const isRated = report?.score != null || data?.candidateRejection?.gate === "score_floor";
+    return report?.verdict && isRated ? report : null;
+  } catch {
+    return null;
+  }
+}
 
 const DEFAULT_CONTEXT: AuthenticatedForecastDecision = {
   ...DEFAULT_DECISION,
@@ -112,6 +138,7 @@ export function AuthenticatedForecastDecisionProvider({
 
     async function fetchDecision(): Promise<void> {
       try {
+        const presentRead = forecastAt ? null : fetchPresentSurfCall(beachId, controller.signal);
         const response = await fetch(`/api/surf/call?${new URLSearchParams({ beachId, ...(forecastAt ? { forecastAt } : {}) })}`, {
           cache: "no-store",
           signal: controller.signal,
@@ -130,13 +157,18 @@ export function AuthenticatedForecastDecisionProvider({
           return;
         }
 
+        const isTomorrow = Boolean(data.isTomorrow);
+        const presentReport = isTomorrow ? null : await presentRead;
+        if (controller.signal.aborted) return;
+
         setDecision({
           scope,
           report: data.report as SurfCallResult,
           context:
             (data.forecastContext as ForecastRecommendationContext | null) ??
             null,
-          isTomorrow: Boolean(data.isTomorrow),
+          isTomorrow,
+          presentReport,
           isLoading: false,
         });
       } catch (error) {
@@ -171,6 +203,7 @@ interface LegacyForecastDecisionScopeProps {
   report: SurfCallResult | null;
   context: ForecastRecommendationContext | null;
   isTomorrow: boolean;
+  presentReport: SurfCallResult | null;
   isAuthenticated: boolean;
   children: ReactNode;
 }
@@ -182,13 +215,14 @@ export function LegacyForecastDecisionScope({
   report,
   context,
   isTomorrow,
+  presentReport,
   isAuthenticated,
   children,
 }: LegacyForecastDecisionScopeProps): ReactElement {
   const outer = useContext(AuthenticatedForecastDecisionContext);
   const value = useMemo(
-    (): AuthenticatedForecastDecision => ({ ...DEFAULT_CONTEXT, report, context, isTomorrow, isAuthenticated }),
-    [report, context, isTomorrow, isAuthenticated],
+    (): AuthenticatedForecastDecision => ({ ...DEFAULT_CONTEXT, report, context, isTomorrow, presentReport, isAuthenticated }),
+    [report, context, isTomorrow, presentReport, isAuthenticated],
   );
 
   if (outer.isProvided) return <>{children}</>;

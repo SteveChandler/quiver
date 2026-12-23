@@ -628,15 +628,15 @@ describe('findMagicHour with a usable-light rule', () => {
     expect(`${result.windowStart}-${result.windowEnd}`).toBe('1:30 PM-2:30 PM');
   });
 
-  it('clips a window that straddles last light to the cutoff', () => {
+  it('ends a window that straddles last light at the 15-minute mark before it', () => {
     const result = findMagicHour([row('2026-12-01T00:30:00Z', '3.0')], beach, {
       targetDate: new Date('2026-11-30T16:00:00Z'),
       searchEnd,
       usableLight: { timezone: PT, sunTimes },
     });
 
-    expect(`${result.windowStart}-${result.windowEnd}`).toBe('4:00 PM-4:50 PM');
-    expect(result.windowEndAt?.toISOString()).toBe('2026-12-01T00:50:00.000Z');
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('4:00 PM-4:45 PM');
+    expect(result.windowEndAt?.toISOString()).toBe('2026-12-01T00:45:00.000Z');
   });
 
   it('keeps a stronger slot on the next local day out of today', () => {
@@ -664,7 +664,7 @@ describe('findMagicHour with a usable-light rule', () => {
     );
 
     expect(result.peakTime?.toISOString()).toBe('2026-12-01T01:45:00.000Z');
-    expect(`${result.windowStart}-${result.windowEnd}`).toBe('5:15 PM-6:00 PM');
+    expect(`${result.windowStart}-${result.windowEnd}`).toBe('5:15 PM-5:45 PM');
   });
 
   it('returns no window when every slot in the search is dark', () => {

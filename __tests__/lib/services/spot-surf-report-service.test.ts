@@ -433,12 +433,67 @@ describe("spot surf report service", () => {
     const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
     const result = await getSpotSurfReportPublic(beach);
     expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith({
-      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: end }],
+      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: end }, {
+        candidateId: `surf-call-present:${beachId}:${start}`, beachId, startsAt: start, endsAt: "2024-01-15T21:00:00.000Z",
+      }],
       profileExperience: null,
     });
     expect(result?.report.bestWindowEnd).toBe(end);
     expect(result?.forecastContext).toMatchObject({ selectedWindowEnd: end, displayWindowEnd: end });
     expect(result?.forecastContext).not.toHaveProperty("currentConditionsEnd");
+  });
+
+  describe("the call for the hour in progress", () => {
+    const start = "2024-01-15T21:00:00.000Z";
+    const rows = ["2024-01-15T18:00:00.000Z", start].map((forecast_at, index) => ({
+      ...forecast, id: forecast_at, forecast_at, forecast_time: forecast_at.slice(11, 16),
+      wind_speed: index === 0 ? "25 mph" : "4 mph", wind_direction: index === 0 ? "W" : "E",
+    }));
+
+    async function readPage(pageRows = rows): Promise<{ report: { score: number | null }; presentCall?: { score: number | null } | null } | null> {
+      setupDatabase(pageRows);
+      mockSelectBestWindow.mockReturnValueOnce({
+        start: new Date(start), end: new Date("2024-01-15T23:00:00.000Z"), peakTime: new Date(start),
+        waveHeight: "4", score: 80, timezone: "America/Los_Angeles",
+      });
+      const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+      return getSpotSurfReportPublic(beach);
+    }
+
+    it("rates the present row, not the later best window", async () => {
+      const result = await readPage();
+
+      expect(result?.report.score).toBe(80);
+      expect(result?.presentCall).toEqual({ verdict: "NO", score: expect.any(Number) });
+      expect(result?.presentCall?.score).toBeLessThan(60);
+    });
+
+    it("is not given in the dark, as the signed-in call gives no rating then", async () => {
+      // 5:00 AM local, inside a forecast row that started at 4:00 AM.
+      jest.setSystemTime(new Date("2024-01-15T13:00:00Z"));
+      const darkRow = { ...rows[1], id: "dark", forecast_at: "2024-01-15T12:00:00.000Z", forecast_time: "12:00" };
+
+      expect(await readPage([darkRow, ...rows])).not.toHaveProperty("presentCall");
+    });
+
+    it("is not given while a hold covers it", async () => {
+      mockEvaluateMajorEventHoldCandidates.mockImplementationOnce(
+        async ({ candidates }: { candidates: MajorEventHoldCandidate[] }) => candidates.map(({ candidateId }) => {
+          const held = candidateId.startsWith("surf-call-present:");
+          return {
+            candidateId,
+            evaluation: { outcome: held ? "suppress" : "allow", holdIds: [], holdEpoch: "surf-call-test-epoch" },
+            recommendationAvailability: held
+              ? { state: "none", reasonCode: "major_event_hold", expiresAt: "2024-01-16T01:00:00.000Z", holdEpoch: "surf-call-test-epoch" }
+              : { state: "available", holdEpoch: "surf-call-test-epoch" },
+          };
+        }),
+      );
+      const result = await readPage();
+
+      expect(result?.report.score).toBe(80);
+      expect(result).not.toHaveProperty("presentCall");
+    });
   });
 
   it("blocks a matching event hold through the real evaluator and service adapter", async () => {

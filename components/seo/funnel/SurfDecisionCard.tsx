@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   AlertTriangle,
-  Clock,
   Compass,
   Flag,
   ShipWheel,
@@ -11,19 +10,15 @@ import {
 } from "lucide-react";
 
 import { getBeachesBySlug } from "@/actions/beach/beach-query-actions";
-import {
-  getSurfCallVerdictCall,
-  SCORE_LABEL_INK,
-  SCORE_LABEL_PAPER_WASH,
-} from "@/components/forecast/score-band-call";
+import { getSurfCallVerdictCall } from "@/components/forecast/score-band-call";
 import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
 import { knownConditionText } from "@/lib/surf-summary-display";
 import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import type { SeoDecisionConfig } from "@/lib/seo/funnel-pages";
-import { formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
 import type { Beach } from "@/types/database";
+import { SurfDecisionCallStamp, SurfDecisionReason, type SurfDecisionCallFacts } from "./surf-decision-call";
 
 interface SurfDecisionCardProps {
   decision: SeoDecisionConfig;
@@ -61,20 +56,23 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
     })
   );
   const shownWindow = selectPublicDecisionWindow(surfReportResult?.forecastContext, report);
-  // The internal YES / MAYBE / NO verdict is never copy: show the rating and
-  // its call, as native does. The phrase keys on the start that the card prints.
-  const call =
-    hasLiveData && report?.verdict
-      ? getSurfCallVerdictCall(report.verdict, report.score, "now", { beachId: beach?.id, instantIso: shownWindow.start ?? report.peakTime })
-      : null;
-  const bestWindow = hasLiveData
-    ? formatTimeRangeInTimezone(
-        shownWindow.start,
-        shownWindow.end,
-        timezone,
-        "-",
-      ) ?? "No clean window yet"
-    : "Refresh in Quiver";
+  // The internal YES / MAYBE / NO verdict is never copy: show the rating, as native does.
+  const windowLabel =
+    hasLiveData && report?.verdict ? getSurfCallVerdictCall(report.verdict, report.score).label : null;
+  const isTomorrow = surfReportResult?.isTomorrow ?? false;
+  const present = isTomorrow ? null : surfReportResult?.presentCall ?? null;
+  const presentLabel = windowLabel && present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
+  const callLabel = presentLabel ?? windowLabel;
+  const callFacts: SurfDecisionCallFacts = {
+    windowStart: shownWindow.start,
+    windowEnd: shownWindow.end,
+    windowLabel,
+    presentLabel,
+    isSkip: (present ?? report)?.verdict === "NO",
+    isTomorrow,
+    timezone,
+    updatedAt: report?.updatedAt ?? null,
+  };
   // With live data on the card, a missing live reading hides its cell: the
   // editorial risk text would read as today's reading. Without live data the
   // card already says live conditions are unavailable, so the guide text shows.
@@ -91,7 +89,7 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
             <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#8A5E00]">
-              Today&apos;s call
+              {isTomorrow ? "Tomorrow's call" : "Today's call"}
             </p>
             <h2
               id="surf-decision-heading"
@@ -104,28 +102,15 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
                 {FALLBACK_MESSAGE}
               </p>
             ) : report?.whySentence ? (
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-700">
-                {report.whySentence}
-              </p>
+              <SurfDecisionReason
+                facts={callFacts}
+                whySentence={report.whySentence}
+                windowIsSkip={report.verdict === "NO"}
+              />
             ) : null}
           </div>
-          {call ? (
-            <div
-              className="w-fit min-w-[11rem] border-[2.5px] border-[#11100D] px-4 pb-2.5 pt-2 shadow-[5px_5px_0_#11100D]"
-              style={{
-                background: SCORE_LABEL_PAPER_WASH[call.label],
-                borderRadius: "12px 4px 14px 6px",
-              }}
-              data-testid="surf-decision-call"
-            >
-              <p
-                className="font-heading text-3xl font-bold uppercase leading-none"
-                style={{ color: SCORE_LABEL_INK[call.label] }}
-              >
-                {call.label}
-              </p>
-              <p className="mt-1 text-base font-bold text-[#11100D]">{call.action}</p>
-            </div>
+          {callLabel ? (
+            <SurfDecisionCallStamp label={callLabel} facts={callFacts} />
           ) : (
             <div className="w-fit border-[2.5px] border-[#11100D] bg-[#F4EBD8] px-4 py-2 font-heading text-xl font-bold text-[#11100D]" style={{ borderRadius: "12px 4px 14px 6px" }}>
               Check the app
@@ -134,7 +119,6 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
         </div>
 
         <div className="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          <DecisionMetric icon={Clock} label="Best window" value={bestWindow} />
           <DecisionMetric
             icon={Waves}
             label="Surf"
@@ -192,7 +176,7 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
 }
 
 interface DecisionMetricProps {
-  icon: typeof Clock;
+  icon: typeof Waves;
   label: string;
   value: string;
 }
