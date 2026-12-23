@@ -231,6 +231,9 @@ const BEST_TIME_CTR_OVERRIDES: Record<string, BestTimeCtrOverride> = {
   "pismo-beach": {
     title: "Pismo Beach Surf Report Today: Best Window & Tide",
   },
+  bolinas: {
+    title: "Bolinas Surf Report Today: Best Window & Tide",
+  },
 };
 
 function getBestTimeCtrOverride(citySlug: string): BestTimeCtrOverride | null {
