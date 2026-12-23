@@ -115,6 +115,9 @@ psql_local -f "$repo_dir/supabase/migrations/20261216150000_lifecycle_play_trial
 psql_local -c "UPDATE public.email_contact_controls SET disabled_jobs='{}' WHERE singleton" \
   -f "$repo_dir/__tests__/integration/email-lifecycle-trial-fall-through.sql" \
   -c "UPDATE public.email_contact_controls SET disabled_jobs='{friction,routine}' WHERE singleton"
+psql_local -f "$repo_dir/supabase/migrations/20261223175000_lifecycle_cohort_new_signups_first.sql" \
+  -f "$repo_dir/supabase/migrations/20261223175000_lifecycle_cohort_new_signups_first.sql" \
+  -f "$repo_dir/__tests__/integration/email-lifecycle-cohort-new-signups.sql"
 if [[ "${1:-}" == "--feedback-contract" ]]; then
   LIFECYCLE_TEST_SOCKET="$test_dir" LIFECYCLE_TEST_PSQL="$pg_bin/psql" \
     NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=local-fixture \
