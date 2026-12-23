@@ -196,13 +196,6 @@ export function transformSessionFormStateToDbSchema(
     }
   }
 
-  if (formState.parkingEase) {
-    const parkingEase = parseInt(formState.parkingEase, 10);
-    if (!isNaN(parkingEase)) {
-      dbData.parking_ease = parkingEase;
-    }
-  }
-
   if (formState.overallRating) {
     const rating = parseInt(formState.overallRating, 10);
     if (!isNaN(rating)) {
