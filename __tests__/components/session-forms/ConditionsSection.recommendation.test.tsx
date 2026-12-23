@@ -45,7 +45,6 @@ const baseState: SessionFormState = {
   waveQuality: "",
   waterTemp: "",
   crowdLevel: "",
-  parkingEase: "",
   overallRating: "",
   notes: "",
   photos: [],
@@ -53,8 +52,6 @@ const baseState: SessionFormState = {
   waveTypes: [],
   isPublic: true,
   isMuted: false,
-  selectedGoals: [],
-  skillRatings: {},
   sessionDecomposition: null,
 };
 

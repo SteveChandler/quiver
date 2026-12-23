@@ -119,7 +119,6 @@ describe("Board Creation and Auto-Selection", () => {
     waveQuality: "",
     waterTemp: "",
     crowdLevel: "",
-    parkingEase: "",
     overallRating: "",
     photos: [],
     invitees: [],

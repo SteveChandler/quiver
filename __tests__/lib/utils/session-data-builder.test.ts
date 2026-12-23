@@ -19,7 +19,6 @@ describe("session-data-builder", () => {
     waveQuality: "4",
     waterTemp: "62",
     crowdLevel: "2",
-    parkingEase: "3",
     overallRating: "5",
     // 6 condition fields
     waveHeight: 4.5,
@@ -102,7 +101,6 @@ describe("session-data-builder", () => {
       expect(payload.wave_quality).toBe(4);
       expect(payload.water_temp).toBe(62);
       expect(payload.crowd_level).toBe(2);
-      expect(payload.parking_ease).toBe(3);
       expect(payload.rating).toBe(5);
     });
 
@@ -321,72 +319,22 @@ describe("session-data-builder", () => {
     });
   });
 
-  describe("buildSessionPayload - goals and skill ratings", () => {
-    it("maps selectedGoals to goals column as string array", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        selectedGoals: ["Pop-ups", "Cutbacks"],
-      };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.goals).toEqual(["Pop-ups", "Cutbacks"]);
-    });
-
-    it("maps skillRatings to skill_ratings column as object", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        skillRatings: { "Pop-ups": 4, Cutbacks: 3 },
-      };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.skill_ratings).toEqual({ "Pop-ups": 4, Cutbacks: 3 });
-    });
-
-    it("omits goals when selectedGoals is empty array", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        selectedGoals: [],
-      };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.goals).toBeUndefined();
-    });
-
-    it("omits skill_ratings when skillRatings is empty object", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        skillRatings: {},
-      };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.skill_ratings).toBeUndefined();
-    });
-
-    it("preserves all existing fields unchanged when new fields added", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        selectedBeachId: "beach-456",
-        overallRating: "5",
-        waveHeight: 4.5,
+  describe("buildSessionPayload - fields the Log Surf form does not ask for", () => {
+    it("sends no goals, skill ratings or parking ease, so the database defaults apply", () => {
+      // A stale caller must not be able to write them back through the builder.
+      const staleInput = {
+        ...fullInput,
+        parkingEase: "3",
         selectedGoals: ["Pop-ups"],
         skillRatings: { "Pop-ups": 4 },
       };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.beach_name).toBe("Blacks Beach");
-      expect(payload.beach_id).toBe("beach-456");
-      expect(payload.rating).toBe(5);
-      expect(payload.wave_height_ft).toBe(4.5);
-      expect(payload.goals).toEqual(["Pop-ups"]);
-      expect(payload.skill_ratings).toEqual({ "Pop-ups": 4 });
-    });
 
-    it("handles selectedGoals with skills but no ratings", () => {
-      const input: SessionPayloadInput = {
-        selectedBeach: "Blacks Beach",
-        selectedGoals: ["Duck Dives"],
-        skillRatings: {},
-      };
-      const payload = buildSessionPayload(input, userId);
-      expect(payload.goals).toEqual(["Duck Dives"]);
-      expect(payload.skill_ratings).toBeUndefined();
-    });
+      const payload = buildSessionPayload(staleInput, userId);
 
+      expect(payload).not.toHaveProperty("parking_ease");
+      expect(payload).not.toHaveProperty("goals");
+      expect(payload).not.toHaveProperty("skill_ratings");
+    });
   });
 
   describe("combineDateAndTime", () => {
