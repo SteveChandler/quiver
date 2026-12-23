@@ -100,7 +100,6 @@ describe("session-utils", () => {
       waveQuality: "4",
       waterTemp: "",
       crowdLevel: "3",
-      parkingEase: "",
       overallRating: "5",
       notes: "",
       photos: [],
@@ -115,8 +114,6 @@ describe("session-utils", () => {
       ripCurrentObserved: "light",
       isPublic: true,
       isMuted: false,
-      selectedGoals: [],
-      skillRatings: {},
       sessionDecomposition: null,
     } as any);
 
@@ -136,7 +133,6 @@ describe("session-utils", () => {
       waveQuality: "",
       waterTemp: "",
       crowdLevel: "",
-      parkingEase: "",
       overallRating: "",
       notes: "",
       photos: [],
@@ -156,8 +152,6 @@ describe("session-utils", () => {
       ripCurrentObserved: undefined,
       isPublic: true,
       isMuted: false,
-      selectedGoals: [],
-      skillRatings: {},
       sessionDecomposition: null,
     } as any);
 

@@ -22,7 +22,6 @@ export type SessionFormState = {
   waveQuality: string;
   waterTemp: string;
   crowdLevel: string;
-  parkingEase: string;
   overallRating: string;
   notes: string;
   photos: File[]; // Changed from string[] to File[] to fix photo handling
@@ -52,8 +51,6 @@ export type SessionFormState = {
   // Visibility fields
   isPublic: boolean; // Whether session is visible to others (default true)
   isMuted: boolean; // Whether session is hidden from community feed (default false)
-  selectedGoals: string[];
-  skillRatings: Record<string, number>;
   sessionDecomposition: SessionDecomposition | null;
 };
 
@@ -109,7 +106,6 @@ function getDefaultFormState(mode: SessionFormMode): SessionFormState {
     waveQuality: "",
     waterTemp: "",
     crowdLevel: "",
-    parkingEase: "",
     overallRating: "",
     notes: "",
     photos: [],
@@ -139,8 +135,6 @@ function getDefaultFormState(mode: SessionFormMode): SessionFormState {
     // Visibility defaults
     isPublic: true,
     isMuted: false,
-    selectedGoals: [],
-    skillRatings: {},
     sessionDecomposition: null,
   };
 }

@@ -33,7 +33,6 @@ export interface SessionPayloadInput {
   waveQuality?: string;
   waterTemp?: string;
   crowdLevel?: string;
-  parkingEase?: string;
   overallRating?: string;
 
   // 6 Condition fields (SAFETY-CRITICAL — keep in sync)
@@ -59,9 +58,6 @@ export interface SessionPayloadInput {
   waveTypes?: string[];
   ripCurrentObserved?: "none" | "light" | "strong" | string;
 
-  // Goals and skill ratings
-  selectedGoals?: string[];
-  skillRatings?: Record<string, number>;
   sessionDecomposition?: SessionDecomposition | null;
 
   // Visibility and feed controls
@@ -86,7 +82,6 @@ interface SessionPayload {
   wave_quality?: number;
   water_temp?: number;
   crowd_level?: number;
-  parking_ease?: number;
   rating?: number;
 
   // 6 Condition fields
@@ -105,9 +100,6 @@ interface SessionPayload {
   wave_characteristics: string[] | null;
   rip_current_observed: string | null;
 
-  // Goals and skill ratings
-  goals?: string[];
-  skill_ratings?: Record<string, number>;
   session_decomposition: SessionDecomposition | null;
 
   // Visibility and feed controls
@@ -241,9 +233,6 @@ export function buildSessionPayload(
     ...(input.crowdLevel && {
       crowd_level: parseInt(input.crowdLevel),
     }),
-    ...(input.parkingEase && {
-      parking_ease: parseInt(input.parkingEase),
-    }),
     ...(input.overallRating && {
       rating: parseInt(input.overallRating),
     }),
@@ -299,13 +288,6 @@ export function buildSessionPayload(
         input.forecastTideStatus,
         input.tideStatusEdited
       ),
-    }),
-    // Goals and skill ratings
-    ...(input.selectedGoals && input.selectedGoals.length > 0 && {
-      goals: input.selectedGoals,
-    }),
-    ...(input.skillRatings && Object.keys(input.skillRatings).length > 0 && {
-      skill_ratings: input.skillRatings,
     }),
     ...(input.recommendationId && {
       recommendation_context: {
