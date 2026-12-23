@@ -38,6 +38,8 @@ const nextConfig = {
   // Expose VERCEL_ENV to client-side code for PWA/preview detection
   env: {
     NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV,
+    // Lets browser errors carry the same Sentry release as server errors
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
   },
 
   // Required to support PostHog trailing slash API requests
