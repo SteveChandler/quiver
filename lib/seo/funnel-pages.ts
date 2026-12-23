@@ -2812,6 +2812,7 @@ const CAM_PAGES = [
       cities: [
         "Huntington Beach",
         "Newport Beach",
+        "Newport Coast",
         "Laguna Beach",
         "Dana Point",
         "San Clemente",
