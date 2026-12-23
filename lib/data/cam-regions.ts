@@ -89,6 +89,10 @@ const SOCAL_CITIES = new Set([
   "Newport Beach",
   "Huntington Beach",
   "Coronado",
+  "Laguna Beach",
+  "Newport Coast",
+  "San Onofre",
+  "Seal Beach",
 ]);
 
 /**
