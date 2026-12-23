@@ -43,9 +43,9 @@ export interface ForecastRecommendationContext {
   selectedWindowEnd: string | null;
   displayWindowStart?: string | null;
   displayWindowEnd?: string | null;
-  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  /** Additive, NOW only: the end of today's best display band while now is inside it. */
   currentConditionsEnd?: string | null;
-  /** Additive: 'unknown' when no supported end exists; show no countdown. */
+  /** Additive, NOW only: 'unknown' outside that band; show no countdown. */
   currentConditionsEndStatus?: 'unknown';
   displayTimeLabel: string;
   selectedRowTime: string | null;

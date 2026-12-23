@@ -236,7 +236,7 @@ export interface WeekScoutWindowResponse extends WeekScoutPersonalCall {
   end: string;
   displayWindowStart: string;
   displayWindowEnd: string;
-  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  /** Additive, NOW only; a Week Scout window never sets it. Kept for clients that read it. */
   currentConditionsEnd?: string;
   peakTime: string;
   beachId: string;
@@ -1488,7 +1488,6 @@ async function generateWeekScoutForecastScoped(
       candidate.id,
       selectBeachDayWindows({
         forecasts: forecastsByBeach.get(candidate.id) ?? [],
-        storedForecasts: bridgeHourly ? fetchedForecastsByBeach.get(candidate.id) : undefined,
         beach: candidate,
         userPrefs,
         sunTimesCache: sunTimes,

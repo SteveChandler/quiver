@@ -121,18 +121,20 @@ export interface PersonalizedForecastWindow {
   score?: number;
   /** Peak time within the window (highest score moment) */
   peakTime?: Date;
-  /** Additive user-facing display band; serialized as ISO strings in API responses. */
+  /**
+   * Additive user-facing display band: at most 150 minutes, on 15-minute marks,
+   * over before last light. Serialized as ISO strings in API responses.
+   */
   displayWindowStart?: Date;
   displayWindowEnd?: Date;
   /**
-   * Additive: where the conditions at the request instant end, capped at last
-   * light. Set only for the window those conditions cover; ISO string in API responses.
+   * Additive, NOW only: the end of today's best display band, while the request
+   * instant is inside it. A best window never carries it. ISO string in API responses.
    */
   currentConditionsEnd?: Date;
   /**
-   * Additive: 'unknown' when the rows give no supported end for the current
-   * conditions (sparse, mixed-grid, tail or fallback rows). Clients show no
-   * countdown then. Absent means nothing is claimed either way.
+   * Additive, NOW only: 'unknown' when the request instant is outside today's
+   * best display band. Clients show no countdown then.
    */
   currentConditionsEndStatus?: 'unknown';
   /** Original forecast entity this window was derived from (used for scoring, not serialized) */

@@ -17,27 +17,8 @@ interface ImmediateForecastBucket {
   end: Date;
 }
 
-/** Selection skips model-less rows, but a countdown cannot claim surf through one. */
-export function currentConditionsEnd(
-  run: { start: Date; end: Date; score?: number | null },
-  now: Date,
-  forecasts: readonly EnhancedForecastEntity[],
-  timezone: string,
-): Date {
-  // A coarse grid can switch to an upcoming poor row before it starts.
-  // Its bucket lifetime says nothing about how long the current surf lasts.
-  if (run.start > now && run.score != null && run.score < SCORE_THRESHOLDS.RIDEABLE) return run.start;
-  let end = run.end;
-  for (const row of forecasts) {
-    if (!isFallbackForecastRow(row)) continue;
-    const at = resolveForecastTime(row, timezone);
-    if (at > run.start && at < end) end = at;
-  }
-  return end;
-}
-
 /** Raw score band of a reading; 0 below RIDEABLE. */
-export function conditionScoreTier(score: number): number {
+function conditionScoreTier(score: number): number {
   // Raw score bands, not the display label: turning EPIC off must not stretch a window.
   return [
     SCORE_THRESHOLDS.EPIC,
@@ -47,8 +28,7 @@ export function conditionScoreTier(score: number): number {
   ].find((floor) => score >= floor) ?? 0;
 }
 
-/** The scorer the immediate run reads, so a caller can rate another row on the same scale. */
-export function immediateConditionScorer(
+function immediateConditionScorer(
   { beach, userSkillLevel, boardClasses = [] }: Pick<WindowSelectorOptions, 'beach' | 'userSkillLevel' | 'boardClasses'>,
 ): (forecast: EnhancedForecastEntity) => number {
   return (forecast) => scoreWindowConditionScore(

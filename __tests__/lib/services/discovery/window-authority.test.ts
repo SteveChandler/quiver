@@ -8,7 +8,6 @@ import {
   withImmediateDisplayWindow,
 } from '@/lib/services/discovery/window-authority';
 import { selectBestWindows } from '@/lib/services/discovery/window-selector';
-import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
@@ -70,8 +69,8 @@ describe('withDisplayWindow', () => {
 
     const result = withDisplayWindow(rawWindow);
 
-    expect(result.displayWindowStart).toBe(rawWindow.start);
-    expect(result.displayWindowEnd).toBe(rawWindow.end);
+    expect(result.displayWindowStart).toEqual(rawWindow.start);
+    expect(result.displayWindowEnd).toEqual(rawWindow.end);
   });
 
   it('replaces an out-of-window peak with the raw window midpoint', () => {
@@ -95,9 +94,10 @@ describe('display window last light', () => {
     sunrises: [new Date('2026-09-30T13:36:00.000Z')],
     sunsets: [new Date('2026-10-01T01:38:00.000Z')],
   };
-  const LAST_LIGHT = '2026-10-01T01:58:00.000Z';
+  /** The last 15-minute mark before last light (18:58). */
+  const LAST_MARK = '2026-10-01T01:45:00.000Z';
 
-  it('re-clamps the end to last light after the band is shifted forward to the raw start', () => {
+  it('re-clamps the end before last light after the band is shifted forward to the raw start', () => {
     const rawWindow = window(
       '2026-10-01T00:00:00.000Z', // 17:00 PDT
       '2026-10-01T03:00:00.000Z', // 20:00 PDT
@@ -110,7 +110,7 @@ describe('display window last light', () => {
     // Without sun times the 18:00 fallback band shifts to 17:00-19:30.
     expect(withoutSun.displayWindowEnd.toISOString()).toBe('2026-10-01T02:30:00.000Z');
     expect(withSun.displayWindowStart.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-    expect(withSun.displayWindowEnd.toISOString()).toBe(LAST_LIGHT);
+    expect(withSun.displayWindowEnd.toISOString()).toBe(LAST_MARK);
     expect(withSun.end).toBe(rawWindow.end);
   });
 
@@ -124,7 +124,7 @@ describe('display window last light', () => {
     });
 
     expect(result.start.toISOString()).toBe('2026-10-01T00:30:00.000Z');
-    expect(result.end.toISOString()).toBe(LAST_LIGHT);
+    expect(result.end.toISOString()).toBe(LAST_MARK);
   });
 
   it('keeps a dark peak unclamped so Now is never gated by the clock', () => {
@@ -156,7 +156,7 @@ describe('display window last light', () => {
     expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T02:30:00.000Z');
   });
 
-  it('leaves a window that already ends before last light untouched', () => {
+  it('leaves a window on 15-minute marks that already ends before last light untouched', () => {
     const rawWindow = window(
       '2026-10-01T00:00:00.000Z', // 17:00 PDT
       '2026-10-01T01:30:00.000Z', // 18:30 PDT
@@ -165,8 +165,8 @@ describe('display window last light', () => {
 
     const result = withDisplayWindow(rawWindow, sunTimes);
 
-    expect(result.displayWindowStart).toBe(rawWindow.start);
-    expect(result.displayWindowEnd).toBe(rawWindow.end);
+    expect(result.displayWindowStart).toEqual(rawWindow.start);
+    expect(result.displayWindowEnd).toEqual(rawWindow.end);
   });
 });
 
@@ -176,7 +176,8 @@ describe('withDisplayWindow with a display source', () => {
     sunrises: [new Date('2026-09-30T13:36:00.000Z')],
     sunsets: [new Date('2026-10-01T01:38:00.000Z')],
   };
-  const LAST_LIGHT = '2026-10-01T01:58:00.000Z';
+  /** The last 15-minute mark before last light. */
+  const LAST_MARK = '2026-10-01T01:45:00.000Z';
   // A NOW window: the 08:00 bucket that contains the request instant, peaking at it.
   const now = window(
     '2026-09-30T15:00:00.000Z', // 08:00 PDT
@@ -199,7 +200,7 @@ describe('withDisplayWindow with a display source', () => {
     expect(new Set(ends)).toEqual(new Set(['2026-09-30T20:30:00.000Z']));
     // The same instants on their own peak slide with the clock.
     expect(withDisplayWindow(now, sunTimes).displayWindowEnd.toISOString())
-      .toBe('2026-09-30T18:42:00.000Z');
+      .toBe('2026-09-30T18:30:00.000Z');
   });
 
   it('equals the band the anchor row presents on its own', () => {
@@ -218,7 +219,7 @@ describe('withDisplayWindow with a display source', () => {
     expect(result.peakTime).toBe(now.peakTime);
   });
 
-  it('ends at last light when the anchored band would run past it', () => {
+  it('ends before last light when the anchored band would run past it', () => {
     const eveningNow = window(
       '2026-09-30T21:00:00.000Z', // 14:00 PDT
       '2026-10-01T03:00:00.000Z', // 20:00 PDT
@@ -233,7 +234,7 @@ describe('withDisplayWindow with a display source', () => {
     const result = withDisplayWindow(eveningNow, sunTimes, eveningAnchor);
 
     expect(result.displayWindowStart.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-    expect(result.displayWindowEnd.toISOString()).toBe(LAST_LIGHT);
+    expect(result.displayWindowEnd.toISOString()).toBe(LAST_MARK);
   });
 
   it('falls back to the light-clamped band on the window when the anchor row starts after last light', () => {
@@ -250,7 +251,7 @@ describe('withDisplayWindow with a display source', () => {
 
     const result = withDisplayWindow(duskNow, sunTimes, darkAnchor);
 
-    expect(result.displayWindowEnd.toISOString()).toBe(LAST_LIGHT);
+    expect(result.displayWindowEnd.toISOString()).toBe(LAST_MARK);
     expect(result.displayWindowEnd.getTime()).toBeGreaterThan(result.displayWindowStart.getTime());
   });
 
@@ -362,302 +363,224 @@ describe('selectBeachDayWindows', () => {
   });
 });
 
-describe('withImmediateDisplayWindow (quiver#728)', () => {
+describe('the 15-minute marks of the band', () => {
+  const minutes = (window: { displayWindowStart: Date; displayWindowEnd: Date }): number => (
+    (window.displayWindowEnd.getTime() - window.displayWindowStart.getTime()) / 60_000
+  );
+
+  it('floors the start and keeps the 150-minute cap', () => {
+    // Peak 12:37 PDT: the raw band is 11:22-13:52.
+    const result = withDisplayWindow(
+      window('2026-09-30T16:00:00.000Z', '2026-09-30T23:00:00.000Z', '2026-09-30T19:37:00.000Z'),
+    );
+
+    expect(result.displayWindowStart.toISOString()).toBe('2026-09-30T18:15:00.000Z');
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-09-30T20:45:00.000Z');
+    expect(minutes(result)).toBe(DISPLAY_WINDOW_MINUTES);
+  });
+
+  it('keeps the cap for a raw window that starts and ends between marks', () => {
+    // Exactly 150 minutes, 10:14-12:44: flooring only one side would print 165 minutes.
+    const result = withDisplayWindow(
+      window('2026-09-30T17:14:00.000Z', '2026-09-30T19:44:00.000Z', '2026-09-30T18:00:00.000Z'),
+    );
+
+    expect(result.displayWindowStart.toISOString()).toBe('2026-09-30T17:00:00.000Z');
+    expect(minutes(result)).toBeLessThanOrEqual(150);
+  });
+
+  it('never collapses a window shorter than one mark', () => {
+    const result = withDisplayWindow(
+      window('2026-09-30T17:02:00.000Z', '2026-09-30T17:10:00.000Z', '2026-09-30T17:05:00.000Z'),
+    );
+
+    expect(result.displayWindowStart.toISOString()).toBe('2026-09-30T17:00:00.000Z');
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-09-30T17:15:00.000Z');
+  });
+
+  it.each([
+    ['on a mark', '2026-10-01T01:40:00.000Z', '2026-10-01T01:45:00.000Z'], // last light 19:00
+    ['between marks', '2026-10-01T01:38:00.000Z', '2026-10-01T01:45:00.000Z'], // last light 18:58
+  ])('ends before a last light %s', (_label, sunset, end) => {
+    const sunTimes = { sunrises: [new Date('2026-09-30T13:36:00.000Z')], sunsets: [new Date(sunset)] };
+    const lastLight = new Date(Date.parse(sunset) + 20 * 60_000);
+    const result = withDisplayWindow(
+      window('2026-10-01T00:00:00.000Z', lastLight.toISOString(), '2026-10-01T00:30:00.000Z'), sunTimes,
+    );
+
+    expect(result.displayWindowEnd.toISOString()).toBe(end);
+  });
+
+  it('steps back from the fallback 18:00 last light a window was cut to', () => {
+    const result = withDisplayWindow(
+      window('2026-09-30T23:00:00.000Z', '2026-10-01T01:00:00.000Z', '2026-10-01T00:00:00.000Z'),
+    );
+
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:45:00.000Z');
+  });
+});
+
+describe('withImmediateDisplayWindow', () => {
   // Sep 30 in San Diego: last light is 18:58 PDT (01:58Z).
   const sunTimes = {
     sunrises: [new Date('2026-09-30T13:36:00.000Z')],
     sunsets: [new Date('2026-10-01T01:38:00.000Z')],
   };
-  const LAST_LIGHT = '2026-10-01T01:58:00.000Z';
-  const nowAt = '2026-09-30T18:40:00.000Z'; // 11:40 PDT
-
-  it('ends where the same-band rows end, not at the 150-minute band', () => {
-    // The 11:00 anchor row's run holds through the 14:00 row and turns at 17:00.
-    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
-    const now = { ...anchor, peakTime: new Date(nowAt) };
-
-    const banded = withDisplayWindow(now, sunTimes, anchor);
-    const result = withImmediateDisplayWindow(now, sunTimes, anchor);
-
-    expect(banded.displayWindowEnd.toISOString()).toBe('2026-09-30T20:30:00.000Z');
-    expect(result.displayWindowStart).toEqual(banded.displayWindowStart);
-    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-    // NOW keeps the countdown in displayWindowEnd and names it in the additive field too.
-    expect(result.currentConditionsEnd).toEqual(result.displayWindowEnd);
-    expect(result.start).toBe(now.start);
-    expect(result.end).toBe(now.end);
-  });
-
-  it('never runs past last light while the window is lit', () => {
-    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T06:00:00.000Z', '2026-09-30T18:00:00.000Z');
-    const now = { ...anchor, peakTime: new Date(nowAt) };
-
-    expect(withImmediateDisplayWindow(now, sunTimes, anchor).displayWindowEnd.toISOString()).toBe(LAST_LIGHT);
-  });
-
-  it('keeps the band when the run is no longer than the band', () => {
-    const anchor = window('2026-09-30T18:00:00.000Z', '2026-09-30T20:00:00.000Z', '2026-09-30T18:00:00.000Z');
-    const now = { ...anchor, peakTime: new Date(nowAt) };
-
-    const banded = withDisplayWindow(now, sunTimes, anchor);
-    expect(withImmediateDisplayWindow(now, sunTimes, anchor))
-      .toEqual({ ...banded, currentConditionsEnd: banded.displayWindowEnd });
-  });
-
-  it('reads the anchor row run, so NOW and the scoped call name one end', () => {
-    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
-    const now = window('2026-09-30T15:00:00.000Z', '2026-10-01T00:00:00.000Z', nowAt);
-
-    expect(withImmediateDisplayWindow(now, sunTimes, anchor).displayWindowEnd)
-      .toEqual(withImmediateDisplayWindow(anchor, sunTimes).displayWindowEnd);
-  });
-
-  it("ends at the anchor row run end even when the NOW window's own run ends later", () => {
-    // The NOW run started on a fair row and holds to 23:00; the better anchor run turns at 17:00.
-    const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z', '2026-09-30T18:00:00.000Z');
-    const now = window('2026-09-30T15:00:00.000Z', '2026-10-01T06:00:00.000Z', nowAt);
-
-    const result = withImmediateDisplayWindow(now, sunTimes, anchor);
-
-    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-    expect(result.end).toBe(now.end);
-  });
-});
-
-describe('withImmediateDisplayWindow end status (quiver#1834)', () => {
-  const localAt = (hour: number): string => new Date(Date.UTC(2026, 8, 30, hour + 7)).toISOString();
-  const sunTimes = {
-    sunrises: [new Date('2026-09-30T13:36:00.000Z')],
-    sunsets: [new Date('2026-10-01T01:38:00.000Z')],
-  };
-  const row = (hour: number, score: number): EnhancedForecastEntity => ({
-    id: `row-${hour}`, beach_id: beach.id, forecast_at: localAt(hour),
-    wave_height: String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
-    wave_period: score >= 52 ? '13s' : '0s',
-    wind_speed: score >= 52 ? '0' : '14', wind_direction: 'E',
-    confidence_score: 82, data_source: 'NOAA_NWS',
-  } as EnhancedForecastEntity);
-  const run = (hours: number[], scores: number[], stored?: EnhancedForecastEntity[], rawEnd = 13,
-    now = new Date(Date.parse(localAt(10)) + 20 * 60_000)) => {
-    const forecasts = hours.map((hour, i) => row(hour, scores[i]));
-    const slot = window(localAt(10), localAt(rawEnd), localAt(10));
-    return withImmediateDisplayWindow(
-      { ...slot, peakTime: now }, sunTimes, slot, { forecasts, storedForecasts: stored, beach, now },
-    );
+  // The 11:00 row's run holds to last light; NOW is somewhere in it.
+  const anchor = window('2026-09-30T18:00:00.000Z', '2026-10-01T01:58:00.000Z', '2026-09-30T18:00:00.000Z');
+  // Today's best band is 12:15-14:45 PDT.
+  const todayWindow = withDisplayWindow(
+    window('2026-09-30T18:00:00.000Z', '2026-10-01T01:58:00.000Z', '2026-09-30T20:30:00.000Z'), sunTimes,
+  );
+  const at = (instant: string, best: typeof todayWindow | null = todayWindow) => {
+    const now = new Date(instant);
+    return withImmediateDisplayWindow({ ...anchor, peakTime: now }, sunTimes, anchor, { now, todayWindow: best });
   };
 
-  it('never turns a sparse 3h grid into an exact end', () => {
-    const result = run([7, 10, 13, 16], [75, 75, 40, 40]);
+  it.each([
+    ['at the band start', '2026-09-30T19:15:00.000Z'],
+    ['in the middle', '2026-09-30T20:30:00.000Z'],
+    ['in the last minute', '2026-09-30T21:44:00.000Z'],
+  ])('ends NOW with today\'s band %s', (_label, instant) => {
+    const result = at(instant);
+
+    expect(result.currentConditionsEnd?.toISOString()).toBe('2026-09-30T21:45:00.000Z');
+    expect(result).not.toHaveProperty('currentConditionsEndStatus');
+    // An app that reads the display pair instead prints the same window.
+    expect(result.displayWindowStart).toEqual(todayWindow.displayWindowStart);
+    expect(result.displayWindowEnd).toEqual(todayWindow.displayWindowEnd);
+    // The reading itself is untouched.
+    expect(result).toMatchObject({ start: anchor.start, end: anchor.end, peakTime: new Date(instant) });
+  });
+
+  it.each([
+    ['before the band', '2026-09-30T19:14:00.000Z'],
+    ['at the band end', '2026-09-30T21:45:00.000Z'],
+    ['after the band', '2026-09-30T23:00:00.000Z'],
+  ])('claims no end %s', (_label, instant) => {
+    const result = at(instant);
+
     expect(result.currentConditionsEndStatus).toBe('unknown');
-    // Legacy band and raw timestamps are untouched.
-    expect(result.displayWindowEnd.toISOString()).toBe(localAt(13));
-    expect(result.end.toISOString()).toBe(localAt(13));
+    expect(result).not.toHaveProperty('currentConditionsEnd');
+    // The display stays on the row's own band, never on the end of the run.
+    expect(result.displayWindowStart.toISOString()).toBe('2026-09-30T18:00:00.000Z');
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-09-30T20:30:00.000Z');
   });
 
-  it('keeps a genuine hourly quality boundary at 11:00', () => {
-    const result = run([8, 9, 10, 11, 12], [75, 75, 75, 40, 40], undefined, 11);
-    expect(result.currentConditionsEndStatus).toBeUndefined();
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(11));
+  it('claims no end when today has no best window', () => {
+    expect(at('2026-09-30T20:30:00.000Z', null)).toMatchObject({ currentConditionsEndStatus: 'unknown' });
   });
 
-  it('keeps the shared 11:00 boundary across refresh with both complete grids', () => {
-    const storedForecasts = [row(9, 75), row(10, 75), row(11, 40), row(12, 40)];
-    const forecasts = [...storedForecasts];
-    const slot = window(localAt(10), localAt(11), localAt(10));
-    for (const minute of [12, 42]) {
-      const now = new Date(Date.parse(localAt(10)) + minute * 60_000);
-      const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
-      expect(result.currentConditionsEndStatus).toBeUndefined();
-      expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(11));
-    }
-  });
+  it('covers the light that is left at dusk when the nearest row starts in the dark', () => {
+    const dark = window('2026-10-01T03:00:00.000Z', '2026-10-01T06:00:00.000Z', '2026-10-01T03:00:00.000Z');
+    const now = new Date('2026-10-01T01:32:00.000Z'); // 18:32 PDT
+    const result = withImmediateDisplayWindow(dark, sunTimes, dark, { now, todayWindow: null });
 
-  it('keeps a supported hourly run longer than 150 minutes', () => {
-    const result = run([8, 9, 10, 11, 12, 13, 14, 15], [75, 75, 75, 75, 75, 75, 75, 40], undefined, 15);
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(15));
-    expect(result.currentConditionsEndStatus).toBeUndefined();
-  });
-
-  it('is unknown when the run reaches the last row with no boundary row (tail)', () => {
-    const result = run([9, 10, 11, 12], [75, 75, 75, 75], undefined, 13);
-    expect(result.currentConditionsEndStatus).toBe('unknown');
-  });
-
-  it('cannot claim 13:00 across a stored gap if an actual 11:00 row has missing wind', () => {
-    const stored = [10, 13].map((hour) => row(hour, 75));
-    const forecasts = [row(10, 75), { ...row(11, 75), wind_speed: null }, row(12, 75), row(13, 75)];
-    const slot = window(localAt(10), localAt(13), localAt(10));
-    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
-    for (const storedForecasts of [stored, forecasts]) {
-      const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
-      expect(result.currentConditionsEndStatus).toBe('unknown');
-      }
-  });
-
-  it('withholds a 13:00 claim when complete hourly grids disagree on an 11:00 deterioration', () => {
-    const storedForecasts = [row(10, 75), row(11, 75), row(12, 75), row(13, 40)];
-    const forecasts = [row(10, 75), row(11, 40), row(12, 75), row(13, 40)];
-    const slot = window(localAt(10), localAt(13), localAt(10));
-    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
-    const agreed = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts: [...storedForecasts], storedForecasts, beach, now });
-    expect(agreed.currentConditionsEnd?.toISOString()).toBe(localAt(13));
-    expect(agreed.currentConditionsEndStatus).toBeUndefined();
-    const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, storedForecasts, beach, now });
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(13)); // unchanged legacy value
-    expect(result.currentConditionsEndStatus).toBe('unknown'); // hourly scorer sees the earlier drop
-  });
-
-  it('does not promise a countdown for a closest hour whose actual row starts in the future', () => {
-    const forecasts = [row(10, 75), row(11, 75), row(12, 40)];
-    const now = new Date(Date.parse(localAt(10)) + 12 * 60_000);
-    forecasts[0].forecast_at = new Date(Date.parse(localAt(10)) + 30 * 60_000).toISOString();
-    const slot = window(forecasts[0].forecast_at, localAt(12), forecasts[0].forecast_at);
-    const result = withImmediateDisplayWindow(slot, sunTimes, slot, { forecasts, beach, now });
-    expect(result.currentConditionsEndStatus).toBe('unknown');
-  });
-
-  it('is unknown when stored rows are sparse even if the selection grid is hourly', () => {
-    const stored = [7, 10, 13, 16].map((hour) => row(hour, 75));
-    const result = run([8, 9, 10, 11, 12, 13], [75, 75, 75, 75, 40, 40], stored);
+    expect(result.displayWindowStart.toISOString()).toBe('2026-10-01T01:30:00.000Z');
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T01:45:00.000Z');
     expect(result.currentConditionsEndStatus).toBe('unknown');
   });
 });
 
-describe('createRankedWindowDisplay current conditions end', () => {
-  // Sep 30 in San Diego (PDT, UTC-7): last light is 18:58 PDT (01:58Z).
+describe('createRankedWindowDisplay', () => {
   const sunTimes = {
     sunrises: [new Date('2026-09-30T13:36:00.000Z')],
     sunsets: [new Date('2026-10-01T01:38:00.000Z')],
   };
   const sunTimesCache = new Map([[beach.id, sunTimes]]);
-  const localAt = (hour: number): string => new Date(Date.UTC(2026, 8, 30, hour + 7)).toISOString();
 
-  // The daypart fixture's recipe: real condition scores without tides.
-  function scoredRow(hour: number, score: number, forecastAt = localAt(hour)): EnhancedForecastEntity {
-    return {
-      id: `row-${hour}`, beach_id: beach.id, forecast_at: forecastAt,
-      wave_height: String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
-      wave_period: score >= 52 ? '13s' : '0s',
-      wind_speed: score >= 52 ? '0' : '14', wind_direction: 'E',
-      confidence_score: 82, data_source: 'NOAA_NWS',
-    } as EnhancedForecastEntity;
-  }
+  it('keeps the band around the peak and carries no current conditions end while the window is on', () => {
+    const slot = window('2026-09-30T13:06:00.000Z', '2026-10-01T01:58:00.000Z', '2026-09-30T17:00:00.000Z');
+    const now = new Date('2026-09-30T16:10:00.000Z');
 
-  it('keeps the band and names the earlier current conditions end separately', () => {
-    // 07:00 and 08:00 rate GOOD, 09:00 drops below RIDEABLE, the GOOD peak is at 10:00.
-    // (This recipe rates 55 and 90 GOOD, 52 FAIR, 60 and 75 EPIC, 40 below RIDEABLE.)
-    const scores: Record<number, number> = { 6: 60, 7: 55, 8: 55, 9: 40, 10: 90, 11: 75 };
-    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
-    const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
-    const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
-    expect(run?.end.toISOString()).toBe(localAt(9));
-    const slot = window(localAt(6), localAt(12), localAt(10));
-    // The peak-centred band is 08:45-11:15; the run ends at 09:00, before the peak.
-    const band = withDisplayWindow(slot, sunTimes);
-    expect(band.displayWindowStart.toISOString()).toBe('2026-09-30T15:45:00.000Z');
-    expect(band.displayWindowEnd.toISOString()).toBe('2026-09-30T18:15:00.000Z');
+    const result = createRankedWindowDisplay({ beach, now, sunTimesCache })(slot);
 
-    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
-
-    expect(result.displayWindowStart).toEqual(band.displayWindowStart);
-    expect(result.displayWindowEnd).toEqual(band.displayWindowEnd);
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(9));
-    expect(result).toMatchObject({ start: slot.start, end: slot.end, peakTime: slot.peakTime });
-  });
-
-  it('keeps the band of a current window whose run lasts past the peak', () => {
-    const scores: Record<number, number> = { 6: 60, 7: 75, 8: 75, 9: 75, 10: 75, 11: 75 };
-    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
-    const now = new Date('2026-09-30T14:10:00.000Z'); // 07:10 PDT
-    const slot = window(localAt(6), localAt(12), localAt(10));
-    const band = withDisplayWindow(slot, sunTimes);
-
-    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
-
-    expect(result.displayWindowStart).toEqual(band.displayWindowStart);
-    expect(result.displayWindowEnd).toEqual(band.displayWindowEnd);
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(12));
-  });
-
-  it('leaves out the current conditions end when the current run is a lower tier than the window it rates', () => {
-    // The morning slot peaked GOOD at 07:00; from 09:00 the current rows are FAIR until 14:00.
-    const scores: Record<number, number> = { 6: 52, 7: 55, 8: 55, 9: 52, 10: 52, 11: 52, 12: 52, 13: 52 };
-    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
-    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
-    const slot = { ...window(localAt(6), localAt(10), localAt(7)), sourceForecast: forecasts[2] };
-    const run = resolveImmediateForecast({ forecasts, beach }, timezone, now, 'current-hour');
-    expect(run?.end.toISOString()).toBe(localAt(14));
-
-    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
-
-    expect(result).not.toHaveProperty('currentConditionsEnd');
     expect(result).toEqual(withDisplayWindow(slot, sunTimes));
+    expect(result).not.toHaveProperty('currentConditionsEnd');
+    expect(result).not.toHaveProperty('currentConditionsEndStatus');
   });
 
-  it('keeps the current conditions end when the current run is the tier of the window it rates', () => {
-    const scores: Record<number, number> = { 6: 52, 7: 55, 8: 55, 9: 55, 10: 55, 11: 55, 12: 55, 13: 55 };
-    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, scores[i + 5] ?? 40));
-    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
-    const slot = { ...window(localAt(6), localAt(10), localAt(7)), sourceForecast: forecasts[2] };
+  it('does not slide with the clock when the peak is clamped to the request instant', () => {
+    const ends = ['18:10', '18:40', '19:20'].map((time) => {
+      const now = new Date(`2026-09-30T${time}:00.000Z`);
+      const slot = { ...window('2026-09-30T18:00:00.000Z', '2026-10-01T00:00:00.000Z'), peakTime: now };
+      return createRankedWindowDisplay({ beach, now, sunTimesCache })(slot).displayWindowEnd.toISOString();
+    });
 
-    const result = createRankedWindowDisplay({ forecasts, beach, now, sunTimesCache })(slot);
-
-    expect(result.currentConditionsEnd?.toISOString()).toBe(localAt(14));
-    expect(result.displayWindowEnd).toEqual(withDisplayWindow(slot, sunTimes).displayWindowEnd);
+    expect(new Set(ends)).toEqual(new Set(['2026-09-30T20:30:00.000Z']));
   });
+});
 
-  it('caps the current conditions end at the fallback last light when no sun times are known', () => {
-    // Without sun times usable light is 06:00-18:00 local, the lastLight bulk reports.
-    const forecasts = Array.from({ length: 19 }, (_, i) => scoredRow(i + 5, 55));
-    const now = new Date('2026-09-30T23:10:00.000Z'); // 16:10 PDT
-    const slot = { ...window(localAt(15), localAt(18), localAt(16)), sourceForecast: forecasts[11] };
+describe('bands over realistic days', () => {
+  const HOUR_MS = 3_600_000;
+  // Sunset (local clock, UTC offset) on short, middle and long days, on and off a 15-minute mark.
+  const days = [
+    { date: '2026-12-23', zone: 'America/Los_Angeles', offset: 8, sunrise: '06:48', sunset: '16:48' },
+    { date: '2026-03-20', zone: 'America/Los_Angeles', offset: 7, sunrise: '06:51', sunset: '18:55' },
+    { date: '2026-06-21', zone: 'America/Los_Angeles', offset: 7, sunrise: '05:42', sunset: '19:59' },
+    { date: '2026-10-16', zone: 'Pacific/Honolulu', offset: 10, sunrise: '06:26', sunset: '18:05' },
+    { date: '2026-12-23', zone: 'America/New_York', offset: 5, sunrise: '07:16', sunset: '16:32' },
+  ];
+  // Wave heights by third of the day: flat, building, dropping, one good hour, all poor.
+  const shapes: Record<string, (hour: number) => string> = {
+    flat: () => '3 ft',
+    building: (hour) => (hour < 9 ? '1 ft' : hour < 13 ? '2 ft' : '4 ft'),
+    dropping: (hour) => (hour < 9 ? '4 ft' : hour < 13 ? '2 ft' : '0.5 ft'),
+    midday: (hour) => (hour >= 11 && hour < 14 ? '4 ft' : '1 ft'),
+    poor: () => '0.3 ft',
+  };
+  const cases = days.flatMap((day) => Object.keys(shapes).flatMap((shape) => [1, 3].map((step) => ({ ...day, shape, step }))));
 
-    const ranked = createRankedWindowDisplay({ forecasts, beach, now })(slot);
-    const immediate = withImmediateDisplayWindow(
-      { ...window(localAt(16), localAt(23), localAt(16)), peakTime: now },
-      undefined,
-      window(localAt(16), localAt(23), localAt(16)),
-      { forecasts, beach, now },
-    );
+  it.each(cases)('$date $zone $shape every $step h: bounded, on marks, over before last light', ({
+    date, zone, offset, sunrise, sunset, shape, step,
+  }) => {
+    const local = (clock: string): Date => new Date(Date.parse(`${date}T${clock}:00.000Z`) + offset * HOUR_MS);
+    const dayBeach = { ...beach, timezone: zone } as Beach;
+    const sunTimes = { sunrises: [local(sunrise)], sunsets: [local(sunset)] };
+    const sunTimesCache = new Map([[dayBeach.id, sunTimes]]);
+    const lastLight = sunTimes.sunsets[0].getTime() + 20 * 60_000;
+    const forecasts = Array.from({ length: Math.ceil(19 / step) }, (_, index) => {
+      const hour = 4 + index * step;
+      return {
+        ...forecast(`row-${hour}`, new Date(local('00:00').getTime() + hour * HOUR_MS).toISOString()),
+        wave_height: shapes[shape](hour), wave_period: '13s', wind_speed: '4 mph', wind_direction: 'E',
+        confidence_score: 82, data_source: 'NOAA_NWS',
+      } as EnhancedForecastEntity;
+    });
 
-    expect(ranked.currentConditionsEnd?.toISOString()).toBe(localAt(18));
-    expect(immediate.displayWindowEnd.toISOString()).toBe(localAt(18));
-    expect(immediate.currentConditionsEnd?.toISOString()).toBe(localAt(18));
-  });
+    const bands: Array<{ start: Date; end: Date }> = [];
+    let insideCount = 0;
+    for (let minute = 5 * 60 + 7; minute < 21 * 60; minute += 23) {
+      const now = new Date(local('00:00').getTime() + minute * 60_000);
+      const common = { beach: dayBeach, forecasts, userPrefs: null, now, sunTimesCache, localDate: date };
+      const live = selectBeachDayWindows({ ...common, rowLiveness: 'until-next-row' });
+      const day = selectBeachDayWindows(common);
+      const best = day.bestDayWindow;
+      const present = window(now.toISOString(), new Date(now.getTime() + 4 * HOUR_MS).toISOString(), now.toISOString());
+      const immediate = withImmediateDisplayWindow(
+        { ...present, timezone: zone }, sunTimes, { ...present, timezone: zone }, { now, todayWindow: best },
+      );
+      const inside = best !== null && best.displayWindowStart <= now && now < best.displayWindowEnd;
+      insideCount += Number(inside);
 
-  it('names one current slot on the stored and selection grids when forecast_time disagrees with forecast_at', () => {
-    // The selector times these rows from forecast_date and forecast_time: one hour after forecast_at.
-    const forecasts = Array.from({ length: 14 }, (_, i) => ({
-      ...scoredRow(i + 5, 75),
-      forecast_date: '2026-09-30',
-      forecast_time: `${String(i + 6).padStart(2, '0')}:00:00`,
-    } as EnhancedForecastEntity));
-    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT; the current row reads 10:00
-    const slot = window(localAt(10), localAt(12), localAt(10));
-    const options = { forecasts, beach, now, sunTimesCache };
+      const ranked = [best, live.bestDayWindow, ...Object.values(day.dayparts), ...Object.values(live.dayparts)]
+        .filter((entry) => entry !== null);
+      expect(ranked.filter((entry) => 'currentConditionsEnd' in entry)).toEqual([]);
+      expect(immediate.currentConditionsEnd).toEqual(inside ? best.displayWindowEnd : undefined);
+      expect(immediate.currentConditionsEndStatus).toBe(inside ? undefined : 'unknown');
+      bands.push(...ranked.map((entry) => ({ start: entry.displayWindowStart, end: entry.displayWindowEnd })));
+      if (now.getTime() < lastLight && now >= new Date(sunTimes.sunrises[0].getTime() - 30 * 60_000)) {
+        bands.push({ start: immediate.displayWindowStart, end: immediate.displayWindowEnd });
+      }
+    }
 
-    const sameGrid = createRankedWindowDisplay(options)(slot);
-    const storedGrid = createRankedWindowDisplay({ ...options, storedForecasts: [...forecasts] })(slot);
-
-    expect(sameGrid.currentConditionsEnd).toBeInstanceOf(Date);
-    expect(storedGrid.currentConditionsEnd).toEqual(sameGrid.currentConditionsEnd);
-  });
-
-  it('lets a persisted snapshot keep the band end instead of the current conditions end', () => {
-    const forecasts = Array.from({ length: 14 }, (_, i) => scoredRow(i + 5, 75));
-    const now = new Date('2026-09-30T16:10:00.000Z'); // 09:10 PDT
-    const slot = window(localAt(9), localAt(17), localAt(9));
-    const band = withDisplayWindow(slot, sunTimes);
-    const select = (extendToCurrentConditions?: boolean) => selectBeachDayWindows({
-      beach, forecasts, userPrefs: null, now, sunTimesCache, localDate: '2026-09-30',
-      selectWindows: (() => [slot]) as unknown as typeof selectBestWindows,
-      ...(extendToCurrentConditions === undefined ? {} : { extendToCurrentConditions }),
-    }).bestDayWindow;
-
-    expect(select()?.displayWindowEnd).toEqual(band.displayWindowEnd);
-    expect(select()?.currentConditionsEnd?.toISOString()).toBe(localAt(18));
-    expect(select(false)?.displayWindowStart).toEqual(band.displayWindowStart);
-    expect(select(false)?.displayWindowEnd).toEqual(band.displayWindowEnd);
-    expect(select(false)).not.toHaveProperty('currentConditionsEnd');
+    expect(bands.length).toBeGreaterThan(20);
+    // On a 3-hour grid the peak moves to the next row as each one starts, so NOW can miss every band.
+    expect(step === 3 || insideCount > 0).toBe(true);
+    const minutes = bands.map(({ start, end }) => (end.getTime() - start.getTime()) / 60_000);
+    expect(Math.min(...minutes)).toBeGreaterThan(0);
+    expect(Math.max(...minutes)).toBeLessThanOrEqual(150);
+    expect(bands.filter(({ end }) => end.getTime() >= lastLight)).toEqual([]);
+    expect(bands.filter(({ start, end }) => start.getTime() % 900_000 !== 0 || end.getTime() % 900_000 !== 0)).toEqual([]);
   });
 });

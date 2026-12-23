@@ -418,11 +418,11 @@ describe("spot surf report service", () => {
     });
   });
 
-  it("checks the current conditions end while binding the public call to its raw window", async () => {
+  it("checks and shows the bounded window, with no current conditions end, when the next row reads the same", async () => {
     const start = "2024-01-15T18:00:00.000Z";
     const end = "2024-01-15T20:00:00.000Z";
-    const displayEnd = "2024-01-15T21:00:00.000Z";
-    setupDatabase([start, displayEnd].map((forecast_at) => ({
+    const nextRow = "2024-01-15T21:00:00.000Z";
+    setupDatabase([start, nextRow].map((forecast_at) => ({
       ...forecast, id: forecast_at, forecast_at, forecast_time: forecast_at.slice(11, 16),
       wind_speed: "4 mph", wind_direction: "E",
     })));
@@ -433,14 +433,12 @@ describe("spot surf report service", () => {
     const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
     const result = await getSpotSurfReportPublic(beach);
     expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith({
-      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: displayEnd }],
+      candidates: [{ candidateId: `surf-call:${beachId}:${start}:${end}`, beachId, startsAt: start, endsAt: end }],
       profileExperience: null,
     });
     expect(result?.report.bestWindowEnd).toBe(end);
-    // The ranked display keeps its band; the current conditions end is additive.
-    expect(result?.forecastContext).toMatchObject({
-      selectedWindowEnd: end, displayWindowEnd: end, currentConditionsEnd: displayEnd,
-    });
+    expect(result?.forecastContext).toMatchObject({ selectedWindowEnd: end, displayWindowEnd: end });
+    expect(result?.forecastContext).not.toHaveProperty("currentConditionsEnd");
   });
 
   it("blocks a matching event hold through the real evaluator and service adapter", async () => {

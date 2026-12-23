@@ -126,8 +126,8 @@ describe("buildForecastRecommendationContext", () => {
     expect(context?.selectedWindowStart).toBe("2026-05-08T22:30:00.000Z");
     expect(context?.selectedWindowEnd).toBe("2026-05-09T01:30:00.000Z");
     expect(context?.displayWindowStart).toBe("2026-05-08T22:30:00.000Z");
-    expect(context?.displayWindowEnd).toBe("2026-05-09T01:00:00.000Z");
-    expect(context?.displayTimeLabel).toBe("Best window: 3:30-6:00 PM");
+    expect(context?.displayWindowEnd).toBe("2026-05-09T00:45:00.000Z");
+    expect(context?.displayTimeLabel).toBe("Best window: 3:30-5:45 PM");
     expect(context?.conditionDrivers).toEqual({
       wave: "2-3 ft",
       energy: "13s SW energy",
@@ -165,7 +165,7 @@ describe("buildForecastRecommendationContext", () => {
     expect(context?.displayTimeLabel).toBe("Best window: 4:10-5:20 PM");
   });
 
-  it("ends a scoped 5 PM window at last light instead of the shifted 150-minute band", () => {
+  it("ends a scoped 5 PM window on the mark before last light instead of the shifted 150-minute band", () => {
     // Sep 30 sunset 18:38 PDT, so last light is 18:58 PDT.
     const sunTimes = {
       sunrises: [new Date("2026-09-30T13:36:00.000Z")],
@@ -194,8 +194,8 @@ describe("buildForecastRecommendationContext", () => {
     });
 
     expect(context?.displayWindowStart).toBe("2026-10-01T00:00:00.000Z");
-    expect(context?.displayWindowEnd).toBe("2026-10-01T01:58:00.000Z");
-    expect(context?.displayTimeLabel).toBe("Best window: 5:00-6:58 PM");
+    expect(context?.displayWindowEnd).toBe("2026-10-01T01:45:00.000Z");
+    expect(context?.displayTimeLabel).toBe("Best window: 5:00-6:45 PM");
     expect(context?.endTime).toBe("2026-10-01T03:00:00.000Z");
   });
 
@@ -284,7 +284,7 @@ describe("buildForecastRecommendationContext", () => {
     expectContext(context, "best_window");
     expect(context?.selectedRowTime).toBe("2026-05-09T00:00:00.000Z");
     expect(context?.displayWindowStart).toBe("2026-05-08T22:30:00.000Z");
-    expect(context?.displayWindowEnd).toBe("2026-05-09T01:00:00.000Z");
+    expect(context?.displayWindowEnd).toBe("2026-05-09T00:45:00.000Z");
     expect(context?.waveHeight).toBe("3.2 ft");
     expect(context?.waveHeightRangeLabel).toBe("3-4 ft");
     expect(context?.swellPeriod).toBe("15s");
@@ -520,7 +520,7 @@ describe('September 4 selected-window contract', () => {
       selectedRowTime: sourceForecast.forecast_at,
       sourceDataUpdatedAt: sourceForecast.updated_at,
       displayWindowStart: '2026-09-04T22:30:00.000Z',
-      displayWindowEnd: '2026-09-05T01:00:00.000Z',
+      displayWindowEnd: '2026-09-05T00:45:00.000Z',
       waveHeight: '2.7 ft',
       swellPeriod: '13s',
       windSpeed: '5 mph',
