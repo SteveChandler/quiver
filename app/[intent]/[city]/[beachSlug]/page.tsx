@@ -61,7 +61,7 @@ import {
   selectPublicDecisionWindow,
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
-  isPublicWindowOutranked,
+  isPublicWindowUnnamed,
   selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
@@ -384,7 +384,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
                 returnTo={returnTo}
                 publicWindow={
                   hourlyForecastDay === (surfCallIsTomorrow ? "tomorrow" : "today") &&
-                  !isPublicWindowOutranked(publicGeneralCall)
+                  !isPublicWindowUnnamed(publicGeneralCall)
                     ? publicDecisionWindow
                     : null
                 }

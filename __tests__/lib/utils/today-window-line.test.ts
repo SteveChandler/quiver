@@ -37,6 +37,12 @@ describe("buildTodayWindowLine", () => {
     expect(text({ isSkip: true, nowMs: at("2026-12-23T20:00:00Z") })).toBe("Now");
   });
 
+  it("never names a skip window", () => {
+    expect(text({ isWindowSkip: true })).toBe("Now");
+    expect(text({ isWindowSkip: true, nowMs: at("2026-12-23T20:00:00Z") })).toBe("Now");
+    expect(text({ isWindowSkip: true, isTomorrow: true })).toBeNull();
+  });
+
   it("does not name a window that rates below the present hour, or that has no rating to compare", () => {
     expect(text({ presentLabel: "GOOD" })).toBe("Now");
     expect(text({ windowLabel: null })).toBe("Now");

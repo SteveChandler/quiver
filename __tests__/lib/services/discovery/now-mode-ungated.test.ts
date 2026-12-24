@@ -818,14 +818,16 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
-  it('still ends by last light at dusk when the anchor row is the 20:00 row that starts in the dark', async () => {
+  it('covers the present at dusk, with no claimed end, when the anchor row is the 20:00 row that starts in the dark', async () => {
     jest.setSystemTime(new Date('2026-09-24T02:00:00Z')); // 19:00 PDT, five minutes of light left
 
     const result = await discoverNow();
     const { window } = result.recommendations[0];
 
     expect(result.isDark).toBe(false);
-    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_MARK);
+    // 19:00 is the last mark before last light, so the pair runs to the next one and no end is claimed.
+    expect(window.displayWindowEnd?.toISOString()).toBe('2026-09-24T02:15:00.000Z');
+    expect(window.currentConditionsEndStatus).toBe('unknown');
     expect(window.displayWindowEnd!.getTime()).toBeGreaterThan(window.displayWindowStart!.getTime());
     const scoped = (await discoverScoped('2026-09-24T03:00:00.000Z')).recommendations[0].window;
     expect(scoped.start.toISOString()).toBe('2026-09-24T03:00:00.000Z');

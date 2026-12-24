@@ -143,12 +143,15 @@ describe("PublicForecastHourly", () => {
     expect(rows[1]).toHaveClass("bg-[#F7E7BE]");
   });
 
-  it("marks no row when the window rates below the present hour, as the surf call card names none", async () => {
+  it.each([
+    ["rates below the present hour", { verdict: "MAYBE", score: 58 }, { verdict: "YES", score: 78 }],
+    ["is a skip, as the present hour is", { verdict: "NO", score: 30 }, { verdict: "NO", score: 30 }],
+  ])("marks no row when the window %s, as the surf call card names none", async (_case, windowCall, presentCall) => {
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
-    const windowReport = { ...report, verdict: "MAYBE", score: 58 };
+    const windowReport = { ...report, ...windowCall };
     (global.fetch as jest.Mock).mockImplementation(async (url: string) => new Response(JSON.stringify({
       data: url.includes("forecastAt")
-        ? { report: { ...report, verdict: "YES", score: 78 } }
+        ? { report: { ...report, ...presentCall } }
         : { report: windowReport, forecastContext: context, isTomorrow: false },
     }), { status: 200 }));
     renderHourly();

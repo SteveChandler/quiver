@@ -69,6 +69,7 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
     windowLabel,
     presentLabel,
     isSkip: (present ?? report)?.verdict === "NO",
+    isWindowSkip: report?.verdict === "NO",
     isTomorrow,
     timezone,
     updatedAt: report?.updatedAt ?? null,
@@ -105,7 +106,6 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
               <SurfDecisionReason
                 facts={callFacts}
                 whySentence={report.whySentence}
-                windowIsSkip={report.verdict === "NO"}
               />
             ) : null}
           </div>

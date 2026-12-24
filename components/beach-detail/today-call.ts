@@ -26,20 +26,41 @@ function labelOf(report: SurfCallResult): ScoreLabel {
   return getSurfCallVerdictCall(displayedVerdict(report), report.score).label;
 }
 
-/** True when the best window rates below the hour in progress, so no surface names it. */
-export function isDecisionWindowOutranked({
+const SIZE_REASONS: Record<string, string> = { "TOO BIG": "Too big.", "TOO SMALL": "Too small." };
+
+/**
+ * The reason for a skip. A tier skip that the general call does not share was
+ * made by the size limit alone, and the general sentence can praise the surf.
+ */
+function skipReason(report: SurfCallResult): string | null {
+  const tier = displayedTier(report);
+  return tier && tier.verdict !== report.verdict ? SIZE_REASONS[tier.trail] ?? null : report.whySentence;
+}
+
+/**
+ * The pair a surface may print for this call. None for a skip, for a call that
+ * rates below the hour in progress, and for a current-hour call to which the
+ * server gives no end.
+ */
+export function selectNamedWindow({
   report,
+  context,
   presentReport,
 }: {
   report: SurfCallResult | null;
+  context: ForecastRecommendationContext | null;
   presentReport: SurfCallResult | null;
-}): boolean {
-  return Boolean(report && presentReport) && isWindowOutranked(labelOf(report!), labelOf(presentReport!));
+}): { start: string | null; end: string | null } | null {
+  if (!report || displayedVerdict(report) === "NO" || context?.currentConditionsEndStatus === "unknown") return null;
+  if (presentReport && isWindowOutranked(labelOf(report), labelOf(presentReport))) return null;
+  return selectPublicDecisionWindow(context, report);
 }
 
 export interface TodayCall {
   /** The big rating: the hour in progress, or the window's own when that hour is not known. */
   label: ScoreLabel;
+  /** The score behind `label`. */
+  score: number | null;
   line: TodayWindowLine | null;
   reason: string | null;
 }
@@ -66,8 +87,12 @@ export function resolveTodayCall({
 }): TodayCall {
   const tier = displayedTier(report);
   const hasWindow = Boolean(tier ? tier.bestWindowStart : report.bestWindowStart);
-  const window = hasWindow ? selectPublicDecisionWindow(context, report) : null;
   const present = isTomorrow ? null : presentReport;
+  const isUnbounded = context?.currentConditionsEndStatus === "unknown";
+  const window = hasWindow && !isUnbounded ? selectPublicDecisionWindow(context, report) : null;
+  // The rating on screen: every fact beside it comes from the same call.
+  const shown = present ?? report;
+  const isSkip = displayedVerdict(shown) === "NO";
   const windowLabel = labelOf(report);
   const presentLabel = present ? labelOf(present) : null;
   const line = buildTodayWindowLine({
@@ -75,7 +100,8 @@ export function resolveTodayCall({
     windowEnd: window?.end,
     windowLabel,
     presentLabel,
-    isSkip: displayedVerdict(present ?? report) === "NO",
+    isSkip,
+    isWindowSkip: displayedVerdict(report) === "NO",
     isTomorrow,
     timezone,
     nowMs,
@@ -83,7 +109,8 @@ export function resolveTodayCall({
 
   return {
     label: presentLabel ?? windowLabel,
+    score: shown.score,
     line,
-    reason: reasonForLine(line, report.whySentence, displayedVerdict(report) === "NO"),
+    reason: reasonForLine(line, line && line.phase !== "now" ? report.whySentence : skipReason(shown), isSkip),
   };
 }

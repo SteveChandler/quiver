@@ -21,6 +21,8 @@ export interface TodayWindowInput {
   presentLabel: ScoreLabel | null;
   /** The present call is a skip, so nothing counts down. */
   isSkip?: boolean;
+  /** The window's own call is a skip, so it is never named. */
+  isWindowSkip?: boolean;
   isTomorrow?: boolean;
   timezone: string | null | undefined;
   nowMs: number;
@@ -59,12 +61,13 @@ export function buildTodayWindowLine({
   windowLabel,
   presentLabel,
   isSkip = false,
+  isWindowSkip = false,
   isTomorrow = false,
   timezone,
   nowMs,
 }: TodayWindowInput): TodayWindowLine | null {
   const nothingNamed = isTomorrow ? null : NOW_LINE;
-  if (!windowStart || !windowEnd || !isBoundedWindow(windowStart, windowEnd)) return nothingNamed;
+  if (isWindowSkip || !windowStart || !windowEnd || !isBoundedWindow(windowStart, windowEnd)) return nothingNamed;
 
   const startMs = Date.parse(windowStart);
   const endMs = Date.parse(windowEnd);
@@ -109,6 +112,6 @@ export function reasonForLine(
   whySentence: string | null | undefined,
   isSkip: boolean,
 ): string | null {
-  if (isSkip) return whySentence?.trim() || null;
-  return line && line.phase !== "now" ? windowReason(whySentence) : null;
+  if (line && line.phase !== "now") return windowReason(whySentence);
+  return isSkip ? whySentence?.trim() || null : null;
 }

@@ -94,13 +94,25 @@ function latestDisplayEnd(
   return floorToMark(new Date(light.end.getTime() - 1));
 }
 
+/** The first mark in usable light, for a band start that the mark before it would put in the dark. */
+function firstLitStart(
+  bandStart: Date,
+  { peak, timezone, sunTimes }: Pick<DisplayWindowArgs, 'peak' | 'timezone' | 'sunTimes'>,
+): Date | null {
+  const light = usableLightIntervalForDate(getLocalDateString(peak, timezone), timezone, sunTimes);
+  if (!containsTime(light.start, light.end, peak) || bandStart < light.start) return null;
+  if (floorToMark(bandStart) >= light.start) return null;
+  return new Date(floorToMark(light.start).getTime() + DISPLAY_MARK_MS);
+}
+
 /**
  * The one band every surface prints: at most 150 minutes, on 15-minute marks,
  * and over before last light. It never runs on to where the rating changes.
  */
 export function deriveDisplayWindow(args: DisplayWindowArgs): { start: Date; end: Date } {
   const band = bandDisplayWindow(args);
-  const start = floorToMark(band.start);
+  const firstLight = firstLitStart(band.start, args);
+  const start = firstLight ?? floorToMark(band.start);
   const latest = latestDisplayEnd(band.end, args);
   // The band is at most 150 minutes, a whole number of marks, so flooring both ends keeps that cap.
   const end = new Date(Math.min(floorToMark(band.end).getTime(), latest?.getTime() ?? Infinity));
@@ -223,13 +235,29 @@ export function withImmediateDisplayWindow(
         displayWindowEnd: latest,
       }
       : null;
-    return { ...displayed, ...dusk, currentConditionsEndStatus: 'unknown' };
+    return keepOpenAt(now, { ...displayed, ...dusk, currentConditionsEndStatus: 'unknown' });
   }
   return {
     ...displayed,
     displayWindowStart: todayWindow.displayWindowStart,
     displayWindowEnd: todayWindow.displayWindowEnd,
     currentConditionsEnd: todayWindow.displayWindowEnd,
+  };
+}
+
+/**
+ * NOW never carries a pair that has closed: a client can drop it, and a hold
+ * would not cover the present. The pair then runs to the next mark, which can
+ * pass last light. It is not an end to print; the `unknown` status says so.
+ */
+function keepOpenAt(now: Date, window: AuthoritativeWindow): AuthoritativeWindow {
+  if (window.displayWindowEnd > now) return window;
+  const displayWindowEnd = new Date(floorToMark(now).getTime() + DISPLAY_MARK_MS);
+  const earliestStart = displayWindowEnd.getTime() - DISPLAY_WINDOW_MINUTES * 60 * 1000;
+  return {
+    ...window,
+    displayWindowStart: new Date(Math.max(window.displayWindowStart.getTime(), earliestStart)),
+    displayWindowEnd,
   };
 }
 

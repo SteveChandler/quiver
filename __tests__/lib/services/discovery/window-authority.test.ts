@@ -454,21 +454,34 @@ describe('withImmediateDisplayWindow', () => {
   });
 
   it.each([
-    ['before the band', '2026-09-30T19:14:00.000Z'],
-    ['at the band end', '2026-09-30T21:45:00.000Z'],
-    ['after the band', '2026-09-30T23:00:00.000Z'],
-  ])('claims no end %s', (_label, instant) => {
+    ['before the band', '2026-09-30T19:14:00.000Z', '2026-09-30T18:00:00.000Z', '2026-09-30T20:30:00.000Z'],
+    // The row's own band has closed by then, so the pair moves on to cover the present.
+    ['at the band end', '2026-09-30T21:45:00.000Z', '2026-09-30T19:30:00.000Z', '2026-09-30T22:00:00.000Z'],
+    ['after the band', '2026-09-30T23:00:00.000Z', '2026-09-30T20:45:00.000Z', '2026-09-30T23:15:00.000Z'],
+  ])('claims no end %s', (_label, instant, displayStart, displayEnd) => {
     const result = at(instant);
 
     expect(result.currentConditionsEndStatus).toBe('unknown');
     expect(result).not.toHaveProperty('currentConditionsEnd');
-    // The display stays on the row's own band, never on the end of the run.
-    expect(result.displayWindowStart.toISOString()).toBe('2026-09-30T18:00:00.000Z');
-    expect(result.displayWindowEnd.toISOString()).toBe('2026-09-30T20:30:00.000Z');
+    // The display stays on the row's own band while that is open, never on the end of the run.
+    expect(result.displayWindowStart.toISOString()).toBe(displayStart);
+    expect(result.displayWindowEnd.toISOString()).toBe(displayEnd);
   });
 
   it('claims no end when today has no best window', () => {
     expect(at('2026-09-30T20:30:00.000Z', null)).toMatchObject({ currentConditionsEndStatus: 'unknown' });
+  });
+
+  it('is still open in the last minutes of light, and claims no end there', () => {
+    // 18:50 PDT: last light is 18:58, and the last mark before it, 18:45, has passed.
+    const now = new Date('2026-10-01T01:50:00.000Z');
+    const row = window('2026-10-01T00:00:00.000Z', '2026-10-01T03:00:00.000Z', '2026-10-01T00:00:00.000Z');
+    const result = withImmediateDisplayWindow(row, sunTimes, row, { now, todayWindow: null });
+
+    expect(result.displayWindowStart <= now).toBe(true);
+    expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T02:00:00.000Z');
+    expect(result.currentConditionsEndStatus).toBe('unknown');
+    expect(result).not.toHaveProperty('currentConditionsEnd');
   });
 
   it('covers the light that is left at dusk when the nearest row starts in the dark', () => {
@@ -480,6 +493,14 @@ describe('withImmediateDisplayWindow', () => {
     expect(result.displayWindowEnd.toISOString()).toBe('2026-10-01T01:45:00.000Z');
     expect(result.currentConditionsEndStatus).toBe('unknown');
   });
+});
+
+it('starts a band clamped to first light on the mark after it, not in the dark before it', () => {
+  // Sunrise 06:36 PDT, so first light is 06:06.
+  const sunTimes = { sunrises: [new Date('2026-09-30T13:36:00.000Z')], sunsets: [new Date('2026-10-01T01:38:00.000Z')] };
+  const early = window('2026-09-30T13:06:00.000Z', '2026-09-30T19:00:00.000Z', '2026-09-30T13:30:00.000Z');
+
+  expect(withDisplayWindow(early, sunTimes).displayWindowStart.toISOString()).toBe('2026-09-30T13:15:00.000Z');
 });
 
 describe('createRankedWindowDisplay', () => {
@@ -568,8 +589,13 @@ describe('bands over realistic days', () => {
       expect(ranked.filter((entry) => 'currentConditionsEnd' in entry)).toEqual([]);
       expect(immediate.currentConditionsEnd).toEqual(inside ? best.displayWindowEnd : undefined);
       expect(immediate.currentConditionsEndStatus).toBe(inside ? undefined : 'unknown');
+      const firstLight = sunTimes.sunrises[0].getTime() - 30 * 60_000;
+      expect(ranked.filter((entry) => entry.displayWindowStart.getTime() < firstLight)).toEqual([]);
       bands.push(...ranked.map((entry) => ({ start: entry.displayWindowStart, end: entry.displayWindowEnd })));
-      if (now.getTime() < lastLight && now >= new Date(sunTimes.sunrises[0].getTime() - 30 * 60_000)) {
+      expect(immediate.displayWindowEnd > now).toBe(true);
+      // Past the last mark the open pair can pass last light; the unknown status keeps it off the screen.
+      const lastMark = Math.floor((lastLight - 1) / 900_000) * 900_000;
+      if (now.getTime() < lastMark && now >= new Date(sunTimes.sunrises[0].getTime() - 30 * 60_000)) {
         bands.push({ start: immediate.displayWindowStart, end: immediate.displayWindowEnd });
       }
     }

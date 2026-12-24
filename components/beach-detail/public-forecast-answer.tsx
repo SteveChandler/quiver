@@ -251,15 +251,16 @@ export function PublicForecastAnswer({
   const presentLabel = present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
   const generalLabel = presentLabel ?? windowLabel;
   // The surf call card prints the personal call's window, so the deck prints
-  // one only where no card does: until a personal call resolves.
-  const publicLine = hasResolvedAuthenticatedDecision
+  // one only with the general call: never under a selected day or window.
+  const publicLine = !generalDecisionCall
     ? null
     : buildTodayWindowLine({
         windowStart,
         windowEnd,
         windowLabel,
         presentLabel,
-        isSkip: (present ?? generalDecisionCall)?.verdict === "NO",
+        isSkip: (present ?? generalDecisionCall).verdict === "NO",
+        isWindowSkip: generalDecisionCall.verdict === "NO",
         isTomorrow,
         timezone,
         nowMs,
@@ -267,7 +268,8 @@ export function PublicForecastAnswer({
   const reason = hasResolvedAuthenticatedDecision
     ? decisionCall?.reason ?? null
     : generalDecisionCall
-      ? reasonForLine(publicLine, generalDecisionCall.whySentence, generalDecisionCall.verdict === "NO")
+      ? reasonForLine(publicLine, generalDecisionCall.whySentence,
+          generalDecisionCall.verdict === "NO" && (present ?? generalDecisionCall).verdict === "NO")
       : null;
   const showsRevealLink = !authenticatedDecision.isAuthenticated && !hasDisplayedWindow;
   const primarySwell = buildSwell(
@@ -367,7 +369,7 @@ export function PublicForecastAnswer({
         <p className="mt-3 text-base font-semibold" role="status">
           {statusStart ? <>Selected comparison window: {formatBeachDateTime(statusStart, timezone, "EEE, MMM d")}{" · "}
             {/* A link can carry raw bounds that run to last light; then only the start is a fact. */}
-            {isBoundedWindow(statusStart, statusEnd)
+            {isBoundedWindow(statusStart, statusEnd) && decisionContext?.currentConditionsEndStatus !== "unknown"
               ? formatTimeRangeInTimezone(statusStart, statusEnd, timezone)
               : formatBeachDateTime(statusStart, timezone, "h:mm a")}</> : <>Selected day: {selectedDate}</>}
           {" · "}{timezone}
@@ -430,15 +432,12 @@ export function PublicForecastAnswer({
                 )}
               </div>
             )}
-            {!decisionCall && !generalDecisionCall && (publicLine || showsRevealLink) && (
+            {!decisionCall && !generalDecisionCall && showsRevealLink && (
               <div>
                 <dt className={DECK_LABEL}>Call</dt>
-                {publicLine && <dd className={DECK_LINE}>{publicLine.text}</dd>}
-                {showsRevealLink && (
-                  <dd className="mt-1.5">
-                    <ForecastDecisionLoginLink returnTo={returnTo} />
-                  </dd>
-                )}
+                <dd className="mt-1.5">
+                  <ForecastDecisionLoginLink returnTo={returnTo} />
+                </dd>
               </div>
             )}
           </dl>
@@ -467,7 +466,7 @@ export function PublicForecastAnswer({
 
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer font-bold focus-visible:outline focus-visible:outline-2">Sources &amp; forecast details</summary>
-          {(secondarySwell || decisionReport?.score != null) && (
+          {(secondarySwell || decisionCall?.score != null) && (
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 font-mono text-xs text-[#11100D]/75">
               {secondarySwell && (
                 <div className="flex gap-1.5">
@@ -475,10 +474,10 @@ export function PublicForecastAnswer({
                   <dd>{secondarySwell}</dd>
                 </div>
               )}
-              {decisionReport?.bestWindowStart && decisionReport.bestWindowEnd && decisionReport.score != null && (
+              {decisionReport?.bestWindowStart && decisionReport.bestWindowEnd && decisionCall?.score != null && (
                 <div className="flex gap-1.5">
                   <dt className="font-bold uppercase tracking-[0.14em]">Score</dt>
-                  <dd>{decisionReport.score}/100</dd>
+                  <dd>{decisionCall.score}/100</dd>
                 </div>
               )}
             </dl>

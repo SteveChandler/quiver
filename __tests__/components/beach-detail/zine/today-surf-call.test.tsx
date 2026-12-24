@@ -298,6 +298,42 @@ describe("TodaySurfCall window line", () => {
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["TOO BIG", "beginner", "Too big."],
+    ["TOO SMALL", "advanced", "Too small."],
+  ])("gives the size reason for a %s skip that the general call does not share", (trail, userTier, reason) => {
+    const skip = { verdict: "NO", bestWindowStart: null, trail };
+    const report = call("YES", 78, {
+      userTier: userTier as SurfCallResult["userTier"],
+      whySentence: "Clean and playful.",
+      tiers: { beginner: tier("YES"), intermediate: tier("YES"), advanced: tier("YES"), [userTier]: skip } as PartialSurfCall["tiers"],
+    });
+    renderCall(report);
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText("Clean and playful.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/BEST/)).not.toBeInTheDocument();
+  });
+
+  it("takes a skip reason from the call on screen, not from the other one", () => {
+    const skip = call("NO", 30, { whySentence: "Above the limit." });
+    const { unmount } = renderCall(skip, { presentReport: GOOD });
+    expect(screen.getByText("GOOD")).toBeInTheDocument();
+    expect(screen.queryByText("Above the limit.")).not.toBeInTheDocument();
+    unmount();
+
+    renderCall(FAIR, { presentReport: skip, context: null });
+    expect(screen.getByText("Above the limit.")).toBeInTheDocument();
+  });
+
+  it("claims no end when the server says that the end is unknown", () => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(FAIR, { context: { ...displayContext, currentConditionsEndStatus: "unknown" } });
+
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText(/until|left/)).not.toBeInTheDocument();
+  });
+
   it("does not borrow the present rating of another call", () => {
     renderCall(FAIR, { report: { ...FAIR }, presentReport: GOOD });
 

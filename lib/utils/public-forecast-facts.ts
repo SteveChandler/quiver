@@ -120,8 +120,9 @@ export function selectPublicDecisionWindow(
     : { start: null, end: null };
 }
 
-/** True when the general call's window rates below the hour in progress, so no surface names it. */
-export function isPublicWindowOutranked(call: PublicGeneralCall | null): boolean {
+/** True when the general call's window is a skip or rates below the hour in progress, so no surface names it. */
+export function isPublicWindowUnnamed(call: PublicGeneralCall | null): boolean {
+  if (call?.verdict === "NO") return true;
   if (!call?.present) return false;
   return isWindowOutranked(
     getSurfCallVerdictCall(call.verdict, call.score).label,

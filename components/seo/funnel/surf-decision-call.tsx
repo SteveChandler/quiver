@@ -32,13 +32,11 @@ export function SurfDecisionCallStamp({ label, facts }: { label: ScoreLabel; fac
 export function SurfDecisionReason({
   facts,
   whySentence,
-  windowIsSkip,
 }: {
   facts: SurfDecisionCallFacts;
   whySentence: string | null;
-  windowIsSkip: boolean;
 }): ReactElement | null {
   const line = buildTodayWindowLine({ ...facts, nowMs: useMinuteClock(facts.updatedAt) });
-  const reason = reasonForLine(line, whySentence, windowIsSkip);
+  const reason = reasonForLine(line, whySentence, Boolean(facts.isSkip && facts.isWindowSkip));
   return reason ? <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-700">{reason}</p> : null;
 }

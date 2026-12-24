@@ -639,6 +639,20 @@ describe('findMagicHour with a usable-light rule', () => {
     expect(result.windowEndAt?.toISOString()).toBe('2026-12-01T00:45:00.000Z');
   });
 
+  it('does not peak on a slot after the last mark, where the window would already be over', () => {
+    const result = findMagicHour(
+      [
+        row('2026-11-30T22:00:00Z', '1.5'), // 2 PM PST, weak tide
+        row('2026-12-01T00:47:00Z', '3.0'), // 4:47 PM PST, best; last light 4:50, last mark 4:45
+      ],
+      beach,
+      { targetDate: new Date('2026-11-30T16:00:00Z'), searchEnd, usableLight: { timezone: PT, sunTimes } },
+    );
+
+    expect(result.peakTime?.toISOString()).toBe('2026-11-30T22:00:00.000Z');
+    expect(result.windowEndAt!.getTime()).toBeGreaterThanOrEqual(result.peakTime!.getTime());
+  });
+
   it('keeps a stronger slot on the next local day out of today', () => {
     const result = findMagicHour(
       [

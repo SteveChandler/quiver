@@ -110,6 +110,17 @@ afterEach(() => {
   mockGetPublicReport.mockReset();
 });
 
+it("uses the rating of the hour in progress, as the public page does", async () => {
+  const d = deps({
+    hasAppDevice: jest.fn(async () => false),
+    readPublicReport: jest.fn(async () => ({
+      report: { verdict: "YES", score: 78 }, isTomorrow: false, presentCall: { verdict: "MAYBE", score: 58 },
+    }) as SpotSurfReportResult),
+  });
+
+  expect(await loadActivationCall({ userId: USER, homeBeachId: HOME, now: NOW, deps: d })).toMatchObject({ kind: "public_call", label: "FAIR" });
+});
+
 it("uses the public page label for a web reader, with the page's full beach row", async () => {
   mockActivationDb({ hasDevice: false });
   const linkedBeach = { ...beachRow(VIEWED, "Capitola"), lat: 36.97, lon: -121.95, city: "Capitola", state: "CA", country: "USA" };

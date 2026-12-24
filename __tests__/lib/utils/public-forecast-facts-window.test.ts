@@ -1,4 +1,4 @@
-import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
+import { isPublicWindowUnnamed, selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 
 const report = { bestWindowStart: "2026-12-01T16:00:00Z", bestWindowEnd: "2026-12-01T19:00:00Z" };
 
@@ -25,4 +25,15 @@ describe("selectPublicDecisionWindow", () => {
   it("returns an empty pair with no context and no report", () => {
     expect(selectPublicDecisionWindow(null, null)).toEqual({ start: null, end: null });
   });
+});
+
+it("leaves a skip window, and one below the present hour, unnamed", () => {
+  const good = { verdict: "YES", score: 78 } as const;
+  const fair = { verdict: "MAYBE", score: 58 } as const;
+  const skip = { verdict: "NO", score: 30 } as const;
+  expect(isPublicWindowUnnamed(skip)).toBe(true);
+  expect(isPublicWindowUnnamed({ ...skip, present: skip })).toBe(true);
+  expect(isPublicWindowUnnamed({ ...fair, present: good })).toBe(true);
+  expect(isPublicWindowUnnamed({ ...good, present: fair })).toBe(false);
+  expect(isPublicWindowUnnamed(good)).toBe(false);
 });

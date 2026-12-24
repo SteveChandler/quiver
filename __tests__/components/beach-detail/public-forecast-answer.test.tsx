@@ -428,7 +428,7 @@ describe("PublicForecastAnswer", () => {
   });
 
   it("renders every live decision field and three buildBeachUrl backup links for guests", () => {
-    renderAnswer();
+    renderAnswer({ general: { verdict: "YES", score: 78 } });
 
     expect(screen.getByTestId("public-forecast-answer")).toBeInTheDocument();
     expect(screen.getByText("Tomorrow")).toBeInTheDocument();
@@ -623,6 +623,7 @@ describe("PublicForecastAnswer", () => {
       answerContext: { ...context, timezone: "America/New_York" },
       tomorrow: false,
       backups: [],
+      general: { verdict: "YES", score: 78 },
     });
 
     expect(screen.getByText("BEST 8:00 AM–10:00 AM")).toBeInTheDocument();
@@ -826,7 +827,7 @@ describe("public forecast context consistency", () => {
   afterEach(() => jest.useRealTimers());
 
   it("shows the canonical public display range without exposing a guest score", () => {
-    renderAnswer({ publicWindow: { start: "2026-09-07T15:00:00Z", end: "2026-09-07T17:30:00Z" } });
+    renderAnswer({ general: { verdict: "YES", score: 78 }, publicWindow: { start: "2026-09-07T15:00:00Z", end: "2026-09-07T17:30:00Z" } });
     expect(screen.getByText("BEST 8:00 AM–10:30 AM")).toBeInTheDocument();
     expect(screen.queryByText("Score")).not.toBeInTheDocument();
   });
@@ -877,6 +878,28 @@ describe("guest window line", () => {
     expect(call).toHaveTextContent(/General forecastGOODNow/);
     expect(call).not.toHaveTextContent(/9:00|11:00|FAIR/);
     expect(screen.queryByText("Why:")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["today", { ...fair, verdict: "NO", score: 30 }, false, /RIDEABLENow|MEHNow/],
+    ["today, beside a better present hour", { ...fair, verdict: "NO", score: 30, present: good }, false, /GOODNow/],
+    ["tomorrow", { ...fair, verdict: "NO", score: 30 }, true, /RIDEABLESame|MEHSame/],
+  ] as const)("never calls a skip window best: %s", (_case, general, tomorrow, expected) => {
+    jest.useFakeTimers().setSystemTime(now);
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({ general, publicWindow: window, tomorrow });
+    expect(screen.getByTestId("public-general-call")).toHaveTextContent(expected);
+    expect(screen.queryByText(/BEST|9:00 AM/)).not.toBeInTheDocument();
+    // The skip's reason stays with a skip label only.
+    expect(screen.queryAllByText("Why:")).toHaveLength("present" in general ? 0 : 1);
+  });
+
+  it.each(["date=2026-09-09", "window=2026-09-09T15:00:00Z"])("names nothing of today under a selection (%s)", (query) => {
+    mockSearch = new URLSearchParams(query);
+    jest.useFakeTimers().setSystemTime(now);
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({ general: good, publicWindow: window, tomorrow: false });
+    expect(screen.queryByText(/^(BEST|Now)/)).not.toBeInTheDocument();
   });
 
   it("counts down inside the window and moves with the clock", () => {
@@ -1099,6 +1122,19 @@ describe("the read of the hour in progress", () => {
     ["a dark or held hour has no score", body({ report: { ...good, verdict: "NO", score: null } })],
   ])("gives no present rating when %s, and keeps the day's call", async (_case, present) => {
     expect(await presentScore(present)).toBe("none");
+  });
+
+  it("prints the score of the rating on screen, not the later window's", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-07T15:45:00Z"));
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn(async (url: string) => new Response(JSON.stringify({
+      data: { report: url.includes("forecastAt") ? good : fair, forecastContext: context, isTomorrow: false },
+    }))) as unknown as typeof fetch;
+    renderAnswer();
+    await waitFor(() => expect(screen.getByText("GOOD")).toBeInTheDocument());
+    jest.useRealTimers();
+    expect(screen.getByText("78/100")).toBeInTheDocument();
+    expect(screen.queryByText("58/100")).not.toBeInTheDocument();
   });
 
   it("reads an hour under the score floor as a known skip", async () => {
