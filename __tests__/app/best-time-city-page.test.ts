@@ -101,6 +101,29 @@ describe("best-time city SEO page", () => {
     expect(copy.h1).toBe(defaults.h1);
   });
 
+  it("uses Bolinas's report title and keeps its description and H1", async () => {
+    const cityName = "Bolinas";
+    const citySlug = "bolinas";
+    const state = "CA";
+    (findCityBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { cityName, state, stateName: "California" },
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ city: citySlug }),
+    });
+    const copy = buildBestTimeMetadataCopy(cityName, citySlug, state);
+    const defaults = buildBestTimeMetadataCopy(cityName, undefined, state);
+
+    expect(metadata.title).toBe(
+      "Bolinas Surf Report Today: Best Window & Tide",
+    );
+    expect(`${metadata.title} | Quiver`.length).toBeLessThanOrEqual(60);
+    expect(metadata.description).toBe(defaults.description);
+    expect(copy.h1).toBe(defaults.h1);
+  });
+
   it("keeps the default body copy and handoff for Pismo Beach", () => {
     const cityName = "Pismo Beach";
     const citySlug = "pismo-beach";
