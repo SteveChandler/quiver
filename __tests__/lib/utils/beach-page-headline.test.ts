@@ -142,6 +142,15 @@ describe("selectBeachPageHeadline best window", () => {
     expect(tomorrow.timeLabel).not.toMatch(/Now/);
   });
 
+  it("names no open window while the hour in progress is a skip, as the page reads Now", () => {
+    const skipNow = { verdict: "NO" as const, score: 30 };
+    const open = headlineFor(makeReport({ score: 75 }), makeContext(window), false, skipNow, new Date("2026-12-08T17:00:00Z"));
+    const ahead = headlineFor(makeReport({ score: 75 }), makeContext(window), false, skipNow);
+
+    expect(open).toMatchObject({ bestWindowLabel: null, timeLabel: "Now" });
+    expect(ahead.bestWindowLabel).toMatch(/^8:00 AM–10:30 AM/);
+  });
+
   it("names no window that has ended", () => {
     const headline = headlineFor(makeReport({}), makeContext(window), false, null, new Date("2026-12-08T18:30:00Z"));
 

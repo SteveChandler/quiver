@@ -72,12 +72,14 @@ export function selectBeachPageHeadline(
   const windowLabel = generalCall ? getSurfCallVerdictCall(generalCall.verdict, generalCall.score).label : null;
   const present = result.isTomorrow ? null : generalCall?.present ?? null;
   const presentLabel = present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
-  // The page drops a skip, an ended window, and one that rates below the hour in progress.
+  // The page drops a skip, an ended window, one that rates below the hour in progress,
+  // and an open window while that hour is a skip.
   // The list can be some minutes old, so it prints the range, never minutes left.
+  const isSkippedNow = present?.verdict === "NO" && now.getTime() >= Date.parse(window.start ?? "");
   const isNamed =
     generalCall?.verdict !== "NO" &&
     (result.isTomorrow ||
-      (now.getTime() < Date.parse(window.end ?? "") && !isWindowOutranked(windowLabel, presentLabel)));
+      (now.getTime() < Date.parse(window.end ?? "") && !isSkippedNow && !isWindowOutranked(windowLabel, presentLabel)));
   const ownLabel = presentLabel && windowLabel !== presentLabel ? ` · ${windowLabel}` : "";
   const bestWindowLabel = windowRange && isNamed ? `${windowRange}${ownLabel}` : null;
   const time =
