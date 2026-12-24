@@ -25,6 +25,11 @@ import { resolveBeachTimezone } from "@/lib/utils/timezone-utils";
 import { getWaterTempComparisonDisplay } from "@/lib/utils/water-temp-source";
 import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 
+/** Cities whose water-temp page links to its own surf cam page. San Diego is the first test. */
+const CITY_SURF_CAM_PAGES: ReadonlyMap<string, string> = new Map([
+  ["ca/san-diego", "/surf-cams/san-diego"],
+]);
+
 interface WaterTempPageContentProps {
   cityName: string;
   citySlug: string;
@@ -64,6 +69,7 @@ export function WaterTempPageContent({
     stateSlug,
     waterTempData.currentTemp
   );
+  const surfCamsHref = CITY_SURF_CAM_PAGES.get(`${stateSlug}/${citySlug}`);
   const roundedCurrentTemp = Math.round(waterTempData.currentTemp);
   const comparison = getWaterTempComparisonDisplay(
     waterTempData.beachTemps, now, resolveBeachTimezone(waterTempData.timeZone),
@@ -115,6 +121,17 @@ export function WaterTempPageContent({
               {formatWetsuitPhrase(waterTempData.wetsuitRecommendation)}.
             </p>
             <p className="text-base text-gray-700">{pageContent.intro}</p>
+            {surfCamsHref && (
+              <p className="text-base text-gray-700">
+                Want to see the waves too?{" "}
+                <Link
+                  href={surfCamsHref}
+                  className="inline-flex min-h-11 items-center font-semibold text-ocean-blue underline"
+                >
+                  Watch {cityName} surf cams
+                </Link>
+              </p>
+            )}
           </div>
         </header>
 

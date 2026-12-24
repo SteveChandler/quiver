@@ -178,6 +178,34 @@ function fitCollidingBeachTitle(serpName: string, heightText: string): string {
     : `${serpName}${heightText} Surf Report`;
 }
 
+/**
+ * First batch of the surf cam title test (started 2026-12-24, see
+ * docs/seo/CTR_HISTORY.md). Keyed by path because "ocean-beach" is not a
+ * unique slug. Do not add pages before the first 28-day read.
+ */
+const SURF_CAM_TITLE_TEST_PATHS: ReadonlySet<string> = new Set([
+  "/ca/san-diego/blacks",
+  "/ca/san-diego/ocean-beach",
+  "/ca/san-diego/sunset-cliffs-garbage-san-diego-ca",
+  "/ca/san-diego/tourmaline",
+  "/or/pacific-city/pacific-city-cape-kiwanda",
+]);
+
+export function isSurfCamTitleTestPath(path: string): boolean {
+  return SURF_CAM_TITLE_TEST_PATHS.has(path);
+}
+
+/** Leads with the cam, and keeps "& Forecast" when the title still fits. */
+function fitSurfCamBeachTitle(beachName: string, heightText: string): string {
+  const withForecast = `${beachName} Surf Cam, Report & Forecast${heightText}`;
+  return withForecast.length <= MAX_DYNAMIC_BEACH_TITLE_LENGTH
+    ? withForecast
+    : truncateTitleForSEO(
+        `${beachName} Surf Cam & Report${heightText}`,
+        MAX_DYNAMIC_BEACH_TITLE_LENGTH,
+      );
+}
+
 function fitDynamicBeachTitle(
   beachName: string,
   reportSuffix: string,
@@ -240,6 +268,7 @@ function pickMetaDescription(candidates: string[]): string {
 export function buildDynamicBeachMetadata({
   beach,
   forecast,
+  surfCamTitle = false,
 }: {
   beach: {
     name: string;
@@ -258,6 +287,8 @@ export function buildDynamicBeachMetadata({
     wave_height?: string | null;
     dayLabel?: "today" | "tomorrow" | null;
   } | null;
+  /** Only for a page in the surf cam title test that has a working cam. */
+  surfCamTitle?: boolean;
 }): { title: string; description: string } {
   const expandedState = beach.state ? expandStateForMeta(beach.state) : "";
   const locationText =
@@ -270,7 +301,9 @@ export function buildDynamicBeachMetadata({
 
   if (forecast?.wave_height) {
     const dayLabel = forecast.dayLabel;
-    const title = collidingName
+    const title = surfCamTitle
+      ? fitSurfCamBeachTitle(shortBeachName, `: ${forecast.wave_height}`)
+      : collidingName
       ? fitCollidingBeachTitle(collidingName, `: ${forecast.wave_height}`)
       : fitDynamicBeachTitle(
           shortBeachName,
@@ -293,7 +326,9 @@ export function buildDynamicBeachMetadata({
     return { title, description };
   }
 
-  const title = collidingName
+  const title = surfCamTitle
+    ? fitSurfCamBeachTitle(shortBeachName, "")
+    : collidingName
     ? fitCollidingBeachTitle(collidingName, "")
     : fitDynamicBeachTitle(
         shortBeachName,
