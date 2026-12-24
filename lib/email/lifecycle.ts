@@ -2,9 +2,11 @@ import { z } from "zod";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 // v4 builds on v3 (trial feedback on), so it needs both flags; LIFECYCLE_V4_ENABLED alone changes nothing.
-export const LIFECYCLE_V4_ENABLED = process.env.LIFECYCLE_V4_ENABLED === "true" && process.env.TRIAL_FEEDBACK_ENABLED === "true";
-export const LIFECYCLE_CAMPAIGN = LIFECYCLE_V4_ENABLED ? "startup-lifecycle-v4" : process.env.TRIAL_FEEDBACK_ENABLED === "true" ? "startup-lifecycle-v3" : "startup-lifecycle-v1";
-export const LIFECYCLE_VERSION = LIFECYCLE_V4_ENABLED ? 4 : process.env.TRIAL_FEEDBACK_ENABLED === "true" ? 3 : 1;
+// v5 is v3 with the "Good for who?" welcome. It leaves the v4 activation email out, so it wins when both flags are on.
+export const LIFECYCLE_V5_ENABLED = process.env.LIFECYCLE_V5_ENABLED === "true" && process.env.TRIAL_FEEDBACK_ENABLED === "true";
+export const LIFECYCLE_V4_ENABLED = !LIFECYCLE_V5_ENABLED && process.env.LIFECYCLE_V4_ENABLED === "true" && process.env.TRIAL_FEEDBACK_ENABLED === "true";
+export const LIFECYCLE_CAMPAIGN = LIFECYCLE_V5_ENABLED ? "startup-lifecycle-v5" : LIFECYCLE_V4_ENABLED ? "startup-lifecycle-v4" : process.env.TRIAL_FEEDBACK_ENABLED === "true" ? "startup-lifecycle-v3" : "startup-lifecycle-v1";
+export const LIFECYCLE_VERSION = LIFECYCLE_V5_ENABLED ? 5 : LIFECYCLE_V4_ENABLED ? 4 : process.env.TRIAL_FEEDBACK_ENABLED === "true" ? 3 : 1;
 export const lifecycleJobSchema = z.enum(["welcome", "activation", "progress", "friction", "trial_support", "routine", "offer_ready", "trial_feedback"]);
 export type LifecycleJob = z.infer<typeof lifecycleJobSchema>;
 export const lifecycleDecisionSchema = z.object({
