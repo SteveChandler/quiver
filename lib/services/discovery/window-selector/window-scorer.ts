@@ -22,6 +22,7 @@ import {
   type NativeConditionScoreBreakdown,
 } from "@/lib/scoring/native-condition-score";
 import { getRideabilityBand } from "@/lib/domains/rideability";
+import { savedBoardFit } from "@/lib/scoring/conditions-board-fit";
 import { getDirectionDegrees } from "./direction-utils";
 import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
 import { getDiscoveryScoringEngine } from "@/lib/domains/scoring";
@@ -36,6 +37,7 @@ const SELECTOR_ACCEPTABLE_RIDEABILITY_BONUS = 1;
 const SELECTOR_OUT_OF_BAND_PENALTY_PER_FOOT = 5;
 const SELECTOR_OUT_OF_BAND_PENALTY_CAP = 12;
 const COMPOSITE_SKIP_CEILING = 39; // top of MEH
+const OVERPOWERED_BOARD_CEILING = 69; // top of FAIR
 
 /**
  * Score a forecast window using the native-compatible condition score.
@@ -49,6 +51,7 @@ const COMPOSITE_SKIP_CEILING = 39; // top of MEH
  */
 export interface WindowConditionScoreDetails {
   score: number;
+  /** The board the score is for; null when the no-board baseline set it. */
   boardClass: BoardClass | null;
   rideabilityBand: RideabilityBand | null;
   decisionCeiling: number;
@@ -139,8 +142,10 @@ function partialBeachEffectDetails(
 }
 
 /**
- * Scores the best saved board, but never below the no-board baseline. A null
- * boardClass means no saved board improved the displayed score.
+ * Scores the best saved board. While any saved board suits the waves the score never
+ * falls below the no-board baseline, and a null boardClass means no board improved it.
+ * When none suits them, the best board's own score stands instead and boardClass names that
+ * board; waves far too big for every board are also held below GOOD (Steven, 2026-12-23).
  */
 export function scoreWindowConditionDetails(
   forecast: EnhancedForecastEntity,
@@ -187,7 +192,9 @@ export function scoreWindowConditionDetails(
     };
   }
 
-  let best: WindowConditionScoreDetails = {
+  const boardFit = savedBoardFit(forecast, beach, resolvedSkillLevel, uniqueBoardClasses);
+  const boardCeiling = boardFit === "overpowered" ? Math.min(ceiling, OVERPOWERED_BOARD_CEILING) : ceiling;
+  let best: WindowConditionScoreDetails | null = boardFit !== "fits" ? null : {
     score: applyCeiling(baselineScore),
     boardClass: null,
     rideabilityBand: null,
@@ -198,13 +205,13 @@ export function scoreWindowConditionDetails(
   for (const boardClass of uniqueBoardClasses) {
     const boardBand = getRideabilityBand(resolvedSkillLevel, boardClass);
     const rawScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, boardBand, direction);
-    const score = applyCeiling(rawScore);
-    if (score > best.score) {
+    const score = Math.min(rawScore, boardCeiling);
+    if (!best || score > best.score) {
       best = {
         score,
         boardClass,
         rideabilityBand: boardBand,
-        decisionCeiling: ceiling,
+        decisionCeiling: boardCeiling,
         components: scoreNativeConditionBreakdown(
           inputs,
           resolvedSkillLevel,
@@ -216,7 +223,7 @@ export function scoreWindowConditionDetails(
     }
   }
 
-  return best;
+  return best!;
 }
 
 export function scoreWindowConditionScore(

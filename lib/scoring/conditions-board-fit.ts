@@ -203,13 +203,50 @@ export function classFitScore(c: FitConditions, skill: SkillLevel, boardClass: B
   const f = fitFrame(c, skill);
   // A fish or twin longer than the class norm also holds bigger waves (a 6'4 twin pin fits up to about 4 ft).
   // Length adds range on the big side only: it must never score a board below the same board with no length.
-  const sizeUp = boardClass === 'fish' && lengthIn ? Math.max(1, Math.min(1.3, lengthIn / row.lengthIn)) ** 1.5 : 1;
+  const sizeUp = boardClass === 'fish' && lengthIn ? Math.max(1, Math.min(MAX_FISH_LENGTH_FACTOR, lengthIn / row.lengthIn)) ** 1.5 : 1;
   const nearestBestFt = Math.min(row.centerFt * sizeUp, Math.max(row.centerFt, f.effectiveFt));
   let z = Math.log(f.effectiveFt / nearestBestFt) / row.width;
   if ((row.openSide === 'small' && z < 0) || (row.openSide === 'big' && z > 0)) z = 0;
   const fit = 100 * Math.exp(-0.5 * z * z);
   const crossing = CLEAN_PREFERRING.has(boardClass) && c.interference !== null ? 0.1 * (100 - c.interference) : 0;
   return fit + row.cleanSwing * ((f.clean ?? 0.5) - 0.5) - crossing;
+}
+
+/** Below this the picker names no board, and the rating stops using the no-board score. */
+export const BOARD_FIT_FLOOR = 40;
+/**
+ * Below this, in waves too big for it, a board is plainly wrong: about 5 ft and up for an advanced
+ * longboarder. The gap to the floor keeps a clean 3-4 ft day GOOD for that surfer.
+ */
+const OVERPOWERED_FIT = 10;
+/** The most a fish's length can stretch its fit. */
+const MAX_FISH_LENGTH_FACTOR = 1.3;
+
+type SavedBoardFit = 'fits' | 'poor' | 'overpowered';
+
+/**
+ * How the best of these classes suits the row, on the picker's scale. Only classes are known here,
+ * so a fish gets its longest-length benefit and crossing swells are left out: when in doubt a board
+ * fits, as it does with no wave height or a class the table does not judge. Waves too small for the
+ * boards are never 'overpowered': their own size band already lowers those.
+ */
+export function savedBoardFit(
+  row: FitForecast,
+  beach: FitBeach,
+  skill: SkillLevel,
+  boardClasses: readonly BoardClass[],
+): SavedBoardFit {
+  const conditions = fitConditions(row, beach, null);
+  if (!conditions || conditions.heightFt <= 0) return 'fits';
+  const { effectiveFt } = fitFrame(conditions, skill);
+  let overpowered = true;
+  for (const boardClass of boardClasses) {
+    const table = CLASS_FIT_TABLE[boardClass];
+    const fit = classFitScore(conditions, skill, boardClass, (table?.lengthIn ?? 0) * MAX_FISH_LENGTH_FACTOR);
+    if (!table || fit === null || fit >= BOARD_FIT_FLOOR) return 'fits';
+    if (fit >= OVERPOWERED_FIT || effectiveFt <= table.centerFt) overpowered = false;
+  }
+  return overpowered ? 'overpowered' : 'poor';
 }
 
 const ARCHETYPES: Record<string, readonly BoardClass[]> = {
