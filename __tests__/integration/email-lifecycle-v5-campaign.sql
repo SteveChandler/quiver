@@ -5,7 +5,7 @@ CREATE TEMP TABLE v5_before AS SELECT automation_campaign FROM public.email_cont
 \ir ../../supabase/migrations/20261224140000_startup_lifecycle_v5_campaign.sql
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM public.email_campaigns WHERE id='startup-lifecycle-v5' AND version=5 AND status='approved'
-    AND content_hash='cf963589866f5c6cbdf296a324be4ff7e2dd34a5c5b3d2ba27b014a198c7ff72' AND expires_at>now())=1,'v5 row missing or not approved';
+    AND content_hash='111a04b80f174c2891e8a48d5724a2bf0cca89ed5929545c3cfc29de66c00f44' AND expires_at>now())=1,'v5 row missing or not approved';
   ASSERT (SELECT automation_campaign FROM public.email_contact_controls WHERE singleton) IS NOT DISTINCT FROM (SELECT automation_campaign FROM v5_before),
     'the v5 migration switched the live campaign by itself';
   ASSERT NOT EXISTS (SELECT 1 FROM public.email_contact_state WHERE approved_campaign='startup-lifecycle-v5'),'contacts moved without the switch';

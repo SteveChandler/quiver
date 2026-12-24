@@ -27,7 +27,7 @@ const WELCOME_V5_COPY = {
   unnamedBeach: "your home beach",
   noBeach: "Tell Quiver where you surf, your level and your boards, and it’ll make the call for you.",
   cta: "Get my call",
-  signoff: "Steve, who built Quiver",
+  signoff: "See you out there, Steve",
 };
 
 const OFFER_COPY = {

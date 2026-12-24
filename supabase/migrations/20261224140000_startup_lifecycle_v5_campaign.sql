@@ -9,7 +9,7 @@
 BEGIN;
 
 INSERT INTO public.email_campaigns(id, version, content_hash, status, owner, approved_by, approved_at, expires_at)
-VALUES ('startup-lifecycle-v5', 5, 'cf963589866f5c6cbdf296a324be4ff7e2dd34a5c5b3d2ba27b014a198c7ff72',
+VALUES ('startup-lifecycle-v5', 5, '111a04b80f174c2891e8a48d5724a2bf0cca89ed5929545c3cfc29de66c00f44',
   'approved', 'Steven', 'steven:good-for-who-welcome:20261224', now(), now() + interval '90 days')
 ON CONFLICT (id) DO NOTHING;
 

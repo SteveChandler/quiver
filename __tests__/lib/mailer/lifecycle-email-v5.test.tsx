@@ -4,7 +4,7 @@ import type { WelcomeContext } from '@/lib/email/welcome-context';
 jest.mock('@react-email/render', () => ({ render: async (element: unknown) => jest.requireActual('react-dom/server').renderToStaticMarkup(element) }));
 
 // Pinned in the startup-lifecycle-v5 migration. New copy needs a new approval and a new hash there.
-const V5_HASH = 'cf963589866f5c6cbdf296a324be4ff7e2dd34a5c5b3d2ba27b014a198c7ff72';
+const V5_HASH = '111a04b80f174c2891e8a48d5724a2bf0cca89ed5929545c3cfc29de66c00f44';
 const V3_HASH = 'c4420192008baef0a920860820092f5e13e00788833963112bc2634c929fbde2';
 const FLAGS = ['TRIAL_FEEDBACK_ENABLED', 'LIFECYCLE_V4_ENABLED', 'LIFECYCLE_V5_ENABLED'] as const;
 type Module = typeof import('@/lib/mailer/lifecycle-email') & typeof import('@/lib/email/lifecycle');
@@ -49,7 +49,7 @@ it('names the home beach and opens add-a-board for someone without one', async (
  for (const body of [email.text, email.html]) {
   expect(body).toContain('A great day for a shortboarder can be a miserable one on a longboard. Most forecasts give you both the same answer.');
   expect(body).toContain('Tell Quiver your level and your boards, and it’ll make the call on Doheny for you.');
-  expect(body).toContain('Steve, who built Quiver');
+  expect(body).toContain('See you out there, Steve');
   expect(body).not.toContain('Steve, Quiver');
  }
  expect(email.text).toContain('Get my call: https://example.com/app/spot/doheny-state-beach?returnIntent=board&utm_source=email&utm_medium=email&utm_campaign=startup-lifecycle-v5&email_type=welcome&message_instance_id=22222222-2222-4222-8222-222222222222');
