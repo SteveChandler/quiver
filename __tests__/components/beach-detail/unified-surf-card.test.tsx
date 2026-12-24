@@ -648,6 +648,27 @@ describe("UnifiedSurfCard", () => {
       expect(screen.queryByText(/Best at/i)).not.toBeInTheDocument();
     });
 
+    it("does not show 'Best at' when the window on screen is a band of 150 minutes", () => {
+      const surfCall = createMockSurfCall({
+        verdict: "YES",
+        bestWindowStart: "2026-02-10T21:00:00.000Z",
+        bestWindowEnd: "2026-02-11T01:00:00.000Z",
+        windowMinutes: 240,
+        peakTime: "2026-02-10T21:00:00.000Z",
+      });
+
+      render(
+        <UnifiedSurfCard
+          surfCall={surfCall}
+          beachName="Test Beach"
+          beachTimezone="America/Los_Angeles"
+          displayWindow={{ start: "2026-02-10T21:00:00.000Z", end: "2026-02-10T23:30:00.000Z" }}
+        />
+      );
+
+      expect(screen.queryByText(/Best at/i)).not.toBeInTheDocument();
+    });
+
     it("does not show 'Best at' when peakTime is null", () => {
       const { formatTimeCasual } = require("@/lib/utils/date-time");
       formatTimeCasual.mockReturnValue(null);
