@@ -1668,6 +1668,23 @@ describe("Sitemap Generation", () => {
       expect(beachRoute).not.toBeUndefined();
     });
 
+    it("lists the Spanish page only for a Mexico beach that has one", async () => {
+      (getBeaches as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [
+          { id: "beach-1", slug: "teresas", city: "Rosarito", state: "Baja California", country: "Mexico", ...reviewedBeach() },
+          { id: "beach-2", slug: "sayulita", city: "Sayulita", state: "Nayarit", country: "Mexico", ...reviewedBeach() },
+        ],
+      });
+
+      const urls = (await sitemap()).map((route) => route.url);
+
+      expect(urls.filter((url) => url.startsWith(`${baseUrl}/es/`))).toEqual([
+        `${baseUrl}/es/mexico`,
+        `${baseUrl}/es/mexico/nayarit/sayulita/sayulita`,
+      ]);
+    });
+
     it("should include tides/water-temp subpages for eligible Mexico beaches", async () => {
       (getBeaches as jest.Mock).mockResolvedValue({
         success: true,
