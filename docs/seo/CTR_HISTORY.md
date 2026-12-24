@@ -452,9 +452,21 @@ pages had 860 visits, 1 with a signup.
 
 **Measurement.**
 
-- Baseline: the last complete 28 days in GSC before the production release. It
-  is not recorded here because no GSC export was available when this was written.
-  Record it before reading the result.
+- Baseline from the Search Console page on 2026-12-24, web search, 28 days shown
+  as 2026-11-25 to 2026-12-22. If the release is later than 2026-12-31, take a
+  new one from the last complete 28 days before it.
+
+  | Page | Clicks | Impressions | CTR | Position |
+  | --- | ---: | ---: | ---: | ---: |
+  | `/ca/san-diego/blacks` | 4 | 363 | 1.1% | 11.0 |
+  | `/ca/san-diego/sunset-cliffs-garbage-san-diego-ca` | 3 | 457 | 0.7% | 11.2 |
+  | `/surf-cams/san-diego` (compare) | 387 | 5,665 | 6.8% | 7.7 |
+  | `/surf-cams/pacific-northwest` (compare) | 109 | 3,018 | 3.6% | 10.5 |
+
+  Search Console listed no row for the Ocean Beach, Tourmaline and Pacific City
+  pages in that window. Cam queries on the five pages: `blacks beach surf cam`
+  1 click, 3 impressions, position 34.7; `sunset cliffs surf cam` 0 clicks, 9
+  impressions, position 9.9.
 - Read clicks, CTR and position for `surf cam` and `surf report` / `surf
   forecast` queries separately. A cam gain with a report loss is a mixed result.
 - Check query ownership on `/surf-cams/san-diego` and
@@ -463,3 +475,34 @@ pages had 860 visits, 1 with a signup.
 - The 2026-08-05 La Jolla title change lost 61.5% CTR. Revert this batch if the
   first complete window shows a similar loss.
 - Do not add more beaches before that read.
+
+## 2026-12-24 Spanish Pages for Mexico (first batch)
+
+**Why.** Search Console, web search, 28 days shown as 2026-11-25 to 2026-12-22:
+Mexico pages had 32 clicks and 5,430 impressions from all countries. Searches made
+in Mexico that showed a Mexico page had 741 impressions and 0 clicks, position
+10.2. Spanish queries already reach the English pages, in small numbers: `olas
+punta cabra` 41 impressions, `olas punta cabras` 20, `oleaje puerto santo tomas`
+11, `pronóstico surf todos santos` 9, `oleaje el socorro` 8 at position 2.2. This
+is a test of demand, not proof of it. The mainland beaches went live on
+2026-12-22, so they have no search history yet.
+
+**What changed.**
+
+- `/es/mexico` and seven beach pages: San Miguel, Punta Cabras, El Socorro,
+  Cerritos, Sayulita, Zicatela and La Punta. The list is
+  `lib/seo/spanish-beach-pages.ts`.
+- Each page has its own Spanish copy and the live forecast in Spanish and metric
+  units. It is not a translation of every Mexico page: Google's spam policy names
+  automated translation done at scale to manipulate rankings.
+- English and Spanish versions point at each other with hreflang and a visible
+  link, and share one index gate. English titles are unchanged.
+- Beaches with no wind data say so. On 2026-12-24 that was Cerritos, Sayulita and
+  Zicatela for their best window; the other four had wind.
+
+**Measurement.**
+
+- Read `/es/` pages in GSC about 28 days after the production release, split by
+  country Mexico and by Spanish queries, and check the English pair for lost
+  clicks.
+- Add more beaches only if these earn impressions for Spanish queries.

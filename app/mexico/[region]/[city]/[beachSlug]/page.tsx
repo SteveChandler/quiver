@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
@@ -37,6 +38,11 @@ import {
 } from "@/lib/seo/forecast-indexability";
 import { getCachedForecastIndexabilitySnapshots } from "@/lib/seo/forecast-indexability-cache";
 import { sanitizeBeachEditorialContent } from "@/lib/seo/editorial-integrity";
+import {
+  getSpanishBeachPage,
+  spanishBeachPath,
+  withSpanishAlternates,
+} from "@/lib/seo/spanish-beach-pages";
 
 const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app";
@@ -214,6 +220,18 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
 
         {/* SSR sections below tabs for SEO crawlability */}
         <div className="container mx-auto px-4 pb-8 space-y-8">
+          {getSpanishBeachPage(beachPath) ? (
+            <p>
+              <Link
+                href={spanishBeachPath(beachPath)}
+                hrefLang="es"
+                lang="es-MX"
+                className="font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+              >
+                Ver este reporte en español
+              </Link>
+            </p>
+          ) : null}
           {/* Each card reads its linked page's report; stream it so a cold read never holds the page. */}
           <BeachStay22Link beach={beach} />
           <Suspense fallback={null}>
@@ -297,7 +315,10 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       forecastCoverageFor(snapshots, beach.id),
       canonicalPath === buildBeachUrl(beach) && !canonicalPath.startsWith("/beach/"),
     );
-    return applyIndexabilityToMetadata(metadata, decision);
+    return withSpanishAlternates(
+      applyIndexabilityToMetadata(metadata, decision),
+      canonicalPath,
+    );
   }
 
   const metadata = buildPageMetadata({

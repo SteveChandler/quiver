@@ -32,6 +32,11 @@ import {
 import { learnArticles } from "@/lib/data/learn-articles";
 import { getTideStationSitemapRoutes } from "@/lib/tide-stations/sitemap";
 import { INDEXABLE_SEO_FUNNEL_PAGES } from "@/lib/seo/funnel-pages";
+import {
+  getSpanishBeachPage,
+  SPANISH_MEXICO_HUB_PATH,
+  spanishBeachPath,
+} from "@/lib/seo/spanish-beach-pages";
 import { getReviewedCityEditorialContent } from "@/actions/city/city-editorial-actions";
 import { getSurfClimatology } from "@/lib/climatology/get-surf-climatology";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -595,6 +600,7 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
     "/beaches",
     "/beaches/usa",
     "/beaches/mexico",
+    SPANISH_MEXICO_HUB_PATH,
     "/for-surf-schools",
     "/for-businesses",
     "/free-surf-reports",
@@ -688,6 +694,15 @@ export function buildBeachRoutes(
                 url: beachUrl,
                 lastModified: lastModifiedDate,
               },
+              // The Spanish version uses the same gate in its metadata.
+              ...(getSpanishBeachPage(beachPath)
+                ? [
+                    {
+                      url: `${baseUrl}${spanishBeachPath(beachPath)}`,
+                      lastModified: lastModifiedDate,
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...(hasDedicatedSubPages

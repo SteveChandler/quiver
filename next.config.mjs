@@ -98,6 +98,11 @@ const nextConfig = {
           source: "/mexico/:region/:city/:beachSlug",
           tag: "beach-detail/mexico/:region/:city/:beachSlug",
         },
+        {
+          // The Spanish version shares the English page's tag, so a hold purge drops both.
+          source: "/es/mexico/:region/:city/:beachSlug",
+          tag: "beach-detail/mexico/:region/:city/:beachSlug",
+        },
       ].map(({ source, tag }) => ({
         source,
         missing: [
