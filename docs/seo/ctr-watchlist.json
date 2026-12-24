@@ -53,6 +53,36 @@
       "label": "Wave formation guide (position)",
       "monitorUntil": "2026-10-10",
       "reason": "September 2 title matches 'what causes ocean waves' phrasing; position 41.0 is a ranking problem, so measure position, not CTR, over one complete post-deploy 28-day window."
+    },
+    {
+      "canonicalPath": "/ca/san-diego/blacks",
+      "label": "Blacks beach page (surf cam title)",
+      "monitorUntil": "2027-01-31",
+      "reason": "December 24 surf cam title test, first batch. Needs one complete 28-day window after the production release; extend this date if the release lands after December 31. Compare with the last complete 28 days before the release."
+    },
+    {
+      "canonicalPath": "/ca/san-diego/ocean-beach",
+      "label": "Ocean Beach SD beach page (surf cam title)",
+      "monitorUntil": "2027-01-31",
+      "reason": "December 24 surf cam title test, first batch. Needs one complete 28-day window after the production release; extend this date if the release lands after December 31. Compare with the last complete 28 days before the release."
+    },
+    {
+      "canonicalPath": "/ca/san-diego/sunset-cliffs-garbage-san-diego-ca",
+      "label": "Sunset Cliffs Garbage beach page (surf cam title)",
+      "monitorUntil": "2027-01-31",
+      "reason": "December 24 surf cam title test, first batch. Needs one complete 28-day window after the production release; extend this date if the release lands after December 31. Compare with the last complete 28 days before the release."
+    },
+    {
+      "canonicalPath": "/ca/san-diego/tourmaline",
+      "label": "Tourmaline beach page (surf cam title)",
+      "monitorUntil": "2027-01-31",
+      "reason": "December 24 surf cam title test, first batch. Needs one complete 28-day window after the production release; extend this date if the release lands after December 31. Compare with the last complete 28 days before the release."
+    },
+    {
+      "canonicalPath": "/or/pacific-city/pacific-city-cape-kiwanda",
+      "label": "Pacific City beach page (surf cam title)",
+      "monitorUntil": "2027-01-31",
+      "reason": "December 24 surf cam title test, first batch. Needs one complete 28-day window after the production release; extend this date if the release lands after December 31. Compare with the last complete 28 days before the release."
     }
   ]
 }

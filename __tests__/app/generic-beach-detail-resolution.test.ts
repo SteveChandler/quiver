@@ -963,6 +963,28 @@ describe("GenericBeachDetailPage slug resolution", () => {
     });
   });
 
+  it.each([
+    ["a playing cam", { kind: "inline" }, "blacks", "Blacks Beach Surf Cam, Report & Forecast"],
+    ["a brief cam outage", { kind: "none", temporary: true }, "blacks", "Blacks Beach Surf Cam, Report & Forecast"],
+    ["no working cam", { kind: "none" }, "blacks", "Blacks Beach Surf Report & Forecast"],
+    ["a cam outside the test batch", { kind: "inline" }, "scripps", "Blacks Beach Surf Report & Forecast"],
+  ] as const)("titles a surf cam test page with %s", async (_label, playback, slug, expected) => {
+    (getBeachesBySlug as jest.Mock).mockResolvedValue({
+      success: true,
+      data: [makeBeach({ name: "Blacks Beach", slug, city: "San Diego" })],
+    });
+    (getCachedBeachCameraUrl as jest.Mock).mockResolvedValueOnce("https://example.com/cam");
+    (resolveCamPlayback as jest.Mock).mockResolvedValueOnce(playback);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ intent: "ca", city: "san-diego", beachSlug: slug }),
+    });
+
+    expect(String(metadata.title)).toContain(expected);
+    (getCachedBeachCameraUrl as jest.Mock).mockReset().mockResolvedValue(null);
+    (resolveCamPlayback as jest.Mock).mockReset().mockResolvedValue({ kind: "none" });
+  });
+
   it("titles a beach whose short name collides from its slug, in <title>, og and twitter", async () => {
     (getBeachesBySlug as jest.Mock).mockResolvedValue({
       success: true,

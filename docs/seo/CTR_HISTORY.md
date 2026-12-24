@@ -429,3 +429,37 @@ GSC baseline, 2026-09-14 to 2026-10-11:
 | `/surf-report/la-jolla-today` | 2,349 | 3 | 9.1 | 938 human-looking impressions; "la jolla shores surf report today" at 7.3-7.7. |
 
 Change: removed the La Jolla title/description override, so the best-time page uses the standard "Best La Jolla surf window today: tide & wind" copy. The existing "Open today's La Jolla surf report" handoff links stay. Both pages are on `ctr-watchlist.json` until 2026-11-12. Measure position for "la jolla surf report" and "la jolla shores surf report" on `/surf-report/la-jolla-today`, not CTR on the best-time page.
+
+## 2026-12-24 Surf Cam Title Test (first batch)
+
+**Why.** In November 2026 the top Google query by clicks was `blacks beach surf
+cam` (49 clicks), and `/surf-cams/*` pages were the fastest growing. A live
+check on 2026-12-24 found "cam" in none of the titles of the 57 beach pages
+linked from the regional cam pages. PostHog, organic search, 28 days to
+2026-12-24: `/surf-cams/*` had 788 visits, 13 of them with a signup; water-temp
+pages had 860 visits, 1 with a signup.
+
+**What changed.**
+
+- Five beach pages lead with the cam, for example "Blacks Beach Surf Cam, Report
+  & Forecast: 2-3 ft". "& Forecast" is dropped when the title would not fit.
+  Pages: `/ca/san-diego/blacks`, `/ca/san-diego/ocean-beach`,
+  `/ca/san-diego/sunset-cliffs-garbage-san-diego-ca`,
+  `/ca/san-diego/tourmaline`, `/or/pacific-city/pacific-city-cape-kiwanda`.
+- The cam title shows only while the page has a working cam. A brief outage
+  keeps it. Descriptions are unchanged.
+- `/water-temp/san-diego` links to `/surf-cams/san-diego` under its intro.
+
+**Measurement.**
+
+- Baseline: the last complete 28 days in GSC before the production release. It
+  is not recorded here because no GSC export was available when this was written.
+  Record it before reading the result.
+- Read clicks, CTR and position for `surf cam` and `surf report` / `surf
+  forecast` queries separately. A cam gain with a report loss is a mixed result.
+- Check query ownership on `/surf-cams/san-diego` and
+  `/surf-cams/pacific-northwest`, which rank for the same cam queries today. A
+  click that only moves from those pages to a beach page is not a gain.
+- The 2026-08-05 La Jolla title change lost 61.5% CTR. Revert this batch if the
+  first complete window shows a similar loss.
+- Do not add more beaches before that read.
