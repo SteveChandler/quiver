@@ -289,3 +289,61 @@ describe('size cap on a partial beach row (bulk route columns)', () => {
     expect(result.score).toBeGreaterThan(39);
   });
 });
+
+describe('saved boards that do not suit the waves', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, NEXT_PUBLIC_WAVE_FIT_PLATEAU_ENABLED: 'true' };
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  const cleanDay = (waveHeight: string | null) => forecast({
+    wave_height: waveHeight, wave_period: '11s', swell_1_period: '11s',
+    wind_speed: '4 mph', wind_direction: 'E', wind_direction_deg: 90,
+  } as Partial<EnhancedForecastEntity>);
+  const details = (height: string | null, skill: string, boards: BoardClass[]) =>
+    scoreWindowConditionDetails(cleanDay(height), beach(), skill, null, boards);
+
+  it('gives a shortboarder GOOD and a longboarder less on a clean 5 ft day', () => {
+    const shortboard = details('5 ft', 'intermediate', ['shortboard']);
+    const longboard = details('5 ft', 'intermediate', ['longboard']);
+
+    expect(shortboard.score).toBeGreaterThanOrEqual(70);
+    expect(longboard.score).toBeLessThan(40);
+    expect(longboard.boardClass).toBe('longboard');
+    expect(longboard.rideabilityBand).not.toBeNull();
+  });
+
+  it('gives a longboarder GOOD and a shortboarder less on a clean 2 ft day', () => {
+    expect(details('2 ft', 'intermediate', ['longboard']).score).toBeGreaterThanOrEqual(70);
+    const shortboard = details('2 ft', 'intermediate', ['shortboard']).score;
+    expect(shortboard).toBeLessThan(details('2 ft', 'intermediate', []).score);
+    expect(shortboard).toBeGreaterThanOrEqual(55);
+  });
+
+  it('holds a poor fit below GOOD even when the size is inside the board band', () => {
+    expect(details('5 ft', 'advanced', []).score).toBeGreaterThanOrEqual(70);
+    expect(details('5 ft', 'advanced', ['longboard']).score).toBeLessThan(70);
+  });
+
+  it.each(['3 ft', '4 ft'])('keeps a clean %s day GOOD for an advanced longboarder', (height) => {
+    expect(details(height, 'advanced', ['longboard']).score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('does not hold a small day below GOOD for a board that is only undersized for it', () => {
+    expect(details('2 ft', 'beginner', ['mid-length']).score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('keeps the no-board score when one saved board suits the waves', () => {
+    const none = details('5 ft', 'intermediate', []);
+    expect(details('5 ft', 'intermediate', ['longboard', 'shortboard']).score).toBeGreaterThanOrEqual(none.score);
+  });
+
+  it('does not judge fit without a wave height', () => {
+    expect(details(null, 'intermediate', ['longboard'])).toMatchObject({ score: 0, boardClass: null });
+  });
+});
