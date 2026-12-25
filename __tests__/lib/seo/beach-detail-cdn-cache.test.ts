@@ -36,6 +36,12 @@ describe("beach detail CDN cache contract", () => {
     );
   });
 
+  it("tags the Spanish page with its English page's tag, so a hold purge drops both", () => {
+    expect(nextConfig).toMatch(
+      /source: "\/es\/mexico\/:region\/:city\/:beachSlug",\s+tag: "beach-detail\/mexico\/:region\/:city\/:beachSlug"/,
+    );
+  });
+
   it("keeps RSC and prefetch requests out of the shared cache", () => {
     expect(nextConfig).toContain('{ type: "header", key: "rsc" }');
     expect(nextConfig).toContain('{ type: "header", key: "next-router-prefetch" }');

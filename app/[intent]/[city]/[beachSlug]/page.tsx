@@ -23,7 +23,7 @@ import { CamInstallSheetMount } from "@/components/app-store/cam-install-sheet-m
 import { selectSpotAskTomorrowHeight } from "@/lib/app-store/spot-ask-tomorrow-height";
 
 import type { Metadata } from "next";
-import { buildPageMetadata, buildDynamicBeachMetadata } from "@/lib/seo/meta";
+import { buildPageMetadata, buildDynamicBeachMetadata, isSurfCamTitleTestPath } from "@/lib/seo/meta";
 import { currentWaterQuality, unsampledWaterQualityRow } from "@/lib/services/water-quality/current-status";
 import { insideCountyFeed } from "@/lib/services/water-quality/county-coverage";
 import { withRainfallNotice } from "@/lib/services/water-quality/rainfall-runoff-read";
@@ -48,7 +48,7 @@ import { createPublicReadClient } from "@/lib/supabase/server";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { LiveCamSchema } from "@/components/seo/live-cam-schema";
 import { resolveCamPlayback } from "@/lib/media/cam-embed-preflight";
-import { isVerifiedLivePlayback } from "@/lib/media/cam-directory";
+import { isLiveCamBeach, isTemporaryCamBeach, isVerifiedLivePlayback } from "@/lib/media/cam-directory";
 import {
   getCachedBeachAmenities,
   getCachedBeachCameraUrl,
@@ -588,6 +588,14 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       ? beach.description.split(/\.(\s|$)/)[0] + "."
       : null;
 
+    // A brief camera outage keeps the title, so it does not change between crawls.
+    const surfCamTitle = isSurfCamTitleTestPath(path)
+      ? await optionalSection("camera title", async () => {
+          const playback = await resolveCamPlayback(await getCachedBeachCameraUrl(beach.id));
+          return isLiveCamBeach({ playback }) || isTemporaryCamBeach({ playback });
+        })
+      : false;
+
     // Build CTR-optimized title and description
     const { title, description } = buildDynamicBeachMetadata({
       beach: {
@@ -610,6 +618,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         ),
         dayLabel: surfReportResult?.isTomorrow ? "tomorrow" : "today",
       },
+      surfCamTitle: surfCamTitle ?? false,
     });
 
     const metadata = buildPageMetadata({
