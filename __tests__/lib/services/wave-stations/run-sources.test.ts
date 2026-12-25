@@ -4,6 +4,7 @@
 
 import { SOURCE_ADAPTERS } from "@/lib/services/wave-stations/adapters";
 import { aodnAdapter } from "@/lib/services/wave-stations/aodn/adapter";
+import { marineIeAdapter } from "@/lib/services/wave-stations/marine-ie/adapter";
 import { ndbcAdapter } from "@/lib/services/wave-stations/ndbc/adapter";
 import {
   failedSources,
@@ -39,6 +40,54 @@ describe("runPerSource", () => {
       expect(error).not.toHaveBeenCalled();
     } finally {
       fetch.mockRestore();
+      warning.mockRestore();
+      error.mockRestore();
+    }
+  });
+
+  it.each(["UND_ERR_CONNECT_TIMEOUT", "ECONNREFUSED", "ENOTFOUND", "UND_ERR_SOCKET"])(
+    "keeps a Marine Institute fetch failure with %s as a warning",
+    async (code) => {
+      const cause = Object.assign(new Error(code), { code });
+      const fetch = jest.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed", { cause }));
+      const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const runs = await runPerSource([marineIeAdapter, adapter("ndbc")], async (one) => {
+          await one.fetchStations();
+          return { rowsSent: 5 };
+        });
+
+        expect(runs[0]).toEqual({ source: "marine_ie", ok: false, error: "fetch failed", upstreamNetworkError: true });
+        expect(sumOk(runs, (value) => value.rowsSent)).toBe(5);
+        expect(failedSources(runs)).toBeNull();
+        expect(warning).toHaveBeenCalledWith("[WaveStations] marine_ie upstream network error:", "fetch failed");
+        expect(error).not.toHaveBeenCalled();
+      } finally {
+        fetch.mockRestore();
+        warning.mockRestore();
+        error.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ["parser TypeError", new TypeError("Cannot read properties of undefined (reading 'trim')")],
+    ["TypeError without a cause", new TypeError("fetch failed")],
+    ["TypeError with a non-network cause", new TypeError("fetch failed", { cause: { code: "ERR_INVALID_ARG_TYPE" } })],
+    ["non-fetch Error", new Error("fetch failed", { cause: { code: "ECONNREFUSED" } })],
+  ])("keeps a %s as a source failure", async (_label, failure) => {
+    const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const runs = await runPerSource([adapter("marine_ie")], async () => {
+        throw failure;
+      });
+
+      expect(failedSources(runs)).toBe(`marine_ie: ${failure.message}`);
+      expect(error).toHaveBeenCalledWith("[WaveStations] marine_ie failed:", failure.message);
+      expect(warning).not.toHaveBeenCalled();
+    } finally {
       warning.mockRestore();
       error.mockRestore();
     }
