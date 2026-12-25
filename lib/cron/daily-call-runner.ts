@@ -970,11 +970,18 @@ type HomeFirst =
   | { kind: "home_led"; optionReason: string | null }
   | { kind: "home_small"; optionReason: null; heightFt: number };
 
+interface HomeFirstCall extends GoCall {
+  homeFirst?: HomeFirst;
+  homeFirstSkip?: string;
+  /** Home leads because it could, but the read of the higher-rated beach failed. */
+  rankedReadFailed?: boolean;
+}
+
 async function buildSharedCall(
   args: BuildCandidatesArgs,
   deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
   mode: { bestGoWindow: boolean; homeFirst: boolean } = { bestGoWindow: false, homeFirst: false },
-): Promise<(GoCall & { homeFirst?: HomeFirst; homeFirstSkip?: string }) | GoCallSkip> {
+): Promise<HomeFirstCall | GoCallSkip> {
   const { profile, pool, timezone, alertDate, now } = args;
   const response = await deps.rankDay({
     userId: profile.id,
@@ -1036,7 +1043,7 @@ async function applyHomeFirst(
   args: BuildCandidatesArgs,
   deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
   goPick: GoPick,
-): Promise<(GoCall & { homeFirst?: HomeFirst; homeFirstSkip?: string }) | GoCallSkip> {
+): Promise<HomeFirstCall | GoCallSkip> {
   const { profile, pool, now } = args;
   const { day, pick } = goPick;
   const home = pool.find((entry) => entry.beach.id === profile.homeBeachId);
@@ -1054,6 +1061,9 @@ async function applyHomeFirst(
     ? candidateDetails(homeCall.winner)?.sourceForecast : undefined;
   if (homeCall && homeCall !== "failed" && "winner" in homeCall
     && numberValue(homeRow?.wave_height) !== null && numberValue(homeRow?.wind_speed) !== null) {
+    if ("error" in ranked) {
+      console.warn(`[daily-call] Higher-rated beach read failed for ${profile.id}; home leads:`, ranked.error);
+    }
     // The higher-rated beach is named only when it passed its own checks.
     const other = "value" in ranked && "winner" in ranked.value ? ranked.value.winner : null;
     const otherRow = other ? candidateDetails(other)?.sourceForecast : undefined;
@@ -1062,6 +1072,7 @@ async function applyHomeFirst(
       ...homeCall,
       options: [...(other ? [other] : []), ...rest].slice(0, 2),
       bestGoWindow: goPick.bestGoWindow,
+      rankedReadFailed: "error" in ranked,
       homeFirst: {
         kind: "home_led",
         optionReason: other && otherRow && homeRow
@@ -2061,7 +2072,7 @@ export async function writeBodyV2(args: {
   now: Date;
   deps: Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns">;
   summary: Pick<DailyCallRunSummary, "skippedCounts">;
-}): Promise<string | null> {
+}): Promise<{ body: string; namesSmallHome: boolean } | null> {
   const { winner, profile, windowTimezone, deps, summary } = args;
   const details = candidateDetails(winner);
   if (!details) return null;
@@ -2100,7 +2111,7 @@ export async function writeBodyV2(args: {
   });
   if (!written) return null;
   if (written.tideMissing) increment(summary, "tide_copy_missing");
-  return written.body;
+  return { body: written.body, namesSmallHome: written.namesSmallHome };
 }
 
 export async function runDailyCallCron(args: {
@@ -2244,6 +2255,7 @@ export async function runDailyCallCron(args: {
         bestGoWindowSent = shared.bestGoWindow;
         homeFirst = shared.homeFirst ?? null;
         if (shared.homeFirstSkip) increment(summary, `home_first_skipped_${shared.homeFirstSkip}`);
+        if (shared.rankedReadFailed) increment(summary, "home_first_ranked_read_failed");
       } else {
         const built = await deps.buildCandidates({
           profile,
@@ -2334,7 +2346,7 @@ export async function runDailyCallCron(args: {
         recentFilmCount: 0,
         vars,
       });
-      const bodyV2 = deps.isBodyV2Enabled?.() === true
+      const written = deps.isBodyV2Enabled?.() === true
         ? await writeBodyV2({
           winner, profile, windowTimezone, comparison, now: args.now, deps, summary,
           smallHome: homeFirst?.kind === "home_small" && profile.homeBeach ? {
@@ -2345,6 +2357,8 @@ export async function runDailyCallCron(args: {
         })
         : null;
       if (stopped) return;
+      // Marked and counted by what the sent text says: a body without the small-home sentence is an ordinary push.
+      const sentHomeFirst = homeFirst?.kind === "home_small" && !written?.namesSmallHome ? null : homeFirst;
       const enqueueResult = await deps.enqueue({
         type: "daily_call",
         recipientUserId: profile.id,
@@ -2359,15 +2373,14 @@ export async function runDailyCallCron(args: {
           vars,
           comparison,
           swellEventKey,
-          bodyV2,
-          // A template body does not carry the small-home sentence, so it is not marked.
-          homeFirst: bodyV2 || homeFirst?.kind === "home_led" ? homeFirst : null,
+          bodyV2: written?.body ?? null,
+          homeFirst: sentHomeFirst,
           // Only while the fair push is on, so a later fair push can tell the kinds apart.
           ...(fairDayOn && sharedRanking ? { callKind: "go" as const } : {}),
         }),
       }, supabase);
       countEnqueue(enqueueResult, profile.id, bestGoWindowSent ? "best_go_window_sent" : undefined);
-      if (enqueueResult.enqueued && homeFirst) increment(summary, `${homeFirst.kind}_sent`);
+      if (enqueueResult.enqueued && sentHomeFirst) increment(summary, `${sentHomeFirst.kind}_sent`);
     } catch (error) {
       console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;

@@ -81,6 +81,8 @@ export interface DailyCallBodyInput {
 }
 
 interface DailyCallBody {
+  /** The body opens with the small home break; false when that sentence did not fit. */
+  namesSmallHome: boolean;
   body: string;
   clauses: string[];
   /** A tide sentence was due but neither samples nor rows could say it; the runner counts it. */
@@ -401,8 +403,13 @@ export function writeDailyCallBody(input: DailyCallBodyInput): DailyCallBody | n
   for (const kind of DROP_ORDER) {
     if (length() <= DAILY_CALL_BODY_MAX_CHARS) break;
     const index = clauses.findIndex((clause) => clause.kind === kind);
-    if (index >= 0) clauses.splice(index, 1);
+    if (index < 0) continue;
+    // Without its opening sentence the rest reads as an ordinary push, so it is written as one.
+    if (kind === "home") return writeDailyCallBody({ ...input, smallHome: null });
+    clauses.splice(index, 1);
   }
   const texts = clauses.map(({ text }) => text);
-  return { body: texts.join(" "), clauses: texts, tideMissing: limitAndTide.tideMissing };
+  return {
+    body: texts.join(" "), clauses: texts, tideMissing: limitAndTide.tideMissing, namesSmallHome: Boolean(smallHome),
+  };
 }

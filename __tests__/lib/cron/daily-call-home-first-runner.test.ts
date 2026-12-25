@@ -328,6 +328,21 @@ describe("home-first Daily Call", () => {
     });
   });
 
+  it("leads with home, and records the fault, when the read of the higher-rated beach fails", async () => {
+    // Home lists no other beach here, so only the higher-rated beach's own check reads the failing beach.
+    const { payloads, summary } = await run(deps(bothGood({ rankedSpots: [] }), {
+      loadBeachDay: jest.fn(async ({ beach }) => {
+        if (beach.id === ospreyId) throw new Error("read failed");
+        return { forecasts: dayRows(beach.id), tideSamples: null };
+      }),
+    }));
+    expect(payloads[0]).toMatchObject({ beach_id: shoresId, home_first: "home_led" });
+    expect(payloads[0]).not.toHaveProperty("options");
+    expect(summary).toMatchObject({ sent: 1, errors: 0 });
+    expect(summary.skippedCounts).toMatchObject({ home_led_sent: 1, home_first_ranked_read_failed: 1 });
+    expectConsoleWarnings([/Higher-rated beach read failed/]);
+  });
+
   describe("home cannot lead: the push is the same as with the switch off", () => {
     async function compareWithOff(make: () => Deps): Promise<{ same: boolean; counts: Record<string, number> }> {
       const on = await run(make());
@@ -427,6 +442,17 @@ describe("home-first Daily Call", () => {
       expect(payloads[0].beach_id).toBe(ospreyId);
       expect(payloads[0]).not.toHaveProperty("home_first");
       expect(payloads[0].reason).not.toContain("today, ");
+    });
+
+    it("is not marked or counted when the sentence does not fit the push", async () => {
+      const longName = { ...profile, homeBeach: { ...profile.homeBeach!, name: "P".repeat(220), short_name: null } } as DailyCallProfile;
+      const { payloads, summary } = await run(deps(homeNotGood(), {
+        loadBeachDay: rowsFor(small), loadProfiles: jest.fn(async () => [longName]),
+      }));
+      expect(payloads[0]).toMatchObject({ beach_id: ospreyId });
+      expect(payloads[0]).not.toHaveProperty("home_first");
+      expect(payloads[0].reason).toMatch(/^Shoulder high, /);
+      expect(summary.skippedCounts).not.toHaveProperty("home_small_sent");
     });
 
     it("does not name a home break the app withholds", async () => {

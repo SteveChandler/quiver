@@ -460,6 +460,14 @@ describe("the small home break", () => {
     expect(text).not.toContain("tide");
   });
 
+  it("writes the ordinary body when the home sentence cannot fit", () => {
+    const comparison = "Bigger than Pipes today";
+    const tooLong = { ...smallHome, homeName: "P".repeat(220) };
+    expect(writeDailyCallBody(input({ comparison, smallHome: tooLong }))).toEqual(writeDailyCallBody(input({ comparison })));
+    expect(writeDailyCallBody(input({ smallHome }))!.namesSmallHome).toBe(true);
+    expect(writeDailyCallBody(input({ smallHome: tooLong }))!.namesSmallHome).toBe(false);
+  });
+
   it.each([
     [2.4, 4.5, true], [2.4, 3.3, false], [3.6, 6, false], [0, 1, true],
   ])("home %s ft beside %s ft: small is %s", (homeFt, otherFt, expected) => {
