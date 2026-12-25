@@ -21,6 +21,8 @@ export const dailyCallPayloadSchema = z.object({
     window_local: z.string().min(1),
     wave_height_ft: z.number().nullable(),
     relation: z.enum(["home", "favorite", "custom", "nearby"]),
+    /** Why the app rates this beach over the home break that leads the push ("with longer 14s swell"). */
+    reason: z.string().min(1).optional(),
   })).max(2).optional(),
   drivers: z.array(
     z.object({
@@ -42,6 +44,8 @@ export const dailyCallPayloadSchema = z.object({
   body_version: z.string().min(1).optional(),
   /** "fair" for a fair-day push; "go" only while the fair push is on; absent on older events (go). */
   call_kind: z.enum(["go", "fair"]).optional(),
+  /** Set only by the home-first rule: home took the lead, or the body opens with a small home break. */
+  home_first: z.enum(["home_led", "home_small"]).optional(),
   /** The fair body's part ids, so the next fair push rotates them. */
   fair_parts: z.array(z.string()).optional(),
   title: z.string().min(1).max(40),

@@ -13,9 +13,9 @@ export const LIGHT_WIND_MPH = 5;
 const PARK_SUFFIX = /\s+(State Beach|State Park|County Park|Beach Park)$/i;
 
 // Thresholds for naming the reason the winner beat home.
-const BIGGER_BY_FT = 1;
-const LONGER_PERIOD_BY_S = 3;
-const LESS_WIND_BY_MPH = 4;
+export const BIGGER_BY_FT = 1;
+export const LONGER_PERIOD_BY_S = 3;
+export const LESS_WIND_BY_MPH = 4;
 const UNNAMED_COMPARISON = "Rated higher than";
 
 interface ForecastNumbers {
@@ -162,15 +162,19 @@ interface AlsoGoodBeach {
   beach_name: string;
   window_local: string;
   wave_height_ft?: number | null;
+  reason?: string;
 }
 
-/** "Also good: Del Mar 5–6 PM (3–4 ft) and Scripps 2–6 PM (3–4 ft)." */
+/**
+ * "Also good: Del Mar 5–6 PM (3–4 ft) and Scripps 2–6 PM (3–4 ft)."
+ * A reason follows its beach: "Also good: Osprey 11 AM–1 PM (3–4 ft), with longer 14s swell."
+ */
 export function alsoGoodSentence(options: readonly AlsoGoodBeach[]): string {
   const items = options.map((option) => {
     const height = option.wave_height_ft;
     const size = height == null || !(height > 0) ? "" : ` (${swellPhrase({ wave_height: height })})`;
     // A push reads an estimated edge as a plain time.
-    return `${option.beach_name} ${option.window_local.replace(/~/g, "")}${size}`;
+    return `${option.beach_name} ${option.window_local.replace(/~/g, "")}${size}${option.reason ? `, ${option.reason}` : ""}`;
   });
   const list = items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0];
   return `Also good: ${list}.`;
