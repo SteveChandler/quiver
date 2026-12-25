@@ -117,7 +117,8 @@ interface UnifiedAuthModalProps {
   /** Callback when modal is closed */
   onClose: () => void;
   /**
-   * Callback when the visitor dismisses the modal without an auth action.
+   * Callback when the visitor dismisses the modal before an auth outcome,
+   * including after an unfinished provider attempt.
    * Dedicated auth pages use it to leave the page; defaults to `onClose`.
    */
   onDismiss?: () => void;
@@ -305,6 +306,14 @@ export function UnifiedAuthModal({
     }
   }, [isOpen, initialMode]);
 
+  // A started web OAuth flow is leaving for the provider. On a dedicated auth
+  // page, onClose pushes a route, which would put that page under the
+  // provider in history; Back must return to the auth page instead.
+  const closeAfterOAuthStart = (): void => {
+    if (pathname === "/auth/sign-up" || pathname === "/auth/sign-in") return;
+    onClose();
+  };
+
   /**
    * Handle Apple Sign-In
    */
@@ -360,7 +369,7 @@ export function UnifiedAuthModal({
     }
     setLoading(false);
     setPendingProvider(null);
-    onClose();
+    closeAfterOAuthStart();
   };
 
   /**
@@ -418,7 +427,7 @@ export function UnifiedAuthModal({
     }
     setLoading(false);
     setPendingProvider(null);
-    onClose();
+    closeAfterOAuthStart();
   };
 
   /**
@@ -570,17 +579,17 @@ export function UnifiedAuthModal({
     }
   };
 
-  /**
-   * Handle modal close — fires auth_modal_closed_without_action when the user
-   * dismisses without completing an auth flow.
-   */
-  const handleClose = () => {
-    if (!authActionTakenRef.current && view !== "verify-email" && view !== "success") {
-      trackAuthModalClosedWithoutAction({ mode, source });
-      (onDismiss ?? onClose)();
+  const handleClose = (): void => {
+    if (view === "verify-email" || view === "success") {
+      onClose();
       return;
     }
-    onClose();
+    // An unfinished provider attempt is still a dismissal: Close must leave
+    // through onDismiss, not the completion path.
+    if (!authActionTakenRef.current) {
+      trackAuthModalClosedWithoutAction({ mode, source });
+    }
+    (onDismiss ?? onClose)();
   };
 
   /**
