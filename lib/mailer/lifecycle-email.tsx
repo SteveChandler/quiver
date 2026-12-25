@@ -2,8 +2,9 @@ import * as React from "react";
 import { createHash } from "node:crypto";
 import { render } from "@react-email/render";
 import { buildAppEmailLink, buildBeachEmailLink, buildSessionEmailLink } from "@/lib/mailer/email-links";
-import { LIFECYCLE_CAMPAIGN, LIFECYCLE_V4_ENABLED, type LifecycleDecision, type LifecycleJob } from "@/lib/email/lifecycle";
+import { LIFECYCLE_CAMPAIGN, LIFECYCLE_V4_ENABLED, LIFECYCLE_V5_ENABLED, type LifecycleDecision, type LifecycleJob } from "@/lib/email/lifecycle";
 import type { ActivationCall } from "@/lib/email/activation-call";
+import type { WelcomeContext } from "@/lib/email/welcome-context";
 import { ACTIVATION_V4_COPY, activationBeachContent, activationNoBeachContent, activationWindowContent, type ActivationContent } from "@/lib/mailer/activation-copy";
 import type { QuiverStickerKey } from "@/lib/ui/quiver-sticker-assets";
 import { LifecycleEmail } from "@/lib/mailer/templates/LifecycleEmail";
@@ -16,6 +17,17 @@ const COPY: Record<Exclude<LifecycleJob, "trial_feedback">, { subject: string; p
   friction: { subject: "What got in the way?", paragraphs: ["Haven’t seen you in Quiver for a bit.", "If something was confusing or just wrong, I’d like to hear about it. Reply with whatever comes to mind, even one line."], cta: "Reply to Steve" },
   trial_support: { subject: "A few things to set up first", paragraphs: ["Add the spot you actually surf, even if it isn’t on the map yet.", "Set an alert for the conditions you want there.", "Log your surfs and rate them, so Quiver knows what a good day looks like for you."], cta: "Open Quiver" },
   routine: { subject: "What’s missing?", paragraphs: ["You’ve had Quiver for a few weeks now.", "If there’s something you keep wishing it did, tell me. I’m picking what to build next."], cta: "Reply to Steve" },
+};
+
+// v5 welcome. "{beach}" is the home beach, or `unnamedBeach` when it could not be read.
+const WELCOME_V5_COPY = {
+  subject: "Good for who?",
+  opening: "A great day for a shortboarder can be a miserable one on a longboard. Most forecasts give you both the same answer.",
+  withBeach: "Tell Quiver your level and your boards, and it’ll make the call on {beach} for you.",
+  unnamedBeach: "your home beach",
+  noBeach: "Tell Quiver where you surf, your level and your boards, and it’ll make the call for you.",
+  cta: "Get my call",
+  signoff: "See you out there, Steve",
 };
 
 const OFFER_COPY = {
@@ -43,7 +55,7 @@ const VISUALS: Record<Exclude<LifecycleJob, "trial_feedback">, { sticker: Quiver
 // The shared template version; both the lifecycle and the Android launch hashes include it.
 export const LIFECYCLE_LAYOUT = "LifecycleEmail-v5-steve-signoff";
 // Variant copy participates in approval just like the base messages.
-export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: LIFECYCLE_LAYOUT, links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}) })).digest("hex");
+export const LIFECYCLE_CONTENT_HASH = createHash("sha256").update(JSON.stringify({ copy: COPY, offerCopy: OFFER_COPY, personalCopy: PERSONAL_COPY, visuals: VISUALS, postalAddress: POSTAL_ADDRESS, layout: LIFECYCLE_LAYOUT, links: "app-session-offers-v2", ...(process.env.TRIAL_FEEDBACK_ENABLED === "true" ? { trialFeedback: { copy: FEEDBACK_COPY, visual: FEEDBACK_VISUAL, path: "/trial-feedback", version: 1 } } : {}), ...(LIFECYCLE_V4_ENABLED ? { activationV4: { copy: ACTIVATION_V4_COPY, sticker: VISUALS.activation.sticker, link: "app-spot-week-scout-v2" } } : {}), ...(LIFECYCLE_V5_ENABLED ? { welcomeV5: { copy: WELCOME_V5_COPY, link: "app-spot-add-board-v1" } } : {}) })).digest("hex");
 
 // v4 activation content, or null when the email keeps the approved v1–v3 path.
 function activationV4Content(decision: LifecycleDecision, call: ActivationCall | undefined): ActivationContent | null {
@@ -55,8 +67,8 @@ function activationV4Content(decision: LifecycleDecision, call: ActivationCall |
   return null;
 }
 
-/** `activationCall` is read by the v4 activation email only (LIFECYCLE_V4_ENABLED); without it that email keeps the approved v3 copy. */
-export async function renderLifecycleEmail(decision: LifecycleDecision, attemptId: string, origin: string, replyTo: string, unsubscribeUrl: string, activationCall?: ActivationCall): Promise<{ subject: string; html: string; text: string }> {
+/** `activationCall` is read by the v4 activation email only, and `welcomeContext` by the v5 welcome only; without its flag each email keeps the approved v3 copy. */
+export async function renderLifecycleEmail(decision: LifecycleDecision, attemptId: string, origin: string, replyTo: string, unsubscribeUrl: string, activationCall?: ActivationCall, welcomeContext?: WelcomeContext): Promise<{ subject: string; html: string; text: string }> {
   if (!decision.job || !decision.source) throw new Error("Missing lifecycle content source");
   if (decision.job === "offer_ready" && (!decision.source.offer_id || !decision.source.offer_months || (decision.source.offer_months === 1 && decision.source.sessions < 5))) throw new Error("Missing earned offer evidence");
   const promotional = decision.source.audience === "free";
@@ -64,6 +76,7 @@ export async function renderLifecycleEmail(decision: LifecycleDecision, attemptI
   const attribution = { origin, emailType: decision.job, messageInstanceId: attemptId, utmCampaign: LIFECYCLE_CAMPAIGN };
   const v4 = activationV4Content(decision, activationCall);
   if (v4) return renderActivationV4(decision, v4, attribution, unsubscribeUrl);
+  if (LIFECYCLE_V5_ENABLED && decision.job === "welcome") return renderWelcomeV5(decision, welcomeContext, attribution, unsubscribeUrl);
   const copy = decision.job === "trial_feedback" ? FEEDBACK_COPY : COPY[decision.job];
   const reply = decision.job === "friction" || decision.job === "routine";
   const session = decision.job === "activation" || decision.job === "progress";
@@ -103,5 +116,24 @@ async function renderActivationV4(decision: LifecycleDecision, content: Activati
     subject: content.subject,
     html: await render(<LifecycleEmail headline={content.subject} paragraphs={paragraphs} ctaLabel={content.cta} ctaHref={ctaHref} unsubscribeUrl={unsubscribeUrl} postalAddress={POSTAL_ADDRESS} sticker={VISUALS.activation.sticker} eyebrow={content.eyebrow} checklist={false} />),
     text: [...paragraphs, `${content.cta}: ${ctaHref}`, "Steve, Quiver", POSTAL_ADDRESS, `Unsubscribe: ${unsubscribeUrl}`].join("\n\n"),
+  };
+}
+
+// The app opens the add-board form over the beach for `returnIntent=board`, so back lands on the call.
+function welcomeV5Href(hasHomeBeach: boolean, context: WelcomeContext | undefined, attribution: Attribution): string {
+  if (!hasHomeBeach) return buildAppEmailLink({ ...attribution, params: { onboarding: "required" } });
+  if (!context?.beach) return buildAppEmailLink(attribution);
+  return buildBeachEmailLink({ ...attribution, beachSlug: context.beach.slug, params: context.hasBoard ? undefined : { returnIntent: "board" } });
+}
+
+async function renderWelcomeV5(decision: LifecycleDecision, context: WelcomeContext | undefined, attribution: Attribution, unsubscribeUrl: string): Promise<{ subject: string; html: string; text: string }> {
+  const { subject, opening, withBeach, unnamedBeach, noBeach, cta, signoff } = WELCOME_V5_COPY;
+  const hasHomeBeach = Boolean(decision.source!.home_beach_id);
+  const paragraphs = [opening, hasHomeBeach ? withBeach.replace("{beach}", () => context?.beach?.name ?? unnamedBeach) : noBeach];
+  const ctaHref = welcomeV5Href(hasHomeBeach, context, attribution);
+  return {
+    subject,
+    html: await render(<LifecycleEmail headline={subject} paragraphs={paragraphs} ctaLabel={cta} ctaHref={ctaHref} unsubscribeUrl={unsubscribeUrl} postalAddress={POSTAL_ADDRESS} {...VISUALS.welcome} checklist={false} signoff={signoff} />),
+    text: [...paragraphs, `${cta}: ${ctaHref}`, signoff, POSTAL_ADDRESS, `Unsubscribe: ${unsubscribeUrl}`].join("\n\n"),
   };
 }

@@ -75,6 +75,7 @@ psql_local -f "$repo_dir/supabase/migrations/20261031200000_lifecycle_timezone_f
 psql_local -f "$repo_dir/supabase/migrations/20261117120000_lifecycle_trial_falls_through.sql" \
   -f "$repo_dir/__tests__/integration/email-lifecycle-trial-fall-through.sql"
 psql_local -f "$repo_dir/__tests__/integration/email-lifecycle-v4-campaign.sql"
+psql_local -f "$repo_dir/__tests__/integration/email-lifecycle-v5-campaign.sql"
 psql_local -f "$repo_dir/supabase/migrations/20261117140000_alert_email_earliest.sql" \
   -f "$repo_dir/__tests__/integration/email-alert-earliest.sql"
 psql_local -f "$repo_dir/__tests__/integration/email-bounce-suppression-seed.sql" \
