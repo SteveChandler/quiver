@@ -719,8 +719,14 @@ export const NOTIFICATION_REGISTRY = {
     buildPushPayload: (p) => {
       let body = p.reason;
       const options = p.options ?? [];
-      for (let count = options.length; count > 0; count -= 1) {
-        const candidateBody = `${p.reason} ${alsoGoodSentence(options.slice(0, count))}`;
+      const plain = options.map(({ reason: _reason, ...option }) => option);
+      const lists = [
+        // A beach with a reason reads best alone; the plain list is the fallback when it does not fit.
+        ...(options[0]?.reason ? [options.slice(0, 1)] : []),
+        ...plain.map((_option, index) => plain.slice(0, plain.length - index)),
+      ];
+      for (const list of lists) {
+        const candidateBody = `${p.reason} ${alsoGoodSentence(list)}`;
         if (candidateBody.length > 240) continue;
         body = candidateBody;
         break;
