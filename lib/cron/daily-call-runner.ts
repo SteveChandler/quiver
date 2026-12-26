@@ -14,6 +14,7 @@ import {
   isDailyCallBodyV2Enabled,
   isDailyCallEnabled,
   isDailyCallFairDayEnabled,
+  isDailyCallHomeFirstEnabled,
   isDailyCallUserAllowed,
 } from "@/lib/flags/daily-call";
 import { capNearbyPool, loadUserPool, type PoolBeach } from "@/lib/alerts/user-pool";
@@ -36,7 +37,9 @@ import {
 } from "@/lib/notifications/copy/daily-call-fair-body";
 import { swellFitFor } from "@/lib/services/discovery/swell-outlook-fit";
 import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
-import { writeDailyCallBody, type DailyCallBodyInput } from "@/lib/notifications/copy/daily-call-body";
+import {
+  isSmallBeside, overHomeReason, writeDailyCallBody, type DailyCallBodyInput,
+} from "@/lib/notifications/copy/daily-call-body";
 import { loadNwsSwellAdvisories } from "@/lib/recommendations/major-swell-awareness/official-advisory-adapter";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { isDayCallWindowOpen, selectDayCall } from "@/lib/recommendations/day-call";
@@ -67,6 +70,7 @@ import { getDaylightWindow } from "@/lib/alerts/sunrise";
 import { enqueueNotification } from "@/lib/notifications/enqueue";
 import {
   selectTitle,
+  shortWindowTitle,
   type SelectTitleArgs,
   type SelectedTitle,
 } from "@/lib/notifications/copy/select-title";
@@ -232,6 +236,8 @@ export interface DailyCallDeps {
   isFairDayEnabled?: () => boolean;
   /** DAILY_CALL_BEST_GO_WINDOW_ENABLED: a day pick that is not a go gives way to the best open go window. */
   isBestGoWindowEnabled?: () => boolean;
+  /** Off (or absent) sends today's pick; on also needs the v2 body. */
+  isHomeFirstEnabled?: () => boolean;
   /** The fair row's score facts and labels; injectable so tests can pin them. */
   fairRowFacts?: (args: { profile: DailyCallProfile; pool: PoolBeach; forecast: EnhancedForecastEntity; score: number }) => FairRowFacts;
   writeFairBody?: typeof writeDailyCallFairBody;
@@ -487,6 +493,8 @@ function buildPayload(args: {
   /** Set only while the fair-day push is on, so payloads are unchanged with it off. */
   callKind?: "go" | "fair";
   fairParts?: string[];
+  /** Set only when the home-first rule shaped the push; `optionReason` belongs to the first option. */
+  homeFirst?: { kind: "home_led" | "home_small"; optionReason: string | null } | null;
 }): Record<string, unknown> {
   const details = candidateDetails(args.candidate);
   const forecast = details?.sourceForecast;
@@ -501,7 +509,7 @@ function buildPayload(args: {
     window_end: args.candidate.window.end,
     window_local: windowLabel(args.candidate, args.timezone),
     ...(args.options.length > 0 ? {
-      options: args.options.map((option) => {
+      options: args.options.map((option, index) => {
         const height = Number.parseFloat(String(candidateDetails(option)?.sourceForecast.wave_height ?? ""));
         return {
           beach_id: option.pool.beach.id,
@@ -512,6 +520,7 @@ function buildPayload(args: {
           window_local: windowLabel(option, args.timezone),
           wave_height_ft: Number.isFinite(height) ? height : null,
           relation: option.pool.beach.id === args.profile.homeBeachId ? "home" : option.pool.relation,
+          ...(index === 0 && args.homeFirst?.optionReason ? { reason: args.homeFirst.optionReason } : {}),
         };
       }),
     } : {}),
@@ -524,6 +533,7 @@ function buildPayload(args: {
     reason: args.bodyV2 || args.title.body || fallbackReason(args.vars),
     ...(args.bodyV2 ? { body_version: "v2" } : {}),
     ...(args.callKind ? { call_kind: args.callKind } : {}),
+    ...(args.homeFirst ? { home_first: args.homeFirst.kind } : {}),
     ...(args.fairParts ? { fair_parts: args.fairParts } : {}),
     title: args.title.title,
     title_id: args.title.id,
@@ -936,18 +946,16 @@ function canonicalWindowStart(window: WeekScoutWindowResponse): string {
   return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? window.displayWindowStart : window.start;
 }
 
-async function buildSharedCall(
-  args: BuildCandidatesArgs,
-  deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
-  mode: { bestGoWindow: boolean } = { bestGoWindow: false },
-): Promise<{
+interface GoCall {
   winner: DailyCallCandidate;
   options: DailyCallCandidate[];
   home: DailyCallCandidate | null;
   heldReasons: string[];
   /** The day pick was not a go; the call names the best open go window instead. */
   bestGoWindow: boolean;
-} | {
+}
+
+interface GoCallSkip {
   skip: string;
   heldReasons?: string[];
   mismatch?: RankingVerdictMismatch;
@@ -955,7 +963,25 @@ async function buildSharedCall(
   fairDay?: WeekScoutDayResponse;
   /** The day's nominated window (selectDayCall), which the fair push tries first. */
   fairPick?: WeekScoutWindowResponse | null;
-}> {
+}
+
+/** Home took the lead from a higher-rated beach (`optionReason` says what that beach has), or home is small. */
+type HomeFirst =
+  | { kind: "home_led"; optionReason: string | null }
+  | { kind: "home_small"; optionReason: null; heightFt: number };
+
+interface HomeFirstCall extends GoCall {
+  homeFirst?: HomeFirst;
+  homeFirstSkip?: string;
+  /** Home leads because it could, but the read of the higher-rated beach failed. */
+  rankedReadFailed?: boolean;
+}
+
+async function buildSharedCall(
+  args: BuildCandidatesArgs,
+  deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
+  mode: { bestGoWindow: boolean; homeFirst: boolean } = { bestGoWindow: false, homeFirst: false },
+): Promise<HomeFirstCall | GoCallSkip> {
   const { profile, pool, timezone, alertDate, now } = args;
   const response = await deps.rankDay({
     userId: profile.id,
@@ -982,13 +1008,142 @@ async function buildSharedCall(
   const bestGo = !dayPickIsGo && mode.bestGoWindow ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
   const pick = dayPickIsGo ? dayPick : bestGo;
   if (!pick) return { skip: "no_go_window", fairDay: day, fairPick: dayPick ?? null };
-  const bestGoWindow = pick === bestGo;
+  const goPick = { day, dayPick: dayPick ?? null, pick, bestGoWindow: pick === bestGo, openCompanionsOnly: pick === bestGo };
+  if (!mode.homeFirst || !profile.homeBeachId || pick.beachId === profile.homeBeachId) {
+    return evaluateGoPick(args, deps, goPick);
+  }
+  return applyHomeFirst(args, deps, goPick);
+}
+
+interface GoPick {
+  day: WeekScoutDayResponse;
+  dayPick: WeekScoutWindowResponse | null;
+  pick: WeekScoutWindowResponse;
+  bestGoWindow: boolean;
+  /** List a companion beach only when its own window is still open. */
+  openCompanionsOnly: boolean;
+}
+
+/** The home break's go window still open: the one the app calls that beach's best of the day, else its best-ranked. */
+function homeGoWindow(
+  day: WeekScoutDayResponse,
+  home: PoolBeach,
+  now: Date,
+): WeekScoutWindowResponse | null {
+  const best = day.windows.filter((window) => window.isBeachDayBest);
+  return selectBestOpenGoWindow({ ...day, windows: best }, [home], null, now)
+    ?? selectBestOpenGoWindow(day, [home], null, now);
+}
+
+/**
+ * The home-first rule for a day whose go pick is another beach. Home's go window passes every check the
+ * pick passes, then leads; a home that fails one, or a fault here, leaves the push as it is today.
+ */
+async function applyHomeFirst(
+  args: BuildCandidatesArgs,
+  deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
+  goPick: GoPick,
+): Promise<HomeFirstCall | GoCallSkip> {
+  const { profile, pool, now } = args;
+  const { day, pick } = goPick;
+  const home = pool.find((entry) => entry.beach.id === profile.homeBeachId);
+  const homePick = home ? homeGoWindow(day, home, now) : null;
+  const guarded = <T>(read: Promise<T>): Promise<T | "failed"> => read.catch((error: unknown) => {
+    console.warn(`[daily-call] Home-first read failed for ${profile.id}:`, error);
+    return "failed" as const;
+  });
+  // The pick's own fault still ends this profile, as it does with the rule off, unless home can lead.
+  const [ranked, homeCall] = await Promise.all([
+    evaluateGoPick(args, deps, goPick).then((value) => ({ value }), (error: unknown) => ({ error })),
+    homePick ? guarded(evaluateGoPick(args, deps, { ...goPick, pick: homePick, openCompanionsOnly: true })) : null,
+  ]);
+  const homeRow = homeCall && homeCall !== "failed" && "winner" in homeCall
+    ? candidateDetails(homeCall.winner)?.sourceForecast : undefined;
+  if (homeCall && homeCall !== "failed" && "winner" in homeCall
+    && numberValue(homeRow?.wave_height) !== null && numberValue(homeRow?.wind_speed) !== null) {
+    if ("error" in ranked) {
+      console.warn(`[daily-call] Higher-rated beach read failed for ${profile.id}; home leads:`, ranked.error);
+    }
+    // The higher-rated beach is named only when it passed its own checks.
+    const other = "value" in ranked && "winner" in ranked.value ? ranked.value.winner : null;
+    const otherRow = other ? candidateDetails(other)?.sourceForecast : undefined;
+    const rest = homeCall.options.filter((option) => option.pool.beach.id !== pick.beachId);
+    return {
+      ...homeCall,
+      options: [...(other ? [other] : []), ...rest].slice(0, 2),
+      bestGoWindow: goPick.bestGoWindow,
+      rankedReadFailed: "error" in ranked,
+      homeFirst: {
+        kind: "home_led",
+        optionReason: other && otherRow && homeRow
+          ? overHomeReason({ row: otherRow, beach: other.pool.beach }, { row: homeRow, beach: homeCall.winner.pool.beach })
+          : null,
+      },
+    };
+  }
+  if ("error" in ranked) throw ranked.error;
+  if ("skip" in ranked.value) return ranked.value;
+  if (homePick) {
+    const homeFirstSkip = homeCall === "failed" ? "failed"
+      : homeCall && "skip" in homeCall ? homeCall.skip : "no_conditions";
+    return { ...ranked.value, homeFirstSkip };
+  }
+  const homeGoesToday = day.windows.some((window) =>
+    window.beachId === profile.homeBeachId && window.personalVerdict === "go");
+  if (!home || homeGoesToday) return ranked.value;
+  const heightFt = await guarded(readSmallHomeHeight(args, deps, home, ranked.value.winner));
+  if (heightFt === "failed") return { ...ranked.value, homeFirstSkip: "failed" };
+  return heightFt === null ? ranked.value
+    : { ...ranked.value, homeFirst: { kind: "home_small", optionReason: null, heightFt } };
+}
+
+/**
+ * Home's biggest daylight size today when that is small beside the winner; null when it is not small,
+ * when a daylight row has no size, or when the app withholds the beach.
+ */
+async function readSmallHomeHeight(
+  args: BuildCandidatesArgs,
+  deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
+  home: PoolBeach,
+  winner: DailyCallCandidate,
+): Promise<number | null> {
+  const { profile, timezone, alertDate, now } = args;
+  const winnerFt = numberValue(candidateDetails(winner)?.sourceForecast.wave_height);
+  if (winnerFt === null) return null;
+  const { sunrise, sunset } = getDaylightWindow(home.beach.lat, home.beach.lon, new Date(winner.window.start));
+  const [{ forecasts }, held] = await Promise.all([
+    deps.loadBeachDay({ beach: home.beach, timezone, localDate: alertDate }),
+    deps.resolveHeldBeaches({
+      candidates: [{
+        candidateId: "daily-call:home", beachId: home.beach.id,
+        startsAt: sunrise.toISOString(), endsAt: sunset.toISOString(),
+      }],
+      profileExperience: ratingExperience(profile.experienceLevel, profile.boardClasses !== undefined),
+      asOf: now,
+    }),
+  ]);
+  if (held.size > 0) return null;
+  const heights = forecasts
+    .filter((row) => Date.parse(row.forecast_at) >= sunrise.getTime() && Date.parse(row.forecast_at) <= sunset.getTime())
+    .map((row) => numberValue(row.wave_height));
+  if (heights.length === 0 || heights.some((height) => height === null)) return null;
+  const biggest = Math.max(...heights as number[]);
+  return isSmallBeside(biggest, winnerFt) ? biggest : null;
+}
+
+async function evaluateGoPick(
+  args: BuildCandidatesArgs,
+  deps: DailyCallRankingDeps & Pick<DailyCallDeps, "resolveHeldBeaches">,
+  goPick: GoPick,
+): Promise<GoCall | GoCallSkip> {
+  const { profile, pool, timezone, alertDate, now } = args;
+  const { day, dayPick, pick, bestGoWindow, openCompanionsOnly } = goPick;
   // A best go window that fails a later check leaves the day to the fair path, as a day with no go pick.
   const skipped = <T extends { skip: string }>(value: T): T =>
-    bestGoWindow ? { ...value, fairDay: day, fairPick: dayPick ?? null } : value;
+    bestGoWindow ? { ...value, fairDay: day, fairPick: dayPick } : value;
   // The day pick's companions are open by its own bucket; the best go window's may have closed.
   const companionOpen = (window: WeekScoutWindowResponse): boolean =>
-    !bestGoWindow || isDayCallWindowOpen(window, now, WINDOW_CLOSE_BUFFER_MS);
+    !openCompanionsOnly || isDayCallWindowOpen(window, now, WINDOW_CLOSE_BUFFER_MS);
   const entry = pool.find((value) => value.beach.id === pick.beachId);
   if (!entry) return skipped({ skip: "ranking_beach_not_in_pool" });
 
@@ -1860,6 +2015,7 @@ function defaultDeps(
     isBodyV2Enabled: isDailyCallBodyV2Enabled,
     isFairDayEnabled: isDailyCallFairDayEnabled,
     isBestGoWindowEnabled: isDailyCallBestGoWindowEnabled,
+    isHomeFirstEnabled: isDailyCallHomeFirstEnabled,
     loadHazard: bodyV2Deps.loadHazard,
     loadBoardsForPicks: bodyV2Deps.loadBoardsForPicks,
     loadStationTideTurns: bodyV2Deps.loadStationTideTurns,
@@ -1912,10 +2068,11 @@ export async function writeBodyV2(args: {
   profile: Pick<DailyCallProfile, "id" | "experienceLevel">;
   windowTimezone: string;
   comparison: string | null;
+  smallHome?: DailyCallBodyInput["smallHome"];
   now: Date;
   deps: Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns">;
   summary: Pick<DailyCallRunSummary, "skippedCounts">;
-}): Promise<string | null> {
+}): Promise<{ body: string; namesSmallHome: boolean } | null> {
   const { winner, profile, windowTimezone, deps, summary } = args;
   const details = candidateDetails(winner);
   if (!details) return null;
@@ -1930,6 +2087,7 @@ export async function writeBodyV2(args: {
     window: winner.window,
     timezone: windowTimezone,
     comparison: args.comparison,
+    smallHome: args.smallHome ?? null,
     boardClass: null,
     hazardSentence: null,
   };
@@ -1953,7 +2111,7 @@ export async function writeBodyV2(args: {
   });
   if (!written) return null;
   if (written.tideMissing) increment(summary, "tide_copy_missing");
-  return written.body;
+  return { body: written.body, namesSmallHome: written.namesSmallHome };
 }
 
 export async function runDailyCallCron(args: {
@@ -1988,6 +2146,7 @@ export async function runDailyCallCron(args: {
   // Both flags, read once: with either off the run sends exactly what it sent before the fair push.
   const fairDayOn = deps.isFairDayEnabled?.() === true && deps.isBodyV2Enabled?.() === true;
   const bestGoWindowOn = deps.isBestGoWindowEnabled?.() === true;
+  const homeFirstOn = deps.isHomeFirstEnabled?.() === true && deps.isBodyV2Enabled?.() === true;
   function countEnqueue(result: EnqueueResult, userId: string, sentKey?: string): void {
     if (result.enqueued) {
       summary.sent += 1;
@@ -2060,9 +2219,13 @@ export async function runDailyCallCron(args: {
       let options: DailyCallCandidate[];
       let home: DailyCallCandidate | null;
       let bestGoWindowSent = false;
+      let homeFirst: HomeFirst | null = null;
       const sharedRanking = deps.usesSharedRanking(profile.id);
       if (sharedRanking) {
-        const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps, { bestGoWindow: bestGoWindowOn });
+        const shared = await buildSharedCall({ profile, pool, timezone, alertDate, now: args.now }, deps, {
+          bestGoWindow: bestGoWindowOn,
+          homeFirst: homeFirstOn && !isAwayFromHome(loadedProfile.location, args.now, profile.homeBeach),
+        });
         for (const reason of shared.heldReasons ?? []) increment(summary, `held_${reason}`);
         if ("skip" in shared && shared.fairDay && fairDayOn) {
           const fairPayload = await buildFairCall({ profile, pool, timezone, alertDate, now: args.now, day: shared.fairDay, dayPick: shared.fairPick ?? null, summary, deps });
@@ -2090,6 +2253,9 @@ export async function runDailyCallCron(args: {
         }
         ({ winner, options, home } = shared);
         bestGoWindowSent = shared.bestGoWindow;
+        homeFirst = shared.homeFirst ?? null;
+        if (shared.homeFirstSkip) increment(summary, `home_first_skipped_${shared.homeFirstSkip}`);
+        if (shared.rankedReadFailed) increment(summary, "home_first_ranked_read_failed");
       } else {
         const built = await deps.buildCandidates({
           profile,
@@ -2168,7 +2334,10 @@ export async function runDailyCallCron(args: {
         summary.silent += 1;
         return;
       }
-      const title = deps.selectTitle({
+      // A kicker before the home break's name cuts the time off a collapsed push.
+      const title = homeFirst?.kind === "home_led" ? {
+        id: "home_first", title: shortWindowTitle({ beach: vars.beach, window: vars.window }), body: "", fallback: false,
+      } : deps.selectTitle({
         pool: "daily",
         tags: titleTags(winner, profile.homeBeachId, windowTimezone, args.now, swellEventKey),
         userId: profile.id,
@@ -2177,10 +2346,19 @@ export async function runDailyCallCron(args: {
         recentFilmCount: 0,
         vars,
       });
-      const bodyV2 = deps.isBodyV2Enabled?.() === true
-        ? await writeBodyV2({ winner, profile, windowTimezone, comparison, now: args.now, deps, summary })
+      const written = deps.isBodyV2Enabled?.() === true
+        ? await writeBodyV2({
+          winner, profile, windowTimezone, comparison, now: args.now, deps, summary,
+          smallHome: homeFirst?.kind === "home_small" && profile.homeBeach ? {
+            homeName: notificationBeachName(profile.homeBeach),
+            heightFt: homeFirst.heightFt,
+            beachName: vars.beach,
+          } : null,
+        })
         : null;
       if (stopped) return;
+      // Marked and counted by what the sent text says: a body without the small-home sentence is an ordinary push.
+      const sentHomeFirst = homeFirst?.kind === "home_small" && !written?.namesSmallHome ? null : homeFirst;
       const enqueueResult = await deps.enqueue({
         type: "daily_call",
         recipientUserId: profile.id,
@@ -2195,12 +2373,14 @@ export async function runDailyCallCron(args: {
           vars,
           comparison,
           swellEventKey,
-          bodyV2,
+          bodyV2: written?.body ?? null,
+          homeFirst: sentHomeFirst,
           // Only while the fair push is on, so a later fair push can tell the kinds apart.
           ...(fairDayOn && sharedRanking ? { callKind: "go" as const } : {}),
         }),
       }, supabase);
       countEnqueue(enqueueResult, profile.id, bestGoWindowSent ? "best_go_window_sent" : undefined);
+      if (enqueueResult.enqueued && sentHomeFirst) increment(summary, `${sentHomeFirst.kind}_sent`);
     } catch (error) {
       console.error(`[daily-call] Error processing ${loadedProfile.id}:`, error);
       summary.errors += 1;

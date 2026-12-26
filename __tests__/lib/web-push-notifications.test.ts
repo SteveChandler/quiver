@@ -8,15 +8,16 @@ import { describe, it, expect, beforeEach, jest } from "@jest/globals";
 const mockGetToken = jest.fn<any>();
 const mockOnMessage = jest.fn<any>();
 const mockGetMessaging = jest.fn<any>();
+const mockIsSupported = jest.fn<() => Promise<boolean>>();
 jest.mock("firebase/messaging", () => ({
   getToken: mockGetToken,
   onMessage: mockOnMessage,
   getMessaging: mockGetMessaging,
+  isSupported: mockIsSupported,
 }));
 
-jest.mock("@/lib/firebase/config", () => ({
-  getFirebaseMessaging: jest.fn(() => mockGetMessaging()),
-  isFirebaseConfigured: jest.fn(() => true),
+jest.mock("firebase/app", () => ({
+  getApps: () => [{}],
 }));
 
 // Mock global Notification API
@@ -76,6 +77,7 @@ beforeEach(() => {
   // Reset mocks
   mockNotification.permission = "default";
   mockNotification.requestPermission.mockResolvedValue("granted");
+  mockIsSupported.mockResolvedValue(true);
   mockGetMessaging.mockReturnValue({});
   mockOnMessage.mockReturnValue(jest.fn());
   mockServiceWorker.getRegistrations.mockResolvedValue([]);
@@ -127,14 +129,17 @@ describe("Web Push Notifications", () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("should handle Firebase messaging not available", async () => {
-      mockGetMessaging.mockReturnValue(null);
+    it("skips token registration when Firebase messaging is unsupported", async () => {
+      mockNotification.permission = "granted";
+      mockIsSupported.mockResolvedValue(false);
 
       const { registerWebPushNotifications } =
         await import("@/lib/web/push-notifications");
       await registerWebPushNotifications();
 
+      expect(mockGetMessaging).not.toHaveBeenCalled();
       expect(mockGetToken).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it("should handle token registration failure", async () => {
@@ -159,8 +164,7 @@ describe("Web Push Notifications", () => {
       const { setupWebPushListeners } =
         await import("@/lib/web/push-notifications");
 
-      setupWebPushListeners();
-      setupWebPushListeners();
+      await Promise.all([setupWebPushListeners(), setupWebPushListeners()]);
 
       expect(mockOnMessage).toHaveBeenCalledTimes(1);
       expect(mockOnMessage).toHaveBeenCalledWith(
@@ -172,7 +176,7 @@ describe("Web Push Notifications", () => {
     it("should set up foreground message listener", async () => {
       const { setupWebPushListeners } =
         await import("@/lib/web/push-notifications");
-      setupWebPushListeners();
+      await setupWebPushListeners();
 
       expect(mockOnMessage).toHaveBeenCalled();
     });
@@ -192,7 +196,7 @@ describe("Web Push Notifications", () => {
 
       const { setupWebPushListeners } =
         await import("@/lib/web/push-notifications");
-      setupWebPushListeners();
+      await setupWebPushListeners();
       const handler = mockOnMessage.mock.calls[0][1] as (payload: unknown) => void;
       handler({ notification: { title: "Kai followed you", body: "" }, data: { type: "follow" } });
 
@@ -203,13 +207,14 @@ describe("Web Push Notifications", () => {
       expect(event.detail.body).toBe("");
     });
 
-    it("should not set up listeners if Firebase messaging not available", async () => {
-      mockGetMessaging.mockReturnValue(null);
+    it("skips foreground listeners when Firebase messaging is unsupported", async () => {
+      mockIsSupported.mockResolvedValue(false);
 
       const { setupWebPushListeners } =
         await import("@/lib/web/push-notifications");
-      setupWebPushListeners();
+      await setupWebPushListeners();
 
+      expect(mockGetMessaging).not.toHaveBeenCalled();
       expect(mockOnMessage).not.toHaveBeenCalled();
     });
   });
