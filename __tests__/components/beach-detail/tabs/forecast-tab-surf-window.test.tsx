@@ -75,6 +75,7 @@ const report: SurfCallResult = {
 let mockDecision: {
   isLoading: boolean;
   report: SurfCallResult | null;
+  presentReport?: SurfCallResult | null;
   context?: { displayWindowStart: string | null; displayWindowEnd: string | null } | null;
 };
 
@@ -173,6 +174,7 @@ describe("Forecast tab surf window", () => {
 
   it("renders the unified card when the decision has a report", async () => {
     mockDecision.report = report;
+    mockDecision.context = { displayWindowStart: "2026-12-01T16:00:00Z", displayWindowEnd: "2026-12-01T18:30:00Z" };
     const panel = await renderForecastTab(report);
 
     expect(within(panel).getByText("Best Surf Window Today")).toBeVisible();
@@ -193,12 +195,13 @@ describe("Forecast tab surf window", () => {
     expect(within(panel).queryByText("11:00 AM")).not.toBeInTheDocument();
   });
 
-  it("falls back to the raw pair when the decision has no display window", async () => {
+  it("shows no window card when the decision has no display window: the raw end can be last light", async () => {
     mockDecision.report = report;
     mockDecision.context = { displayWindowStart: null, displayWindowEnd: null };
     const panel = await renderForecastTab(report);
 
-    expect(within(panel).getByText("11:00 AM")).toBeVisible();
+    expect(within(panel).queryByText("Best Surf Window Today")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("11:00 AM")).not.toBeInTheDocument();
     expect(panel).not.toHaveTextContent(/undefined|Invalid Date/);
   });
 
@@ -211,6 +214,15 @@ describe("Forecast tab surf window", () => {
     const panel = await renderForecastTab(report);
 
     expect(within(panel).queryByText("10:30 AM")).not.toBeInTheDocument();
+  });
+
+  it("shows no window card when the window rates below the present hour, as the surf call card names none", async () => {
+    mockDecision.report = { ...report, verdict: "MAYBE", score: 60 };
+    mockDecision.context = { displayWindowStart: "2026-12-01T16:00:00Z", displayWindowEnd: "2026-12-01T18:30:00Z" };
+    mockDecision.presentReport = report;
+    const panel = await renderForecastTab(mockDecision.report);
+
+    expect(within(panel).queryByText("Best Surf Window Today")).not.toBeInTheDocument();
   });
 
   it("renders the skeleton without a window while the decision loads", async () => {

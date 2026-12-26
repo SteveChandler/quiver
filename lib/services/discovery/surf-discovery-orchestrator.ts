@@ -141,7 +141,12 @@ import type { ScoringEngine } from '@/lib/domains/scoring';
 import { resolveWavePunchiness } from '@/lib/domains/spot-profile/wave-punchiness';
 import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
-import { createRankedWindowDisplay, withDisplayWindow, withImmediateDisplayWindow } from './window-authority';
+import {
+  createRankedWindowDisplay,
+  withDisplayWindow,
+  withImmediateDisplayWindow,
+  type AuthoritativeWindow,
+} from './window-authority';
 import { resolveImmediateForecast } from './immediate-forecast';
 import { haversineCentralAngle } from '@/lib/utils/geo-utils';
 import { rowToSwellPartition } from '@/lib/domains/conditions/map-forecast';
@@ -1954,7 +1959,6 @@ async function discoverSurfSpotsInner(
     userPrefsPromise,
     tideSeriesPromise,
   ]);
-  const storedForecastsByBeach = bridgeHourly ? new Map(forecastsByBeachId) : null;
   if (bridgeHourly) {
     beachForecasts = beachForecasts.map((entry) => {
       const forecasts = bridgeBeachForecastRows(entry.forecasts, {
@@ -2155,14 +2159,19 @@ async function discoverSurfSpotsInner(
       }
     }
 
-    const displayContext = {
-      forecasts, storedForecasts: storedForecastsByBeach?.get(beach.id),
-      now, beach, userSkillLevel: scoringSkill, boardClasses,
+    const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
+    // The window today's unscoped call ranks first, so NOW ends where that window does.
+    const immediateContext = (): { now: Date; todayWindow: AuthoritativeWindow | null } => {
+      const [best] = selectBestWindows({
+        forecasts: todayForecasts, beach, userPrefs, horizonHours, sunTimesCache,
+        now, maxWindows: 1, userSkillLevel: scoringSkill, boardClasses,
+      });
+      return { now, todayWindow: best ? displayRanked(best) : null };
     };
     if (forecastAt) {
       const isCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
       selectedWindows = selectedWindows.map((window) => isCurrent
-        ? withImmediateDisplayWindow(window, beachSunTimes, window, displayContext)
+        ? withImmediateDisplayWindow(window, beachSunTimes, window, immediateContext())
         : withDisplayWindow(window, beachSunTimes));
     } else if (discoveryMode === 'now') {
       selectedWindows = selectedWindows.map((window) => {
@@ -2170,10 +2179,10 @@ async function discoverSurfSpotsInner(
         // while the raw interval and request-time peak still describe NOW.
         const anchor = window.sourceForecast ? resolveForecastTime(window.sourceForecast, beachTz) : window.start;
         const source = { ...window, start: anchor, peakTime: anchor };
-        return withImmediateDisplayWindow(window, beachSunTimes, source, displayContext);
+        return withImmediateDisplayWindow(window, beachSunTimes, source, immediateContext());
       });
     } else {
-      selectedWindows = selectedWindows.map(createRankedWindowDisplay({ ...displayContext, sunTimesCache }, beachTz));
+      selectedWindows = selectedWindows.map(displayRanked);
     }
 
     if (forecastAt && lightMetadataForInterval(lightInterval, beachTz, beachSunTimes).isDark) {

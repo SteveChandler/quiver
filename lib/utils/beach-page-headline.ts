@@ -12,21 +12,23 @@ import {
   selectPublicDecisionWindow,
   selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
+  type PublicPresentCall,
 } from "@/lib/utils/public-forecast-facts";
 import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
+import { isWindowOutranked } from "@/lib/utils/today-window-line";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 
 export interface BeachPageHeadline {
   /** The page headline height, e.g. "2-3 ft". */
   waveHeight: string;
-  /** The page's best window, else the selected row time; "Tomorrow …" when the page shows tomorrow. Null when the page prints no time. */
+  /** The page's best window, "Now" when the page names none, or the selected row time when there is no window; "Tomorrow …" when the page shows tomorrow. Null when the page prints no time. */
   timeLabel: string | null;
-  /** The page's "Best window" range alone; null when the page prints no window. */
+  /** The window the page names, with its own rating when that differs from `callLabel`; null when the page names none. */
   bestWindowLabel: string | null;
   /** The page's general call word; null when the page shows none. */
   callLabel: ScoreLabel | null;
-  /** The general call's score, used only to order beaches with the same word. */
+  /** The score of the call in `callLabel`, used only to order beaches with the same word. */
   pageScore: number | null;
   isTomorrow: boolean;
   /** Valid time of the selected row (ISO). */
@@ -39,6 +41,7 @@ interface BeachPageReport {
   report: SurfCallResult | null;
   forecastContext: ForecastRecommendationContext | null;
   isTomorrow: boolean;
+  presentCall?: PublicPresentCall | null;
 }
 
 /**
@@ -51,10 +54,11 @@ interface BeachPageReport {
 export function selectBeachPageHeadline(
   result: BeachPageReport,
   beach: { id: string; timezone?: string | null },
+  now: Date = new Date(),
 ): BeachPageHeadline | null {
   const context = result.forecastContext;
   // The page's general call (components/beach-detail/public-forecast-answer.tsx), same arguments.
-  const generalCall = selectPublicGeneralCall(result.report);
+  const generalCall = selectPublicGeneralCall(result.report, result.presentCall);
   // With no context the page prints its deck only for the general call.
   if (!context && !generalCall) return null;
 
@@ -64,26 +68,31 @@ export function selectBeachPageHeadline(
   const timezone = beach.timezone ?? context?.timezone ?? "UTC";
   const window = selectPublicDecisionWindow(context, result.report);
   const selectedRowTime = context?.selectedRowTime ?? null;
-  const bestWindowLabel = formatTimeRangeInTimezone(window.start, window.end, timezone);
-  // The page prints its best window, else the selected row's valid time.
+  const windowRange = formatTimeRangeInTimezone(window.start, window.end, timezone);
+  const windowLabel = generalCall ? getSurfCallVerdictCall(generalCall.verdict, generalCall.score).label : null;
+  const present = result.isTomorrow ? null : generalCall?.present ?? null;
+  const presentLabel = present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
+  // The page drops a skip, an ended window, one that rates below the hour in progress,
+  // and an open window while that hour is a skip.
+  // The list can be some minutes old, so it prints the range, never minutes left.
+  const isSkippedNow = present?.verdict === "NO" && now.getTime() >= Date.parse(window.start ?? "");
+  const isNamed =
+    generalCall?.verdict !== "NO" &&
+    (result.isTomorrow ||
+      (now.getTime() < Date.parse(window.end ?? "") && !isSkippedNow && !isWindowOutranked(windowLabel, presentLabel)));
+  const ownLabel = presentLabel && windowLabel !== presentLabel ? ` · ${windowLabel}` : "";
+  const bestWindowLabel = windowRange && isNamed ? `${windowRange}${ownLabel}` : null;
   const time =
     bestWindowLabel ??
+    (windowRange && !result.isTomorrow ? "Now" : null) ??
     (selectedRowTime ? formatBeachDateTime(selectedRowTime, timezone, "h:mm a") : null);
-  const call = generalCall
-    ? getSurfCallVerdictCall(
-        generalCall.verdict,
-        generalCall.score,
-        result.isTomorrow ? "upcoming" : "now",
-        { beachId: beach.id, instantIso: window.start ?? selectedRowTime },
-      )
-    : null;
 
   return {
     waveHeight,
     timeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
     bestWindowLabel,
-    callLabel: call?.label ?? null,
-    pageScore: generalCall?.score ?? null,
+    callLabel: presentLabel ?? windowLabel,
+    pageScore: (present ?? generalCall)?.score ?? null,
     isTomorrow: result.isTomorrow,
     selectedRowTime,
     isCurrentConditionsRow: context?.source === "current_conditions",

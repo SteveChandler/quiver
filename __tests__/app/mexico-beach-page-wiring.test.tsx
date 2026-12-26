@@ -233,7 +233,8 @@ describe("Mexico beach detail page wiring", () => {
       expect(text(card.querySelector('[data-testid="public-general-call"] dd'))).toBe("GOOD");
       expect(headline).toMatchObject({ callLabel: "GOOD", waveHeight: "4-5 ft", timeLabel: "Tomorrow 1:00 PM–3:30 PM" });
       expect(cell("Surf")).toBe(headline?.waveHeight);
-      expect(`Tomorrow ${cell("Best window")}`).toBe(headline?.timeLabel);
+      const line = text([...card.querySelectorAll('[data-testid="public-general-call"] dd')][1]);
+      expect(line.replace("BEST", "Tomorrow")).toBe(headline?.timeLabel);
     });
 
     it("mounts the signed-in call provider with the expired link window, as the US route does", async () => {

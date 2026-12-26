@@ -291,9 +291,11 @@ describe("PublicForecastAnswer", () => {
     mockSearch = new URLSearchParams({ window: expiredLink.start, windowEnd: expiredLink.end });
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
     let finishFetch!: (response: Response) => void;
-    (global.fetch as jest.Mock).mockReturnValue(new Promise<Response>((resolve) => {
+    const dayCall = new Promise<Response>((resolve) => {
       finishFetch = resolve;
-    }));
+    });
+    (global.fetch as jest.Mock).mockImplementation((url: string) =>
+      url.includes("forecastAt") ? Promise.resolve(new Response("{}", { status: 503 })) : dayCall);
     renderAnswer({ answerContext: currentContext, tomorrow: false, expiredWindow: expiredLink });
     expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
     expect(screen.queryByText(/Here's today/)).not.toBeInTheDocument();
@@ -332,7 +334,7 @@ describe("PublicForecastAnswer", () => {
       expect(screen.getByText("Latest forecast for Tuesday, December 1, 2026")).toBeVisible();
       expect(screen.getByText("4-5 ft").previousElementSibling).toHaveTextContent("Surf");
       expect(screen.getByTestId("public-general-call")).toBeVisible();
-      expect(screen.getByText("10:00 AM–12:30 PM")).toBeVisible();
+      expect(screen.getByText("BEST 10:00 AM–12:30 PM")).toBeVisible();
       expect(screen.getByText("That window, Sat Nov 28 · 4–6 PM, has passed.")).toBeVisible();
       expect(screen.queryByText(/Here's today|Current forecast details are temporarily unavailable/)).not.toBeInTheDocument();
     } finally {
@@ -417,7 +419,7 @@ describe("PublicForecastAnswer", () => {
   it("requests the authenticated call for the selected instant", async () => {
     mockSearch = new URLSearchParams({ window: "2026-09-10T15:00:00Z" });
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(new Response("{}", { status: 503 }));
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response("{}", { status: 503 }));
     renderAnswer();
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
       "/api/surf/call?beachId=beach-1&forecastAt=2026-09-10T15%3A00%3A00Z", expect.objectContaining({ cache: "no-store" }),
@@ -426,13 +428,13 @@ describe("PublicForecastAnswer", () => {
   });
 
   it("renders every live decision field and three buildBeachUrl backup links for guests", () => {
-    renderAnswer();
+    renderAnswer({ general: { verdict: "YES", score: 78 } });
 
     expect(screen.getByTestId("public-forecast-answer")).toBeInTheDocument();
     expect(screen.getByText("Tomorrow")).toBeInTheDocument();
     expect(screen.getByText(/Oceanside Harbor Surf Forecast for/)).toBeInTheDocument();
     expect(screen.getByText("2-3 ft")).toBeInTheDocument();
-    expect(screen.getByText("11:00 AM–1:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("BEST 11:00 AM–1:00 PM")).toBeInTheDocument();
     expect(screen.getByText("5 mph E offshore")).toBeInTheDocument();
     expect(screen.getByText("Rising · 3.2 ft · next high")).toBeInTheDocument();
     expect(screen.getByText(/NOAA NWS, NOAA CO-OPS/)).toBeInTheDocument();
@@ -454,7 +456,7 @@ describe("PublicForecastAnswer", () => {
   });
 
   it.each([
-    ["Best window", { ...report, bestWindowStart: null, bestWindowEnd: null }],
+    ["BEST", { ...report, bestWindowStart: null, bestWindowEnd: null }],
     ["Wind", { ...report, windSpeed: null, windCompass: null, windType: null }],
     [
       "Tide",
@@ -464,7 +466,7 @@ describe("PublicForecastAnswer", () => {
   ])("omits %s without rendering a substitute", (label, answerReport) => {
     const answerContext = {
       ...context,
-      ...(label === "Best window"
+      ...(label === "BEST"
         ? { displayWindowStart: null, displayWindowEnd: null }
         : {}),
       ...(label === "Wind" ? { windSpeed: null, windDirection: null } : {}),
@@ -615,15 +617,18 @@ describe("PublicForecastAnswer", () => {
   });
 
   it("uses the stored beach timezone and distinguishes today from tomorrow", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-08-09T17:00:00Z"));
     renderAnswer({
       answerBeach: { ...beach, timezone: "Pacific/Honolulu" },
       answerContext: { ...context, timezone: "America/New_York" },
       tomorrow: false,
       backups: [],
+      general: { verdict: "YES", score: 78 },
     });
 
-    expect(screen.getByText("8:00 AM–10:00 AM")).toBeInTheDocument();
+    expect(screen.getByText("BEST 8:00 AM–10:00 AM")).toBeInTheDocument();
     expect(screen.queryByText("Tomorrow")).not.toBeInTheDocument();
+    jest.useRealTimers();
   });
 
   it("renders fewer than three backups and omits the section when none exist", () => {
@@ -668,8 +673,7 @@ describe("PublicForecastAnswer", () => {
       user: { id: "user-1" },
       isLoading: false,
     } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(
-      new Response(
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(
         JSON.stringify({
           success: true,
           data: {
@@ -686,8 +690,7 @@ describe("PublicForecastAnswer", () => {
           },
         }),
         { status: 200 },
-      ),
-    );
+      ));
 
     renderAnswer({
       publicWindow: {
@@ -697,7 +700,7 @@ describe("PublicForecastAnswer", () => {
     });
 
     await waitFor(() => expect(screen.getByText("MEH")).toBeInTheDocument());
-    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expect(screen.queryByText("Skip it")).not.toBeInTheDocument();
     expect(screen.queryByText("NO")).not.toBeInTheDocument();
     expect(screen.getByText(/No personalized surf candidate was available/)).toBeInTheDocument();
     expect(screen.queryByText("8:00 AM–8:30 AM")).not.toBeInTheDocument();
@@ -711,7 +714,8 @@ describe("PublicForecastAnswer", () => {
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("General forecast");
     expect(call).toHaveTextContent("GOOD");
-    expect(call).toHaveTextContent("Worth planning");
+    expect(call).not.toHaveTextContent("Worth planning");
+    expect(call).toHaveTextContent("BEST 11:00 AM–1:00 PM");
     expect(call).toHaveTextContent(
       "Same for every surfer. Not adjusted for your level or boards.",
     );
@@ -741,15 +745,13 @@ describe("PublicForecastAnswer", () => {
       user: { id: "user-1" },
       isLoading: false,
     } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(
-      new Response(
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(
         JSON.stringify({
           success: true,
           data: { report: { ...report, verdict: "MAYBE", score: 60 }, forecastContext: context, isTomorrow: true },
         }),
         { status: 200 },
-      ),
-    );
+      ));
 
     renderAnswer({ general: selectPublicGeneralCall(report) });
 
@@ -758,27 +760,26 @@ describe("PublicForecastAnswer", () => {
     expect(screen.queryByTestId("public-general-call")).not.toBeInTheDocument();
   });
 
-  it("fetches and renders the verdict and best window for an authenticated user", async () => {
+  it("fetches and renders the rating for an authenticated user, and leaves the window to the surf call card", async () => {
     mockUseAuth.mockReturnValue({
       user: { id: "user-1" },
       isLoading: false,
     } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(
-      new Response(
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(
         JSON.stringify({
           success: true,
           data: { report, forecastContext: context, isTomorrow: true },
         }),
         { status: 200 },
-      ),
-    );
+      ));
 
     renderAnswer();
 
     await waitFor(() => expect(screen.getByText("GOOD")).toBeInTheDocument());
-    expect(screen.getByText("Worth planning")).toBeInTheDocument();
+    expect(screen.queryByText("Worth planning")).not.toBeInTheDocument();
     expect(screen.queryByText("YES")).not.toBeInTheDocument();
-    expect(screen.getByText("11:00 AM–1:00 PM")).toBeInTheDocument();
+    // The surf call card names a personal call's window; the deck does not repeat it.
+    expect(screen.queryByText(/11:00 AM/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /sign in to reveal/i })).not.toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/surf/call?beachId=beach-1",
@@ -826,28 +827,89 @@ describe("public forecast context consistency", () => {
   afterEach(() => jest.useRealTimers());
 
   it("shows the canonical public display range without exposing a guest score", () => {
-    renderAnswer({ publicWindow: { start: "2026-09-07T15:00:00Z", end: "2026-09-07T17:30:00Z" } });
-    expect(screen.getByText("8:00 AM–10:30 AM")).toBeInTheDocument();
+    renderAnswer({ general: { verdict: "YES", score: 78 }, publicWindow: { start: "2026-09-07T15:00:00Z", end: "2026-09-07T17:30:00Z" } });
+    expect(screen.getByText("BEST 8:00 AM–10:30 AM")).toBeInTheDocument();
     expect(screen.queryByText("Score")).not.toBeInTheDocument();
   });
 
-  it("switches window, measurements, date, hazard scope and provenance together after authentication", async () => {
+  it("switches rating, measurements, date, hazard scope and provenance together after authentication", async () => {
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(new Response(JSON.stringify({ data: {
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(JSON.stringify({ data: {
       report: { ...report, bestWindowStart: "2026-09-07T15:00:00Z", bestWindowEnd: "2026-09-07T19:00:00Z", updatedAt: "2026-09-07T14:45:10.082Z" },
       forecastContext: { ...context, localDate: "2026-09-07", displayWindowStart: "2026-09-07T15:00:00Z", displayWindowEnd: "2026-09-07T17:30:00Z", waveHeightRangeLabel: "3-4 ft", selectedRowTime: "2026-09-07T15:00:00Z", sourceDataUpdatedAt: "2026-09-07T12:01:05.348Z" },
       isTomorrow: false,
     } }), { status: 200 }));
     renderAnswer();
     await waitFor(() => expect(screen.getByText("GOOD")).toBeInTheDocument());
-    expect(screen.getByText("Worth a surf")).toBeInTheDocument();
-    expect(screen.getByText("8:00 AM–10:30 AM")).toBeInTheDocument();
-    expect(screen.queryByText("8:00 AM–12:00 PM")).not.toBeInTheDocument();
+    expect(screen.queryByText("Worth a surf")).not.toBeInTheDocument();
+    expect(screen.queryByText(/BEST|8:00 AM–/)).not.toBeInTheDocument();
     expect(screen.getByText("3-4 ft")).toBeInTheDocument();
     expect(screen.queryByText("2-3 ft")).not.toBeInTheDocument();
     expect(screen.queryByText("Tomorrow")).not.toBeInTheDocument();
     expect(screen.getByTestId("risk-date")).toHaveTextContent("2026-09-07");
     expect(screen.getByText(/Source updated Mon 5:01 AM/)).toBeInTheDocument();
+  });
+});
+
+describe("guest window line", () => {
+  // 8:45 AM PDT, before the 9-11 AM window.
+  const now = new Date("2026-09-07T15:45:00Z");
+  const window = { start: "2026-09-07T16:00:00Z", end: "2026-09-07T18:00:00Z" };
+  const fair = { verdict: "MAYBE", score: 60, whySentence: "Size is there, but onshore wind hurts shape." } as const;
+  const good = { verdict: "YES", score: 78 } as const;
+
+  function renderGuest(general: PublicGeneralCall, at: Date = now, publicWindow: { start: string; end: string } | undefined = window): HTMLElement {
+    jest.useFakeTimers().setSystemTime(at);
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({ general, publicWindow, tomorrow: false, answerContext: { ...context, localDate: "2026-09-07" } });
+    return screen.getByTestId("public-general-call");
+  }
+  beforeEach(() => { mockSearch = new URLSearchParams(); });
+  afterEach(() => jest.useRealTimers());
+
+  it("names the window with its own rating and the server reason when it rates above the present hour", () => {
+    const call = renderGuest({ ...good, whySentence: "Clean offshore with 3 ft swell energy.", present: { verdict: "MAYBE", score: 60 } });
+    expect(call).toHaveTextContent(/General forecastFAIRBEST 9:00 AM–11:00 AM · GOOD/);
+    expect(screen.getByText("Why:").parentElement).toHaveTextContent(/^Why: Clean offshore\.$/);
+  });
+
+  it("says Now alone, with no reason, when the window rates below the present hour", () => {
+    const call = renderGuest({ ...fair, present: good });
+    expect(call).toHaveTextContent(/General forecastGOODNow/);
+    expect(call).not.toHaveTextContent(/9:00|11:00|FAIR/);
+    expect(screen.queryByText("Why:")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["today", { ...fair, verdict: "NO", score: 30 }, false, /RIDEABLENow|MEHNow/],
+    ["today, beside a better present hour", { ...fair, verdict: "NO", score: 30, present: good }, false, /GOODNow/],
+    ["tomorrow", { ...fair, verdict: "NO", score: 30 }, true, /RIDEABLESame|MEHSame/],
+  ] as const)("never calls a skip window best: %s", (_case, general, tomorrow, expected) => {
+    jest.useFakeTimers().setSystemTime(now);
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({ general, publicWindow: window, tomorrow });
+    expect(screen.getByTestId("public-general-call")).toHaveTextContent(expected);
+    expect(screen.queryByText(/BEST|9:00 AM/)).not.toBeInTheDocument();
+    // The skip's reason stays with a skip label only.
+    expect(screen.queryAllByText("Why:")).toHaveLength("present" in general ? 0 : 1);
+  });
+
+  it.each(["date=2026-09-09", "window=2026-09-09T15:00:00Z"])("names nothing of today under a selection (%s)", (query) => {
+    mockSearch = new URLSearchParams(query);
+    jest.useFakeTimers().setSystemTime(now);
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({ general: good, publicWindow: window, tomorrow: false });
+    expect(screen.queryByText(/^(BEST|Now)/)).not.toBeInTheDocument();
+  });
+
+  it("counts down inside the window and moves with the clock", () => {
+    const call = renderGuest({ ...fair, present: { verdict: "MAYBE", score: 58 } }, new Date("2026-09-07T17:20:00Z"));
+    expect(call).toHaveTextContent("Now until 11:00 AM · 40 min left");
+    act(() => { jest.advanceTimersByTime(60_000); });
+    expect(call).toHaveTextContent("Now until 11:00 AM · 39 min left");
+    act(() => { jest.advanceTimersByTime(40 * 60_000); });
+    expect(call).not.toHaveTextContent(/until|left/);
+    expect(call).toHaveTextContent(/FAIRNow/);
   });
 });
 
@@ -870,29 +932,25 @@ describe("selected window bounds", () => {
     return screen.getByText(/Selected comparison window:/);
   }
 
-  function bestWindowRow(): HTMLElement | null {
-    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
-  }
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearch = new URLSearchParams({ window: rawStart, windowEnd: rawEnd });
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
   });
 
-  it("prints the resolved call's display window in the status line and the Best window row", async () => {
-    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+  it("prints the resolved call's display window in the status line, once", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response(JSON.stringify({ data: {
       report: scopedReport, forecastContext: scopedContext, isTomorrow: false,
     } }), { status: 200 }));
     renderAnswer();
 
     await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
-    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
     expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
+    expect(screen.getAllByText(/9:00 AM–11:00 AM/)).toHaveLength(1);
   });
 
-  it("prints the raw pair in both places when the call has no display window", async () => {
-    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+  it("prints only the start when the call has no display window, never the raw end", async () => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response(JSON.stringify({ data: {
       report: scopedReport,
       forecastContext: { ...scopedContext, displayWindowStart: null, displayWindowEnd: null },
       isTomorrow: false,
@@ -900,14 +958,14 @@ describe("selected window bounds", () => {
     renderAnswer();
 
     await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
-    expect(bestWindowRow()).toHaveTextContent(/^8:00 AM–12:00 PM$/);
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(screen.queryByText(/–12:00 PM/)).not.toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
     expect(screen.getByTestId("public-forecast-answer")).not.toHaveTextContent(/undefined|Invalid Date/);
   });
 
-  it("keeps the link's window in the status line when the call resolves to another window", async () => {
+  it("keeps the link's start in the status line when the call resolves to another window", async () => {
     // The forecast moved after the link was made: the call now selects 1-4 PM.
-    global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+    global.fetch = jest.fn().mockImplementation(async () => new Response(JSON.stringify({ data: {
       report: { ...report, bestWindowStart: "2026-09-10T20:00:00Z", bestWindowEnd: "2026-09-10T23:00:00Z" },
       forecastContext: {
         ...scopedContext,
@@ -921,15 +979,15 @@ describe("selected window bounds", () => {
     renderAnswer();
 
     await waitFor(() => expect(screen.getByText(/Selected call/)).toBeInTheDocument());
-    expect(bestWindowRow()).toHaveTextContent(/^2:00 PM–3:30 PM$/);
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(screen.queryByText(/2:00 PM–3:30 PM/)).not.toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 
-  it("keeps the link's window in the status line until the call resolves", () => {
+  it("keeps the link's start in the status line until the call resolves", () => {
     global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
     renderAnswer();
 
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 });
 
@@ -951,10 +1009,6 @@ describe("selected window bounds on the public call", () => {
     return screen.getByText(/Selected comparison window:/);
   }
 
-  function bestWindowRow(): HTMLElement | null {
-    return screen.getByText("Best window").parentElement?.querySelector("dd") ?? null;
-  }
-
   function renderPublic(publicWindow: { start: string; end: string } = publicPair): ReturnType<typeof renderAnswer> {
     return renderAnswer({ answerReport: publicReport, answerContext: publicContext, publicWindow });
   }
@@ -970,14 +1024,13 @@ describe("selected window bounds on the public call", () => {
     renderPublic();
 
     expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
-    expect(bestWindowRow()).toHaveTextContent(/^9:00 AM–11:00 AM$/);
   });
 
-  it("keeps the link pair when the link names another window of the day", () => {
+  it("keeps the link start when the link names another window of the day", () => {
     mockSearch = new URLSearchParams({ window: "2026-09-10T20:00:00Z", windowEnd: "2026-09-10T23:00:00Z" });
     renderPublic();
 
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 1:00 PM–4:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 1:00 PM · America/Los_Angeles");
   });
 
   it("keeps the start-only label when the link has no end", () => {
@@ -987,41 +1040,41 @@ describe("selected window bounds on the public call", () => {
     expect(statusLine()).toHaveTextContent("Selected comparison window: Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 
-  it("keeps the link pair when the public pair is only partly inside the link span", () => {
+  it("keeps the link start when the public pair is only partly inside the link span", () => {
     renderPublic({ start: "2026-09-10T18:00:00Z", end: "2026-09-10T20:00:00Z" });
 
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 
-  it("keeps the link pair when the public pair starts before the link span", () => {
+  it("keeps the link start when the public pair starts before the link span", () => {
     renderPublic({ start: "2026-09-10T14:00:00Z", end: "2026-09-10T16:00:00Z" });
 
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 
   it("prints the public display pair once the personal call is unavailable", async () => {
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
-    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 500 }));
+    global.fetch = jest.fn().mockImplementation(async () => new Response("{}", { status: 500 }));
     renderPublic();
 
     await waitFor(() => expect(screen.getByText(/Selected call unavailable/)).toBeInTheDocument());
     expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 9:00 AM–11:00 AM · America/Los_Angeles");
   });
 
-  it("keeps the link pair while the personal call loads", () => {
+  it("keeps the link start while the personal call loads", () => {
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
     global.fetch = jest.fn().mockReturnValue(new Promise<Response>(() => {}));
     renderPublic();
 
     expect(screen.getByText(/Loading the selected call/)).toBeInTheDocument();
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 
-  it("keeps the link pair while auth loads", () => {
+  it("keeps the link start while auth loads", () => {
     mockUseAuth.mockReturnValue({ user: null, isLoading: true } as ReturnType<typeof useAuth>);
     renderPublic();
 
-    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM–12:00 PM · America/Los_Angeles");
+    expect(statusLine()).toHaveTextContent("Thu, Sep 10 · 8:00 AM · America/Los_Angeles");
   });
 });
 
@@ -1029,6 +1082,77 @@ function DecisionProbe() {
   const decision = useAuthenticatedForecastDecision();
   return <span data-testid="decision-beach">{decision.context?.beachId ?? "unavailable"}</span>;
 }
+
+describe("the read of the hour in progress", () => {
+  const good = { ...report, verdict: "YES", score: 78 };
+  const fair = { ...report, verdict: "MAYBE", score: 58 };
+
+  function PresentProbe(): React.ReactElement {
+    const decision = useAuthenticatedForecastDecision();
+    return <span data-testid="present">{decision.isLoading ? "loading" : decision.presentReport ? `score ${decision.presentReport.score}` : "none"}</span>;
+  }
+  async function presentScore(present: () => Response, day: Record<string, unknown> = {}): Promise<string | null> {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-07T15:45:00Z"));
+    try {
+      mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+      global.fetch = jest.fn(async (url: string) => url.includes("forecastAt")
+        ? present()
+        : new Response(JSON.stringify({ data: { report: fair, forecastContext: context, isTomorrow: false, ...day } }))) as unknown as typeof fetch;
+      render(<AuthenticatedForecastDecisionProvider beachId="beach-1"><PresentProbe /></AuthenticatedForecastDecisionProvider>);
+      await waitFor(() => expect(screen.getByTestId("present")).not.toHaveTextContent("loading"));
+      return screen.getByTestId("present").textContent;
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+  const body = (data: unknown): (() => Response) => () => new Response(JSON.stringify({ data }));
+  beforeEach(() => { mockSearch = new URLSearchParams(); });
+
+  it("asks the same endpoint for the top of the current hour", async () => {
+    expect(await presentScore(body({ report: good }))).toBe("score 78");
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/surf/call?beachId=beach-1&forecastAt=2026-09-07T15%3A00%3A00.000Z",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+  });
+
+  it.each([
+    ["the read fails", () => new Response("{}", { status: 503 })],
+    ["the reply is not JSON", () => new Response("<html>")],
+    ["a dark or held hour has no score", body({ report: { ...good, verdict: "NO", score: null } })],
+  ])("gives no present rating when %s, and keeps the day's call", async (_case, present) => {
+    expect(await presentScore(present)).toBe("none");
+  });
+
+  it("prints the score of the rating on screen, not the later window's", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-07T15:45:00Z"));
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    global.fetch = jest.fn(async (url: string) => new Response(JSON.stringify({
+      data: { report: url.includes("forecastAt") ? good : fair, forecastContext: context, isTomorrow: false },
+    }))) as unknown as typeof fetch;
+    renderAnswer();
+    await waitFor(() => expect(screen.getByText("GOOD")).toBeInTheDocument());
+    jest.useRealTimers();
+    expect(screen.getByText("78/100")).toBeInTheDocument();
+    expect(screen.queryByText("58/100")).not.toBeInTheDocument();
+  });
+
+  it("reads an hour under the score floor as a known skip", async () => {
+    expect(await presentScore(body({
+      report: { ...good, verdict: "NO", score: null }, candidateRejection: { gate: "score_floor" },
+    }))).toBe("score null");
+  });
+
+  it("gives none for a tomorrow call", async () => {
+    expect(await presentScore(body({ report: good }), { isTomorrow: true })).toBe("none");
+  });
+
+  it("does not run for a linked window", async () => {
+    mockSearch = new URLSearchParams({ window: "2026-09-10T15:00:00Z" });
+    await presentScore(body({ report: good, forecastContext: context }));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
 
 it("ignores a late beach response and removes account-scoped data on sign-out", async () => {
   mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);

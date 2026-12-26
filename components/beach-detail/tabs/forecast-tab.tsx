@@ -31,6 +31,8 @@ import type { BeachForecastMetadata } from "@/hooks/use-beach-detail-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BestSurfWindow } from "@/components/beach-detail/best-surf-window";
 import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
+import { resolveTodayCall } from "@/components/beach-detail/today-call";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { slugify } from "@/lib/utils/text-utils";
 import { formatTimeInBeachTimezone } from "@/lib/utils/date-time";
 import { resolveBeachTimezone, getLocalDateString, DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
@@ -104,15 +106,29 @@ export function ForecastTab({
     isLoading: decisionLoading,
     report: decisionReport,
     context: decisionContext,
+    presentReport,
   } = useAuthenticatedForecastDecision();
   // The provider resolves a render before BeachDetailClient copies its report
   // down into surfCall; until they match, the final card is still on its way.
   const surfCallLoading =
     decisionLoading || (hasHeroDecision && decisionReport !== (surfCall ?? null));
-  // The answer deck prints this call's display window; the card prints the
-  // same pair, but only while its surfCall is that same report.
-  const surfCallDisplayWindow =
-    surfCall && decisionReport === surfCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
+  // The surf call card prints this call's display window; the card here prints
+  // the same pair, only while its surfCall is that same report and while the
+  // surf call card names a window at all.
+  const nowMs = useMinuteClock(surfCall?.updatedAt);
+  const isDeckCall = Boolean(surfCall) && decisionReport === surfCall;
+  const surfCallDisplayWindow = surfCall && isDeckCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
+  const windowPhase = surfCall
+    ? resolveTodayCall({
+        report: surfCall,
+        context: isDeckCall ? decisionContext : null,
+        presentReport: isDeckCall ? presentReport : null,
+        isTomorrow: Boolean(surfCallIsTomorrow),
+        timezone: beachTimezone,
+        nowMs,
+      }).line?.phase
+    : null;
+  const showsWindowCard = surfCall ? windowPhase === "best" || windowPhase === "open" : true;
   const searchParams = useSearchParams();
   const pathname = useRoutePathname();
   const selectedDate = normalizeForecastDateParam(searchParams?.get("date"));
@@ -611,7 +627,7 @@ export function ForecastTab({
           )}
 
           {/* Best Surf Window — authenticated users only. */}
-          {user && !selectedWindow && surfCall?.verdict !== "NO" && (
+          {user && !selectedWindow && showsWindowCard && surfCall?.verdict !== "NO" && (
             <BestSurfWindow
               beachId={beach.id}
               beachName={beach.name}

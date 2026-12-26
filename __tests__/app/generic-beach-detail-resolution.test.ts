@@ -834,8 +834,9 @@ describe("GenericBeachDetailPage slug resolution", () => {
     expect(html).not.toContain(forecastResult.report.bestWindowStart);
     expect(html).not.toContain(forecastResult.report.bestWindowEnd);
     expect(html).not.toContain("Sign in to reveal");
-    expect(html).toContain("Best window");
-    expect(html).toContain("8:00 AM–10:30 AM");
+    // The clock is past this window, so the server HTML names none.
+    expect(html).not.toContain("Best window</dt>");
+    expect(html).not.toContain("8:00 AM–10:30 AM");
     expect(html).toContain("Nearby spots");
     expect(html).toContain('href="/ca/encinitas/swamis"');
     expect(html).toContain('href="/ca/san-diego/ocean-beach"');

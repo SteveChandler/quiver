@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 
 import { SurfDecisionCard } from "@/components/seo/funnel/SurfDecisionCard";
 import type { SeoDecisionConfig } from "@/lib/seo/funnel-pages";
-import { FAIR_ACTION_PHRASES, fairActionPhrase } from "@/lib/utils/fair-action-phrase";
+import { FAIR_ACTION_PHRASES } from "@/lib/utils/fair-action-phrase";
 
 const mockGetBeachesBySlug = jest.fn();
 const mockGetSpotSurfReportPublic = jest.fn();
@@ -50,7 +50,9 @@ async function renderCard(): Promise<void> {
 }
 
 describe("SurfDecisionCard live cells", () => {
+  afterEach(() => jest.useRealTimers());
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-01T15:00:00Z"));
     mockGetSpotSurfReportPublic.mockReset();
     mockGetBeachesBySlug.mockResolvedValue({
       success: true,
@@ -67,17 +69,31 @@ describe("SurfDecisionCard live cells", () => {
     });
     await renderCard();
 
-    expect(screen.getByText("8:00 AM-10:30 AM")).toBeInTheDocument();
+    expect(screen.getByTestId("surf-decision-call")).toHaveTextContent("GOODBEST 8:00 AM–10:30 AM");
+    expect(screen.queryByText("Best window")).not.toBeInTheDocument();
+    expect(screen.getByText("Clean and fun.")).toBeInTheDocument();
   });
 
-  it("prints the raw window when the report has no display window", async () => {
+  it("names no window, and no substitute text, when the report has no display window", async () => {
     mockGetSpotSurfReportPublic.mockResolvedValue({
       ...report({ bestWindowStart: "2026-12-01T16:00:00Z", bestWindowEnd: "2026-12-01T19:00:00Z" }),
       forecastContext: null,
     });
     await renderCard();
 
-    expect(screen.getByText("8:00 AM-11:00 AM")).toBeInTheDocument();
+    expect(screen.getByTestId("surf-decision-call")).toHaveTextContent(/^GOODNow$/);
+    expect(screen.queryByText(/11:00 AM|No clean window|Refresh in Quiver|Clean and fun/)).not.toBeInTheDocument();
+  });
+
+  it("does not name a window that rates below the hour in progress", async () => {
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({ verdict: "MAYBE", score: 58, bestWindowStart: "2026-12-01T16:00:00Z", bestWindowEnd: "2026-12-01T18:30:00Z" }),
+      forecastContext: null,
+      presentCall: { verdict: "YES", score: 78 },
+    });
+    await renderCard();
+
+    expect(screen.getByTestId("surf-decision-call")).toHaveTextContent(/^GOODNow$/);
   });
 
   it("shows the live wind and tide readings when present", async () => {
@@ -130,60 +146,11 @@ describe("SurfDecisionCard live cells", () => {
     expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
   });
 
-  describe("FAIR phrase", () => {
-    // The raw start (06:30 UTC) and the display start (11:15 UTC) fall on different
-    // surf dates with the 11:00 UTC line and with the 07:00 UTC line (quiver#1755).
-    // For this beach the two surf dates give different phrases.
-    const beachId = "beach-rincon";
-    const rawStart = "2026-09-10T06:30:00.000Z";
-    const displayStart = "2026-09-10T11:15:00.000Z";
-    const peakTime = "2026-09-10T18:00:00.000Z";
+  it("prints FAIR with no rotating phrase", async () => {
+    mockGetSpotSurfReportPublic.mockResolvedValue({ ...report({ verdict: "MAYBE", score: 58 }), forecastContext: null });
+    await renderCard();
 
-    function phrase(instantIso: string): string {
-      return fairActionPhrase({ beachId, instantIso });
-    }
-
-    beforeEach(() => {
-      mockGetBeachesBySlug.mockResolvedValue({
-        success: true,
-        data: [{ id: beachId, slug: "scripps-pier", name: "Scripps Pier", lat: 32.86, lon: -117.25 }],
-      });
-    });
-
-    it("keys the phrase on the display start that the card prints", async () => {
-      expect(phrase(displayStart)).not.toBe(phrase(rawStart));
-      mockGetSpotSurfReportPublic.mockResolvedValue({
-        ...report({ verdict: "MAYBE", score: 58, bestWindowStart: rawStart, bestWindowEnd: "2026-09-10T14:00:00.000Z", peakTime }),
-        forecastContext: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
-      });
-      await renderCard();
-
-      expect(screen.getByText("FAIR")).toBeInTheDocument();
-      expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
-      expect(screen.queryByText(phrase(rawStart))).not.toBeInTheDocument();
-    });
-
-    it("keys the phrase on the raw start when the display pair has one end", async () => {
-      expect(phrase(displayStart)).not.toBe(phrase(rawStart));
-      mockGetSpotSurfReportPublic.mockResolvedValue({
-        ...report({ verdict: "MAYBE", score: 58, bestWindowStart: rawStart, bestWindowEnd: "2026-09-10T14:00:00.000Z", peakTime }),
-        forecastContext: { displayWindowStart: displayStart, displayWindowEnd: null },
-      });
-      await renderCard();
-
-      expect(screen.getByText(phrase(rawStart))).toBeInTheDocument();
-      expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
-    });
-
-    it("keys the phrase on the peak time when the card has no start", async () => {
-      expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
-      mockGetSpotSurfReportPublic.mockResolvedValue({
-        ...report({ verdict: "MAYBE", score: 58, peakTime }),
-        forecastContext: null,
-      });
-      await renderCard();
-
-      expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
-    });
+    expect(screen.getByText("FAIR")).toBeInTheDocument();
+    for (const phrase of FAIR_ACTION_PHRASES) expect(screen.queryByText(phrase)).not.toBeInTheDocument();
   });
 });

@@ -421,7 +421,8 @@ describe('discoverSurfSpots - now mode attaches light without gating scores', ()
     }));
     const result = await discoverNow();
     expect(result.recommendations[0].window.end).toEqual(new Date('2026-04-15T21:00:00Z'));
-    expect(result.recommendations[0].window.displayWindowEnd).toEqual(new Date('2026-04-15T21:00:00Z'));
+    // The display keeps the 150-minute band from the 15:00Z row.
+    expect(result.recommendations[0].window.displayWindowEnd).toEqual(new Date('2026-04-15T17:30:00Z'));
     expect(result.recommendations[0].window.currentConditionsEndStatus).toBe('unknown');
     expect(result.recommendations[0].forecast.id).toBe('hour-15');
   });
@@ -650,6 +651,8 @@ describe('immediate windows never present an end past last light', () => {
     forecastAtLocal('wed-23', '2026-09-24T06:00:00Z', '2026-09-23', '23:00'),
   ];
   const LAST_LIGHT = '2026-09-24T02:05:00.000Z';
+  /** The last 15-minute mark before last light. */
+  const LAST_MARK = '2026-09-24T02:00:00.000Z';
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -664,7 +667,7 @@ describe('immediate windows never present an end past last light', () => {
     jest.useRealTimers();
   });
 
-  it('ends a scoped 17:00 row at last light in display bounds while the raw end stays open', async () => {
+  it('ends a scoped 17:00 row before last light in display bounds while the raw end stays open', async () => {
     jest.setSystemTime(new Date('2026-09-24T00:01:00Z')); // 17:01 PDT
 
     const result = await discoverScoped('2026-09-24T00:00:00.000Z');
@@ -673,18 +676,18 @@ describe('immediate windows never present an end past last light', () => {
     expect(result.isDark).toBe(false);
     expect(result.lastLight).toBe(LAST_LIGHT);
     expect(window.displayWindowStart?.toISOString()).toBe('2026-09-24T00:00:00.000Z');
-    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_MARK);
     // NOW lists and the open-window check read the raw end, which must not be trimmed.
     expect(window.end.getTime()).toBeGreaterThan(Date.parse(LAST_LIGHT));
   });
 
-  it('ends the NOW window at last light in display bounds too', async () => {
+  it('ends the NOW window before last light in display bounds too', async () => {
     jest.setSystemTime(new Date('2026-09-24T00:01:00Z'));
 
     const result = await discoverNow();
     const { window } = result.recommendations[0];
 
-    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_MARK);
     expect(window.end.getTime()).toBeGreaterThan(Date.parse(LAST_LIGHT));
   });
 
@@ -717,6 +720,8 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     forecastAtLocal('wed-23', '2026-09-24T06:00:00Z', '2026-09-23', '23:00'),
   ];
   const LAST_LIGHT = '2026-09-24T02:05:00.000Z';
+  /** The last 15-minute mark before last light. */
+  const LAST_MARK = '2026-09-24T02:00:00.000Z';
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -745,9 +750,8 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
     expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
-    // Every row of the day reads the same, so the countdown runs to last light,
-    // not to the 150-minute band's 13:30 (quiver#728).
-    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    // Every row of the day reads the same, and the band still ends at 13:30.
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
     expect(now.displayWindowEnd!.getTime()).toBeLessThanOrEqual(Date.parse(LAST_LIGHT));
     // Raw bounds and the request-time peak still drive ranking and open-window checks.
@@ -764,10 +768,10 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
 
     expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
-    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T23:30:00.000Z');
   });
 
-  it('ends the NOW countdown at the row where conditions turn, not at the band (quiver#728)', async () => {
+  it('ends the NOW display at the band, not at the row where conditions turn', async () => {
     mockState.forecasts = rows.map((row) => (row.id === 'wed-17' ? { ...row, wave_height: '0.2' } : row));
     jest.setSystemTime(new Date('2026-09-23T17:27:00Z')); // 10:27 PDT
 
@@ -775,12 +779,12 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
     expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
-    // 11:00 and 14:00 read the same; the 17:00 row turns flat. Before: the band's 13:30.
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-24T00:00:00.000Z');
+    // 11:00 and 14:00 read the same; the 17:00 row turns flat.
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
-  it('stops at the first worse row on a three-hour grid', async () => {
+  it('ends before the first worse row on a three-hour grid', async () => {
     mockState.forecasts = rows.map((row) => (row.id === 'wed-14' ? { ...row, wave_height: '0.2' } : row));
     jest.setSystemTime(new Date('2026-09-23T19:40:00Z')); // 12:40 PDT, in the 11:00 row
 
@@ -788,15 +792,15 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
     // The 11:00 run ends at the 14:00 row; the display never runs past it.
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
-  it('leaves an independent scoped forecast on its own band while NOW lasts until dusk', async () => {
+  it('keeps NOW and an independent scoped forecast each on its own band', async () => {
     jest.setSystemTime(new Date('2026-09-23T17:27:00Z'));
     const now = (await discoverNow()).recommendations[0].window;
     const future = (await discoverScoped('2026-09-23T21:00:00.000Z')).recommendations[0].window;
-    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(future.displayWindowStart?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
     expect(future.displayWindowEnd?.toISOString()).toBe('2026-09-23T23:30:00.000Z');
   });
@@ -804,24 +808,26 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
   it.each([
     ['17:20', '2026-09-24T00:20:00Z'],
     ['18:10', '2026-09-24T01:10:00Z'],
-  ])('ends at last light for an evening NOW at %s PDT', async (_local, instant) => {
+  ])('ends before last light for an evening NOW at %s PDT', async (_local, instant) => {
     jest.setSystemTime(new Date(instant));
 
     const now = (await discoverNow()).recommendations[0].window;
     const scoped = (await discoverScoped('2026-09-24T00:00:00.000Z')).recommendations[0].window;
 
-    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    expect(now.displayWindowEnd?.toISOString()).toBe(LAST_MARK);
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
-  it('still ends by last light at dusk when the anchor row is the 20:00 row that starts in the dark', async () => {
+  it('covers the present at dusk, with no claimed end, when the anchor row is the 20:00 row that starts in the dark', async () => {
     jest.setSystemTime(new Date('2026-09-24T02:00:00Z')); // 19:00 PDT, five minutes of light left
 
     const result = await discoverNow();
     const { window } = result.recommendations[0];
 
     expect(result.isDark).toBe(false);
-    expect(window.displayWindowEnd?.toISOString()).toBe(LAST_LIGHT);
+    // 19:00 is the last mark before last light, so the pair runs to the next one and no end is claimed.
+    expect(window.displayWindowEnd?.toISOString()).toBe('2026-09-24T02:15:00.000Z');
+    expect(window.currentConditionsEndStatus).toBe('unknown');
     expect(window.displayWindowEnd!.getTime()).toBeGreaterThan(window.displayWindowStart!.getTime());
     const scoped = (await discoverScoped('2026-09-24T03:00:00.000Z')).recommendations[0].window;
     expect(scoped.start.toISOString()).toBe('2026-09-24T03:00:00.000Z');
@@ -838,8 +844,9 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     expect(result.isDark).toBe(true);
     expect(result.recommendations).toHaveLength(1);
     expect(rec.window.displayWindowStart?.toISOString()).toBe('2026-09-24T03:00:00.000Z');
-    // No last light in the dark: the end is the last same-band row of the local day (23:00).
-    expect(rec.window.displayWindowEnd?.toISOString()).toBe('2026-09-24T06:00:00.000Z');
+    // No last light in the dark: the band from the 20:00 row keeps its 150 minutes.
+    expect(rec.window.displayWindowEnd?.toISOString()).toBe('2026-09-24T05:30:00.000Z');
+    expect(rec.window.currentConditionsEndStatus).toBe('unknown');
   });
 });
 

@@ -2,17 +2,14 @@
 
 import Link from "next/link";
 import type { Beach } from "@/types/database";
-import type { SurfCallResult, SurfCallVerdict } from "@/lib/utils/surf-call-logic";
-import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
+import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import { degreeWindowToCardinal } from "@/lib/utils/direction-utils";
 import { formatTimeInTimezone } from "@/lib/utils/date-time";
-import {
-  getSurfCallVerdictCall,
-  SCORE_LABEL_INK,
-  SCORE_LABEL_PAPER_WASH,
-} from "@/components/forecast/score-band-call";
+import { SCORE_LABEL_INK, SCORE_LABEL_PAPER_WASH } from "@/components/forecast/score-band-call";
+import { resolveTodayCall, selectDisplayTier, type TierKey } from "@/components/beach-detail/today-call";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
-import { selectPublicDecisionWindow, selectPublicHeadlineWaveHeight } from "@/lib/utils/public-forecast-facts";
+import { selectPublicHeadlineWaveHeight } from "@/lib/utils/public-forecast-facts";
 import { DoodleWave, DoodleWind, DoodleTide, DoodleStar, TornDivider } from "./atoms";
 
 interface TodaySurfCallProps {
@@ -22,7 +19,6 @@ interface TodaySurfCallProps {
   isTomorrow?: boolean;
 }
 
-type TierKey = "beginner" | "intermediate" | "advanced";
 const TIER_LABEL: Record<TierKey, string> = {
   beginner: "beginners",
   intermediate: "intermediates",
@@ -41,61 +37,40 @@ const NOTE_STYLE = {
   padding: "2px 8px",
 } as const;
 
-function selectDisplayTier(userTier: SkillLevel | null | undefined): TierKey {
-  if (userTier === "intermediate") return "intermediate";
-  if (userTier === "advanced" || userTier === "expert") return "advanced";
-  return "beginner";
-}
-
 export function TodaySurfCall({
   beach,
   surfCallReport,
   beachTimezone,
   isTomorrow = false,
 }: TodaySurfCallProps) {
-  const { report: decisionReport, context: decisionContext } = useAuthenticatedForecastDecision();
+  const {
+    report: decisionReport,
+    context: decisionContext,
+    presentReport,
+  } = useAuthenticatedForecastDecision();
+  const nowMs = useMinuteClock(surfCallReport?.updatedAt);
   if (!surfCallReport) return null;
 
-  const tiers = surfCallReport?.tiers ?? null;
-  const userTier = surfCallReport?.userTier ?? null;
+  const tiers = surfCallReport.tiers ?? null;
+  const userTier = surfCallReport.userTier ?? null;
   const displayTier: TierKey | null = tiers ? selectDisplayTier(userTier) : null;
-  const tierSlice = displayTier && tiers ? tiers[displayTier] : null;
 
-  const fallbackVerdict: SurfCallVerdict = surfCallReport?.verdict ?? "MAYBE";
-
-  const verdict: SurfCallVerdict = tierSlice?.verdict ?? fallbackVerdict;
-  // The line names the start of the pair that the answer deck prints, but only
-  // for this same call and only when the deck has both ends of that pair.
+  // The context and the present read belong to the provider's call; another
+  // call object (one render behind) must not borrow them.
   const isDeckCall = decisionReport === surfCallReport;
-  const deckWindowStart =
-    isDeckCall && decisionContext?.displayWindowStart && decisionContext.displayWindowEnd
-      ? decisionContext.displayWindowStart
-      : null;
+  const context = isDeckCall ? decisionContext : null;
   // The SURF reading picks the height as the answer deck does for this same
   // call, so one page never shows two heights for the surf.
-  const surfHeight = selectPublicHeadlineWaveHeight(
-    decisionReport === surfCallReport ? decisionContext : null,
-    surfCallReport,
-  );
-  const tierWindowStart = tierSlice?.bestWindowStart ?? surfCallReport?.bestWindowStart ?? null;
-  const trail = buildDisplayTrail(
-    verdict,
-    tierWindowStart && deckWindowStart ? deckWindowStart : tierWindowStart,
-    beachTimezone,
-    tierSlice?.trail,
-    surfCallReport.waveHeightExceedsSkill === true,
-  );
-  // The FAIR phrase rotates by surf date, so this call keys on the deck's instant.
-  const phraseInstant = isDeckCall
-    ? selectPublicDecisionWindow(decisionContext, surfCallReport).start ?? surfCallReport.peakTime
-    : tierWindowStart ?? surfCallReport.peakTime;
-  const call = getSurfCallVerdictCall(
-    verdict,
-    surfCallReport?.score,
-    isTomorrow ? "upcoming" : "now",
-    { beachId: beach.id, instantIso: phraseInstant },
-  );
-  const color = SCORE_LABEL_INK[call.label];
+  const surfHeight = selectPublicHeadlineWaveHeight(context, surfCallReport);
+  const { label, line, reason } = resolveTodayCall({
+    report: surfCallReport,
+    context,
+    presentReport: isDeckCall ? presentReport : null,
+    isTomorrow,
+    timezone: beachTimezone,
+    nowMs,
+  });
+  const color = SCORE_LABEL_INK[label];
 
   const isAuthed = userTier != null;
   const showUpgradeCta = tiers != null && !isAuthed;
@@ -151,18 +126,15 @@ export function TodaySurfCall({
               <TierMarginScrawl displayTier={displayTier!} isAuthed={isAuthed} verdictColor={color} />
             )}
             <CallCaption
-              label={call.label}
-              action={call.action}
-              trail={trail}
+              label={label}
+              line={line?.text ?? null}
               color={color}
-              wash={SCORE_LABEL_PAPER_WASH[call.label]}
+              wash={SCORE_LABEL_PAPER_WASH[label]}
             />
           </div>
 
           <div className="min-w-0 lg:flex lg:flex-col lg:gap-[18px]">
-            {surfCallReport?.whySentence && (
-              <WhyCallout text={surfCallReport.whySentence} />
-            )}
+            {reason && <WhyCallout text={reason} />}
 
             {showUpgradeCta && (
               <div className="flex justify-center lg:justify-start">
@@ -170,8 +142,8 @@ export function TodaySurfCall({
               </div>
             )}
 
-            {/* 3-cell condition strip. BEST WINDOW removed (the trail caption "BEST AT 5:00 PM"
-                inside the stamp covers it). BEST WIND no longer renders as a competing
+            {/* 3-cell condition strip. BEST WINDOW removed (the window line inside the
+                stamp covers it). BEST WIND no longer renders as a competing
                 navy circle — its data folds into the WIND cell as an offshore-window subtitle. */}
             <ConditionStrip
               surfCallReport={surfCallReport}
@@ -205,20 +177,18 @@ export function TodaySurfCall({
 }
 
 /**
- * Native's call caption (`verdict-strip.tsx`): the rating and its call on a
- * paper wash, in a comic panel with sticker corners, an ink outline and a hard
+ * Native's call caption (`verdict-strip.tsx`): the rating and the window line
+ * on a paper wash, in a comic panel with sticker corners, an ink outline and a hard
  * ink drop. It never tilts, and the internal verdict never shows as copy.
  */
 function CallCaption({
   label,
-  action,
-  trail,
+  line,
   color,
   wash,
 }: {
   label: string;
-  action: string;
-  trail: string | null;
+  line: string | null;
   color: string;
   wash: string;
 }) {
@@ -255,13 +225,7 @@ function CallCaption({
         >
           {label}
         </div>
-        <div
-          className="mt-1 text-xl md:text-2xl"
-          style={{ fontWeight: 700, lineHeight: 1.2, color: "#11100D" }}
-        >
-          {action}
-        </div>
-        {trail && (
+        {line && (
           <div
             className="mt-2"
             style={{
@@ -273,7 +237,7 @@ function CallCaption({
               color: "#11100D",
             }}
           >
-            {trail}
+            {line}
           </div>
         )}
       </div>
@@ -494,48 +458,4 @@ function ConditionCell({
       )}
     </div>
   );
-}
-
-function isNonTimeTrailOverride(trail: string | null | undefined): boolean {
-  return !!trail && !/^(BEST|TRY) AT /i.test(trail);
-}
-
-function normalizeTrailOverride(
-  verdict: SurfCallVerdict,
-  trail: string | null | undefined,
-): string | null {
-  if (!trail) return null;
-  // The action phrase already makes the call; these would restate it.
-  if (verdict === "YES" && ["PADDLE OUT", "WORTH A SURF"].includes(trail.trim().toUpperCase())) {
-    return null;
-  }
-  return trail;
-}
-
-/** Timing under the call. The action phrase owns the call itself. */
-function buildDisplayTrail(
-  verdict: SurfCallVerdict,
-  windowStart: string | null | undefined,
-  timezone: string | null | undefined,
-  trailOverride?: string | null,
-  waveHeightExceedsSkill = false,
-): string | null {
-  const normalizedTrailOverride = normalizeTrailOverride(verdict, trailOverride);
-  if (normalizedTrailOverride && isNonTimeTrailOverride(normalizedTrailOverride)) {
-    return normalizedTrailOverride;
-  }
-
-  const formattedWindow = formatWindow(windowStart, timezone);
-  if (verdict === "YES") return formattedWindow ? `BEST AT ${formattedWindow}` : null;
-  if (verdict === "MAYBE") return formattedWindow ? `TRY AT ${formattedWindow}` : "KEEP WATCHING";
-  // The reason says the surf is above the skill range; asking for swell would contradict it.
-  return waveHeightExceedsSkill ? "TOO BIG" : "WAIT FOR SWELL";
-}
-
-function formatWindow(
-  iso: string | null | undefined,
-  timezone: string | null | undefined,
-): string | null {
-  if (!iso) return null;
-  return formatTimeInTimezone(iso, timezone) || null;
 }

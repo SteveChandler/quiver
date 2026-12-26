@@ -29,7 +29,7 @@ jest.mock("@/lib/posthog-client", () => ({ captureClientPostHogEvent: jest.fn() 
 const beach = { id: "beach-rincon", name: "Rincon", timezone: "America/Puerto_Rico" } as Beach;
 const tierStart = "2026-09-10T06:30:00.000Z";
 const displayStart = "2026-09-10T11:15:00.000Z";
-const windowEnd = "2026-09-10T14:00:00.000Z";
+const windowEnd = "2026-09-10T13:45:00.000Z";
 
 const tier = { verdict: "MAYBE", bestWindowStart: tierStart };
 const report = {
@@ -57,11 +57,11 @@ beforeEach(() => {
   jest.mocked(useAuth).mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
 });
 
-it("prints one FAIR phrase on the answer deck and the Overview call for the same call", () => {
-  expect(phrase(displayStart)).not.toBe(phrase(tierStart));
+it("prints the FAIR label with no phrase on the answer deck and the surf call card, and the window once", () => {
+  jest.useFakeTimers().setSystemTime(new Date("2026-09-10T10:00:00Z"));
 
   render(
-    <LegacyForecastDecisionScope report={report} context={context} isTomorrow={false} isAuthenticated>
+    <LegacyForecastDecisionScope report={report} context={context} isTomorrow={false} presentReport={null} isAuthenticated>
       <PublicForecastAnswer
         beach={beach}
         report={report}
@@ -79,7 +79,11 @@ it("prints one FAIR phrase on the answer deck and the Overview call for the same
 
   const deck = within(screen.getByTestId("public-forecast-answer"));
   const overview = within(screen.getByRole("region", { name: "Today's surf call" }));
-  expect(deck.getByText(phrase(displayStart))).toBeInTheDocument();
-  expect(overview.getByText(phrase(displayStart))).toBeInTheDocument();
-  expect(overview.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  for (const view of [deck, overview]) {
+    expect(view.getByText("FAIR")).toBeInTheDocument();
+    expect(view.queryByText(phrase(displayStart))).not.toBeInTheDocument();
+    expect(view.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+  }
+  expect(screen.getAllByText(/9:45 AM/)).toEqual([overview.getByText("BEST 7:15 AM–9:45 AM")]);
+  jest.useRealTimers();
 });

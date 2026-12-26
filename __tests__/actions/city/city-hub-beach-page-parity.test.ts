@@ -168,7 +168,7 @@ async function renderPageCallWord(beach: Beach): Promise<string | null> {
       beach,
       report: selectPublicForecastReportFacts(page?.report ?? null),
       context: selectPublicForecastContextFacts(page?.forecastContext ?? null),
-      generalCall: selectPublicGeneralCall(page?.report ?? null),
+      generalCall: selectPublicGeneralCall(page?.report ?? null, page?.presentCall),
       isTomorrow: page?.isTomorrow ?? false,
       publicDecisionWindow: selectPublicDecisionWindow(page?.forecastContext, page?.report),
       headingLevel: "h1",
@@ -235,7 +235,7 @@ describe("city hub heights equal the beach page headline", () => {
     expect(pleasurePoint?.waveHeight).toBe(pageHeadline);
     expect(pleasurePoint?.waveHeight).not.toBe("7.2 ft");
     expect(pleasurePoint?.forecastTimeLabel).toBe(
-      formatTimeRangeInTimezone(pageWindow.start, pageWindow.end, "America/Los_Angeles"),
+      `${formatTimeRangeInTimezone(pageWindow.start, pageWindow.end, "America/Los_Angeles")} · FAIR`,
     );
     expect(hub?.updatedAt).toBe("2026-12-08T13:50:53.319Z");
     expect(unstable_cache).not.toHaveBeenCalled();
@@ -316,7 +316,8 @@ describe("city hub heights equal the beach page headline", () => {
     it("prints each row's word as the beach page prints it", async () => {
       const pleasurePointWord = await renderPageCallWord(beachRow(BEACH_ID, "Pleasure Point"));
       const hookWord = await renderPageCallWord(beachRow(QUIET_ID, "The Hook"));
-      expect([pleasurePointWord, hookWord]).toEqual(["FAIR", "GOOD"]);
+      // The words rate the hour in progress, not the 1 PM window (FAIR and GOOD).
+      expect([pleasurePointWord, hookWord]).toEqual(["MEH", "FAIR"]);
 
       const hub = await getCitySurfReport("Santa Cruz", "CA");
       const doc = renderHub(hub!);

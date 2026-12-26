@@ -8,7 +8,7 @@ import "@testing-library/jest-dom";
 import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { createMockBeach } from "@/__tests__/setup/typed-mocks";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
-import { FAIR_ACTION_PHRASES, fairActionPhrase } from "@/lib/utils/fair-action-phrase";
+import { FAIR_ACTION_PHRASES } from "@/lib/utils/fair-action-phrase";
 
 /** A surf call with only the fields that the time line reads. */
 type PartialSurfCall = Record<string, unknown>;
@@ -16,6 +16,7 @@ type PartialSurfCall = Record<string, unknown>;
 const NO_PROVIDER_DECISION = {
   report: null,
   context: null,
+  presentReport: null,
   isTomorrow: false,
   isLoading: false,
   isAuthenticated: false,
@@ -26,6 +27,13 @@ let mockDecision: Record<string, unknown> = NO_PROVIDER_DECISION;
 jest.mock("@/components/beach-detail/authenticated-forecast-decision", () => ({
   useAuthenticatedForecastDecision: () => mockDecision,
 }));
+
+const PHRASES = [...FAIR_ACTION_PHRASES, "Worth a surf", "Worth planning", "Skip it"];
+
+function expectNoPhrase(): void {
+  for (const phrase of PHRASES) expect(screen.queryByText(phrase)).not.toBeInTheDocument();
+  expect(screen.queryByText(/BEST AT|TRY AT|KEEP WATCHING|WAIT FOR SWELL|TOO BIG/)).not.toBeInTheDocument();
+}
 
 beforeEach(() => {
   mockDecision = NO_PROVIDER_DECISION;
@@ -59,7 +67,7 @@ describe("TodaySurfCall", () => {
     expect(screen.getByText("Tomorrow's Surf Call")).toBeInTheDocument();
   });
 
-  it("uses the plain worth-a-surf call for YES when no window exists", () => {
+  it("says Now alone for YES when no window exists", () => {
     render(
       <TodaySurfCall
         beach={createMockBeach({ name: "Seaside Reef" })}
@@ -79,12 +87,12 @@ describe("TodaySurfCall", () => {
       />,
     );
 
-    expect(screen.getByText("Worth a surf")).toBeInTheDocument();
-    expect(screen.queryByText("WORTH A SURF")).not.toBeInTheDocument();
-    expect(screen.queryByText("PADDLE OUT")).not.toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText("Clean and playful.")).not.toBeInTheDocument();
+    expectNoPhrase();
   });
 
-  it("keeps BEST AT window copy for YES and sets the call in native's teal ink", () => {
+  it("sets the call in native's teal ink with no phrase", () => {
     render(
       <TodaySurfCall
         beach={createMockBeach({ name: "Marine Street Beach" })}
@@ -105,9 +113,8 @@ describe("TodaySurfCall", () => {
       />,
     );
 
-    expect(screen.getByText(/BEST AT 7:00 AM/i)).toBeInTheDocument();
     expect(screen.getByText("GOOD")).toHaveStyle({ color: "#06765F" });
-    expect(screen.getByText("Worth a surf")).toBeInTheDocument();
+    expectNoPhrase();
   });
 
   it("never shows the internal verdict as copy", () => {
@@ -126,7 +133,7 @@ describe("TodaySurfCall", () => {
     );
 
     expect(screen.getByText("FAIR")).toHaveStyle({ color: "#8A5E00" });
-    expect(screen.getByText("Could be fun")).toBeInTheDocument();
+    expectNoPhrase();
     expect(screen.queryByText("MAYBE")).not.toBeInTheDocument();
   });
 
@@ -146,11 +153,11 @@ describe("TodaySurfCall", () => {
     );
 
     expect(screen.getByText("MEH")).toHaveStyle({ color: "#11100D" });
-    expect(screen.getByText("Skip it")).toBeInTheDocument();
+    expectNoPhrase();
     expect(screen.queryByText("NO")).not.toBeInTheDocument();
   });
 
-  it("says TOO BIG under a skip that the size limit made, as the reason does", () => {
+  it("keeps the size-limit reason under a skip, and no second line that could disagree", () => {
     render(
       <TodaySurfCall
         beach={createMockBeach({ name: "Cardiff Reef" })}
@@ -169,13 +176,12 @@ describe("TodaySurfCall", () => {
       />,
     );
 
-    expect(screen.getByText("Skip it")).toBeInTheDocument();
-    expect(screen.getByText("TOO BIG")).toBeInTheDocument();
     expect(screen.getByText("Above the beginner limit.")).toBeInTheDocument();
-    expect(screen.queryByText("WAIT FOR SWELL")).not.toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expectNoPhrase();
   });
 
-  it("keeps WAIT FOR SWELL under a small-surf skip", () => {
+  it("says Now alone under a small-surf skip", () => {
     render(
       <TodaySurfCall
         beach={createMockBeach({ name: "Seaside Reef" })}
@@ -193,256 +199,153 @@ describe("TodaySurfCall", () => {
       />,
     );
 
-    expect(screen.getByText("Skip it")).toBeInTheDocument();
-    expect(screen.getByText("WAIT FOR SWELL")).toBeInTheDocument();
-    expect(screen.queryByText("TOO BIG")).not.toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expectNoPhrase();
   });
 });
 
 
-it("rotates FAIR from the selected beach and surf window", () => {
+it("prints FAIR with no rotating phrase", () => {
   render(<TodaySurfCall
     beach={createMockBeach({ id: "beach-blacks" })}
     surfCallReport={{ verdict: "MAYBE", score: 60, bestWindowStart: "2026-10-17T15:00:00Z" } as any}
   />);
   expect(screen.getByText("FAIR")).toBeInTheDocument();
-  expect(screen.getByText("Decent shot")).toBeInTheDocument();
+  expectNoPhrase();
 });
 
-describe("TodaySurfCall time and the answer deck's window", () => {
-  // September 2026 is PDT (UTC-7). Raw window 8 AM-2 PM; display pair 11:30 AM-2 PM.
-  // Tier trails are the strings the server writes from each tier's own start.
-  const rawStart = "2026-09-10T15:00:00Z";
-  const rawEnd = "2026-09-10T21:00:00Z";
-  const displayContext = {
-    displayWindowStart: "2026-09-10T18:30:00Z",
-    displayWindowEnd: "2026-09-10T21:00:00Z",
-  };
+describe("TodaySurfCall window line", () => {
+  // September 2026 is PDT (UTC-7). Raw window 8 AM-2 PM; display pair 11:15 AM-1:45 PM.
+  const displayContext = { displayWindowStart: "2026-09-10T18:15:00Z", displayWindowEnd: "2026-09-10T20:45:00Z" };
+  const tier = (verdict: string): PartialSurfCall => ({ verdict, bestWindowStart: "2026-09-10T15:00:00Z", trail: "BEST AT 8:00 AM" });
 
-  function yesReport(): PartialSurfCall {
+  function call(verdict: string, score: number | null, overrides: PartialSurfCall = {}): PartialSurfCall {
     return {
-      verdict: "YES",
-      score: 80,
+      verdict,
+      score,
       userTier: "intermediate",
-      bestWindowStart: rawStart,
-      bestWindowEnd: rawEnd,
-      tiers: {
-        beginner: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
-        intermediate: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
-        advanced: { verdict: "YES", bestWindowStart: rawStart, trail: "BEST AT 8:00 AM" },
-      },
+      bestWindowStart: "2026-09-10T15:00:00Z",
+      bestWindowEnd: "2026-09-10T21:00:00Z",
+      whySentence: "Size is there, but onshore wind hurts shape.",
+      tiers: { beginner: tier(verdict), intermediate: tier(verdict), advanced: tier(verdict) },
+      ...overrides,
     };
   }
+  const FAIR = call("MAYBE", 60);
+  const GOOD = call("YES", 78);
+  const REASON = "Size is there, but onshore wind hurts shape.";
 
-  function renderCall(surfCallReport: PartialSurfCall): RenderResult {
+  function renderCall(surfCallReport: PartialSurfCall, decision: Record<string, unknown> = {}, isTomorrow = false): RenderResult {
+    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCallReport, context: displayContext, ...decision };
     return render(
       <TodaySurfCall
         beach={createMockBeach({ id: "beach-window" })}
         beachTimezone="America/Los_Angeles"
+        isTomorrow={isTomorrow}
         surfCallReport={surfCallReport as unknown as SurfCallResult}
       />,
     );
   }
 
-  it("names the start of the display pair that the answer deck prints", () => {
-    const surfCall = yesReport();
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
-    renderCall(surfCall);
+  beforeEach(() => jest.useFakeTimers().setSystemTime(new Date("2026-09-10T17:00:00Z")));
+  afterEach(() => jest.useRealTimers());
 
-    expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
-    expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
-  });
-
-  it("names the display start for a MAYBE tier too", () => {
-    const surfCall = {
-      ...yesReport(),
-      verdict: "MAYBE",
-      score: 55,
-      tiers: {
-        beginner: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
-        intermediate: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
-        advanced: { verdict: "MAYBE", bestWindowStart: "2026-09-10T17:30:00Z", trail: "TRY AT 10:30 AM" },
-      },
-    };
-    mockDecision = {
-      ...NO_PROVIDER_DECISION,
-      isProvided: true,
-      report: surfCall,
-      context: { displayWindowStart: "2026-09-10T17:15:00Z", displayWindowEnd: "2026-09-10T19:45:00Z" },
-    };
-    renderCall(surfCall);
-
-    expect(screen.getByText("TRY AT 10:15 AM")).toBeInTheDocument();
-    expect(screen.queryByText("TRY AT 10:30 AM")).not.toBeInTheDocument();
-  });
-
-  it("keeps the tier start when the provider holds another call", () => {
-    const surfCall = yesReport();
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: { ...surfCall }, context: displayContext };
-    renderCall(surfCall);
-
-    expect(screen.getByText("BEST AT 8:00 AM")).toBeInTheDocument();
-    expect(screen.queryByText("BEST AT 11:30 AM")).not.toBeInTheDocument();
-  });
-
-  it("keeps the tier start when the display pair has only one end", () => {
-    const surfCall = yesReport();
-    mockDecision = {
-      ...NO_PROVIDER_DECISION,
-      isProvided: true,
-      report: surfCall,
-      context: { ...displayContext, displayWindowEnd: null },
-    };
-    renderCall(surfCall);
-
-    expect(screen.getByText("BEST AT 8:00 AM")).toBeInTheDocument();
-    expect(screen.queryByText("BEST AT 11:30 AM")).not.toBeInTheDocument();
-  });
-
-  it("keeps a non-time trail when the tier has no start", () => {
-    const surfCall = {
-      ...yesReport(),
-      verdict: "NO",
-      score: 20,
-      tiers: {
-        beginner: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
-        intermediate: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
-        advanced: { verdict: "NO", bestWindowStart: null, trail: "TOO BIG" },
-      },
-    };
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
-    renderCall(surfCall);
-
-    expect(screen.getByText("TOO BIG")).toBeInTheDocument();
-    expect(screen.queryByText(/ AT /)).not.toBeInTheDocument();
-  });
-
-  it("adds no time when the call itself has no window start", () => {
-    const surfCall = { ...yesReport(), tiers: undefined, userTier: undefined, bestWindowStart: null, bestWindowEnd: null };
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
-    renderCall(surfCall);
-
-    expect(screen.getByText("Worth a surf")).toBeInTheDocument();
-    expect(screen.queryByText(/ AT /)).not.toBeInTheDocument();
-  });
-
-  it("names the display start when the report has no tiers", () => {
-    const surfCall = { ...yesReport(), tiers: undefined, userTier: undefined };
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: displayContext };
-    renderCall(surfCall);
-
-    expect(screen.getByText("BEST AT 11:30 AM")).toBeInTheDocument();
-    expect(screen.queryByText("BEST AT 8:00 AM")).not.toBeInTheDocument();
-  });
-});
-
-describe("TodaySurfCall FAIR phrase and the answer deck's instant", () => {
-  // 06:30 and 11:15 UTC on Sep 10 fall on different surf dates with the 11:00 UTC
-  // line and with the 07:00 UTC line (quiver#1755). For this beach the two surf
-  // dates give different phrases.
-  const beachId = "beach-rincon";
-  const tierStart = "2026-09-10T06:30:00.000Z";
-  const displayStart = "2026-09-10T11:15:00.000Z";
-  const peakTime = "2026-09-10T18:00:00.000Z";
-
-  function fairReport(start: string | null, rawStart: string | null): PartialSurfCall {
-    const tier = { verdict: "MAYBE", bestWindowStart: start };
-    return {
-      verdict: "MAYBE",
-      score: 58,
-      userTier: "intermediate",
-      bestWindowStart: rawStart,
-      bestWindowEnd: rawStart ? "2026-09-10T14:00:00.000Z" : null,
-      peakTime,
-      tiers: { beginner: tier, intermediate: tier, advanced: tier },
-    };
-  }
-
-  function renderFair(surfCallReport: PartialSurfCall): RenderResult {
-    return render(
-      <TodaySurfCall
-        beach={createMockBeach({ id: beachId })}
-        beachTimezone="America/Puerto_Rico"
-        surfCallReport={surfCallReport as unknown as SurfCallResult}
-      />,
-    );
-  }
-
-  function phrase(instantIso: string): string {
-    return fairActionPhrase({ beachId, instantIso });
-  }
-
-  it("keys the deck call's phrase on the display start that the deck prints", () => {
-    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
-    const surfCall = fairReport(tierStart, tierStart);
-    mockDecision = {
-      ...NO_PROVIDER_DECISION,
-      isProvided: true,
-      report: surfCall,
-      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
-    };
-    renderFair(surfCall);
+  it("names the display window and the server reason before the window", () => {
+    renderCall(FAIR, { presentReport: FAIR });
 
     expect(screen.getByText("FAIR")).toBeInTheDocument();
-    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
-    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+    expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
+    expect(screen.getByText(REASON)).toBeInTheDocument();
+    expectNoPhrase();
+  });
+
+  it("rates the hour in progress and gives a better window its own label", () => {
+    renderCall(GOOD, { presentReport: FAIR });
+
+    expect(screen.getByText("FAIR")).toBeInTheDocument();
+    expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
+    expect(screen.getByText("BEST 11:15 AM–1:45 PM · GOOD")).toBeInTheDocument();
+  });
+
+  it("never names a window that rates below the hour in progress", () => {
+    renderCall(FAIR, { presentReport: GOOD });
+
+    expect(screen.getByText("GOOD")).toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText(/11:15|1:45|FAIR/)).not.toBeInTheDocument();
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+  });
+
+  it("counts down to the band end inside the window", () => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(FAIR, { presentReport: FAIR });
+
+    expect(screen.getByText("Now until 1:45 PM · 25 min left")).toBeInTheDocument();
+    expect(screen.getByText(REASON)).toBeInTheDocument();
   });
 
   it.each([
-    ["no context", null],
-    ["a display pair with one end", { displayWindowStart: "2026-09-10T09:00:00.000Z", displayWindowEnd: null }],
-  ])("keys the deck call's phrase on the raw start with %s", (_case, context) => {
-    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
-    const surfCall = fairReport(tierStart, displayStart);
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context };
-    renderFair(surfCall);
+    ["after the window", "2026-09-10T20:45:00Z", {}],
+    ["with no context", "2026-09-10T17:00:00Z", { context: null }],
+    ["with one end of the pair", "2026-09-10T17:00:00Z", { context: { ...displayContext, displayWindowEnd: null } }],
+    ["when the provider holds another call", "2026-09-10T17:00:00Z", { report: { ...FAIR } }],
+  ])("says Now alone %s", (_case, at, decision) => {
+    jest.setSystemTime(new Date(at));
+    renderCall(FAIR, decision);
 
-    expect(screen.getByText(phrase(displayStart))).toBeInTheDocument();
-    expect(screen.queryByText(phrase(tierStart))).not.toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText(/BEST|until|left|\d:\d\d/)).not.toBeInTheDocument();
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 
   it.each([
-    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
-    ["no call", (): PartialSurfCall | null => null],
-  ])("keeps the tier start as the key when the deck holds %s", (_case, deckReport) => {
-    expect(phrase(displayStart)).not.toBe(phrase(tierStart));
-    const surfCall = fairReport(tierStart, displayStart);
-    mockDecision = {
-      ...NO_PROVIDER_DECISION,
-      isProvided: true,
-      report: deckReport(surfCall),
-      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
-    };
-    renderFair(surfCall);
+    ["TOO BIG", "beginner", "Too big."],
+    ["TOO SMALL", "advanced", "Too small."],
+  ])("gives the size reason for a %s skip that the general call does not share", (trail, userTier, reason) => {
+    const skip = { verdict: "NO", bestWindowStart: null, trail };
+    const report = call("YES", 78, {
+      userTier: userTier as SurfCallResult["userTier"],
+      whySentence: "Clean and playful.",
+      tiers: { beginner: tier("YES"), intermediate: tier("YES"), advanced: tier("YES"), [userTier]: skip } as PartialSurfCall["tiers"],
+    });
+    renderCall(report);
 
-    expect(screen.getByText(phrase(tierStart))).toBeInTheDocument();
-    expect(screen.queryByText(phrase(displayStart))).not.toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText("Clean and playful.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/BEST/)).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["another call object", (surfCall: PartialSurfCall): PartialSurfCall | null => ({ ...surfCall })],
-    ["no call", (): PartialSurfCall | null => null],
-  ])("falls to the peak time when the deck holds %s and the call has no start", (_case, deckReport) => {
-    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
-    const surfCall = fairReport(null, null);
-    mockDecision = {
-      ...NO_PROVIDER_DECISION,
-      isProvided: true,
-      report: deckReport(surfCall),
-      context: { displayWindowStart: displayStart, displayWindowEnd: "2026-09-10T14:00:00.000Z" },
-    };
-    renderFair(surfCall);
+  it("takes a skip reason from the call on screen, not from the other one", () => {
+    const skip = call("NO", 30, { whySentence: "Above the limit." });
+    const { unmount } = renderCall(skip, { presentReport: GOOD });
+    expect(screen.getByText("GOOD")).toBeInTheDocument();
+    expect(screen.queryByText("Above the limit.")).not.toBeInTheDocument();
+    unmount();
 
-    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+    renderCall(FAIR, { presentReport: skip, context: null });
+    expect(screen.getByText("Above the limit.")).toBeInTheDocument();
   });
 
-  it("falls to the peak time when the deck call has no start", () => {
-    expect(phrase(peakTime)).not.toBe(FAIR_ACTION_PHRASES[0]);
-    const surfCall = fairReport(null, null);
-    mockDecision = { ...NO_PROVIDER_DECISION, isProvided: true, report: surfCall, context: null };
-    renderFair(surfCall);
+  it("claims no end when the server says that the end is unknown", () => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(FAIR, { context: { ...displayContext, currentConditionsEndStatus: "unknown" } });
 
-    expect(screen.getByText(phrase(peakTime))).toBeInTheDocument();
+    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText(/until|left/)).not.toBeInTheDocument();
+  });
+
+  it("does not borrow the present rating of another call", () => {
+    renderCall(FAIR, { report: { ...FAIR }, presentReport: GOOD });
+
+    expect(screen.getByText("FAIR")).toBeInTheDocument();
+  });
+
+  it("names tomorrow's window with no countdown and no Now", () => {
+    renderCall(GOOD, { presentReport: FAIR }, true);
+
+    expect(screen.getByText("GOOD")).toBeInTheDocument();
+    expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
+    expect(screen.queryByText(/Now/)).not.toBeInTheDocument();
   });
 });
 
@@ -468,7 +371,10 @@ describe("TodaySurfCall call row", () => {
   });
 
   it("puts the why sentence and readings in one column beside the call caption", () => {
-    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={rowReport} />);
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-30T12:30:00Z"));
+    const named = { ...rowReport, bestWindowStart: "2026-04-30T14:00:00Z", bestWindowEnd: "2026-04-30T16:00:00Z" } as SurfCallResult;
+    render(<TodaySurfCall beach={createMockBeach({ name: "Seaside Reef" })} surfCallReport={named} />);
+    jest.useRealTimers();
 
     const readings = screen.getByRole("group", { name: "Current conditions" });
     const why = screen.getByText("Clean and playful.");

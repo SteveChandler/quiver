@@ -3257,7 +3257,7 @@ describe('discoverSurfSpots - Now Discovery Mode', () => {
   });
 
   test('scores active forecast buckets and ignores future-only beaches', async () => {
-    const { selectBestWindow: mockSelectBestWindow } = require('@/lib/services/discovery/window-selector');
+    const { selectBestWindows: mockSelectBestWindows } = require('@/lib/services/discovery/window-selector');
 
     const result = await discoverSurfSpots(testUserId, {
       userLocation: defaultUserLocation,
@@ -3265,7 +3265,8 @@ describe('discoverSurfSpots - Now Discovery Mode', () => {
       maxResults: 5,
     });
 
-    expect(mockSelectBestWindow).not.toHaveBeenCalled();
+    // The selector only names today's band for the NOW end; the rows below stay the current ones.
+    expect(mockSelectBestWindows.mock.calls.every(([options]: [{ maxWindows: number }]) => options.maxWindows === 1)).toBe(true);
     expect(result.recommendations.map((rec) => rec.beach.id)).toEqual(['beach-2', 'beach-1']);
     expect(result.recommendations.map((rec) => rec.forecast.id)).toEqual([
       'beach-2-now',
@@ -5148,8 +5149,8 @@ describe('discoverSurfSpots - skill-aware go checks keep the rating skill at eve
       maxResults: 5,
     });
 
-    // precondition: the now path ran, and the display band re-read the later row
-    expect(selectBestWindows).not.toHaveBeenCalled();
+    // The NOW end comes from today's band, so the selector rates with the same skill.
+    expect(selectBestWindows).toHaveBeenCalledWith(expect.objectContaining({ userSkillLevel: 'beginner', maxWindows: 1 }));
     expect(result.recommendations.length).toBeGreaterThan(0);
     expect(scorer.mock.calls.length).toBeGreaterThan(0);
     expect(scorer.mock.calls.map((call) => call[2])).not.toContain(null);

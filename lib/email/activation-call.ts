@@ -221,9 +221,11 @@ export async function loadActivationCall(args: {
     if (!hasAppDevice) {
       const result = await withBudget(read("public forecast", () => deps.readPublicReport(beach)), budgetMs);
       const report = result?.report ?? null;
-      const generalCall = selectPublicGeneralCall(report);
+      const generalCall = selectPublicGeneralCall(report, result?.isTomorrow ? null : result?.presentCall);
       if (!generalCall) return { kind: "fallback", beach, reason: "no_call", now: nowIso };
-      const { label } = getSurfCallVerdictCall(generalCall.verdict, generalCall.score, result?.isTomorrow ? "upcoming" : "now", {
+      // The beach page shows the rating of the hour in progress when it knows it.
+      const shownCall = generalCall.present ?? generalCall;
+      const { label } = getSurfCallVerdictCall(shownCall.verdict, shownCall.score, result?.isTomorrow ? "upcoming" : "now", {
         beachId: beach.id,
         instantIso: result?.forecastContext?.displayWindowStart ?? report?.bestWindowStart ?? result?.forecastContext?.selectedRowTime,
       });

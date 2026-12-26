@@ -425,7 +425,7 @@ export function extractForecastAnswerContractFacts(
     answerLayer: /data-testid=["']public-forecast-answer["']/.test(html),
     forecastDate: /Forecast valid at|surf forecast/i.test(html),
     surfFacts: /<dt[^>]*>Surf<\/dt>|Surf<\/h[1-6]>|Surf forecast/i.test(html),
-    bestWindow: /Best window/i.test(html),
+    bestWindow: /Best window|BEST \d|Now until \d/i.test(html),
     reasoning: /Why:/i.test(html),
     freshness: /Source data updated|Quiver computed/i.test(html),
     provenance: /Contributing sources|Source data updated/i.test(html),

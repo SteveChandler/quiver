@@ -1,15 +1,7 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
-import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
-import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
-import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
+import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
-import {
-  conditionScoreTier,
-  currentConditionsEnd,
-  immediateConditionScorer,
-  resolveImmediateForecast,
-} from './immediate-forecast';
 
 import { selectBestWindows } from './window-selector';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
@@ -18,6 +10,7 @@ import type { WindowSelectionRank, WindowSelectorOptions } from './window-select
 
 export const DISPLAY_WINDOW_MINUTES = 150;
 const DISPLAY_WINDOW_HALF_MINUTES = DISPLAY_WINDOW_MINUTES / 2;
+const DISPLAY_MARK_MS = 15 * 60 * 1000;
 
 export type AuthoritativeWindow = PersonalizedForecastWindow & {
   peakTime: Date;
@@ -78,41 +71,56 @@ interface DisplayWindowArgs {
   sunTimes?: BeachSunTimes;
 }
 
-/**
- * Last light for the peak's day, only while the peak is inside usable light
- * and a sunset is known for that day, so the 18:00 fallback never trims a real
- * evening window. A dark peak has none: Now is never gated by the clock.
- */
-function lastLightWhileLit(
-  peak: Date,
-  timezone: string,
-  sunTimes?: BeachSunTimes,
-): Date | null {
-  if (!sunTimes) return null;
-  const localDate = getLocalDateString(peak, timezone);
-  if (!sunTimes.sunsets.some((sunset) => getLocalDateStr(sunset, timezone) === localDate)) {
-    return null;
-  }
-  const light = usableLightIntervalForDate(localDate, timezone, sunTimes);
-  return containsTime(light.start, light.end, peak) ? light.end : null;
+function floorToMark(time: Date): Date {
+  return new Date(Math.floor(time.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
 }
 
 /**
- * Shifting the band forward to the raw start (or an immediate bucket that
- * outlives the light) can push the end past last light again. A peak inside
- * usable light never presents an end after it; a dark peak keeps its window.
+ * The latest end a lit peak may present: the last 15-minute mark before last
+ * light, never last light itself. Without a sunset for the day the 18:00
+ * fallback is not a real last light, so it does not trim a longer evening
+ * window; a band that ends exactly there was cut by it and steps back too.
+ * A dark peak has no limit: Now is never gated by the clock.
  */
-function clampEndToLastLight(
-  display: { start: Date; end: Date },
+function latestDisplayEnd(
+  bandEnd: Date,
   { peak, timezone, sunTimes }: Pick<DisplayWindowArgs, 'peak' | 'timezone' | 'sunTimes'>,
-): { start: Date; end: Date } {
-  const lastLight = lastLightWhileLit(peak, timezone, sunTimes);
-  if (!lastLight || display.end <= lastLight || lastLight <= display.start) return display;
-  return { start: display.start, end: lastLight };
+): Date | null {
+  const localDate = getLocalDateString(peak, timezone);
+  const light = usableLightIntervalForDate(localDate, timezone, sunTimes);
+  if (!containsTime(light.start, light.end, peak)) return null;
+  const sunsetKnown = sunTimes?.sunsets.some((sunset) => getLocalDateStr(sunset, timezone) === localDate);
+  if (!sunsetKnown && bandEnd.getTime() !== light.end.getTime()) return null;
+  return floorToMark(new Date(light.end.getTime() - 1));
 }
 
+/** The first mark in usable light, for a band start that the mark before it would put in the dark. */
+function firstLitStart(
+  bandStart: Date,
+  { peak, timezone, sunTimes }: Pick<DisplayWindowArgs, 'peak' | 'timezone' | 'sunTimes'>,
+): Date | null {
+  const light = usableLightIntervalForDate(getLocalDateString(peak, timezone), timezone, sunTimes);
+  if (!containsTime(light.start, light.end, peak) || bandStart < light.start) return null;
+  if (floorToMark(bandStart) >= light.start) return null;
+  return new Date(floorToMark(light.start).getTime() + DISPLAY_MARK_MS);
+}
+
+/**
+ * The one band every surface prints: at most 150 minutes, on 15-minute marks,
+ * and over before last light. It never runs on to where the rating changes.
+ */
 export function deriveDisplayWindow(args: DisplayWindowArgs): { start: Date; end: Date } {
-  return clampEndToLastLight(bandDisplayWindow(args), args);
+  const band = bandDisplayWindow(args);
+  const firstLight = firstLitStart(band.start, args);
+  const start = firstLight ?? floorToMark(band.start);
+  const latest = latestDisplayEnd(band.end, args);
+  // The band is at most 150 minutes, a whole number of marks, so flooring both ends keeps that cap.
+  const end = new Date(Math.min(floorToMark(band.end).getTime(), latest?.getTime() ?? Infinity));
+  if (end > start) return { start, end };
+  // Shorter than one mark. At dusk the mark before last light is already the end.
+  return latest && latest <= start
+    ? { start: new Date(latest.getTime() - DISPLAY_MARK_MS), end: latest }
+    : { start, end: new Date(start.getTime() + DISPLAY_MARK_MS) };
 }
 
 function bandDisplayWindow({
@@ -168,7 +176,7 @@ function windowPeak(window: PersonalizedForecastWindow): Date {
  * request instant, so a band centred on it slides with the clock; the caller
  * passes the window of the row the scoped call anchors on, whose band holds.
  * The window's own light still bounds it: while its peak is in usable light
- * the band never ends after last light, even when the anchor row starts after it.
+ * the band ends before last light, even when the anchor row starts after it.
  */
 export function withDisplayWindow(
   window: PersonalizedForecastWindow,
@@ -185,13 +193,13 @@ export function withDisplayWindow(
     sunTimes,
   });
   let displayWindow = deriveDisplayWindow(bandArgs(displaySource));
-  const ownLastLight = displaySource === window
-    ? null
-    : lastLightWhileLit(peakTime, resolvedTimezone, sunTimes);
-  if (ownLastLight && displayWindow.end > ownLastLight) {
-    displayWindow = ownLastLight > displayWindow.start
-      ? { start: displayWindow.start, end: ownLastLight }
-      : deriveDisplayWindow(bandArgs(window));
+  if (displaySource !== window) {
+    const latest = latestDisplayEnd(displayWindow.end, { peak: peakTime, timezone: resolvedTimezone, sunTimes });
+    if (latest && displayWindow.end > latest) {
+      displayWindow = latest > displayWindow.start
+        ? { start: displayWindow.start, end: latest }
+        : deriveDisplayWindow(bandArgs(window));
+    }
   }
 
   return {
@@ -203,132 +211,54 @@ export function withDisplayWindow(
   };
 }
 
-function cappedConditionsEnd(
-  displayed: AuthoritativeWindow,
-  conditionsEnd: Date,
-  now: Date,
-  sunTimes?: BeachSunTimes,
-): Date | null {
-  // Unlike the band clamp, use the fallback light too: it is the light that
-  // gates a ranked window and the lastLight bulk reports for the same beach.
-  const light = usableLightIntervalForDate(getLocalDateStr(now, displayed.timezone), displayed.timezone, sunTimes);
-  const lastLight = containsTime(light.start, light.end, now) ? light.end : null;
-  const end = lastLight && lastLight < conditionsEnd ? lastLight : conditionsEnd;
-  return end > now ? end : null;
-}
-
-function withConditionsEnd(
-  displayed: AuthoritativeWindow,
-  conditionsEnd: Date,
-  now: Date,
-  sunTimes?: BeachSunTimes,
-): AuthoritativeWindow {
-  const end = cappedConditionsEnd(displayed, conditionsEnd, now, sunTimes);
-  if (!end) return displayed;
-  // At dusk the nearest row may start after last light. Only the display
-  // moves back to the request instant, never the selected row or its peak.
-  const start = displayed.displayWindowStart < end ? displayed.displayWindowStart : now;
-  return { ...displayed, displayWindowStart: start, displayWindowEnd: end, currentConditionsEnd: end };
-}
-
 type ForecastRows = WindowSelectorOptions['forecasts'];
-type CurrentDisplayOptions = Pick<WindowSelectorOptions,
-  'forecasts' | 'beach' | 'userSkillLevel' | 'boardClasses'
-> & { storedForecasts?: ForecastRows };
 
-/** Interpolation varies by surface. Only the stored rows are common to every countdown. */
-function currentDisplayRun(
-  options: CurrentDisplayOptions,
-  timezone: string,
-  now: Date,
-  selected?: PersonalizedForecastWindow,
-): { start: Date; end: Date; tier: number | null } | null {
-  const { forecasts, storedForecasts = forecasts } = options;
-  const resolved = selected && storedForecasts === forecasts
-    ? null
-    : resolveImmediateForecast({ ...options, forecasts: storedForecasts }, timezone, now, 'current-hour');
-  const run = resolved ?? (selected && storedForecasts === forecasts ? selected : null);
-  if (!run) return null;
-  // Test overlap on the grid that selected the window. A later stored row
-  // must not make an independent future slot current on the hourly grid.
-  const currentRow = storedForecasts === forecasts ? null : currentHourForecastRow(forecasts, now);
+/**
+ * NOW has an end only while the request instant is inside today's best band,
+ * and that end is the band's own. The display pair moves with it, so an app
+ * that reads the pair prints the same end. Outside the band no end is claimed.
+ */
+export function withImmediateDisplayWindow(
+  window: PersonalizedForecastWindow,
+  sunTimes: BeachSunTimes | undefined,
+  displaySource: PersonalizedForecastWindow,
+  { now, todayWindow }: { now: Date; todayWindow: AuthoritativeWindow | null },
+): AuthoritativeWindow {
+  const displayed = withDisplayWindow(window, sunTimes, displaySource);
+  if (!todayWindow || now < todayWindow.displayWindowStart || now >= todayWindow.displayWindowEnd) {
+    // At dusk the nearest row can start after last light. The display then
+    // covers the light that is left, so a hold on that light still applies.
+    const latest = latestDisplayEnd(displayed.displayWindowEnd, { peak: now, timezone: displayed.timezone, sunTimes });
+    const dusk = latest && displayed.displayWindowStart >= latest
+      ? {
+        displayWindowStart: new Date(Math.min(floorToMark(now).getTime(), latest.getTime() - DISPLAY_MARK_MS)),
+        displayWindowEnd: latest,
+      }
+      : null;
+    return keepOpenAt(now, { ...displayed, ...dusk, currentConditionsEndStatus: 'unknown' });
+  }
   return {
-    start: currentRow ? resolveForecastTime(currentRow, timezone) : run.start,
-    end: currentConditionsEnd(run, now, storedForecasts, timezone),
-    tier: resolved ? conditionScoreTier(resolved.score) : null,
+    ...displayed,
+    displayWindowStart: todayWindow.displayWindowStart,
+    displayWindowEnd: todayWindow.displayWindowEnd,
+    currentConditionsEnd: todayWindow.displayWindowEnd,
   };
 }
 
-const HOUR_MS = 3_600_000;
-
 /**
- * The current run's end is a claim only when complete hourly rows cover it:
- * every step from the current row to the end is at most an hour, and a row
- * sits at the end (the observed quality boundary), unless last light caps it.
- * A sparse step, a missing tail row or a fallback row inside the run leaves it unknown.
+ * NOW never carries a pair that has closed: a client can drop it, and a hold
+ * would not cover the present. The pair then runs to the next mark, which can
+ * pass last light. It is not an end to print; the `unknown` status says so.
  */
-function endIsSupported(
-  rows: ForecastRows,
-  timezone: string,
-  now: Date,
-  end: Date,
-  cappedByLight: boolean,
-): boolean {
-  const times = rows
-    .map((row) => ({
-      at: resolveForecastTime(row, timezone).getTime(),
-      complete: !isFallbackForecastRow(row) && [
-        row.wave_height,
-        row.wind_speed,
-        row.swell_1_period ?? row.wave_period,
-      ].every((value) => value != null && Number.isFinite(parseFloat(String(value)))),
-    }))
-    .filter(({ at }) => Number.isFinite(at))
-    .sort((a, b) => a.at - b.at);
-  const currentIndex = times.reduce((found, { at }, index) => (at <= now.getTime() ? index : found), -1);
-  if (currentIndex < 0) return false;
-  for (let i = currentIndex; i < times.length && times[i].at < end.getTime(); i++) {
-    if (!times[i].complete) return false;
-    const nextAt = times[i + 1]?.at;
-    if (nextAt === undefined || nextAt - times[i].at > HOUR_MS) {
-      return cappedByLight && end.getTime() - times[i].at <= HOUR_MS;
-    }
-  }
-  if (cappedByLight) return true;
-  return times.some(({ at, complete }) => at === end.getTime() && complete);
-}
-
-export function withImmediateDisplayWindow(
-  window: PersonalizedForecastWindow,
-  sunTimes?: BeachSunTimes,
-  displaySource: PersonalizedForecastWindow = window,
-  context?: CurrentDisplayOptions & { now: Date },
-): AuthoritativeWindow {
-  const displayed = withDisplayWindow(window, sunTimes, displaySource);
-  const now = context?.now ?? windowPeak(window);
-  if (!context) return withConditionsEnd(displayed, displaySource.end, now, sunTimes);
-  const run = currentDisplayRun(context, displayed.timezone, now, displaySource);
-  if (!run) return { ...displayed, currentConditionsEndStatus: 'unknown' };
-  const legacy = withConditionsEnd(displayed, run.end, now, sunTimes);
-  const end = cappedConditionsEnd(displayed, run.end, now, sunTimes);
-  const rows = context.storedForecasts ?? context.forecasts;
-  let supported = end !== null
-    && run.start <= now
-    && displaySource.start <= now
-    && endIsSupported(rows, displayed.timezone, now, end, end.getTime() < run.end.getTime());
-  if (supported && end && rows !== context.forecasts) {
-    const hourlyRun = resolveImmediateForecast(context, displayed.timezone, now, 'current-hour');
-    const hourlyEnd = hourlyRun && currentConditionsEnd(hourlyRun, now, context.forecasts, displayed.timezone);
-    const hourlyDisplayEnd = hourlyEnd && cappedConditionsEnd(displayed, hourlyEnd, now, sunTimes);
-    supported = hourlyRun !== null && hourlyEnd !== null && hourlyRun.start <= now
-      && run.tier === conditionScoreTier(hourlyRun.score)
-      && hourlyDisplayEnd?.getTime() === end.getTime()
-      && endIsSupported(context.forecasts, displayed.timezone, now, end, end.getTime() < hourlyEnd.getTime());
-  }
-  if (supported) return legacy;
-  // Preserve the pre-existing display pair for safety overlap and older clients.
-  // Only the new explicit status answers whether a countdown is supported.
-  return { ...legacy, currentConditionsEndStatus: 'unknown' };
+function keepOpenAt(now: Date, window: AuthoritativeWindow): AuthoritativeWindow {
+  if (window.displayWindowEnd > now) return window;
+  const displayWindowEnd = new Date(floorToMark(now).getTime() + DISPLAY_MARK_MS);
+  const earliestStart = displayWindowEnd.getTime() - DISPLAY_WINDOW_MINUTES * 60 * 1000;
+  return {
+    ...window,
+    displayWindowStart: new Date(Math.max(window.displayWindowStart.getTime(), earliestStart)),
+    displayWindowEnd,
+  };
 }
 
 function daypartForLocalHour(hour: number): WindowDaypart {
@@ -369,46 +299,12 @@ function withLiveDisplayWindow(
   return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd ? anchored : displayed;
 }
 
-type RankedDisplayOptions = CurrentDisplayOptions & Pick<WindowSelectorOptions, 'now' | 'sunTimesCache' | 'rowLiveness'> & {
-  /** False keeps the band end, for a snapshot stored past its request instant. */
-  extendToCurrentConditions?: boolean;
-};
-
-/** Resolve the current run at most once per beach, before Week Scout checks which slots are open. */
+/** The display band of each ranked window of one beach. It never carries a current conditions end. */
 export function createRankedWindowDisplay(
-  options: RankedDisplayOptions,
-  timezone: string = resolveBeachTimezone(options.beach.timezone),
+  { beach, now = new Date(), sunTimesCache }: Pick<WindowSelectorOptions, 'beach' | 'now' | 'sunTimesCache'>,
 ): (window: PersonalizedForecastWindow) => AuthoritativeWindow {
-  const { now = new Date() } = options;
-  const sunTimes = options.sunTimesCache?.get(options.beach.id);
-  const hourEnd = (Math.floor(now.getTime() / 3_600_000) + 1) * 3_600_000;
-  let current: { start: Date; end: Date; tier: number | null } | null | undefined;
-  const scoreRow = immediateConditionScorer(options);
-  return (window) => {
-    const displayed = options.rowLiveness === 'until-next-row'
-      ? withLiveDisplayWindow(window, now, sunTimes)
-      : withDisplayWindow(window, sunTimes);
-    if (options.extendToCurrentConditions === false || window.end <= now) return displayed;
-    const date = getLocalDateStr(window.start, timezone);
-    if (date !== getLocalDateStr(now, timezone)) return displayed;
-    const light = usableLightIntervalForDate(date, timezone, sunTimes);
-    if (now < light.start || now >= light.end) return displayed;
-    if (current === undefined) current = currentDisplayRun(options, timezone, now);
-    if (!current || current.start >= window.end || current.end <= now || displayed.displayWindowStart >= current.end) {
-      return displayed;
-    }
-    // A later slot is independent even when the current run lasts into it.
-    // On a sparse grid the current hour can itself map to a later row.
-    if (window.start.getTime() >= hourEnd && window.start.getTime() !== current.start.getTime()) return displayed;
-    // The run lasts while its own tier holds. It counts as this window's
-    // session only when the row the window is rated on has that tier too.
-    const labelRow = window.sourceForecast ?? currentHourForecastRow(options.forecasts, window.peakTime ?? window.start);
-    if (!labelRow || current.tier === null || conditionScoreTier(scoreRow(labelRow)) !== current.tier) return displayed;
-    // Installed apps read the display pair of a ranked window as its band.
-    // The current conditions end goes in its own additive field.
-    const end = cappedConditionsEnd(displayed, current.end, now, sunTimes);
-    return end ? { ...displayed, currentConditionsEnd: end } : displayed;
-  };
+  const sunTimes = sunTimesCache?.get(beach.id);
+  return (window) => withLiveDisplayWindow(window, now, sunTimes);
 }
 
 /**
@@ -443,15 +339,11 @@ function forecastsForLocalDate(forecasts: ForecastRows, timezone: string, localD
 export function selectBeachDayWindows(
   options: Omit<WindowSelectorOptions, 'maxWindows'> & {
     localDate: string;
-    storedForecasts?: ForecastRows;
-    extendToCurrentConditions?: boolean;
     selectWindows?: typeof selectBestWindows;
   },
 ): BeachDayWindowAuthority {
   const {
     localDate,
-    storedForecasts,
-    extendToCurrentConditions,
     selectWindows = selectBestWindows,
     ...selectorOptions
   } = options;
@@ -473,10 +365,7 @@ export function selectBeachDayWindows(
   const now = options.now ?? new Date();
   const daySelectorOptions: WindowSelectorOptions = { ...selectorOptions, forecasts: dayRows, now };
   const liveNow = options.rowLiveness === 'until-next-row' ? now : null;
-  const display = createRankedWindowDisplay(
-    { ...daySelectorOptions, storedForecasts, extendToCurrentConditions },
-    timezone,
-  );
+  const display = createRankedWindowDisplay(daySelectorOptions);
   // The app closes a slot at its display end; never send one it reads as passed.
   const isOpen = (window: AuthoritativeWindow): boolean => !liveNow || window.displayWindowEnd > liveNow;
   if (options.rowLiveness === 'until-next-row') {

@@ -424,8 +424,8 @@ describe('generateWeekScoutForecast', () => {
         start: time('08:00').toISOString(), end: time('12:00').toISOString(),
         peakTime: time('09:16').toISOString(), rankingScore: 82,
         displayWindowStart: time('08:00').toISOString(), displayWindowEnd: time('10:30').toISOString(),
-        currentConditionsEnd: time(scores[1] === 90 ? '11:00' : '14:00').toISOString(),
       });
+      expect(morning[0]).not.toHaveProperty('currentConditionsEnd');
       expect(Date.parse(morning[0].start)).toBeLessThan(deps.now.getTime());
       expect(Date.parse(morning[0].end)).toBeGreaterThan(deps.now.getTime());
       expect(Date.parse(morning[0].displayWindowEnd)).toBeGreaterThan(deps.now.getTime());
@@ -777,7 +777,7 @@ describe('generateWeekScoutForecast', () => {
     expect(anyTime.sessionDecision.selection?.candidateId).toBe(unsetSelection.candidateId);
   });
 
-  it('keeps a morning selection out of the afternoon preference when its current conditions last to 14:00', async () => {
+  it('keeps a morning selection out of the afternoon preference and off the current conditions end', async () => {
     const deps = dependencies();
     deps.now = new Date('2026-07-31T16:15:00.000Z');
     const result = await generateWeekScoutForecast('user-week-scout', {
@@ -791,8 +791,8 @@ describe('generateWeekScoutForecast', () => {
     expect(morning).toMatchObject({
       end: '2026-07-31T18:00:00.000Z',
       displayWindowEnd: '2026-07-31T18:00:00.000Z',
-      currentConditionsEnd: '2026-08-01T00:00:00.000Z',
     });
+    expect(morning).not.toHaveProperty('currentConditionsEnd');
     expect(result.days[0].bestDayWindow?.start).toBe('2026-08-01T00:00:00.000Z');
     expect(result.sessionDecision.selection?.windowStart).toBe('2026-08-01T00:00:00.000Z');
   });
@@ -976,7 +976,8 @@ describe('generateWeekScoutForecast', () => {
         displayWindowStart: weeklyEvening!.displayWindowStart,
         displayWindowEnd: weeklyEvening!.displayWindowEnd,
       });
-      expect(evening!.displayWindowEnd).toBe(localDateTimeToUTC(date, '18:42:00', timezone).toISOString());
+      // Last light is 18:42; the band ends on the mark before it.
+      expect(evening!.displayWindowEnd).toBe(localDateTimeToUTC(date, '18:30:00', timezone).toISOString());
       expect(deps.fetchSunTimes).toHaveBeenLastCalledWith([BEACH_A], paddedDates.slice(index, index + 3));
     }
     expect(deps.fetchSunTimes).toHaveBeenNthCalledWith(1, [BEACH_A], paddedDates);

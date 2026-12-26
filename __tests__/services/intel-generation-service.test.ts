@@ -195,8 +195,6 @@ describe("IntelGenerationService", () => {
         localDate: "2026-06-20",
         now: new Date("2026-06-20T13:00:00.000Z"),
         userPrefs: null,
-        // The stored snapshot must not depend on the generation instant.
-        extendToCurrentConditions: false,
       })
     );
     expect(intel.surf.max).toBe(3);

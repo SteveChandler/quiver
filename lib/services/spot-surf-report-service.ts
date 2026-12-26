@@ -25,15 +25,20 @@ import {
   type MajorEventHoldSurfCallResult,
 } from '@/lib/recommendations/major-event-hold/adapters/surf-call';
 import { evaluateMajorEventHoldCandidates } from '@/lib/recommendations/major-event-hold/service';
-import { withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
+import { resolveMajorEventHoldBoundary, withDisplayHoldCoverage } from '@/lib/recommendations/major-event-hold/adapters/shared';
 import type { MajorEventHoldCandidate } from '@/lib/recommendations/major-event-hold/types';
 import { aggregateDayForecasts, formatWaveRange } from '@/lib/utils/horizon-strip-utils';
 import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-height';
+import type { PublicPresentCall } from '@/lib/utils/public-forecast-facts';
+import { isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
+import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
 
 export interface SpotSurfReportResult {
   report: MajorEventHoldSurfCallResult;
   isTomorrow: boolean;
   forecastContext: ForecastRecommendationContext | null;
+  /** The call for the hour in progress; `report` rates today's best window. Null when it is not known. */
+  presentCall?: PublicPresentCall | null;
   /** Only produced by the cached spot report; `/api/surf/call` omits it. */
   hourlyForecasts?: PublicForecastHour[];
   hourlyForecastDay?: PublicForecastDay;
@@ -41,12 +46,16 @@ export interface SpotSurfReportResult {
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
 
+/** The call for the hour in progress, with the interval that a hold is checked against. */
+type PresentCallRead = PublicPresentCall & { startsAt: string; endsAt: string };
+
 interface CachedSpotSurfReportResult {
   report: SurfCallResult;
   isTomorrow: boolean;
   forecastContext: ForecastRecommendationContext | null;
   hourlyForecasts: PublicForecastHour[];
   hourlyForecastDay: PublicForecastDay;
+  presentCall?: PresentCallRead | null;
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
 
@@ -149,6 +158,7 @@ async function applySurfCallMajorEventHold(
   profileExperience: unknown,
   authorizedTier: AuthorizedSurfCallTier,
 ): Promise<SpotSurfReportResult> {
+  const { presentCall: presentRead, ...rest } = result;
   const candidate = surfCallCandidate(result.report, beachId);
   if (!candidate) {
     const report = hasPositiveSurfCallSemantics(result.report)
@@ -156,7 +166,7 @@ async function applySurfCallMajorEventHold(
       : availableNonPositiveSurfCall(result.report);
     const held = report.recommendationAvailability.state === 'none';
     return {
-      ...result,
+      ...rest,
       report,
       forecastContext: held ? null : result.forecastContext,
       tomorrowAsk: held ? null : result.tomorrowAsk,
@@ -164,7 +174,15 @@ async function applySurfCallMajorEventHold(
   }
 
   const candidates = [candidate];
-  const decisions = await evaluateMajorEventHoldCandidates({
+  const presentCandidate: MajorEventHoldCandidate | null = presentRead
+    ? {
+        candidateId: `surf-call-present:${beachId}:${presentRead.startsAt}`,
+        beachId,
+        startsAt: presentRead.startsAt,
+        endsAt: presentRead.endsAt,
+      }
+    : null;
+  const allDecisions = await evaluateMajorEventHoldCandidates({
     candidates: [withDisplayHoldCoverage(
       candidate,
       {
@@ -173,9 +191,10 @@ async function applySurfCallMajorEventHold(
         currentConditionsEnd: result.forecastContext?.currentConditionsEnd,
       },
       { start: result.forecastContext?.selectedWindowStart, end: result.forecastContext?.selectedWindowEnd },
-    )],
+    ), ...(presentCandidate ? [presentCandidate] : [])],
     profileExperience,
   });
+  const decisions = allDecisions.filter(({ candidateId }) => candidateId !== presentCandidate?.candidateId);
   const report = sanitizeSurfCallForMajorEventHold(
     result.report,
     {
@@ -188,9 +207,17 @@ async function applySurfCallMajorEventHold(
   );
 
   const held = report.recommendationAvailability.state === 'none';
+  const presentAllowed = !held && presentCandidate !== null && resolveMajorEventHoldBoundary(
+    [presentCandidate],
+    [presentCandidate],
+    allDecisions.filter(({ candidateId }) => candidateId === presentCandidate.candidateId),
+  ).allowedCandidateIds.has(presentCandidate.candidateId);
   return {
-    ...result,
+    ...rest,
     report,
+    ...(presentRead && presentAllowed
+      ? { presentCall: { verdict: presentRead.verdict, score: presentRead.score } }
+      : {}),
     forecastContext: held ? null : result.forecastContext,
     tomorrowAsk: held ? null : result.tomorrowAsk,
   };
@@ -221,6 +248,40 @@ function buildReport(
     userTier: null,
     skillSource: null,
   };
+}
+
+/** Shorter than this, `computeSurfCall` lowers a call for its length; an hour in progress has no length to judge. */
+const PRESENT_CALL_MINUTES = 180;
+
+/** The general call for the row that covers the hour in progress, as the signed-in hour-scoped call reads it. */
+function buildPresentCall(
+  forecasts: EnhancedForecastEntity[],
+  beach: Beach,
+  timezone: string,
+  now: Date,
+  sunTimes: BeachSunTimes | undefined,
+): PresentCallRead | null {
+  // The signed-in call gives a dark hour no rating.
+  if (!isDaylightInterval(now, new Date(now.getTime() + 1), timezone, sunTimes)) return null;
+  const current = resolveImmediateForecast({ forecasts, beach, userSkillLevel: null }, timezone, now, 'current-hour');
+  if (!current || !Number.isFinite(current.score)) return null;
+
+  const { forecast, start } = current;
+  const end = new Date(start.getTime() + PRESENT_CALL_MINUTES * 60_000);
+  const { verdict, score } = computeSurfCall({
+    start,
+    end,
+    peakTime: start,
+    tide: forecast.tide_status || 'Unknown',
+    wind: forecast.wind_speed ?? '',
+    waveHeight: forecast.wave_height || 'Unknown',
+    wavePeriod: forecast.wave_period || 'Unknown',
+    dataSource: forecast.data_source || 'FALLBACK',
+    confidence: forecast.confidence_score || 50,
+    timezone,
+    score: current.score,
+  }, [forecast], beach);
+  return { verdict, score: clampScore(score), startsAt: start.toISOString(), endsAt: end.toISOString() };
 }
 
 function clampScore(score: number | null): number | null {
@@ -462,6 +523,7 @@ async function buildRequestSurfReport(
       delete headline.window.sourceForecast;
       return {
         report: buildReport(headline.window, todayForecasts, beach, { isTomorrow: false }),
+        presentCall: buildPresentCall(todayForecasts, beach, beachTz, now, sunTimesCache.get(beachId)),
         isTomorrow: false,
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
