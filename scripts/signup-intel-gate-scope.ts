@@ -14,6 +14,17 @@ export type GateScopeRule = {
   note: string;
 };
 
+export type GateBaselineRule = {
+  eventType: string;
+  key: string;
+  values: string[];
+};
+
+export const AUTH_FAILURE_BASELINE = {
+  baseEvents: ["login_form_submitted", "signup_form_submitted", "auth_provider_selected"],
+  baseWhen: { eventType: "auth_provider_selected", key: "provider", values: ["apple", "google"] },
+};
+
 // /auth/sign-in, /auth/sign-up and the native welcome gate are screens the
 // visitor navigates to or launches into. Leaving one is not a dismissed
 // prompt, and they made 25 of the 37 "failures" in the 2026-11-27 report.
@@ -41,6 +52,18 @@ type GateEventScope = "counted" | "out-of-scope" | "dev-build";
 function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return value as Record<string, unknown>;
+}
+
+/** Apply a metadata rule only to its named baseline event. */
+export function matchesGateBaseline(
+  event: { event_type: string; metadata: unknown },
+  baseEvents: string[],
+  baseWhen?: GateBaselineRule
+): boolean {
+  if (!baseEvents.includes(event.event_type)) return false;
+  if (!baseWhen || event.event_type !== baseWhen.eventType) return true;
+  const value = asRecord(event.metadata)[baseWhen.key];
+  return typeof value === "string" && baseWhen.values.includes(value);
 }
 
 /** Emulator and development-channel builds are our own test traffic, not users. */
