@@ -64,6 +64,8 @@ interface CandidatePoolOptions {
 interface CandidatePoolResult {
   /** Candidate beaches, ordered best-first for pool truncation */
   candidates: Beach[];
+  /** Geographic eligible beach count before ranking/safety filtering, null if lookup did not complete. */
+  nearbyBeachCount: number | null;
   /** User's experience level from their profile (parsed and validated) */
   userSkillLevel: SkillLevel | null;
 }
@@ -291,7 +293,7 @@ export async function buildCandidatePool(
     );
 
     if (options.skipNearby) {
-      return { candidates: [], userSkillLevel: (await userContextPromise).skillLevel };
+      return { candidates: [], nearbyBeachCount: null, userSkillLevel: (await userContextPromise).skillLevel };
     }
 
     const seen = new Set<string>();
@@ -303,7 +305,7 @@ export async function buildCandidatePool(
       });
 
       if (tierCandidates === null) {
-        return { candidates: [], userSkillLevel: (await userContextPromise).skillLevel };
+        return { candidates: [], nearbyBeachCount: null, userSkillLevel: (await userContextPromise).skillLevel };
       }
 
       // Merge each widening tier into the pool (a wider tier is a superset in
@@ -333,10 +335,11 @@ export async function buildCandidatePool(
         0,
         CANDIDATE_POOL_LIMIT,
       ),
+      nearbyBeachCount: candidates.length,
       userSkillLevel: userContext.skillLevel,
     };
   } catch (error) {
     log.error('Error building candidate pool:', error);
-    return { candidates: [], userSkillLevel: null };
+    return { candidates: [], nearbyBeachCount: null, userSkillLevel: null };
   }
 }
