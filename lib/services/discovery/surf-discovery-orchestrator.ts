@@ -1698,7 +1698,7 @@ async function discoverSurfSpotsInner(
   // 1. Build candidate pool (GPS-based, re-ordered by pre-forecast preference fit).
   // Saved-spots-only never reads the nearby beaches (nearbyCandidates is forced empty and
   // nearbyMaxMiles is bypassed below), so only the skill-level read is needed from the pool.
-  const [{ candidates, userSkillLevel }, includedCandidates, customSpotCandidates] = await Promise.all([
+  const [{ candidates, nearbyBeachCount, userSkillLevel }, includedCandidates, customSpotCandidates] = await Promise.all([
     stageTimer.time('candidates', () => buildCandidatePool(userId, {
       userLocation,
       radiusMiles: requestedRadiusMiles,
@@ -1723,6 +1723,14 @@ async function discoverSurfSpotsInner(
   // Included beaches are capped separately at the route boundary so saved/home
   // targets can be scored without N native calls.
   const customNearestCandidates = customSpotCandidates.map((candidate) => candidate.nearestBeach);
+  // Count geographic coverage before ranking, pool caps and forecast/window filtering.
+  // A saved include may be hundreds of miles away and must not turn an empty
+  // local search into an apparently covered search.
+  const localCandidatesConsidered = savedSpotsOnly || nearbyBeachCount == null
+    ? null
+    : nearbyBeachCount + customSpotCandidates.filter(
+        (candidate) => candidate.distanceMiles <= radiusMiles
+      ).length;
   const nearbyCandidateSlots = Math.min(
     candidates.length,
     Math.max(
@@ -1772,7 +1780,13 @@ async function discoverSurfSpotsInner(
 
   if (finalCandidates.length === 0) {
     log.warn('No candidate beaches found');
-    return { ...emptyResponse(maxResults, 'no_candidates'), candidateRejections, ...(savedSpotsOnly ? { emptyReason: 'no_recommendable_saved_window_72h' as const } : {}) };
+    const empty = emptyResponse(maxResults, 'no_candidates');
+    return {
+      ...empty,
+      metadata: { ...empty.metadata, localCandidatesConsidered },
+      candidateRejections,
+      ...(savedSpotsOnly ? { emptyReason: 'no_recommendable_saved_window_72h' as const } : {}),
+    };
   }
 
   const anchorReferenceTerrain = await stageTimer.time('anchor-terrain', () => fetchAnchorReferenceTerrain(customSpotCandidates));
@@ -2864,6 +2878,7 @@ async function discoverSurfSpotsInner(
     },
     metadata: {
       totalBeachesConsidered: finalCandidates.length,
+      localCandidatesConsidered,
       successfulForecasts: beachForecasts.length,
       partialSuccess: beachForecasts.length < finalCandidates.length,
       failedBeaches: failedForecasts.length,
