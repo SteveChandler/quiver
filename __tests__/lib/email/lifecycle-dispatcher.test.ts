@@ -2,7 +2,8 @@
 import { lifecycleMaxAcceptedPerRun, runEmailLifecycle } from "@/lib/email/lifecycle-dispatcher";
 const mockRefreshUser = jest.fn();
 const mockRefreshEligibility = jest.fn();
-jest.mock("@/lib/subscription/offer-automation", () => ({ refreshLifecycleEligibility: () => mockRefreshEligibility(), refreshLifecycleUserEligibility: (...args: unknown[]) => mockRefreshUser(...args) }));
+const mockRefreshCohort = jest.fn();
+jest.mock("@/lib/subscription/offer-automation", () => ({ refreshLifecycleEligibility: () => mockRefreshEligibility(), refreshLifecycleCohortEligibility: (...args: unknown[]) => mockRefreshCohort(...args), refreshLifecycleUserEligibility: (...args: unknown[]) => mockRefreshUser(...args) }));
 const mockReplyCheck = jest.fn();
 jest.mock("@/lib/email/gmail-replies", () => ({ checkGmailRepliesBeforeSend: () => mockReplyCheck(), gmailFailureCode: () => "gmail_transport_error" }));
 const mockRpc = jest.fn(); const mockDb = jest.fn(); const mockSend = jest.fn();
@@ -13,7 +14,7 @@ jest.mock("@/lib/mailer/lifecycle-email", () => ({ LIFECYCLE_CONTENT_HASH: "hash
 jest.mock("@/lib/utils/email-rate-limiter", () => ({ createResendRateLimiter: () => ({ throttle: async () => {} }) }));
 jest.mock("@/lib/alerts/email-token", () => ({ generateEmailUnsubscribeToken: () => "token" }));
 const originalEnv = { ...process.env };
-beforeEach(() => { jest.resetAllMocks(); process.env = { ...originalEnv }; delete process.env.EMAIL_LIFECYCLE_ENABLED; delete process.env.PRO_OFFERS_ENABLED; mockRefreshEligibility.mockResolvedValue({ checked: 0, failed: 0 }); mockReplyCheck.mockResolvedValue({ checked: 4, recorded: 2 }); });
+beforeEach(() => { jest.resetAllMocks(); process.env = { ...originalEnv }; delete process.env.EMAIL_LIFECYCLE_ENABLED; delete process.env.PRO_OFFERS_ENABLED; mockRefreshEligibility.mockResolvedValue({ checked: 0, failed: 0 }); mockRefreshCohort.mockResolvedValue({ checked: 0, failed: 0 }); mockReplyCheck.mockResolvedValue({ checked: 4, recorded: 2 }); });
 afterAll(() => { process.env = originalEnv; });
 it.each([
   [undefined, 5], ["", 5], ["0", 5], ["201", 5], ["5.5", 5], ["12", 12], ["1", 1], ["200", 200],
@@ -325,4 +326,50 @@ it("dry run counts an invalid address as a reason instead of failing", async () 
   const userId = "11111111-1111-4111-8111-111111111111";
   mockRpc.mockResolvedValueOnce([userId]).mockResolvedValueOnce({ ...dueDecision(userId), source: { ...dueDecision(userId).source, email: "bad@@example" } });
   expect(await runEmailLifecycle(true)).toEqual({ mode: "dry_run", candidates: 1, reasons: { invalid_email: 1 }, accepted: 0 });
+});
+
+describe("cohort entitlement refresh", () => {
+  const order: string[] = [];
+  const setup = (users: string[]) => {
+    process.env.EMAIL_LIFECYCLE_ENABLED = "true";
+    order.length = 0;
+    mockRefreshEligibility.mockImplementation(async () => { order.push("queue"); return { checked: 0, failed: 0 }; });
+    mockRpc.mockImplementation(async (name: string, args?: { p_user_id: string }): Promise<unknown> => {
+      if (name === "email_lifecycle_cohort") return users;
+      if (name === "reconcile_email_lifecycle") return { unknown_handoffs: 0, expired_reservations: 0 };
+      if (name === "evaluate_email_lifecycle") { order.push("evaluate"); return { user_id: args!.p_user_id, campaign_id: null, status: "quiet", reason: "no_relevant_job" }; }
+      if (name === "email_automation_health") return { due_unsent: 0, enrollment_pending: 0, approval_unavailable: 0 };
+      return null;
+    });
+    const update = jest.fn().mockReturnValue({ eq: async () => ({ error: null }) });
+    mockDb.mockResolvedValue({ from: () => ({ insert: () => ({ select: () => ({ single: async () => ({ data: { id: "run" }, error: null }) }) }), update }) });
+    return update;
+  };
+
+  it("refreshes the run's own cohort after the queue and before any evaluation", async () => {
+    const users = cohortUsers(3);
+    const update = setup(users);
+    mockRefreshCohort.mockImplementation(async () => { order.push("cohort"); return { checked: 2, failed: 0 }; });
+    await expect(runEmailLifecycle(false)).resolves.toMatchObject({ status: "ok", cohort_refresh: { checked: 2, failed: 0 } });
+    expect(mockRefreshCohort).toHaveBeenCalledWith(users);
+    expect(order).toEqual(["queue", "cohort", "evaluate", "evaluate", "evaluate"]);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: "ok", summary: expect.objectContaining({ cohort_refresh: { checked: 2, failed: 0 } }) }));
+  });
+
+  it("reports failed cohort refreshes and still evaluates the cohort", async () => {
+    const users = cohortUsers(2);
+    const update = setup(users);
+    mockRefreshCohort.mockResolvedValue({ checked: 1, failed: 1 });
+    await expect(runEmailLifecycle(false)).resolves.toMatchObject({ status: "attention", error_message: "Lifecycle cohort eligibility refresh failed for 1 user(s)" });
+    expect(rpcUserIds("evaluate_email_lifecycle")).toEqual(users);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: "error", error_message: "Lifecycle cohort eligibility refresh failed for 1 user(s)" }));
+  });
+
+  it("fails the run when the cohort state read fails, before any evaluation or send", async () => {
+    setup(cohortUsers(2));
+    mockRefreshCohort.mockRejectedValue(new Error("Lifecycle cohort entitlement read failed: connection reset"));
+    await expect(runEmailLifecycle(false)).rejects.toThrow("Lifecycle cohort entitlement read failed: connection reset");
+    expect(order).toEqual(["queue"]);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
 });
