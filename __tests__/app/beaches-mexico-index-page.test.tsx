@@ -56,6 +56,10 @@ describe("Mexico beaches state index", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /best surf beaches in mexico/i }),
     ).toBeInTheDocument();
+    const spanish = screen.getByRole("link", { name: "Pronóstico de surf en español" });
+    expect(spanish).toHaveAttribute("href", "/es/mexico");
+    expect(spanish).toHaveAttribute("lang", "es-MX");
+    expect(spanish).not.toHaveAttribute("rel", expect.stringContaining("nofollow"));
     expect(screen.getByText("1 state")).toBeInTheDocument();
     expect(screen.getAllByText("2 cities")).toHaveLength(2);
     expect(screen.getByRole("link", { name: /baja california/i })).toHaveAttribute(

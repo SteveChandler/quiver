@@ -34,6 +34,31 @@ yarn seo:weekly-report --dir ../Brand-Vault/seo-audit/YYYY-MM-DD --audit-date YY
 
 The commands generate dashboard updates or review reports only. They do not publish content, apply migrations, commit, push, or mutate production data. Weekly audit artifacts default to `../Brand-Vault/seo-audit/YYYY-MM-DD/` so generated marketing intelligence stays outside the app repo.
 
+## Weekly public link check
+
+Use Node 22 and the frozen Yarn install. Run `yarn seo:weekly-check --sample` to check
+the first ten sitemap URLs. Run `yarn seo:weekly-check` for the full flat sitemap.
+The checker makes public GET requests without credentials, JavaScript, external
+requests or paid APIs. It waits half a second between pages and stops on HTTP 429
+or three consecutive network or server failures. Each run still creates web traffic.
+
+Install or refresh the Mac job with `bash scripts/seo/install-weekly-check.sh`.
+It bundles the current checkout into `~/Library/Application Support/QuiverSEO`.
+Run it again after changing the checker or moving Node. The login agent runs on
+Mondays at 03:15 local time. Use `launchctl print gui/$(id -u)/com.quiver.weekly-seo`
+to check it. To stop the schedule, use `launchctl disable gui/$(id -u)/com.quiver.weekly-seo`
+and `launchctl bootout gui/$(id -u)/com.quiver.weekly-seo`. Enable it again before reinstalling.
+
+Review `~/Library/Logs/QuiverSEO/weekly-*.json`, `audit.log` and `errors.log`.
+Exit 1 means findings, unreachable pages, an incomplete full scan or a run error.
+A null orphan list means insufficient coverage. Review redirect and error sources
+first. The graph uses followed HTML anchors without query strings, plus up to 1,000
+additional public paths one hop beyond the sitemap. Check unchecked targets and
+client navigation before treating a candidate as an orphan. Slow means a local
+response took at least one second. A single measurement cannot diagnose a cause.
+Use the existing GSC export for ranking changes and the monthly Ahrefs report
+for external links and rendered pages. Keep the Ahrefs page cap within free credits.
+
 ## Optional Enrichment Sources
 
 - Vercel: traffic and Speed Insights. Use it to prioritize pages with real visits plus poor LCP, INP, or CLS.
