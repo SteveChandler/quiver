@@ -18,7 +18,11 @@
 
 import { toBin5, TERRAIN_BINS } from '@/types/terrain';
 import type { WaveHeightSourceTag } from './wave-height-source';
-import { MODEL_SWELL_CALIBRATION_FACTORS } from './model-swell-calibration-factors';
+import {
+  MODEL_SWELL_CALIBRATION_FACTORS,
+  MODEL_SWELL_WEST_BLEND_DEG,
+  MODEL_SWELL_WEST_FACTORS,
+} from './model-swell-calibration-factors';
 import { ECMWF_HYBRID_K_FACTORS } from './ecmwf-hybrid-k-factors';
 
 export type { WaveHeightSourceTag } from './wave-height-source';
@@ -767,6 +771,7 @@ function usesEstimatedWindowAccess(
   const id = beach?.id;
   return !id || (
     MODEL_SWELL_CALIBRATION_FACTORS[id] == null &&
+    MODEL_SWELL_WEST_FACTORS[id] == null &&
     ECMWF_HYBRID_K_FACTORS[id] == null
   );
 }
@@ -957,16 +962,37 @@ interface DecomposedFaceHeightResult {
 }
 
 /**
+ * Share of the west factor for a primary swell direction: a trapezoid over
+ * MODEL_SWELL_WEST_BLEND_DEG (0, linear up, 1, linear down, 0), so the factor
+ * has no step as the direction turns, also across north. Unknown direction
+ * counts as south.
+ */
+export function modelSwellWestWeight(swellDirectionDeg: number | null | undefined): number {
+  if (swellDirectionDeg == null || !Number.isFinite(swellDirectionDeg)) return 0;
+  const d = ((swellDirectionDeg % 360) + 360) % 360;
+  const [rise, full, fade, end] = MODEL_SWELL_WEST_BLEND_DEG;
+  if (d <= rise || d >= end) return 0;
+  if (d < full) return (d - rise) / (full - rise);
+  if (d <= fade) return 1;
+  return (end - d) / (end - fade);
+}
+
+/**
  * Per-beach multiplier that puts a calibrated beach's model_swell hours on
  * the same ruler as its buoy hours. Only `model_swell` was measured; other
- * sources return 1.
+ * sources return 1. A beach in MODEL_SWELL_WEST_FACTORS blends to its west
+ * factor by the primary swell direction.
  */
 export function modelSwellCalibrationFactor(
   source: WaveHeightSourceTag | undefined,
   beach: BeachTerrainConfig,
+  swellDirectionDeg?: number | null,
 ): number {
   if (source !== 'model_swell' || !beach.id) return 1;
-  return MODEL_SWELL_CALIBRATION_FACTORS[beach.id] ?? 1;
+  const main = MODEL_SWELL_CALIBRATION_FACTORS[beach.id] ?? 1;
+  const west = MODEL_SWELL_WEST_FACTORS[beach.id];
+  if (west == null) return main;
+  return main + modelSwellWestWeight(swellDirectionDeg) * (west - main);
 }
 
 /**
@@ -1044,7 +1070,7 @@ export function transformToFaceHeightDecomposed(params: {
     };
   }
   const result = transformToFaceHeightDecomposedUncalibrated(params);
-  const factor = modelSwellCalibrationFactor(params.source, params.beach);
+  const factor = modelSwellCalibrationFactor(params.source, params.beach, params.swellDirectionDeg);
   if (factor === 1) return result;
   return {
     ...result,
