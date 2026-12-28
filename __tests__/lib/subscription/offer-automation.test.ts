@@ -1,6 +1,7 @@
 /** @jest-environment node */
-import { runProOfferAutomation, refreshLifecycleEligibility, refreshLifecycleUserEligibility } from '@/lib/subscription/offer-automation';
-const mockRpc = jest.fn(), mockClaim = jest.fn(), mockReconcile = jest.fn(), mockRead = jest.fn();
+import { runProOfferAutomation, refreshLifecycleCohortEligibility, refreshLifecycleEligibility, refreshLifecycleUserEligibility } from '@/lib/subscription/offer-automation';
+const mockRpc = jest.fn(), mockClaim = jest.fn(), mockReconcile = jest.fn(), mockRead = jest.fn(), mockStateRead = jest.fn();
+jest.mock('@/lib/supabase/server', () => ({ createSupabaseServiceRoleClient: async () => ({ from: (table: string) => ({ select: (columns: string) => ({ in: (column: string, ids: string[]) => mockStateRead(table, columns, column, ids) }) }) }) }));
 jest.mock('@/lib/email/lifecycle', () => ({ lifecycleRpc: (...args: unknown[]) => mockRpc(...args) }));
 jest.mock('@/lib/subscription/offer-fulfillment', () => ({ fulfillProOffer: (...args: unknown[]) => mockClaim(...args), reconcileProOffers: () => mockReconcile() }));
 jest.mock('@/lib/subscription/offer-provider', () => ({ ...jest.requireActual('@/lib/subscription/offer-provider'), readOfferSubscriber: (...args: unknown[]) => mockRead(...args) }));
@@ -52,4 +53,39 @@ it('drains the entitlement queue in batches until it runs short', async () => {
   mockRead.mockResolvedValue({ entitlements: {}, subscriptions: {} });
   expect(await refreshLifecycleEligibility()).toEqual({ checked: 49, failed: 0 });
   expect(mockRpc.mock.calls.filter(([name]) => name === 'lifecycle_entitlement_queue')).toHaveLength(3);
+});
+
+const cohort = Array.from({ length: 4 }, (_, i) => `33333333-3333-4333-8333-${String(i).padStart(12, '0')}`);
+const inMinutes = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toISOString();
+
+it('refreshes only cohort users whose entitlement check is missing or ends within 15 minutes', async () => {
+  mockStateRead.mockResolvedValue({ data: [
+    { user_id: cohort[0], entitlement_verified_until: null },
+    { user_id: cohort[1], entitlement_verified_until: inMinutes(-60) },
+    { user_id: cohort[2], entitlement_verified_until: inMinutes(10) },
+    { user_id: cohort[3], entitlement_verified_until: inMinutes(120) },
+  ], error: null });
+  mockRead.mockResolvedValue({ entitlements: {}, subscriptions: {} });
+  expect(await refreshLifecycleCohortEligibility(cohort)).toEqual({ checked: 3, failed: 0 });
+  expect(mockStateRead).toHaveBeenCalledWith('email_contact_state', 'user_id,entitlement_verified_until', 'user_id', cohort);
+  expect(mockRead.mock.calls.map(([id]) => id)).toEqual(cohort.slice(0, 3));
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'record_lifecycle_provider_snapshot').map(([, args]) => args.p_user_id)).toEqual(cohort.slice(0, 3));
+});
+
+it('counts a failed cohort provider read without writing fresh evidence', async () => {
+  mockStateRead.mockResolvedValue({ data: [{ user_id: cohort[0], entitlement_verified_until: null }, { user_id: cohort[1], entitlement_verified_until: null }], error: null });
+  mockRead.mockImplementation(async (id: string) => { if (id === cohort[0]) throw Error('offline'); return { entitlements: {}, subscriptions: {} }; });
+  expect(await refreshLifecycleCohortEligibility(cohort.slice(0, 2))).toEqual({ checked: 1, failed: 1 });
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'record_lifecycle_provider_snapshot').map(([, args]) => args.p_user_id)).toEqual([cohort[1]]);
+});
+
+it('fails the cohort refresh when the state read fails, instead of treating users as fresh', async () => {
+  mockStateRead.mockResolvedValue({ data: null, error: { message: 'connection reset' } });
+  await expect(refreshLifecycleCohortEligibility(cohort)).rejects.toThrow('Lifecycle cohort entitlement read failed: connection reset');
+  expect(mockRead).not.toHaveBeenCalled();
+});
+
+it('makes no read for an empty cohort', async () => {
+  expect(await refreshLifecycleCohortEligibility([])).toEqual({ checked: 0, failed: 0 });
+  expect(mockStateRead).not.toHaveBeenCalled();
 });
