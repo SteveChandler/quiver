@@ -1,12 +1,14 @@
 /** @jest-environment node */
 import {
   homeBreakAskDedupeKey,
+  parseOptions,
   resolveTarget,
   selectHomeBreakAskTargets,
   sendBlockReason,
   sendHomeBreakAsks,
   supabaseDeps,
   type AskCandidateProfile,
+  type AskHistory,
   type SelectionDeps,
 } from "../send-home-break-ask";
 
@@ -72,15 +74,23 @@ function profile(id: string, overrides: Partial<AskCandidateProfile> = {}): AskC
   };
 }
 
+function daysAgo(days: number): string {
+  return new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function sentAsk(days: number, overrides: Partial<AskHistory> = {}): AskHistory {
+  return { active: false, sentCount: 1, lastSentAt: daysAgo(days), ...overrides };
+}
+
 function deps(profiles: AskCandidateProfile[], options: {
   noDevice?: string[];
   withPool?: string[];
-  asked?: string[];
+  asked?: Record<string, AskHistory>;
 } = {}): SelectionDeps {
   return {
     loadProfiles: async () => profiles,
     loadUsersWithDevice: async (ids) => new Set(ids.filter((id) => !options.noDevice?.includes(id))),
-    loadAlreadyAsked: async (ids) => new Set(ids.filter((id) => options.asked?.includes(id))),
+    loadAlreadyAsked: async (ids) => new Map(Object.entries(options.asked ?? {}).filter(([id]) => ids.includes(id))),
     hasRankablePool: async (candidate) => options.withPool?.includes(candidate.id) ?? false,
   };
 }
@@ -101,7 +111,7 @@ describe("selectHomeBreakAskTargets", () => {
       profile("has-home", { home_beach_id: "beach-1" }),
       profile("has-pool"),
       profile("asked"),
-    ], { noDevice: ["no-device"], withPool: ["has-pool"], asked: ["asked"] }));
+    ], { noDevice: ["no-device"], withPool: ["has-pool"], asked: { asked: sentAsk(30) } }));
 
     expect(result.targetIds).toEqual(["target-a", "target-b"]);
     expect(result.stages).toEqual({
@@ -111,12 +121,70 @@ describe("selectHomeBreakAskTargets", () => {
       pool_errors: 0,
       no_pool: 3,
       not_already_asked: 2,
+      second_ask: 0,
     });
   });
 
   it("asks nobody twice: a delivered earlier ask removes the surfer even with no active event", async () => {
-    const result = await selectHomeBreakAskTargets(deps([profile("u1")], { asked: ["u1"] }));
+    const result = await selectHomeBreakAskTargets(deps([profile("u1")], { asked: { u1: sentAsk(30) } }));
     expect(result.targetIds).toEqual([]);
+  });
+});
+
+describe("selectHomeBreakAskTargets second ask", () => {
+  const secondAsk = { secondAsk: true, now: NOW };
+
+  it("asks again only a surfer whose single sent ask is 14 or more days old, and counts them apart", async () => {
+    const source = deps(
+      ["new", "day-14", "day-30", "day-13", "twice", "waiting", "pending"].map((id) => profile(id)),
+      {
+        asked: {
+          "day-14": sentAsk(14),
+          "day-30": sentAsk(30),
+          "day-13": sentAsk(13),
+          twice: sentAsk(30, { sentCount: 2 }),
+          waiting: sentAsk(30, { active: true }),
+          pending: { active: true, sentCount: 0, lastSentAt: null },
+        },
+      },
+    );
+
+    const on = await selectHomeBreakAskTargets(source, secondAsk);
+    expect(on.targetIds).toEqual(["day-14", "day-30", "new"]);
+    expect(on.stages).toMatchObject({ no_pool: 7, not_already_asked: 1, second_ask: 2 });
+
+    const off = await selectHomeBreakAskTargets(source, { secondAsk: false, now: NOW });
+    expect(off.targetIds).toEqual(["new"]);
+    expect(off.stages).toMatchObject({ no_pool: 7, not_already_asked: 1, second_ask: 0 });
+  });
+
+  it("applies the other stages: a home break, a pool, no device or push off since the first ask ends it", async () => {
+    const ids = ["due", "has-home", "has-pool", "no-device", "push-off"];
+    const result = await selectHomeBreakAskTargets(deps([
+      profile("due"),
+      profile("has-home", { home_beach_id: "beach-1" }),
+      profile("has-pool"),
+      profile("no-device"),
+      profile("push-off", { notif_push_enabled: false }),
+    ], {
+      withPool: ["has-pool"],
+      noDevice: ["no-device"],
+      asked: Object.fromEntries(ids.map((id) => [id, sentAsk(30)])),
+    }), secondAsk);
+    expect(result.targetIds).toEqual(["due"]);
+    expect(result.stages.second_ask).toBe(1);
+  });
+
+  it("leaves out a surfer whose pool check fails", async () => {
+    const result = await selectHomeBreakAskTargets({
+      ...deps([profile("due"), profile("broken")], { asked: { due: sentAsk(30), broken: sentAsk(30) } }),
+      hasRankablePool: async (candidate) => {
+        if (candidate.id === "broken") throw new Error("pool timeout");
+        return false;
+      },
+    }, secondAsk);
+    expect(result.targetIds).toEqual(["due"]);
+    expect(result.stages.pool_errors).toBe(1);
   });
 });
 
@@ -189,6 +257,20 @@ describe("sendBlockReason", () => {
   });
 });
 
+describe("parseOptions", () => {
+  it("turns the second ask on only with --second-ask, apart from --send", () => {
+    expect(parseOptions([])).toEqual({ send: false, secondAsk: false });
+    expect(parseOptions(["--second-ask"])).toEqual({ send: false, secondAsk: true });
+    expect(parseOptions(["--send", "--native-route-live"])).toEqual({ send: true, secondAsk: false });
+    expect(parseOptions(["--second-ask", "--send", "--native-route-live"])).toEqual({ send: true, secondAsk: true });
+  });
+
+  it("does not let --second-ask stand in for --native-route-live", () => {
+    expect(sendBlockReason(["--second-ask"])).toBeNull();
+    expect(sendBlockReason(["--send", "--second-ask"])).toMatch(/--native-route-live/);
+  });
+});
+
 describe("supabaseDeps", () => {
   it("pages profiles past 1,000 rows", async () => {
     const profiles = Array.from({ length: 1205 }, (_, index) => ({ ...profile(`p${String(index).padStart(5, "0")}`) }));
@@ -221,15 +303,45 @@ describe("supabaseDeps", () => {
       { id: "e7", type: "daily_call", recipient_user_id: "other-type", status: "pending" },
     ];
     const attempts = [
-      { id: "a1", notification_event_id: "e3", channel: "push", status: "sent" },
-      { id: "a2", notification_event_id: "e4", channel: "push", status: "skipped_no_device" },
-      { id: "a3", notification_event_id: "e5", channel: "push", status: "sent" },
+      { id: "a1", notification_event_id: "e3", channel: "push", status: "sent", created_at: daysAgo(1) },
+      { id: "a2", notification_event_id: "e4", channel: "push", status: "skipped_no_device", created_at: daysAgo(1) },
+      { id: "a3", notification_event_id: "e5", channel: "push", status: "sent", created_at: daysAgo(1) },
     ];
     const { client } = fakeSupabase({ notification_events: events, notification_delivery_attempts: attempts });
     const asked = await supabaseDeps(client, NOW, poolModule(() => 0)).loadAlreadyAsked(
       ["pending", "processing", "delivered", "no-device", "failed", "cancelled", "other-type"],
     );
-    expect([...asked].sort()).toEqual(["delivered", "pending", "processing"]);
+    expect([...asked.keys()].sort()).toEqual(["delivered", "pending", "processing"]);
+  });
+
+  it("counts sent asks per event and dates them by the latest sent push", async () => {
+    const event = (id: string, userId: string, status = "processed") =>
+      ({ id, type: "home_break_ask", recipient_user_id: userId, status });
+    const attempt = (id: string, eventId: string, days: number, status = "sent") =>
+      ({ id, notification_event_id: eventId, channel: "push", status, created_at: daysAgo(days) });
+    const { client } = fakeSupabase({
+      notification_events: [
+        event("e1", "once"),
+        event("e2", "twice"),
+        event("e3", "twice"),
+        event("e4", "waiting"),
+        event("e5", "waiting", "pending"),
+      ],
+      notification_delivery_attempts: [
+        attempt("a1", "e1", 20),
+        attempt("a2", "e1", 22),
+        attempt("a3", "e1", 1, "failed"),
+        attempt("a4", "e2", 15),
+        attempt("a5", "e3", 40),
+        attempt("a6", "e4", 30),
+      ],
+    });
+    const asked = await supabaseDeps(client, NOW, poolModule(() => 0)).loadAlreadyAsked(["once", "twice", "waiting"]);
+    expect(Object.fromEntries(asked)).toEqual({
+      once: sentAsk(20),
+      twice: sentAsk(15, { sentCount: 2 }),
+      waiting: sentAsk(30, { active: true }),
+    });
   });
 
   it("ranks around a fresh fix only; a stale or missing fix gives no anchor", async () => {
