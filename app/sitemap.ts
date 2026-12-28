@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { COMPARISON_SOURCE_REVIEW } from "@/app/best-surf-forecast-app/comparison-sources";
+import { FORECAST_METHODOLOGY_UPDATED, SURFLINE_COMPARISON_UPDATED } from "@/lib/seo/review-dates";
 import { HUB_REGION_SLUGS } from "@/lib/data/hub-regions";
 import {
   FORECAST_REGIONS,
@@ -127,6 +129,9 @@ function latestSitemapDate(
 }
 
 const SITEMAP_ACQUISITION_ROUTES = [
+  { path: "/vs/surfline", lastModified: SURFLINE_COMPARISON_UPDATED },
+  { path: "/forecast-accuracy", lastModified: FORECAST_METHODOLOGY_UPDATED },
+  { path: "/best-surf-forecast-app", lastModified: COMPARISON_SOURCE_REVIEW.lastVerified },
   { path: "/download", lastModified: "2026-07-15" },
   { path: "/guides", lastModified: "2026-06-25" },
   { path: "/support", lastModified: "2026-06-25" },
@@ -604,11 +609,8 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
     "/for-surf-schools",
     "/for-businesses",
     "/free-surf-reports",
-    "/best-surf-forecast-app",
     "/surf-session-log",
     "/personal-surf-forecast",
-    "/forecast-accuracy",
-    "/vs/surfline",
     "/vs/surfline/free",
     "/roadmap",
     "/whats-new",

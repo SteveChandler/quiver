@@ -23,6 +23,7 @@ jest.mock("next/cache", () => ({
 
 jest.mock("@sentry/nextjs", () => ({ captureException: jest.fn() }));
 
+import { COMPARISON_SOURCE_REVIEW } from "@/app/best-surf-forecast-app/comparison-sources";
 import sitemap, {
   buildBeachRoutes,
   buildIntentRoutes,
@@ -383,6 +384,13 @@ describe("Sitemap Generation", () => {
       const route = result.find((r) => r.url === `${baseUrl}/forecast-accuracy`);
 
       expect(route).not.toBeUndefined();
+    });
+
+    it("uses the review dates for comparison and methodology pages", async () => {
+      const routes = new Map((await sitemap()).map(r => [r.url, r.lastModified]));
+      expect(routes.get(`${baseUrl}/vs/surfline`)).toBe("2026-12-03");
+      expect(routes.get(`${baseUrl}/forecast-accuracy`)).toBe("2026-08-05");
+      expect(routes.get(`${baseUrl}/best-surf-forecast-app`)).toBe(COMPARISON_SOURCE_REVIEW.lastVerified);
     });
 
     it("leaves /download out (it redirects to /)", async () => {

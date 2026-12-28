@@ -30,6 +30,7 @@ describe("TideDatasetSchema", () => {
     expect(schema.isBasedOn).toEqual({
       "@type": "Dataset",
       name: "FES2022 Tide",
+      description: expect.stringMatching(/FES2022.*global ocean tide model/),
       url: "https://www.aviso.altimetry.fr/en/data/products/auxiliary-products/global-tide-fes.html",
     });
     expect(schema.description).toContain("Modelled from the FES2022 global tide model.");

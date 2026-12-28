@@ -9,6 +9,7 @@ import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { SITE_URL } from "@/lib/constants/seo";
+import { SPANISH_MEXICO_HUB_PATH } from "@/lib/seo/spanish-beach-pages";
 import { buildPageMetadata } from "@/lib/seo/meta";
 import {
   generateLocationSlug,
@@ -168,7 +169,15 @@ export default async function MexicoStatesIndexPage() {
             </h1>
             <p className="mt-6 max-w-3xl text-lg leading-relaxed text-[#11100D]/75 sm:text-xl">
               Pick a state to explore top surf cities and their best beaches
-              across Mexico.
+              across Mexico.{" "}
+              <Link
+                href={SPANISH_MEXICO_HUB_PATH}
+                lang="es-MX"
+                hrefLang="es-MX"
+                className="rounded-sm underline decoration-2 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#11100D]"
+              >
+                Pronóstico de surf en español
+              </Link>
             </p>
             <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#11100D]/65">
               <span>
