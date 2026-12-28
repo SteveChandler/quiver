@@ -43,6 +43,32 @@ describe("posthog-client", () => {
     expect(isClientPostHogTrackingAllowed()).toBe(false);
   });
 
+  it.each(["production", "preview"])("sends the camera usage properties in %s", (environment) => {
+    const env = jest.replaceProperty(process, "env", {
+      ...process.env,
+      NEXT_PUBLIC_VERCEL_ENV: environment,
+    });
+    try {
+      setClientPostHogTrackingAllowed(true);
+      captureClientPostHogEvent("cam_playback", {
+        phase: "start",
+        playback_id: "playback-1",
+        beach_id: "beach-1",
+        surface: "beach_detail",
+        sequence: 0,
+        played_seconds: 1,
+      });
+
+      expect(posthog.capture).toHaveBeenCalledTimes(1);
+      expect(posthog.capture).toHaveBeenCalledWith(
+        "cam_playback",
+        expect.objectContaining({ phase: "start", platform: "web", environment }),
+      );
+    } finally {
+      env.restore();
+    }
+  });
+
   it("fails closed before analytics consent is known", () => {
     expect(initPostHog()).toBe(false);
 

@@ -58,3 +58,7 @@ HAVING count() > 0
 Use the first and last event timestamps to check coverage. Treat empty results before rollout as missing data. For one beach, add a `properties.beach_id` filter inside the event query. The queries exclude emulators and restrict native events to the production channel. Verify production platform and channel values after each release.
 
 Visible autoplay counts. Consent opt-outs, older app builds, invisible players, failed loads, stills, external links and third-party embeds can leave playback unmeasured. Anonymous identities can split across devices. Preserve these limits when reporting viewer counts. Use provider request logs to verify shared delivery.
+
+## Weekly web usage
+
+For `surf-cam-hls-playback`, count distinct web viewers with `cam_playback`, `phase = 'start'` and `environment = 'production'` in the week. Compare that count with `web_wau`. Count a viewer once even if they start playback more than once. [PR #1780](https://github.com/SteveChandler/quiver/pull/1780)
