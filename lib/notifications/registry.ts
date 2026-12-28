@@ -1176,8 +1176,8 @@ export const NOTIFICATION_REGISTRY = {
     // No deeplink: native tries data.deeplink before the type switch, and the home_break_ask case
     // must run so Home drops the sign.
     buildPushPayload: (_payload) => ({
-      title: "Where do you surf?",
-      body: "Pick your home break and we'll tell you when it's on.",
+      title: "Which break is yours?",
+      body: "Set it once. We watch swell, wind and tide there and send you the best window.",
       data: { type: "home_break_ask" },
     }),
   } satisfies NotificationTypeDef<HomeBreakAskPayload>,

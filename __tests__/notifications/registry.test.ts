@@ -226,8 +226,8 @@ describe("NOTIFICATION_REGISTRY — Phase 5h informational consolidation", () =>
     expect(() => def.validatePayload!({ beach_id: "x" })).toThrow();
     const payload = def.validatePayload!({});
     expect(def.buildPushPayload!(payload)).toEqual({
-      title: "Where do you surf?",
-      body: "Pick your home break and we'll tell you when it's on.",
+      title: "Which break is yours?",
+      body: "Set it once. We watch swell, wind and tide there and send you the best window.",
       data: { type: "home_break_ask" },
     });
   });
