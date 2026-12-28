@@ -24,10 +24,9 @@ export function BeachSelector({
   const previousInitialValue = useRef(initialValue);
   const [selectedName, setSelectedName] = useState(initialValue ?? "");
   const {
-    query, debouncedQuery, suggestions, place, spellingSuggestion, loading, error, retry,
+    query, debouncedQuery, suggestions, place, spellingSuggestion, pending, error, retry,
     isOpen, setIsOpen, setQuery, clearSearch,
   } = useBeachAutocomplete({ minQueryLength: 1, maxResults: 20 });
-  const pending = loading || debouncedQuery !== query;
   const hasResults = !pending && !error && suggestions.length > 0;
   // The shared states start at 2 letters: below that, only results open the dropdown.
   const showDropdown = isOpen && Boolean(query) && (query.trim().length >= 2 || hasResults);
