@@ -41,15 +41,47 @@ export const MODEL_SWELL_FACTOR_MIN_ROWS = 100;
  * and writes it back unchanged.
  *
  * "215" (Long Beach Channel; Huntington and Newport): the Nov 2026 fit gave
- * 1.8-2.3, but the window was 82-98% south swell and in model-west hours the
- * buoy/model ratio was about 1.0, so a single k over-calls west swell here
- * (Nov 13 replay: HB Pier Northside 9.7-10.4 ft against a plausible 5.5-7).
- * The buckets these beaches are fit to also disagree with CDIP MOP. Held at
- * the old 1.6 cap until a buoy-confirmed 11 s+ west swell validates the fit;
- * delete the entry and refit then.
+ * 1.8-2.3 on a window that was 82-98% south swell. The cap now holds the
+ * south factor only: west swell at these beaches uses
+ * MODEL_SWELL_WEST_FACTORS. Lift the cap after a refit on a south-swell
+ * window confirms the higher fit.
  */
 export const MODEL_SWELL_STATION_FACTOR_HOLDS: Readonly<Record<string, number>> = {
   "215": 1.6,
+};
+
+/**
+ * West-swell factor by beach, hand-set. Edit it in this file: a refit reads it
+ * and writes it back unchanged, and fits the main factor of these beaches on
+ * south rows only (westWeight 0).
+ *
+ * modelSwellCalibrationFactor blends from the main factor to this one by the
+ * primary swell direction: 0 below MODEL_SWELL_WEST_BLEND_DEG[0], 1 from
+ * MODEL_SWELL_WEST_BLEND_DEG[1]. Fit 2026-12-28 at the 18 CDIP 215 beaches:
+ * median(truth / uncalibrated model face) on 092-west slots, Nov 29-Dec 28
+ * 2026, truth = 215 path x the Surfline west ratio W of the beach. Held-out
+ * by event: MAE 1.24 -> 0.76 ft. Pre-registration and result:
+ * reports/hb-newport-direction-factor-2026-12/ in the workspace.
+ */
+export const MODEL_SWELL_WEST_BLEND_DEG: readonly [number, number] = [240, 260];
+
+export const MODEL_SWELL_WEST_FACTORS: Readonly<Record<string, number>> = {
+  "1207215c-f61d-4fe1-bbaa-a3db7d4e7d53": 0.98, // 52nd Street
+  "da8ad733-8e6b-4781-8b3f-0fe4ee492c3f": 0.80, // 54th Street
+  "12e0096c-9826-443f-9131-53aaa646f789": 0.80, // Corona del Mar
+  "0e557ec4-355a-4176-8352-6ea50e379c13": 0.80, // Crystal Cove
+  "d60dd5c8-d147-4042-a531-c2ec55c620af": 1.01, // HB Cliffs
+  "071db1df-b5ee-4af6-a022-ea8a09667cbe": 1.49, // Huntington Beach Pier
+  "72726bcb-bed0-4b76-8336-f90d7fb57159": 1.44, // Huntington Beach Pier Northside
+  "025cfc18-8357-49d6-994e-e0abf0a16f6d": 1.50, // Huntington Beach Pier Southside
+  "b57b32b9-0057-46f6-9fa9-cd35d5bd5319": 1.68, // Huntington St.
+  "502bd50f-21c8-4cdc-ae96-1d53fcbc34de": 1.23, // Huntington State Beach
+  "53cc78d5-a759-4153-8a2e-b13cf1bb6b4e": 0.80, // Newport 56th St
+  "bbe7f4eb-9807-4e65-8e69-e2cee28d6b24": 1.47, // Newport Lower Jetties
+  "11662c67-a1bb-43a0-b0f7-0e4071b1c3f2": 0.80, // Newport Point
+  "e64001e6-e2bd-4596-8f24-d8064e7f5186": 1.43, // Newport Upper Jetties
+  "79e8be90-df33-4b80-9d92-e79e26a67a69": 0.80, // Rockpile
+  "c2c7cc01-4920-4fd9-941c-68df6b46ced0": 0.94, // The Wedge
 };
 
 export const MODEL_SWELL_CALIBRATION_FACTORS: Readonly<Record<string, number>> = {

@@ -47,6 +47,7 @@ import { createClient } from "@supabase/supabase-js";
 import { parseOpendapAscii } from "../lib/services/cdip-mop/mop-client";
 import { haversineDistance } from "../lib/utils/geo-utils";
 import {
+  modelSwellWestWeight,
   transformToFaceHeightDecomposed,
   transformToFaceHeightWithMetadata,
   type ShoalingFactors,
@@ -61,7 +62,9 @@ import {
   MODEL_SWELL_FACTOR_MIN_EFFECT,
   MODEL_SWELL_FACTOR_MIN_ROWS,
   MODEL_SWELL_FACTOR_REVIEW,
+  MODEL_SWELL_CALIBRATION_FACTORS,
   MODEL_SWELL_STATION_FACTOR_HOLDS,
+  MODEL_SWELL_WEST_FACTORS,
 } from "../lib/utils/model-swell-calibration-factors";
 
 const args = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
@@ -316,6 +319,9 @@ async function main(): Promise<void> {
   const noTruth: string[] = [];
   const farBuoy: string[] = [];
   const held: string[] = [];
+  const kept: string[] = [];
+  const westNames = new Map<string, string>();
+  let westSkipped = 0;
   const totals = {
     logged: [] as number[],
     current: [] as number[],
@@ -328,6 +334,8 @@ async function main(): Promise<void> {
   const dumped: string[] = [];
 
   for (const beach of beaches) {
+    westNames.set(beach.id, beach.name);
+
     const station = `edu_ucsd_cdip_${beach.cdip_station.padStart(3, "0")}`;
     if (!obsByStation.has(station)) {
       let truth: StationTruth;
@@ -413,6 +421,11 @@ async function main(): Promise<void> {
       ).faceHeightFt;
       const logged = row.raw_display_height_m * M_TO_FT;
       if (uncalibrated <= 0 || logged <= 0) continue;
+      // A beach with a west factor fits its main factor on south rows only.
+      if (MODEL_SWELL_WEST_FACTORS[beach.id] != null && modelSwellWestWeight(ctx.base.input.swellDirectionDeg) > 0) {
+        westSkipped += 1;
+        continue;
+      }
       replayed += 1;
       const asLogged = transformToFaceHeightDecomposed(withoutBeachId(ctx.base.input)).faceHeightFt;
       if (Math.abs(asLogged - logged) <= 0.15) reproduced += 1;
@@ -431,7 +444,12 @@ async function main(): Promise<void> {
 
     const cap = MODEL_SWELL_STATION_FACTOR_HOLDS[beach.cdip_station] ?? MODEL_SWELL_FACTOR_MAX;
     const ratios = recs.map((r) => r.truth / r.uncalibrated);
-    const allK = shippedFactor(ratios, MODEL_SWELL_FACTOR_MIN_ROWS, cap);
+    let allK = shippedFactor(ratios, MODEL_SWELL_FACTOR_MIN_ROWS, cap);
+    // Too few south rows (a west-swell month): keep the current main factor.
+    if (MODEL_SWELL_WEST_FACTORS[beach.id] != null && ratios.length < MODEL_SWELL_FACTOR_MIN_ROWS) {
+      allK = MODEL_SWELL_CALIBRATION_FACTORS[beach.id] ?? 1;
+      kept.push(`${beach.name}: ${ratios.length} south rows, keeps ${allK.toFixed(2)}`);
+    }
     const unheldK = shippedFactor(ratios);
     if (unheldK > allK)
       held.push(`${beach.name} (CDIP ${beach.cdip_station}): fit ${unheldK.toFixed(2)}, ships ${allK.toFixed(2)}`);
@@ -503,6 +521,10 @@ async function main(): Promise<void> {
     );
     for (const name of farBuoy.sort()) console.log(`  ${name}`);
   }
+  if (westSkipped > 0 || kept.length > 0) {
+    console.log(`\nMODEL_SWELL_WEST_FACTORS beaches: ${westSkipped} west rows left out of the main fit`);
+    for (const line of kept) console.log(`  ${line}`);
+  }
   if (held.length > 0) {
     console.log(
       `\nheld below the fit by MODEL_SWELL_STATION_FACTOR_HOLDS: ${held.length} beaches`,
@@ -551,6 +573,9 @@ async function main(): Promise<void> {
   const holds = Object.entries(MODEL_SWELL_STATION_FACTOR_HOLDS)
     .map(([station, cap]) => `  ${JSON.stringify(station)}: ${cap},`)
     .join("\n");
+  const west = Object.entries(MODEL_SWELL_WEST_FACTORS)
+    .map(([id, k]) => `  ${JSON.stringify(id)}: ${k.toFixed(2)}, // ${westNames.get(id) ?? "unknown beach"}`)
+    .join("\n");
   const source = readTemplate()
     .replace("__FIT_DATE__", today)
     .replace("__COMMIT__", fitCommit())
@@ -558,6 +583,7 @@ async function main(): Promise<void> {
     .replace("__OVERRIDES__", [...BEACH_OVERRIDES].map(([id, patch]) =>
       `\n * Fitted with a pending settings change for ${id}: ${JSON.stringify(patch)}.`).join(""))
     .replace("__HOLDS__", holds)
+    .replace("__WEST__", west)
     .replace("__ENTRIES__", entries);
   writeFileSync(OUT_PATH, source);
   console.log(`wrote ${OUT_PATH}`);
@@ -606,15 +632,32 @@ export const MODEL_SWELL_FACTOR_MIN_ROWS = 100;
  * and writes it back unchanged.
  *
  * "215" (Long Beach Channel; Huntington and Newport): the Nov 2026 fit gave
- * 1.8-2.3, but the window was 82-98% south swell and in model-west hours the
- * buoy/model ratio was about 1.0, so a single k over-calls west swell here
- * (Nov 13 replay: HB Pier Northside 9.7-10.4 ft against a plausible 5.5-7).
- * The buckets these beaches are fit to also disagree with CDIP MOP. Held at
- * the old 1.6 cap until a buoy-confirmed 11 s+ west swell validates the fit;
- * delete the entry and refit then.
+ * 1.8-2.3 on a window that was 82-98% south swell. The cap now holds the
+ * south factor only: west swell at these beaches uses
+ * MODEL_SWELL_WEST_FACTORS. Lift the cap after a refit on a south-swell
+ * window confirms the higher fit.
  */
 export const MODEL_SWELL_STATION_FACTOR_HOLDS: Readonly<Record<string, number>> = {
 __HOLDS__
+};
+
+/**
+ * West-swell factor by beach, hand-set. Edit it in this file: a refit reads it
+ * and writes it back unchanged, and fits the main factor of these beaches on
+ * south rows only (westWeight 0).
+ *
+ * modelSwellCalibrationFactor blends from the main factor to this one by the
+ * primary swell direction: 0 below MODEL_SWELL_WEST_BLEND_DEG[0], 1 from
+ * MODEL_SWELL_WEST_BLEND_DEG[1]. Fit 2026-12-28 at the 18 CDIP 215 beaches:
+ * median(truth / uncalibrated model face) on 092-west slots, Nov 29-Dec 28
+ * 2026, truth = 215 path x the Surfline west ratio W of the beach. Held-out
+ * by event: MAE 1.24 -> 0.76 ft. Pre-registration and result:
+ * reports/hb-newport-direction-factor-2026-12/ in the workspace.
+ */
+export const MODEL_SWELL_WEST_BLEND_DEG: readonly [number, number] = [240, 260];
+
+export const MODEL_SWELL_WEST_FACTORS: Readonly<Record<string, number>> = {
+__WEST__
 };
 
 export const MODEL_SWELL_CALIBRATION_FACTORS: Readonly<Record<string, number>> = {
