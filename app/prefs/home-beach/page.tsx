@@ -57,12 +57,11 @@ function HomeBeachPickerContent() {
     suggestions: results,
     place,
     spellingSuggestion,
-    loading,
+    pending: isSearching,
     error: searchError,
     retry,
     setQuery,
   } = useBeachAutocomplete({ maxResults: 10 });
-  const isSearching = loading || debouncedQuery !== query;
   const searchOutcome = useBeachSearchOutcome({
     source: 'prefs_home_beach',
     query: debouncedQuery,

@@ -105,6 +105,7 @@ export function BeachSearchAutocomplete({
     place,
     spellingSuggestion,
     loading,
+    pending,
     error,
     retry,
     isOpen,
@@ -117,7 +118,7 @@ export function BeachSearchAutocomplete({
   const searchOutcome = useBeachSearchOutcome({
     source,
     query: debouncedQuery,
-    isLoading: loading || debouncedQuery !== query,
+    isLoading: pending,
     isError: Boolean(error),
     resultCount: suggestions.length,
     suggestion: spellingSuggestion,
