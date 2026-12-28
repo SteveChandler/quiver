@@ -48,6 +48,38 @@ describe("BeachSelector", () => {
     });
   });
 
+  describe("with a Mapbox token", () => {
+    const mapboxCalls = (): unknown[] =>
+      (global.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).includes("api.mapbox.com"));
+    beforeEach(() => { process.env.NEXT_PUBLIC_MAPBOX_TOKEN = "pk.test"; });
+    afterEach(() => { delete process.env.NEXT_PUBLIC_MAPBOX_TOKEN; });
+
+    it("asks the map for no place while the break search has not started", async () => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [coronado, samoa] }) });
+      render(<BeachSelector onBeachSelected={jest.fn()} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "North Jetty" } });
+      expect(await screen.findByRole("button", { name: /North Jetty .*Samoa, CA/ })).toBeInTheDocument();
+      expect(mapboxCalls()).toHaveLength(0);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("still asks the map once when the break search finds nothing", async () => {
+      global.fetch = jest.fn((url: string) =>
+        Promise.resolve(
+          url.includes("api.mapbox.com")
+            ? { ok: true, json: async () => ({ features: [] }) }
+            : { ok: true, json: async () => ({ data: [] }) },
+        ),
+      ) as unknown as typeof fetch;
+      render(<BeachSelector onBeachSelected={jest.fn()} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "qzvx" } });
+      expect(
+        await screen.findByText('No breaks or towns match "qzvx". Check the spelling or try a town.'),
+      ).toBeInTheDocument();
+      expect(mapboxCalls()).toHaveLength(1);
+    });
+  });
+
   it("shows a failed search as an error with Try again, never as no match", async () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
     render(<BeachSelector onBeachSelected={jest.fn()} />);
