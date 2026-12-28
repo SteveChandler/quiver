@@ -103,6 +103,16 @@ describe("west-swell model_swell factor", () => {
     expect(west).toBe(0.94);
   });
 
+  it("has no step across north and leaves northwest swell on the main factor", () => {
+    expect(modelSwellWestWeight(359)).toBe(0);
+    expect(modelSwellWestWeight(1)).toBe(0);
+    expect(modelSwellWestWeight(-90)).toBe(1); // same bearing as 270
+    expect(modelSwellWestWeight(300)).toBe(1);
+    expect(modelSwellWestWeight(310)).toBeCloseTo(0.5, 10);
+    expect(modelSwellWestWeight(320)).toBe(0);
+    expect(modelSwellWestWeight(630)).toBe(1);
+  });
+
   it("blends linearly from 240 to 260 degrees", () => {
     expect(modelSwellWestWeight(null)).toBe(0);
     expect(modelSwellWestWeight(undefined)).toBe(0);

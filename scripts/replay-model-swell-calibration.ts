@@ -647,14 +647,15 @@ __HOLDS__
  * south rows only (westWeight 0).
  *
  * modelSwellCalibrationFactor blends from the main factor to this one by the
- * primary swell direction: 0 below MODEL_SWELL_WEST_BLEND_DEG[0], 1 from
- * MODEL_SWELL_WEST_BLEND_DEG[1]. Fit 2026-12-28 at the 18 CDIP 215 beaches:
+ * primary swell direction (MODEL_SWELL_WEST_BLEND_DEG): 0 below 240, up to 1
+ * at 260, 1 to 300, down to 0 at 320 and 0 above. The fit rows ran 175-286
+ * degrees, so northwest swell keeps the main factor. Fit 2026-12-28 at the 18 CDIP 215 beaches:
  * median(truth / uncalibrated model face) on 092-west slots, Nov 29-Dec 28
  * 2026, truth = 215 path x the Surfline west ratio W of the beach. Held-out
  * by event: MAE 1.24 -> 0.76 ft. Pre-registration and result:
  * reports/hb-newport-direction-factor-2026-12/ in the workspace.
  */
-export const MODEL_SWELL_WEST_BLEND_DEG: readonly [number, number] = [240, 260];
+export const MODEL_SWELL_WEST_BLEND_DEG: readonly [number, number, number, number] = [240, 260, 300, 320];
 
 export const MODEL_SWELL_WEST_FACTORS: Readonly<Record<string, number>> = {
 __WEST__

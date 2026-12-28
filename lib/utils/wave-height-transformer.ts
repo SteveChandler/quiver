@@ -962,15 +962,19 @@ interface DecomposedFaceHeightResult {
 }
 
 /**
- * Share of the west factor for a primary swell direction: 0 below
- * MODEL_SWELL_WEST_BLEND_DEG[0], 1 from [1], linear between, so the factor
- * has no step as the direction turns. Unknown direction counts as south.
+ * Share of the west factor for a primary swell direction: a trapezoid over
+ * MODEL_SWELL_WEST_BLEND_DEG (0, linear up, 1, linear down, 0), so the factor
+ * has no step as the direction turns, also across north. Unknown direction
+ * counts as south.
  */
 export function modelSwellWestWeight(swellDirectionDeg: number | null | undefined): number {
-  const [from, to] = MODEL_SWELL_WEST_BLEND_DEG;
-  if (swellDirectionDeg == null || !Number.isFinite(swellDirectionDeg) || swellDirectionDeg < from) return 0;
-  if (swellDirectionDeg >= to) return 1;
-  return (swellDirectionDeg - from) / (to - from);
+  if (swellDirectionDeg == null || !Number.isFinite(swellDirectionDeg)) return 0;
+  const d = ((swellDirectionDeg % 360) + 360) % 360;
+  const [rise, full, fade, end] = MODEL_SWELL_WEST_BLEND_DEG;
+  if (d <= rise || d >= end) return 0;
+  if (d < full) return (d - rise) / (full - rise);
+  if (d <= fade) return 1;
+  return (end - d) / (end - fade);
 }
 
 /**
