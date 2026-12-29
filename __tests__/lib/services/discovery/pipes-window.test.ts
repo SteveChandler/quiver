@@ -178,6 +178,27 @@ describe('Pipes with hourly NOAA predictions', () => {
 });
 
 describe('Pipes clock control on the same grid without a tide limit', () => {
+  it.each(['missing', 'fallback'])('withholds a weakening claim when the next model row is %s', (reason) => {
+    // The 10:00 model can stand in for the 13:00 hour, but not the 14:00 hour.
+    const source = reason === 'missing' ? { ...forecasts[1], forecast_at: at('10:00').toISOString() } : forecasts[1];
+    const rows = [source];
+    if (reason === 'fallback') rows.push({
+      ...source, forecast_at: at('14:00').toISOString(), wave_height: null, data_source: 'FALLBACK',
+    });
+    const args = { ...options('13:15'), forecasts: rows };
+    const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
+    const refined = selection.refineDisplay!({
+      start: at('13:00'), end: at('15:00'), sourceForecast: source, score: 41,
+      waveHeight: '1.2 ft', wavePeriod: '8s', wind: '5 mph W', tide: 'Falling',
+      dataSource: 'OPEN_METEO', confidence: 82, timezone: 'America/Los_Angeles',
+    });
+    expect(refined).toMatchObject({
+      displayWindowStart: at('13:00'), displayWindowEnd: at('14:00'), currentConditionsEndStatus: 'unknown',
+    });
+    expect(refined?.currentConditionsEnd).toBeUndefined();
+    expect(refined?.displayEndReason).toBeUndefined();
+  });
+
   it('keeps the supported hours after a weak opening row and stops at the first downgrade', () => {
     const weak = { ...forecasts[0], wave_height: '0.1 ft' };
     const source = forecasts[1];

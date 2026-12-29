@@ -46,7 +46,7 @@ export interface ForecastRecommendationContext {
   displayEndReason?: PersonalizedForecastWindow['displayEndReason'];
   /** Additive, NOW only: the end of today's best display band while now is inside it. */
   currentConditionsEnd?: string | null;
-  /** Additive, NOW only: 'unknown' outside that band; show no countdown. */
+  /** Hide the public time if the end is uncertain or NOW is outside the best band. */
   currentConditionsEndStatus?: 'unknown';
   displayTimeLabel: string;
   selectedRowTime: string | null;

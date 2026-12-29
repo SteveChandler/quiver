@@ -135,10 +135,7 @@ export interface PersonalizedForecastWindow {
   currentConditionsEnd?: Date;
   /** Unrounded predicted tide exit for refreshing the current rating, never a display window. */
   tideExitAt?: Date;
-  /**
-   * Additive, NOW only: 'unknown' when the request instant is outside today's
-   * best display band. Clients show no countdown then.
-   */
+  /** Hide the public time if the end is uncertain or NOW is outside the best band. */
   currentConditionsEndStatus?: 'unknown';
   /** Original forecast entity this window was derived from (used for scoring, not serialized) */
   sourceForecast?: EnhancedForecastEntity;

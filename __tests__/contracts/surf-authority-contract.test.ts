@@ -502,14 +502,6 @@ describe("surf authority producer contract", () => {
         forecastAt: scopedAt, includeBeachIds: [BEACH_ID], userLocation: beach, throwOnFailure: true,
       })).recommendations[0].window;
       const now = read.nowRecommendation.window;
-      // Only NOW objects carry an end or its status; a best window carries neither.
-      for (const best of [
-        read.bestRecommendation.window, read.bestWindowContext, read.authority.bestDayWindow,
-        read.weekScout.bestDayWindow, read.bulk.todayHeadlines[BEACH_ID],
-      ]) {
-        expect(best).not.toHaveProperty("currentConditionsEnd");
-        expect(best).not.toHaveProperty("currentConditionsEndStatus");
-      }
       return {
         scoped: scoped.currentConditionsEndStatus ?? scoped.currentConditionsEnd?.toISOString(),
         now: now.currentConditionsEndStatus ?? now.currentConditionsEnd?.toISOString(),
@@ -529,6 +521,10 @@ describe("surf authority producer contract", () => {
       const day = read.authority.bestDayWindow!;
       const scout = read.weekScout.bestDayWindow!;
       const headline = read.bulk.todayHeadlines[BEACH_ID];
+      for (const best of [read.bestRecommendation.window, read.bestWindowContext, day, scout, headline]) {
+        expect(best).not.toHaveProperty("currentConditionsEnd");
+        expect(best).not.toHaveProperty("currentConditionsEndStatus");
+      }
       // Bulk and the day authority select from the same stored rows.
       expect({ start: headline.windowStart, end: headline.windowEnd })
         .toEqual({ start: day.start.toISOString(), end: day.end.toISOString() });
@@ -587,16 +583,23 @@ describe("surf authority producer contract", () => {
       expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
     });
 
-    it("stops the displayed band at a model gap without changing the underlying run", async () => {
+    it("withholds an end at a model gap without changing the underlying run", async () => {
       const unavailable = { ...forecast(15), data_source: "FALLBACK" as const, wave_height: null };
       rows = [...fullDay, unavailable].sort((a, b) => a.forecast_at.localeCompare(b.forecast_at));
       const read = await runProducers(NOW);
       expect(await currentEnds(read)).toEqual(UNKNOWN_END);
-      expectRankedBandEnds(read, unavailable.forecast_at, AFTERNOON_END);
+      for (const best of [read.bestRecommendation.window, read.bestWindowContext, read.authority.bestDayWindow!]) {
+        expect(best).toHaveProperty("currentConditionsEndStatus", "unknown");
+        expect(best).not.toHaveProperty("currentConditionsEnd");
+        expect(best.displayEndReason).toBeUndefined();
+        expect(new Date(best.displayWindowEnd!)).toEqual(new Date(unavailable.forecast_at));
+      }
       expect(read.nowRecommendation.window.end).toEqual(result.nowRecommendation.window.end);
       expect(read.bestRecommendation.window.end).toEqual(result.bestRecommendation.window.end);
       expect(read.bestRecommendation.score).toBe(result.bestRecommendation.score);
-      expect(read.weekScout.bestWindowId).toBe(result.weekScout.bestWindowId);
+      expect(read.weekScout.bestWindowId).toBeNull();
+      expect(read.weekScout.bestDayWindow).toBeNull();
+      expect(read.bulk.todayHeadlines[BEACH_ID]).toBeUndefined();
     });
 
     it.each(["discover", "week-scout", "both"])("ends NOW with today's band with hourly bridging on %s", async (surface) => {
