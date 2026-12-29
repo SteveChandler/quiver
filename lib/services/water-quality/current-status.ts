@@ -216,6 +216,8 @@ export function projectCurrentWaterQuality<T extends SampleQualityRow>(
 interface CurrentWaterQualityOptions {
   /** Limit County coverage to these beaches (the recommendation hold path). */
   onlyBeachIds?: readonly string[];
+  /** Let callers that require a complete batch handle a failed read. */
+  throwOnCountyReadFailure?: boolean;
 }
 
 /** Apply the same read-time policy to every consumer; old rows need no rewrite. */
@@ -238,7 +240,10 @@ export async function currentWaterQuality<T extends SampleQualityRow>(
     // Without coordinates the covered set is unknown. Marking every row
     // unavailable would put a San Diego County notice on Hawaii beaches, so
     // these rows keep their sample status, as they did before County coverage.
-    if (points === null) return [...rows];
+    if (points === null) {
+      if (options.throwOnCountyReadFailure) throw new Error("County coverage unavailable");
+      return [...rows];
+    }
     covered = coveredIds(rows, points, options.onlyBeachIds);
     if (covered.size === 0) return [...rows];
     const { data: runs, error } = await readLatestCountyRun(client);
@@ -269,7 +274,8 @@ export async function currentWaterQuality<T extends SampleQualityRow>(
     if (notices.error || owners.error) return unavailable(rows, covered);
     return projectCurrentWaterQuality(rows, { run: runs[0], notices: notices.data, owners: owners.data,
       points, now, generalAdvisory, onlyBeachIds: options.onlyBeachIds });
-  } catch {
+  } catch (error) {
+    if (options.throwOnCountyReadFailure) throw error;
     return unavailable(rows, covered);
   }
 }
