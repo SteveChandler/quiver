@@ -364,6 +364,9 @@ describe("TodaySurfCall window line", () => {
 
     expect(screen.getByText("GOOD")).toBeInTheDocument();
     expect(screen.getByText("Today")).toBeInTheDocument();
+    expect(screen.getByText("Forecast for today")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Forecast for today" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Current conditions" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Now|BEST|until|left|\d:\d\d/)).not.toBeInTheDocument();
   });
 

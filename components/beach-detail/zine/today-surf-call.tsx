@@ -150,6 +150,7 @@ export function TodaySurfCall({
               surfCallReport={surfCallReport}
               surfHeight={surfHeight}
               bestWindCardinal={bestWindCardinal}
+              forecastLabel={isTomorrow ? "Forecast for tomorrow" : line?.text === "Today" ? "Forecast for today" : null}
             />
           </div>
         </div>
@@ -339,10 +340,12 @@ function ConditionStrip({
   surfCallReport,
   surfHeight,
   bestWindCardinal,
+  forecastLabel,
 }: {
   surfCallReport?: SurfCallResult | null;
   surfHeight: string | null;
   bestWindCardinal: string | null;
+  forecastLabel: string | null;
 }) {
   const surf = surfHeight && surfHeight !== "Unknown" ? surfHeight : "—";
   const windCompass = surfCallReport?.windCompass ?? "—";
@@ -387,11 +390,20 @@ function ConditionStrip({
   ];
 
   return (
-    <div className="condition-strip condition-strip-3 mt-7 lg:mt-0" role="group" aria-label="Current conditions">
-      {cells.map((c) => (
-        <ConditionCell key={c.label} {...c} />
-      ))}
-    </div>
+    <>
+      {forecastLabel && (
+        <p className="mt-7 text-sm font-bold text-[#11100D] lg:mt-0">{forecastLabel}</p>
+      )}
+      <div
+        className={`condition-strip condition-strip-3 ${forecastLabel ? "mt-2" : "mt-7"} lg:mt-0`}
+        role="group"
+        aria-label={forecastLabel ?? "Current conditions"}
+      >
+        {cells.map((c) => (
+          <ConditionCell key={c.label} {...c} />
+        ))}
+      </div>
+    </>
   );
 }
 
