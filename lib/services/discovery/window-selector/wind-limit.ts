@@ -10,6 +10,20 @@ function signedTurn(from: number, to: number): number {
   return normalizeAngle(to - from + 180) - 180;
 }
 
+function configured(value: number | null): boolean {
+  return value != null && Number.isFinite(value) && value >= 0;
+}
+
+export function windLimitUnknown(row: EnhancedForecastEntity, beach: Beach): boolean {
+  const onshore = configured(beach.max_wind_onshore_mph ?? beach.wind_onshore_bad_kt);
+  if (!onshore && !configured(beach.max_wind_any_mph)) return false;
+  const speed = row.wind_source === null ? null : parseWindSpeedOrNull(row.wind_speed);
+  if (speed == null || speed < 0) return true;
+  // A calm or light wind cannot exceed the onshore limit at any bearing.
+  if (!onshore || getDirectionDegrees(row.wind_direction_deg, row.wind_direction) != null) return false;
+  return speed > createSpotProfile(beach).windThresholds.maxOnshoreMph;
+}
+
 /** First sustained-wind limit crossing in [start, end), using adjacent time-sorted rows. */
 export function firstWindLimit(
   rows: readonly EnhancedForecastEntity[],
@@ -17,7 +31,6 @@ export function firstWindLimit(
   start: Date,
   end: Date,
 ): Date | null {
-  const configured = (value: number | null): boolean => value != null && Number.isFinite(value) && value >= 0;
   const hasAny = configured(beach.max_wind_any_mph);
   const hasOnshore = configured(beach.max_wind_onshore_mph ?? beach.wind_onshore_bad_kt);
   if (!(start < end) || (!hasAny && !hasOnshore)) return null;

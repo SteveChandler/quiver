@@ -14,6 +14,7 @@ import { withCurrentTide } from './current-tide';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
 import { compareRankedWindows } from './window-selector/window-selector-core';
 import { conditionScoreTier, scoreWindowConditionScore } from './window-selector/window-scorer';
+import { windLimitUnknown } from './window-selector/wind-limit';
 import type { TidePassForecast, WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
 
 export const DISPLAY_WINDOW_MINUTES = 150;
@@ -351,6 +352,7 @@ function supportedWindow(
     const row = currentHourForecastRow(forecasts, instant);
     if (!row || isFallbackForecastRow(row)) return null;
     if (row.forecast_at === source.forecast_at) return true;
+    if (windLimitUnknown(row, beach)) return null;
     const tide = withCurrentTide([row], beach, tideSeries, instant);
     if (tide.skip) return false;
     const score = scoreWindowConditionScore(tide.forecasts[0], beach, userSkillLevel, rideabilityBand, boardClasses, tide.band);
@@ -399,7 +401,9 @@ function refineRankedDisplay(
     if (!supported) return null;
     const { start, end } = supported;
     if (end <= now || end <= start) return null;
-    if (supported.unknownEnd || (pass && !conditions.reason && end.getTime() === pass.rowEnd.getTime())) {
+    // Missing wind hides the time without extending support past a weaker surf row.
+    const unknownWind = window.sourceForecast && windLimitUnknown(window.sourceForecast, options.beach);
+    if (unknownWind || supported.unknownEnd || (pass && !conditions.reason && end.getTime() === pass.rowEnd.getTime())) {
       return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason: undefined, currentConditionsEndStatus: 'unknown' };
     }
     // A short remaining session can help someone already there, but does not merit a trip.

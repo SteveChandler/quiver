@@ -178,12 +178,34 @@ describe('Pipes with hourly NOAA predictions', () => {
 });
 
 describe('Pipes clock control on the same grid without a tide limit', () => {
-  it.each(['missing', 'fallback'])('withholds a weakening claim when the next model row is %s', (reason) => {
+  it.each([
+    { speed: '15 mph', unknown: true },
+    { speed: null, unknown: true },
+    { speed: '0 mph', unknown: false },
+    { speed: '12 mph', unknown: false },
+  ])('checks the onshore limit without a bearing at $speed', ({ speed, unknown }) => {
+    const source = { ...forecasts[1], wind_speed: speed, wind_direction: null, wind_direction_deg: null };
+    const args = { ...options('13:04'), forecasts: [source] };
+    const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
+    const window = selection.refineDisplay!({
+      start: at('13:00'), end: at('15:00'), sourceForecast: source, score: 51,
+      waveHeight: '1.2 ft', wavePeriod: '8s', wind: speed ?? '', tide: 'Falling',
+      dataSource: 'OPEN_METEO', confidence: 82, timezone: 'America/Los_Angeles',
+    });
+    expect(window?.displayWindowEnd).toEqual(at('15:00'));
+    expect(window?.currentConditionsEndStatus).toBe(unknown ? 'unknown' : undefined);
+    expect(window?.displayEndReason).toBeUndefined();
+  });
+
+  it.each(['missing', 'fallback', 'missing wind'])('withholds a weakening claim when the next model row is %s', (reason) => {
     // The 10:00 model can stand in for the 13:00 hour, but not the 14:00 hour.
     const source = reason === 'missing' ? { ...forecasts[1], forecast_at: at('10:00').toISOString() } : forecasts[1];
     const rows = [source];
     if (reason === 'fallback') rows.push({
       ...source, forecast_at: at('14:00').toISOString(), wave_height: null, data_source: 'FALLBACK',
+    });
+    if (reason === 'missing wind') rows.push({
+      ...source, forecast_at: at('14:00').toISOString(), wind_source: null, wind_speed: null,
     });
     const args = { ...options('13:15'), forecasts: rows };
     const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
@@ -199,9 +221,9 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
     expect(refined?.displayEndReason).toBeUndefined();
   });
 
-  it('keeps the supported hours after a weak opening row and stops at the first downgrade', () => {
+  it.each([true, false])('trims the weak lead and stops at the downgrade with wind known = %s', (known) => {
     const weak = { ...forecasts[0], wave_height: '0.1 ft' };
-    const source = forecasts[1];
+    const source = known ? forecasts[1] : { ...forecasts[1], wind_speed: null, wind_source: null };
     const rows = [
       weak,
       { ...weak, beach_id: 'other', forecast_at: at('12:00').toISOString() },
@@ -215,9 +237,9 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
       waveHeight: '1.2 ft', wavePeriod: '8s', wind: '5 mph W', tide: 'Falling',
       dataSource: 'OPEN_METEO', confidence: 82, timezone: 'America/Los_Angeles',
     });
-    expect(refined).toMatchObject({
-      displayWindowStart: at('12:00'), displayWindowEnd: at('14:00'), displayEndReason: 'forecast',
-    });
+    expect(refined).toMatchObject({ displayWindowStart: at('12:00'), displayWindowEnd: at('14:00') });
+    expect(refined?.displayEndReason).toBe(known ? 'forecast' : undefined);
+    expect(refined?.currentConditionsEndStatus).toBe(known ? undefined : 'unknown');
   });
 
   it('does not attribute an earlier wind cutoff across a three-hour gap to last light', () => {
