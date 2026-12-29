@@ -111,11 +111,12 @@ export function resolveTodayCall({
   const present = isTomorrow ? null : presentReport;
   const isUnbounded = context?.currentConditionsEndStatus === "unknown";
   const window = hasWindow && !isUnbounded ? selectPublicDecisionWindow(context, report) : null;
+  const currentConditionsEnd = present?.currentConditionsEnd ?? report.currentConditionsEnd;
   const timing = windowTiming({
     windowStart: window?.start,
     windowEnd: window?.end,
     displayEndReason: context?.displayEndReason,
-    currentConditionsEnd: present?.currentConditionsEnd ?? report.currentConditionsEnd,
+    currentConditionsEnd,
   });
   const shown = present ?? report;
   const isSkip = displayedVerdict(shown) === "NO";
@@ -130,6 +131,8 @@ export function resolveTodayCall({
     windowStart: window?.start,
     windowEnd: window?.end,
     displayEndReason: context?.displayEndReason,
+    currentConditionsEndStatus: context?.currentConditionsEndStatus,
+    currentConditionsEnd,
     windowLabel,
     presentLabel,
     isSkip,

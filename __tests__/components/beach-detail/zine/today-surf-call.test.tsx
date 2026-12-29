@@ -317,7 +317,7 @@ describe("TodaySurfCall window line", () => {
   });
 
   it.each([
-    ["with an unknown current end", "2026-09-10T20:00:00Z", { context: { ...displayContext, currentConditionsEndStatus: "unknown" } }],
+    ["with a current reading and unknown end", "2026-09-10T20:00:00Z", { presentReport: FAIR, context: { ...displayContext, currentConditionsEndStatus: "unknown" } }],
     ["with no context", "2026-09-10T17:00:00Z", { context: null }],
     ["with one end of the pair", "2026-09-10T17:00:00Z", { context: { ...displayContext, displayWindowEnd: null } }],
     ["when the provider holds another call", "2026-09-10T17:00:00Z", { report: { ...FAIR } }],
@@ -358,9 +358,20 @@ describe("TodaySurfCall window line", () => {
     expect(screen.getByText("Above the limit.")).toBeInTheDocument();
   });
 
-  it("claims no end when the server says that the end is unknown", () => {
+  it("does not call a future rating Now when the time is uncertain and there is no present reading", () => {
+    jest.setSystemTime(new Date("2026-09-10T12:00:00Z"));
+    renderCall(GOOD, { presentReport: null, context: { ...displayContext, currentConditionsEndStatus: "unknown" } });
+
+    expect(screen.getByText("GOOD")).toBeInTheDocument();
+    expect(screen.getByText("Today")).toBeInTheDocument();
+    expect(screen.queryByText(/Now|BEST|until|left|\d:\d\d/)).not.toBeInTheDocument();
+  });
+
+  it("keeps Now without a countdown when only the physical expiry is known", () => {
     jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
-    renderCall(FAIR, { context: { ...displayContext, currentConditionsEndStatus: "unknown" } });
+    renderCall({ ...FAIR, currentConditionsEnd: "2026-09-10T20:40:00Z" }, {
+      presentReport: null, context: { ...displayContext, currentConditionsEndStatus: "unknown" },
+    });
 
     expect(screen.getByText("Now")).toBeInTheDocument();
     expect(screen.queryByText(/until|left/)).not.toBeInTheDocument();
