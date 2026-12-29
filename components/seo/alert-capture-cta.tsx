@@ -122,7 +122,8 @@ export function AlertCaptureCta({
     <>
       {isPlain ? (
         <section className={className} data-testid="alert-capture-cta">
-          <h2>Get an alert when {beachName} is GOOD</h2>
+          {/* The saved rule is the context's first preset (glass_off), so name that condition. */}
+          <h2>Get an alert when {beachName} is glassy</h2>
           <Button variant="ghost" onClick={handleCtaClick} data-testid="alert-capture-primary-cta">
             {buttonText}
           </Button>

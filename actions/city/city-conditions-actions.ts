@@ -165,13 +165,14 @@ async function resolveBeachPageHeadline(
   // The sentence reads the selected row's own height; the band is for display.
   const sentenceHeight = context.waveHeight ?? headline.waveHeight;
 
+  const tomorrowRows = headline.isTomorrow ? result.tomorrowHourlyForecasts : undefined;
   const window = selectPublicDecisionWindow(context, result.report);
   const hasSourceWindow = Boolean(result.report?.bestWindowStart && result.report?.bestWindowEnd);
 
   return {
     forecast: {
-      hourlyForecasts: result.report?.recommendationAvailability?.state === "none" ? [] : result.hourlyForecasts ?? [],
-      hourlyForecastDay: result.hourlyForecastDay,
+      hourlyForecasts: result.report?.recommendationAvailability?.state === "none" ? [] : tomorrowRows ?? result.hourlyForecasts ?? [],
+      hourlyForecastDay: tomorrowRows ? "tomorrow" : result.hourlyForecastDay,
       timezone: beach.timezone ?? context.timezone,
       selectedRowTime: headline.selectedRowTime,
       window: hasSourceWindow ? window : { start: null, end: null },

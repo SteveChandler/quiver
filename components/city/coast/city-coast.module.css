@@ -401,7 +401,11 @@
   }
 
   .chart text {
-    font-size: 21px;
+    font-size: 26px;
+  }
+
+  .chart .waveLabel {
+    transform: translateY(8px);
   }
 
   .shore {

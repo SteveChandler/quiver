@@ -84,14 +84,14 @@ it("uses the same signup and analytics flow for the plain city alert and hides i
   const element = <AlertCaptureCta variant="plain" pageContext="city-surf-report"
     beachId="cliffs" beachName="HB Cliffs" source="city-hub-huntington-beach-ca" />;
   const { rerender } = render(element);
-  expect(screen.getByRole("heading")).toHaveTextContent("Get an alert when HB Cliffs is GOOD");
+  expect(screen.getByRole("heading")).toHaveTextContent("Get an alert when HB Cliffs is glassy");
   await userEvent.setup().click(screen.getByRole("button", { name: "Set a free alert" }));
   expect(mockTrackSignupCtaClick).toHaveBeenCalledWith(expect.objectContaining({
     source: "city-hub-huntington-beach-ca",
     cta_text: "Set a free alert",
     page_context: "city-surf-report",
   }));
-  expect(mockSetPendingAction).toHaveBeenCalledWith(expect.objectContaining({ beachId: "cliffs" }));
+  expect(mockSetPendingAction).toHaveBeenCalledWith(expect.objectContaining({ beachId: "cliffs", presetType: "glass_off" }));
   expect(screen.getByTestId("auth-modal")).toBeInTheDocument();
 
   mockUseAuth.mockReturnValue({ user: { id: "signed-in" }, isLoading: false });

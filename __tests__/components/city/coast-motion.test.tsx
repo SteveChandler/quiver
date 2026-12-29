@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { CoastDayChart } from "@/components/city/coast/coast-day-chart";
 import { CoastMotion, CoastMotionButton, useCoastFrames } from "@/components/city/coast/coast-motion";
 
 function AnimatedSurface({ draw }: { draw: (seconds: number) => void }): React.JSX.Element {
@@ -71,6 +72,44 @@ it("keeps both drawings still for reduced motion and stops their frames when hid
     expect(frames.size).toBe(0);
     expect(disconnect).toHaveBeenCalledTimes(2);
     unmount();
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+it("shows the whole day when motion is paused during the draw-in", () => {
+  let intersect: IntersectionObserverCallback = () => undefined;
+  const frames: FrameRequestCallback[] = [];
+  const runFrame = (time: number): void => frames.splice(0).forEach((frame) => frame(time));
+  jest.spyOn(window, "matchMedia").mockReturnValue({
+    matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+  } as unknown as MediaQueryList);
+  jest.spyOn(window, "IntersectionObserver").mockImplementation((callback) => {
+    intersect = callback;
+    return { observe: jest.fn(), disconnect: jest.fn(), unobserve: jest.fn() } as unknown as IntersectionObserver;
+  });
+  jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+  jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => { frames.length = 0; });
+  try {
+    const rows = [7, 10, 13].map((hour) => ({
+      time: Date.UTC(2026, 11, 29, hour + 8), localHour: hour, label: `${hour}`, height: "4 ft", feet: 4,
+      wind: { mph: 5, degrees: 45, side: "offshore" as const },
+    }));
+    const { container } = render(<CoastMotion>
+      <CoastMotionButton />
+      <CoastDayChart name="HB Cliffs" day="Today" showDay={false} rows={rows} tide={[]} highTide={null}
+        window={{ start: null, end: null }} rating="FAIR" />
+    </CoastMotion>);
+    const width = (): number => Number(container.querySelector("clipPath rect")?.getAttribute("width"));
+    act(() => intersect([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    [0, 100, 200].forEach(runFrame);
+    expect(width()).toBeLessThan(700);
+    fireEvent.click(screen.getByRole("button", { name: "Pause motion" }));
+    expect(width()).toBe(700);
+    fireEvent.click(screen.getByRole("button", { name: "Play motion" }));
+    act(() => intersect([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    runFrame(300);
+    expect(width()).toBe(700);
   } finally {
     jest.restoreAllMocks();
   }

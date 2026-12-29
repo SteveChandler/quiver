@@ -27,6 +27,10 @@ export function CoastMotion({ children }: { children: ReactNode }): React.JSX.El
   );
 }
 
+export function useCoastPlaying(): boolean {
+  return useContext(Motion).playing;
+}
+
 export function CoastMotionButton(): React.JSX.Element {
   const { playing, toggle } = useContext(Motion);
   return <button className={styles.motion} type="button" onClick={toggle}>{playing ? "Pause motion" : "Play motion"}</button>;

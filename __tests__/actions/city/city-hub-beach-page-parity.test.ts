@@ -284,6 +284,11 @@ describe("city hub heights equal the beach page headline", () => {
       expect(pageHeadline).toBe("6-7 ft");
       expect(hub?.bestBeach?.waveHeight).toBe(pageHeadline);
       expect(hub?.bestBeach?.isTomorrow).toBe(true);
+      // The chart must draw the day the headline names, not today's past hours.
+      expect(hub?.bestForecast?.hourlyForecastDay).toBe("tomorrow");
+      const days = hub!.bestForecast!.hourlyForecasts.map(({ forecast_at }) =>
+        new Date(forecast_at).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }));
+      expect(new Set(days)).toEqual(new Set(["2026-12-09"]));
       expect(hub?.bestBeach?.isNow).toBe(false);
       expect(hub?.bestBeach?.forecastTimeLabel).toBe("Tomorrow 1:00 AM");
     });

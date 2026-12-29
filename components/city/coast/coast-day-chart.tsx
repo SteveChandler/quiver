@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useId, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, type RefObject } from "react";
 import { SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import type { TidePanelPoint } from "@/lib/tides/tide-panel";
 import { tideHeightOnCurve } from "@/lib/tides/tide-panel";
 import type { CoastHour } from "./coast-forecast";
 import { coastNoise } from "./coast-geometry";
-import { useCoastFrames } from "./coast-motion";
+import { useCoastFrames, useCoastPlaying } from "./coast-motion";
 import styles from "./city-coast.module.css";
 
 interface Props {
@@ -58,9 +58,23 @@ function WindStreaks({ rows, y, start, end, reveal, band, chart }: {
   chart: RefObject<SVGSVGElement | null>;
 }): React.JSX.Element {
   const group = useRef<SVGGElement>(null);
+  const drawn = useRef(false);
+  const playing = useCoastPlaying();
+  const started = useRef(false);
+  useEffect(() => {
+    if (playing) {
+      started.current = true;
+    } else if (started.current) {
+      // A pause during the draw-in must not leave part of the day hidden.
+      drawn.current = true;
+      reveal.current?.setAttribute("width", "700");
+      band.current?.setAttribute("opacity", "0.16");
+    }
+  }, [playing, reveal, band]);
   const frame = useCallback((seconds: number): void => {
     if (!group.current) return;
-    const progress = Math.min(1, seconds / 1.8);
+    const progress = drawn.current ? 1 : Math.min(1, seconds / 1.8);
+    if (progress === 1) drawn.current = true;
     const eased = progress * progress * (3 - 2 * progress);
     reveal.current?.setAttribute("width", String(20 + 680 * eased));
     band.current?.setAttribute("opacity", String(0.16 * Math.max(0, (eased - 0.55) / 0.45)));
@@ -160,7 +174,7 @@ export function CoastDayChart({ name, day, showDay, rows, tide, highTide, window
           );
         })}
         {marked && x(bandEnd) - x(bandStart) > 32 && (
-          <text x={(x(bandStart) + x(bandEnd)) / 2} y={249} textAnchor="middle" className={styles.waveLabel} clipPath={`url(#${clipId})`}>Best</text>
+          <text x={(x(bandStart) + x(bandEnd)) / 2} y={249} textAnchor="middle" className={styles.waveLabel} style={{ transform: "none" }} clipPath={`url(#${clipId})`}>Best</text>
         )}
         {tidePoints.length >= 2 && (
           <path d={line(tidePoints.map(({ timestamp, heightFt }) => ({ x: x(timestamp), y: tideY(heightFt) })))}

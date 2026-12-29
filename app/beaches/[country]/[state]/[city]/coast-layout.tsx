@@ -8,7 +8,7 @@ import { coastFrame, coastLabelPosition } from "@/components/city/coast/coast-ge
 import { CoastGraphic } from "@/components/city/coast/coast-graphic";
 import { CoastMotion, CoastMotionButton } from "@/components/city/coast/coast-motion";
 import styles from "@/components/city/coast/city-coast.module.css";
-import { SCORE_LABEL_INK, SCORE_LABEL_PAPER_WASH } from "@/components/forecast/score-band-call";
+import { SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
 import { AlertCaptureCta } from "@/components/seo/alert-capture-cta";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
@@ -44,6 +44,11 @@ interface Props {
   details: Awaited<ReturnType<typeof getCoastDetails>>;
 }
 
+/** Style guide, Surf calls: rating colors over a dark band. */
+const RATING_ON_DARK: Record<ScoreLabel, string> = {
+  EPIC: "#00D4AA", GOOD: "#00D4AA", FAIR: "#FDB84B", RIDEABLE: "#FDB84B", MEH: "#F4EBD8",
+};
+
 interface CoastBreak {
   name: string;
   index: number;
@@ -73,10 +78,10 @@ function CoastLabels({ breaks, phone, pier }: {
             <text x={x} y={y} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
             <text x={x} y={y + (phone ? 21 : 31)} textAnchor={phone ? "start" : "middle"} className={styles.breakHeight}>
               {height ?? "no data"}
-              {phone && height && rating && <tspan dx={8} className={styles.breakRating} fill={SCORE_LABEL_PAPER_WASH[rating]}>{rating}</tspan>}
+              {phone && height && rating && <tspan dx={8} className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</tspan>}
             </text>
             {!phone && height && rating && (
-              <text x={x} y={y + 54} textAnchor="middle" className={styles.breakRating} fill={SCORE_LABEL_PAPER_WASH[rating]}>{rating}</text>
+              <text x={x} y={y + 54} textAnchor="middle" className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</text>
             )}
           </a>
         );
