@@ -5,6 +5,7 @@
  * @module lib/utils/today-window-line
  */
 
+import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import { formatDateInTimezone, formatTimeInTimezone, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
 import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
 
@@ -114,4 +115,37 @@ export function reasonForLine(
 ): string | null {
   if (line && line.phase !== "now") return windowReason(whySentence);
   return isSkip ? whySentence?.trim() || null : null;
+}
+
+export interface WindowFacts {
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  displayEndReason?: ForecastRecommendationContext["displayEndReason"];
+  currentConditionsEnd?: string | null;
+}
+
+export interface WindowTiming {
+  start: number;
+  end: number;
+  cutoff: number;
+  cause: "wind" | "tide" | null;
+}
+
+/** A rounded display end triggers a read. A known tide exit can follow it by several minutes. */
+export function windowTiming(facts: WindowFacts): WindowTiming {
+  const { windowStart, windowEnd, displayEndReason, currentConditionsEnd } = facts;
+  const bounded = isBoundedWindow(windowStart, windowEnd);
+  const start = bounded ? Date.parse(windowStart ?? "") : -Infinity;
+  const displayEnd = bounded ? Date.parse(windowEnd ?? "") : Infinity;
+  if (bounded && displayEndReason === "wind") {
+    return { start, end: displayEnd, cutoff: displayEnd, cause: "wind" };
+  }
+  const tide = Date.parse(currentConditionsEnd ?? "");
+  const cutoff = Number.isFinite(tide) ? tide : displayEndReason === "tide" ? displayEnd : Infinity;
+  return { start, end: Math.min(displayEnd, cutoff), cutoff, cause: Number.isFinite(cutoff) ? "tide" : null };
+}
+
+export function ratingExpired(timing: WindowTiming, now: number, updatedAt?: string | null, isSkip = false): boolean {
+  if (isSkip || !timing.cause || timing.cutoff <= timing.start) return false;
+  return now >= timing.cutoff && !(Date.parse(updatedAt ?? "") > timing.cutoff);
 }

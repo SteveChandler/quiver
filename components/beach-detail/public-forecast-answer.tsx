@@ -192,7 +192,6 @@ export function PublicForecastAnswer({
   const authenticatedDecision = useAuthenticatedForecastDecision();
   const { expiredWindow } = authenticatedDecision;
   const forecastsLoading = useContext(ForecastDataLoadingContext);
-  const nowMs = useMinuteClock(publicReport?.updatedAt);
   const selectedWindow = selectedDate || expiredWindow ? null : normalizeForecastWindowParam(searchParams?.get("window"));
   const selectedEnd = normalizeForecastWindowParam(searchParams?.get("windowEnd"));
 
@@ -203,6 +202,7 @@ export function PublicForecastAnswer({
   const decisionContext = decisionReport ? authenticatedDecision.context : null;
   const hasResolvedAuthenticatedDecision = decisionReport !== null && !selectedDate;
   const report = hasResolvedAuthenticatedDecision ? decisionReport : publicReport;
+  const nowMs = useMinuteClock(publicReport?.updatedAt, authenticatedDecision.presentReport?.currentConditionsEnd ?? report?.currentConditionsEnd);
   const context = hasResolvedAuthenticatedDecision ? decisionContext : publicContext;
   const isTomorrow = hasResolvedAuthenticatedDecision
     ? authenticatedDecision.isTomorrow
@@ -251,9 +251,13 @@ export function PublicForecastAnswer({
   const present = isTomorrow ? null : generalDecisionCall?.present ?? null;
   const presentLabel = present ? getSurfCallVerdictCall(present.verdict, present.score).label : null;
   const generalLabel = presentLabel ?? windowLabel;
-  const guestWindow = useGuestWindow(
-    generalDecisionCall && !isTomorrow ? beach.id : null, nowMs, windowStart, windowEnd, publicReport?.updatedAt,
-  );
+  const guestWindow = useGuestWindow(generalDecisionCall && !isTomorrow ? beach.id : null, nowMs, {
+    windowStart, windowEnd, timezone,
+    isSkip: (present ?? generalDecisionCall)?.verdict === "NO",
+    displayEndReason: publicContext?.displayEndReason,
+    currentConditionsEnd: publicReport?.currentConditionsEnd,
+    updatedAt: publicReport?.updatedAt,
+  });
   // The surf call card prints the personal call's window, so the deck prints
   // one only with the general call: never under a selected day or window.
   const publicLine = !generalDecisionCall
@@ -271,7 +275,7 @@ export function PublicForecastAnswer({
       });
   const reason = hasResolvedAuthenticatedDecision
     ? decisionCall?.reason ?? null
-    : generalDecisionCall && !guestWindow.expired
+    : generalDecisionCall && !guestWindow.ended
       ? reasonForLine(publicLine, generalDecisionCall.whySentence,
           generalDecisionCall.verdict === "NO" && (present ?? generalDecisionCall).verdict === "NO")
       : null;
@@ -362,7 +366,7 @@ export function PublicForecastAnswer({
       className="border-t-2 border-dashed border-[#11100D]/30 pt-5"
     >
       {generalDecisionCall && !isTomorrow && !authenticatedDecision.isAuthenticated && !authenticatedDecision.isLoading && (
-        <GuestWindowRenewal key={beach.id} start={guestWindow.start} end={guestWindow.end} updatedAt={publicReport?.updatedAt} />
+        <GuestWindowRenewal key={beach.id} timing={guestWindow.timing} updatedAt={publicReport?.updatedAt} />
       )}
       <HeadingTag id="public-forecast-answer-heading" className="font-mono text-sm font-bold uppercase text-[#8A5E00]">
         {beach.name} Surf Forecast{hasSelection ? "" : titleDate}
@@ -414,6 +418,12 @@ export function PublicForecastAnswer({
                 <dd className={DECK_VALUE}>{waveHeight}</dd>
               </div>
             )}
+            {decisionCall?.ended && (
+              <div>
+                <dt className={DECK_LABEL}>Call</dt>
+                <dd role="status" className={DECK_LINE}>{decisionCall.ended}</dd>
+              </div>
+            )}
             {decisionCall?.label && (
               <div>
                 <dt className={DECK_LABEL}>Call</dt>
@@ -425,7 +435,7 @@ export function PublicForecastAnswer({
             {generalDecisionCall && generalLabel && (
               <div data-testid="public-general-call">
                 <dt className={DECK_LABEL}>General forecast</dt>
-                {guestWindow.expired ? <dd>Call unavailable</dd> : (
+                {guestWindow.ended ? <dd role="status" className={DECK_LINE}>{guestWindow.ended}</dd> : (
                   <>
                     <dd className={DECK_VALUE} style={{ color: SCORE_LABEL_INK[generalLabel] }}>{generalLabel}</dd>
                     {publicLine && <dd className={DECK_LINE}>{timedWindowText(publicLine, publicContext?.displayEndReason, reason)}</dd>}

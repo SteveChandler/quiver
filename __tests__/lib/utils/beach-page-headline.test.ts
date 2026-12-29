@@ -157,6 +157,19 @@ describe("selectBeachPageHeadline best window", () => {
     expect(headline).toMatchObject({ bestWindowLabel: null, timeLabel: "Now" });
   });
 
+  it.each(["wind", "tide"] as const)("withholds a cached %s rating until a post-cutoff report", (cause) => {
+    const context = makeContext({ ...window, displayEndReason: cause });
+    const now = new Date("2026-12-08T18:31:00Z");
+    const stale = makeReport({ updatedAt: "2026-12-08T18:29:59Z" });
+    expect(headlineFor(stale, context, false, null, now)).toMatchObject({
+      bestWindowLabel: null, timeLabel: null, callLabel: null, pageScore: null,
+    });
+    const fresh = makeReport({ updatedAt: "2026-12-08T18:30:05Z" });
+    expect(headlineFor(fresh, context, false, null, now).callLabel).not.toBeNull();
+    expect(headlineFor(stale, makeContext(window), false, null, now).callLabel).not.toBeNull();
+    expect(headlineFor(stale, context, false, { verdict: "NO", score: 20 }, now).pageScore).toBe(20);
+  });
+
   it("gives no best window when the page prints only the selected row time", () => {
     const headline = headlineFor(makeReport({}), makeContext({ selectedRowTime: "2026-12-08T17:00:00Z" }));
 

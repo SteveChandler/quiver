@@ -5,7 +5,7 @@ import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult, SurfCallVerdict } from "@/lib/utils/surf-call-logic";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
-import { ratingExpired } from "./forecast-window-renewal";
+import { expiredRatingText, windowTiming } from "./forecast-window-renewal";
 
 export type TierKey = "beginner" | "intermediate" | "advanced";
 
@@ -64,10 +64,11 @@ export interface TodayCall {
   score: number | null;
   line: TodayWindowLine | null;
   reason: string | null;
+  ended?: string;
 }
 
 const END_LABELS = {
-  tide: "Tide moves out of range",
+  tide: "Tide nearing the limit",
   wind: "Wind hits the limit",
   light: "Last light",
 };
@@ -108,12 +109,19 @@ export function resolveTodayCall({
   const present = isTomorrow ? null : presentReport;
   const isUnbounded = context?.currentConditionsEndStatus === "unknown";
   const window = hasWindow && !isUnbounded ? selectPublicDecisionWindow(context, report) : null;
-  if (!isTomorrow && ratingExpired(nowMs, window?.end, report.updatedAt)) {
-    return { label: null, score: null, line: null, reason: null };
-  }
-  // The rating on screen: every fact beside it comes from the same call.
+  const timing = windowTiming({
+    windowStart: window?.start,
+    windowEnd: window?.end,
+    displayEndReason: context?.displayEndReason,
+    currentConditionsEnd: present?.currentConditionsEnd ?? report.currentConditionsEnd,
+  });
   const shown = present ?? report;
   const isSkip = displayedVerdict(shown) === "NO";
+  const ended = !isTomorrow && expiredRatingText(timing, nowMs, report.updatedAt, timezone, isSkip);
+  if (ended) {
+    return { label: null, score: null, line: null, reason: null, ended };
+  }
+  // The rating on screen: every fact beside it comes from the same call.
   const windowLabel = labelOf(report);
   const presentLabel = present ? labelOf(present) : null;
   const line = buildTodayWindowLine({

@@ -12,8 +12,7 @@ import {
 
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
-import { isBoundedWindow } from "@/lib/utils/today-window-line";
-import { schedulePresentUpdates, scheduleWindowRenewal, WINDOW_RETRY_MS } from "./forecast-window-renewal";
+import { schedulePresentUpdates, scheduleWindowRenewals, windowTiming, WINDOW_RETRY_MS } from "./forecast-window-renewal";
 
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/context/auth-context";
@@ -54,10 +53,15 @@ const HOUR_MS = 60 * 60 * 1000;
  * read gives null, and the page then shows the best window's own call.
  */
 export async function fetchPresentSurfCall(beachId: string, signal: AbortSignal): Promise<SurfCallResult | null> {
+  return (await readPresentSurfCall(beachId, signal)) ?? null;
+}
+
+// Keep the last rating on a transport failure. A successful but unrated hour clears it.
+async function readPresentSurfCall(beachId: string, signal: AbortSignal): Promise<SurfCallResult | null | undefined> {
   const forecastAt = new Date(Math.floor(Date.now() / HOUR_MS) * HOUR_MS).toISOString();
   try {
     const response = await fetch(`/api/surf/call?${new URLSearchParams({ beachId, forecastAt })}`, { cache: "no-store", signal });
-    if (!response.ok) return null;
+    if (!response.ok) return undefined;
     const data = (await response.json())?.data;
     const report = data?.report as SurfCallResult | undefined;
     // A dark hour, a hold or a missing row carries no score, so it is no rating of the
@@ -65,7 +69,7 @@ export async function fetchPresentSurfCall(beachId: string, signal: AbortSignal)
     const isRated = report?.score != null || data?.candidateRejection?.gate === "score_floor";
     return report?.verdict && isRated ? report : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -137,11 +141,18 @@ export function AuthenticatedForecastDecisionProvider({
 
     const controller = new AbortController();
     let renewal: number | undefined;
+    let cancelRenewals: (() => void) | undefined;
+    let requestId = 0;
     let cancelPresent: (() => void) | undefined;
+    let lastPresent: SurfCallResult | null = null;
+    let cutoff = Infinity;
+    let lastCutoff: number | undefined;
     setDecision({ ...DEFAULT_DECISION, scope, isLoading: true });
     const unavailable = { ...DEFAULT_DECISION, scope };
 
     async function fetchDecision(previousEnd?: number, attempt = 0): Promise<void> {
+      const id = ++requestId;
+      const superseded = (): boolean => controller.signal.aborted || id !== requestId;
       const onFailure = (): void => {
         if (previousEnd === undefined) setDecision(unavailable);
         else if (attempt < WINDOW_RETRY_MS.length) {
@@ -150,54 +161,83 @@ export function AuthenticatedForecastDecisionProvider({
       };
       try {
         const requestedAt = Date.now();
-        const presentRead = forecastAt ? null : fetchPresentSurfCall(beachId, controller.signal);
+        const presentRead = forecastAt ? null : readPresentSurfCall(beachId, controller.signal);
         const response = await fetch(`/api/surf/call?${new URLSearchParams({ beachId, ...(forecastAt ? { forecastAt } : {}) })}`, {
           cache: "no-store",
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
+        if (superseded()) return;
         if (!response.ok) return onFailure();
 
         const payload = await response.json();
-        if (controller.signal.aborted) return;
+        if (superseded()) return;
         const data = payload?.data;
         if (!data?.report) return onFailure();
 
         const isTomorrow = Boolean(data.isTomorrow);
         const context: ForecastRecommendationContext | null = data.forecastContext ?? null;
-        const bounded = context?.currentConditionsEndStatus !== "unknown" &&
-          isBoundedWindow(context?.displayWindowStart, context?.displayWindowEnd);
-        const end = bounded ? Date.parse(context?.displayWindowEnd ?? "") : Infinity;
+        const report = data.report as SurfCallResult;
+        const present = isTomorrow ? null : await presentRead;
+        if (superseded()) return;
+        // The scoped and daily reads can come from different cache generations.
+        if (requestedAt >= cutoff) {
+          lastCutoff = cutoff;
+          lastPresent = null;
+        }
+        const hour = present === undefined ? lastPresent : present;
+        const presentReport = hour && lastCutoff !== undefined && !(Date.parse(hour.updatedAt) > lastCutoff) ? null : hour;
+        const timingFor = (hour: SurfCallResult | null) => windowTiming({
+          windowStart: context?.currentConditionsEndStatus === "unknown" ? null : context?.displayWindowStart,
+          windowEnd: context?.displayWindowEnd,
+          displayEndReason: context?.displayEndReason,
+          currentConditionsEnd: hour?.currentConditionsEnd ?? report.currentConditionsEnd,
+        });
+        const timing = timingFor(presentReport);
         if (previousEnd !== undefined && (
-          !(Date.parse(data.report.updatedAt) > previousEnd) || end <= previousEnd || end <= requestedAt
+          !(Date.parse(report.updatedAt) > previousEnd) || timing.end <= previousEnd || timing.end <= requestedAt
         )) return onFailure();
-        const presentReport = isTomorrow ? null : await presentRead;
-        if (controller.signal.aborted) return;
 
+        lastPresent = presentReport;
         setDecision({
           scope,
-          report: data.report as SurfCallResult,
+          report,
           context,
           isTomorrow,
           presentReport,
           isLoading: false,
         });
 
-        if (!isDaily || isTomorrow) return;
-        const start = bounded ? Date.parse(context?.displayWindowStart ?? "") : NaN;
-        cancelPresent?.();
+        if (!isDaily || isTomorrow) {
+          cancelRenewals?.();
+          return;
+        }
         let presentRevision = 0;
-        cancelPresent = schedulePresentUpdates(start, end, () => {
-          const revision = ++presentRevision;
-          void fetchPresentSurfCall(beachId, controller.signal).then((presentReport) => {
-            if (controller.signal.aborted || revision !== presentRevision || Date.now() >= end) return;
-            setDecision((current) => current.report === data.report ? { ...current, presentReport } : current);
+        function schedule(next: ReturnType<typeof windowTiming>): void {
+          cancelPresent?.();
+          cancelRenewals?.();
+          window.clearTimeout(renewal);
+          const { start, end } = next;
+          cutoff = next.cutoff;
+          cancelPresent = schedulePresentUpdates(start, end, () => {
+            const revision = ++presentRevision;
+            void readPresentSurfCall(beachId, controller.signal).then((hour) => {
+              if (controller.signal.aborted || revision !== presentRevision || Date.now() >= end || hour === undefined) return;
+              if (hour && lastCutoff !== undefined && !(Date.parse(hour.updatedAt) > lastCutoff)) return;
+              lastPresent = hour;
+              setDecision((current) => current.report === report ? { ...current, presentReport: hour } : current);
+              const updated = timingFor(hour);
+              if (updated.end !== end || updated.cutoff !== cutoff) schedule(updated);
+            });
           });
-        });
-        if (!bounded || (end <= requestedAt && Date.parse(data.report.updatedAt) > end)) return;
-        renewal = scheduleWindowRenewal(end, () => void fetchDecision(end));
+          cancelRenewals = scheduleWindowRenewals(end, cutoff, (boundary) => {
+            if (Date.parse(report.updatedAt) > boundary) return;
+            window.clearTimeout(renewal);
+            void fetchDecision(boundary);
+          });
+        }
+        schedule(timing);
       } catch (error) {
-        if (controller.signal.aborted || (error as Error).name === "AbortError") return;
+        if (superseded() || (error as Error).name === "AbortError") return;
         onFailure();
       }
     }
@@ -205,6 +245,7 @@ export function AuthenticatedForecastDecisionProvider({
     void fetchDecision();
     return () => {
       cancelPresent?.();
+      cancelRenewals?.();
       window.clearTimeout(renewal);
       controller.abort();
     };

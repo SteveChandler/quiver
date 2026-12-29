@@ -11,25 +11,24 @@ import { buildTodayWindowLine, reasonForLine, type TodayWindowInput } from "@/li
 
 export interface SurfDecisionCallFacts extends Omit<TodayWindowInput, "nowMs"> {
   displayEndReason?: ForecastRecommendationContext["displayEndReason"];
+  currentConditionsEnd?: string | null;
   /** When the server computed the call; the first render reads the clock from it. */
   updatedAt: string | null;
 }
 
 /** The rating and the window line. The guide page is cached, so the clock runs here. */
 export function SurfDecisionCallStamp({ label, facts }: { label: ScoreLabel; facts: SurfDecisionCallFacts }): ReactElement {
-  const nowMs = useMinuteClock(facts.updatedAt);
-  const { start, end, expired } = useGuestWindow(
-    facts.isTomorrow ? null : "today", nowMs, facts.windowStart, facts.windowEnd, facts.updatedAt,
-  );
+  const nowMs = useMinuteClock(facts.updatedAt, facts.currentConditionsEnd);
+  const { timing, ended } = useGuestWindow(facts.isTomorrow ? null : "today", nowMs, facts);
   const line = buildTodayWindowLine({ ...facts, nowMs });
   return (
     <div
       className="w-fit min-w-[11rem] border-[2.5px] border-[#11100D] px-4 pb-2.5 pt-2 shadow-[5px_5px_0_#11100D]"
-      style={{ background: expired ? undefined : SCORE_LABEL_PAPER_WASH[label], borderRadius: "12px 4px 14px 6px" }}
+      style={{ background: ended ? undefined : SCORE_LABEL_PAPER_WASH[label], borderRadius: "12px 4px 14px 6px" }}
       data-testid="surf-decision-call"
     >
-      {!facts.isTomorrow && <GuestWindowRenewal start={start} end={end} updatedAt={facts.updatedAt} />}
-      {expired ? <p>Call unavailable</p> : (
+      {!facts.isTomorrow && <GuestWindowRenewal timing={timing} updatedAt={facts.updatedAt} />}
+      {ended ? <p role="status" className="text-base font-bold text-[#11100D]">{ended}</p> : (
         <>
           <p className="font-heading text-3xl font-bold uppercase leading-none" style={{ color: SCORE_LABEL_INK[label] }}>{label}</p>
           {line && <p className="mt-1 text-base font-bold text-[#11100D]">{timedWindowText(line, facts.displayEndReason, null)}</p>}
@@ -47,11 +46,9 @@ export function SurfDecisionReason({
   facts: SurfDecisionCallFacts;
   whySentence: string | null;
 }): ReactElement | null {
-  const nowMs = useMinuteClock(facts.updatedAt);
-  const { expired } = useGuestWindow(
-    facts.isTomorrow ? null : "today", nowMs, facts.windowStart, facts.windowEnd, facts.updatedAt,
-  );
-  if (expired) return null;
+  const nowMs = useMinuteClock(facts.updatedAt, facts.currentConditionsEnd);
+  const { ended } = useGuestWindow(facts.isTomorrow ? null : "today", nowMs, facts);
+  if (ended) return null;
   const line = buildTodayWindowLine({ ...facts, nowMs });
   const reason = reasonForLine(line, whySentence, Boolean(facts.isSkip && facts.isWindowSkip));
   return reason ? <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-700">{reason}</p> : null;

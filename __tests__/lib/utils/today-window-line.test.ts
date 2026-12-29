@@ -2,8 +2,10 @@ import {
   buildTodayWindowLine,
   isBoundedWindow,
   isWindowOutranked,
+  ratingExpired,
   reasonForLine,
   windowReason,
+  windowTiming,
   type TodayWindowInput,
 } from "@/lib/utils/today-window-line";
 
@@ -18,6 +20,35 @@ const base: TodayWindowInput = {
 };
 const text = (overrides: Partial<TodayWindowInput>): string | null => buildTodayWindowLine({ ...base, ...overrides })?.text ?? null;
 const at = (iso: string): number => Date.parse(iso);
+
+describe("the rating cutoff", () => {
+  const windowStart = "2026-12-24T20:15:00Z";
+  const windowEnd = "2026-12-24T21:30:00Z";
+  const currentConditionsEnd = "2026-12-24T21:40:00.501Z";
+
+  it("refreshes at the displayed end and expires at the unrounded tide exit only", () => {
+    const timing = windowTiming({ windowStart, windowEnd, displayEndReason: "tide", currentConditionsEnd });
+    expect(timing.end).toBe(at(windowEnd));
+    expect(timing.cutoff).toBe(at(currentConditionsEnd));
+    expect(ratingExpired(timing, at(currentConditionsEnd) - 1, windowStart)).toBe(false);
+    expect(ratingExpired(timing, at(currentConditionsEnd), windowStart)).toBe(true);
+    expect(ratingExpired(timing, at(currentConditionsEnd), windowStart, true)).toBe(false);
+  });
+
+  it("keeps the display limit for wind and an unknown tide exit", () => {
+    const wind = windowTiming({ windowStart, windowEnd, displayEndReason: "wind", currentConditionsEnd });
+    expect(wind.cutoff).toBe(at(windowEnd));
+    expect(wind.cause).toBe("wind");
+    const tide = windowTiming({ windowStart, windowEnd, displayEndReason: "tide" });
+    expect(tide.cutoff).toBe(at(windowEnd));
+    expect(tide.cause).toBe("tide");
+  });
+
+  it("does not erase a later daily window when a present tide pass closes", () => {
+    const timing = windowTiming({ windowStart: "2026-12-24T22:00:00Z", windowEnd: "2026-12-24T23:30:00Z", currentConditionsEnd });
+    expect(ratingExpired(timing, at(currentConditionsEnd), windowStart)).toBe(false);
+  });
+});
 
 describe("buildTodayWindowLine", () => {
   it("names the window before it opens, with its own rating only when that differs", () => {

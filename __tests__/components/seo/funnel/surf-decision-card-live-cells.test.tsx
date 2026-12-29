@@ -93,7 +93,7 @@ describe("SurfDecisionCard live cells", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(2);
     act(() => { jest.advanceTimersByTime(30 * 60_000); });
     expect(mockRefresh).toHaveBeenCalledTimes(3);
-    expect(call).toHaveTextContent("Call unavailable");
+    expect(call).toHaveTextContent("Ended 8:30 AM · Wind hit the limit");
     expect(call).not.toHaveTextContent(/GOOD|until|Wind hits/);
     expect(screen.queryByText("Clean and fun.")).not.toBeInTheDocument();
   });
@@ -107,6 +107,23 @@ describe("SurfDecisionCard live cells", () => {
 
     expect(screen.getByTestId("surf-decision-call")).toHaveTextContent(/^GOODNow$/);
     expect(screen.queryByText(/11:00 AM|No clean window|Refresh in Quiver|Clean and fun/)).not.toBeInTheDocument();
+  });
+
+  it("uses a tide exit to expire an untimed rating without inventing an end", async () => {
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({
+        updatedAt: "2026-12-01T15:00:00Z", currentConditionsEnd: "2026-12-01T15:01:03Z",
+        bestWindowStart: "2026-12-01T15:00:00Z", bestWindowEnd: "2026-12-01T16:00:00Z",
+      }),
+      forecastContext: { currentConditionsEndStatus: "unknown" },
+    });
+    await renderCard();
+    const call = screen.getByTestId("surf-decision-call");
+    expect(call).toHaveTextContent(/^GOODNow$/);
+    act(() => { jest.advanceTimersByTime(63_000); });
+    expect(call).toHaveTextContent("Ended 7:01 AM · Tide moved out of range");
+    act(() => { jest.advanceTimersByTime(5_000); });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("does not name a window that rates below the hour in progress", async () => {

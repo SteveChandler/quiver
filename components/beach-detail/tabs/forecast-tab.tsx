@@ -115,7 +115,7 @@ export function ForecastTab({
   // The surf call card prints this call's display window; the card here prints
   // the same pair, only while its surfCall is that same report and while the
   // surf call card names a window at all.
-  const nowMs = useMinuteClock(surfCall?.updatedAt);
+  const nowMs = useMinuteClock(surfCall?.updatedAt, presentReport?.currentConditionsEnd ?? surfCall?.currentConditionsEnd);
   const isDeckCall = Boolean(surfCall) && decisionReport === surfCall;
   const surfCallDisplayWindow = surfCall && isDeckCall ? selectPublicDecisionWindow(decisionContext, surfCall) : null;
   const windowPhase = surfCall

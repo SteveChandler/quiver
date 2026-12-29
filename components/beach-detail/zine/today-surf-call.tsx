@@ -48,7 +48,7 @@ export function TodaySurfCall({
     context: decisionContext,
     presentReport,
   } = useAuthenticatedForecastDecision();
-  const nowMs = useMinuteClock(surfCallReport?.updatedAt);
+  const nowMs = useMinuteClock(surfCallReport?.updatedAt, presentReport?.currentConditionsEnd ?? surfCallReport?.currentConditionsEnd);
   if (!surfCallReport) return null;
 
   const tiers = surfCallReport.tiers ?? null;
@@ -62,7 +62,7 @@ export function TodaySurfCall({
   // The SURF reading picks the height as the answer deck does for this same
   // call, so one page never shows two heights for the surf.
   const surfHeight = selectPublicHeadlineWaveHeight(context, surfCallReport);
-  const { label, line, reason } = resolveTodayCall({
+  const { label, line, reason, ended } = resolveTodayCall({
     report: surfCallReport,
     context,
     presentReport: isDeckCall ? presentReport : null,
@@ -70,7 +70,7 @@ export function TodaySurfCall({
     timezone: beachTimezone,
     nowMs,
   });
-  if (!label) return <p role="status">Call unavailable</p>;
+  if (!label) return <p role="status" className="mt-6 text-lg font-bold text-[#11100D]">{ended}</p>;
   const color = SCORE_LABEL_INK[label];
 
   const isAuthed = userTier != null;

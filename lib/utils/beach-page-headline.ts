@@ -15,7 +15,7 @@ import {
   type PublicPresentCall,
 } from "@/lib/utils/public-forecast-facts";
 import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
-import { isWindowOutranked } from "@/lib/utils/today-window-line";
+import { isWindowOutranked, ratingExpired, windowTiming } from "@/lib/utils/today-window-line";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 
@@ -67,6 +67,15 @@ export function selectBeachPageHeadline(
 
   const timezone = beach.timezone ?? context?.timezone ?? "UTC";
   const window = selectPublicDecisionWindow(context, result.report);
+  const timing = windowTiming({
+    windowStart: window.start,
+    windowEnd: window.end,
+    displayEndReason: context?.displayEndReason,
+    currentConditionsEnd: result.report?.currentConditionsEnd,
+  });
+  const expired = !result.isTomorrow && ratingExpired(
+    timing, now.getTime(), result.report?.updatedAt, (generalCall?.present ?? generalCall)?.verdict === "NO",
+  );
   const selectedRowTime = context?.selectedRowTime ?? null;
   const windowRange = formatTimeRangeInTimezone(window.start, window.end, timezone);
   const windowLabel = generalCall ? getSurfCallVerdictCall(generalCall.verdict, generalCall.score).label : null;
@@ -89,10 +98,10 @@ export function selectBeachPageHeadline(
 
   return {
     waveHeight,
-    timeLabel: result.isTomorrow && time ? `Tomorrow ${time}` : time,
-    bestWindowLabel,
-    callLabel: presentLabel ?? windowLabel,
-    pageScore: (present ?? generalCall)?.score ?? null,
+    timeLabel: expired ? null : result.isTomorrow && time ? `Tomorrow ${time}` : time,
+    bestWindowLabel: expired ? null : bestWindowLabel,
+    callLabel: expired ? null : presentLabel ?? windowLabel,
+    pageScore: expired ? null : (present ?? generalCall)?.score ?? null,
     isTomorrow: result.isTomorrow,
     selectedRowTime,
     isCurrentConditionsRow: context?.source === "current_conditions",
