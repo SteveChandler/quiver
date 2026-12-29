@@ -336,6 +336,40 @@ describe("city hub heights equal the beach page headline", () => {
       expect(doc.querySelector('[data-testid="city-hub-best-call"]')?.textContent?.trim()).toBe(hookWord);
     });
 
+    it("carries hourly rows only for the best break, with no second forecast read", async () => {
+      const hookPage = await getSpotSurfReportPublic(beachRow(QUIET_ID, "The Hook"));
+      mockGetBeachById.mockClear();
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
+      expect(hub?.bestForecast?.hourlyForecasts).toEqual(hookPage?.hourlyForecasts);
+      expect(hub?.bestForecast?.hourlyForecasts.length).toBeGreaterThan(1);
+      expect(hub?.beaches.every((beach) => !("hourlyForecasts" in beach))).toBe(true);
+      expect(mockGetBeachById).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not forward held hourly rows even when the spot report still carries them", async () => {
+      const hold = ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+        Promise.resolve(candidates.map(({ candidateId }) => ({
+          candidateId,
+          evaluation: { outcome: "explicit_none", reasonCode: "water_quality_hold", holdIds: [], holdEpoch: "test-hold" },
+          recommendationAvailability: { state: "none", holdEpoch: "test-hold" },
+        })));
+      mockEvaluateHolds.mockImplementationOnce(hold);
+      const heldPage = await getSpotSurfReportPublic(beachRow(BEACH_ID, "Pleasure Point"));
+      expect(heldPage?.forecastContext).toBeNull();
+      expect(heldPage?.hourlyForecasts?.length).toBeGreaterThan(1);
+
+      mockEvaluateHolds.mockImplementationOnce(hold);
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
+      expect(hub?.beaches.map(({ beachId }) => beachId)).toEqual([QUIET_ID]);
+      expect(hub?.bestForecast?.hourlyForecasts.every(({ wave_height }) => wave_height === "3 ft")).toBe(true);
+
+      mockEvaluateHolds.mockImplementationOnce(hold).mockImplementationOnce(hold);
+      expect(await getCitySurfReport("Santa Cruz", "CA")).toBeNull();
+    });
+
     it("shows no rating the page does not show", async () => {
       const hub = await getCitySurfReport("Santa Cruz", "CA");
       const doc = renderHub(hub!);

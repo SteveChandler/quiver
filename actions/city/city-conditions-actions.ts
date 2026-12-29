@@ -7,7 +7,8 @@ import { createPublicReadClient } from "@/lib/supabase/server";
 import { rankBeaches } from "@/lib/recommendations/selection";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
-import { getSpotSurfReportPublic } from "@/lib/services/spot-surf-report-service";
+import { getSpotSurfReportPublic, type PublicForecastDay, type PublicForecastHour } from "@/lib/services/spot-surf-report-service";
+import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import {
   compareBeachPageCalls,
   isBeachPageHeadlineNow,
@@ -38,7 +39,21 @@ export interface CityBeachCondition {
   whySentence: string | null;
 }
 
+export interface CityBestForecast {
+  hourlyForecasts: PublicForecastHour[];
+  hourlyForecastDay?: PublicForecastDay;
+  timezone: string;
+  selectedRowTime: string | null;
+  window: { start: string | null; end: string | null };
+  orientation: {
+    wind_offshore_deg: number | null;
+    wind_offshore_tol_deg: number | null;
+    aspect_deg: number | null;
+  };
+}
+
 export interface CitySurfReportSummary {
+  bestForecast?: CityBestForecast;
   /** The highest page call; its callLabel is the city's word. */
   bestBeach: CityBeachCondition | null;
   beaches: CityBeachCondition[];
@@ -133,7 +148,7 @@ async function resolveBeachPageHeadline(
   beachId: string,
   stateSlug: string,
   now: Date,
-): Promise<{ condition: CityBeachCondition; pageScore: number | null; sourceUpdatedAt: string | null } | null> {
+): Promise<{ condition: CityBeachCondition; pageScore: number | null; sourceUpdatedAt: string | null; forecast: CityBestForecast } | null> {
   const beachResult = await getBeachByIdFromDb(beachId);
   if (!beachResult.success || !beachResult.data) {
     throw new Error(`Beach ${beachId} read failed: ${beachResult.error ?? "no row"}`);
@@ -150,7 +165,22 @@ async function resolveBeachPageHeadline(
   // The sentence reads the selected row's own height; the band is for display.
   const sentenceHeight = context.waveHeight ?? headline.waveHeight;
 
+  const window = selectPublicDecisionWindow(context, result.report);
+  const hasSourceWindow = Boolean(result.report?.bestWindowStart && result.report?.bestWindowEnd);
+
   return {
+    forecast: {
+      hourlyForecasts: result.report?.recommendationAvailability?.state === "none" ? [] : result.hourlyForecasts ?? [],
+      hourlyForecastDay: result.hourlyForecastDay,
+      timezone: beach.timezone ?? context.timezone,
+      selectedRowTime: headline.selectedRowTime,
+      window: hasSourceWindow ? window : { start: null, end: null },
+      orientation: {
+        wind_offshore_deg: beach.wind_offshore_deg,
+        wind_offshore_tol_deg: beach.wind_offshore_tol_deg,
+        aspect_deg: beach.aspect_deg,
+      },
+    },
     condition: {
       beachId: beach.id,
       beachName: beach.name,
@@ -325,6 +355,7 @@ async function fetchCitySurfReport(
 
     return {
       bestBeach,
+      bestForecast: headlines.find(({ condition }) => condition.beachId === bestBeach?.beachId)?.forecast,
       beaches: limited,
       updatedAt,
     };
