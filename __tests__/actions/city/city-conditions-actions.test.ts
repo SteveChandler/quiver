@@ -580,9 +580,58 @@ describe("current closures in the city report", () => {
   it("lists every closed beach without a best pick, even without forecast discovery rows", async () => {
     serveCityBeaches([]);
     mockCurrentWaterQuality.mockResolvedValueOnce(ids.map((beach_id) => ({ beach_id, status: "closure" })));
-    const report = await getCitySurfReport("San Diego", "CA", undefined, undefined, ids);
+    const report = await getCitySurfReport("San Diego", "CA", undefined, undefined, { pageBeachIds: ids });
     expect(report?.bestBeach).toBeNull();
     expect(report?.bestForecast).toBeUndefined();
     expect(report?.beaches.map(({ beachId, isClosed }) => [beachId, isClosed])).toEqual(ids.map((id) => [id, true]));
   });
+});
+
+it("reads the full coast metro scope once per break, including La Jolla, at concurrency six", async () => {
+  const ids = [...Array.from({ length: 31 }, (_, index) => `sd-${index}`), "scripps", "windansea"];
+  const getBeach = jest.requireMock<{ getBeachByIdFromDb: jest.Mock }>("@/lib/services/beach-query-service").getBeachByIdFromDb;
+  const defaultBeach = getBeach.getMockImplementation()!;
+  const defaultReport = reportMock().getMockImplementation()!;
+  mockChain.from.mockClear();
+  mockGeneralCalls.set("scripps", { verdict: "YES", score: 75 });
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const reportReads: string[] = [];
+  getBeach.mockImplementation(async (id: string) => {
+    const result = await defaultBeach(id);
+    return ["scripps", "windansea"].includes(id)
+      ? { ...result, data: { ...result.data, city: "La Jolla" } }
+      : result;
+  });
+  reportMock().mockImplementation(async (beach) => {
+    reportReads.push(beach.id);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    inFlight -= 1;
+    return defaultReport(beach);
+  });
+  try {
+    const report = await getCitySurfReport("San Diego", "CA", undefined, undefined, {
+      pageBeachIds: [...ids, "scripps"], includeAllPageBeaches: true,
+    });
+    expect(mockChain.from).not.toHaveBeenCalled();
+    expect(reportReads).toEqual(ids);
+    expect(maxInFlight).toBe(6);
+    expect(report?.beaches).toHaveLength(33);
+    expect(report?.bestBeach).toMatchObject({ beachId: "scripps", citySlug: "La Jolla", waveHeight: "2-3 ft", callLabel: "GOOD" });
+    expect(report?.beaches.find(({ beachSlug }) => beachSlug === "windansea"))
+      .toMatchObject({ citySlug: "La Jolla", waveHeight: "2-3 ft" });
+  } finally {
+    getBeach.mockImplementation(defaultBeach);
+    reportMock().mockImplementation(defaultReport);
+    mockGeneralCalls.clear();
+  }
+});
+
+it("keeps the 15-result forecast slice for legacy cities", async () => {
+  const ids = Array.from({ length: 20 }, (_, index) => `legacy-${index}`);
+  serveCityBeaches(ids);
+  const report = await getCitySurfReport("San Diego", "CA", undefined, undefined, { pageBeachIds: ids });
+  expect(report?.beaches.map(({ beachId }) => beachId)).toEqual(ids.slice(0, 15));
 });

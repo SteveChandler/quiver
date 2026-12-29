@@ -41,7 +41,7 @@ function breakX(index: number): number {
   return (90 + index * 157 - 640) / perspective(VIEW_INLAND);
 }
 
-export function coastLabelPosition(index: number, phone: boolean, pier: number): Point {
+export function coastLabelPosition(index: number, phone: boolean, pier?: number): Point {
   return phone ? [16, 70 + (breakX(index) - breakX(0)) * 0.4 + (index === pier ? 16 : 4)]
     : [640 + breakX(index) * perspective(VIEW_INLAND), 500];
 }
@@ -103,8 +103,14 @@ const LAND_ROWS = [0.475, 0.51, 0.56, 0.62, 0.67, 0.71, 0.77, 0.84, 0.92, 1.02, 
 export function buildCoastLand(phone: boolean, landmarks: CoastLandmarks): { land: Face[]; pier: Face[] } {
   const faces: LayerFace[] = [];
   const key = (x: number, inland: number): number => phone ? x : -inland * 10000;
-  const bluff = (x: number): number => clamp((x - breakX(landmarks.bluffs[0])) / 140)
-    * clamp((breakX(landmarks.bluffs[1]) - x) / 160);
+  const pierSites = "piers" in landmarks ? landmarks.piers : [{ at: landmarks.pier, style: "red-roof" as const }];
+  const piers = pierSites.map(({ at }) => breakX(at));
+  const hotel = "piers" in landmarks && landmarks.hotel !== undefined ? breakX(landmarks.hotel) : null;
+  const bluff = "piers" in landmarks
+    ? (x: number): number => Math.max(0, ...landmarks.bluffs.map(({ start, end, height }) =>
+      height * clamp((x - breakX(start)) / 130) * clamp((breakX(end) - x) / 130)))
+    : (x: number): number => clamp((x - breakX(landmarks.bluffs[0])) / 140)
+      * clamp((breakX(landmarks.bluffs[1]) - x) / 160);
   const face = (vertices: Vertex[], color: string, depth: number, pier = false): void => {
     const points = vertices.map((vertex) => project(vertex, phone, pier));
     if (!inFrame(points, phone)) return;
@@ -147,34 +153,78 @@ export function buildCoastLand(phone: boolean, landmarks: CoastLandmarks): { lan
     face([top(a), top(b), top(c), top(d)], roof, depth + 0.3, pier);
   };
 
-  const pier = breakX(landmarks.pier);
-  for (let v = 0.7; v > 0.2; v -= 0.05) {
-    for (const offset of [-17, 13]) {
-      box(pier + offset, v, 5, 0.004, -4, 112, "8D5A36", "8D5A36", phone ? pier - 20 : key(pier, v) + 260, true);
+  pierSites.forEach(({ style }, index) => {
+    const pier = piers[index];
+    const hasRedRoof = style === "red-roof";
+    const hasCottages = style === "cottages";
+    const material = style === "concrete"
+      ? { deck: "8E9298", top: "B4B7B8", legs: "777B80" }
+      : hasCottages ? { deck: "B8925F", top: "D9B47E", legs: "8D6A42" }
+        : { deck: "C9783C", top: "F78E42", legs: "8D5A36" };
+    const halfWidth = hasRedRoof ? 24 : 21;
+    const deckZ = hasRedRoof ? 108 : 100;
+    const thickness = hasRedRoof ? 9 : 8;
+    for (let v = 0.7; v > (hasRedRoof ? 0.2 : 0.24); v -= 0.05) {
+      for (const offset of hasRedRoof ? [-17, 13] : [-15, 11]) {
+        box(pier + offset, v, 5, 0.004, -4, deckZ + 4, material.legs, material.legs,
+          phone ? pier - 20 : key(pier, v) + 260, true);
+      }
+      box(pier - halfWidth, v - 0.05, halfWidth * 2, 0.05, deckZ, thickness, material.deck, material.top,
+        phone ? pier + 40 - v : key(pier, v - 0.05) + 100, true);
+      if (hasCottages && v > 0.36) {
+        for (const offset of [-20, 8]) {
+          box(pier + offset, v - 0.036, 13, 0.028, 108, 17, "FFF6E3", "6F8FA0",
+            phone ? pier + 45 - v : key(pier, v - 0.05) + 130, true);
+        }
+      }
     }
-    box(pier - 24, v - 0.05, 48, 0.05, 108, 9, "C9783C", "F78E42",
-      phone ? pier + 40 - v : key(pier, v - 0.05) + 100, true);
-  }
-  const end = 0.155;
-  const pierDepth = phone ? pier + 50 : key(pier, end) + 10;
-  box(pier - 44, end, 88, 0.05, 108, 9, "C9783C", "F78E42", pierDepth, true);
-  box(pier - 32, end + 0.008, 64, 0.032, 117, 33, "FFF1D8", "E7D5B5", pierDepth + 20, true);
-  const ridge: Vertex = [pier, end + 0.024, 190];
-  const roof: Vertex[] = [[pier - 32, end + 0.008, 150], [pier + 32, end + 0.008, 150],
-    [pier + 32, end + 0.04, 150], [pier - 32, end + 0.04, 150]];
-  roof.forEach((vertex, index) => face([vertex, roof[(index + 1) % 4], ridge],
-    ["D9533F", "C04433", "A93A2C", "D9533F"][index], pierDepth + 21 - index * 0.1, true));
+    const end = hasRedRoof ? 0.155 : 0.19;
+    const endWidth = hasRedRoof ? 88 : 68;
+    const depth = phone ? pier + 50 : key(pier, end) + 10;
+    box(pier - endWidth / 2, end, endWidth, 0.05, deckZ, thickness, material.deck, material.top, depth, true);
+    if (!hasRedRoof) return;
+
+    box(pier - 32, end + 0.008, 64, 0.032, 117, 33, "FFF1D8", "E7D5B5", depth + 20, true);
+    const ridge: Vertex = [pier, end + 0.024, 190];
+    const roof: Vertex[] = [[pier - 32, end + 0.008, 150], [pier + 32, end + 0.008, 150],
+      [pier + 32, end + 0.04, 150], [pier - 32, end + 0.04, 150]];
+    roof.forEach((vertex, index) => face([vertex, roof[(index + 1) % 4], ridge],
+      ["D9533F", "C04433", "A93A2C", "D9533F"][index], depth + 21 - index * 0.1, true));
+  });
 
   const buildings = ["F0DFC0", "D9A877", "C8CBB8", "E8B07A"];
-  for (let n = 0; n < 34; n++) {
-    const x = breakX(landmarks.town) + n * 47 + coastNoise(n, 3) * 20;
-    const near = clamp(1 - Math.abs(x - breakX(landmarks.pier + 0.5)) / 500);
-    box(x, 0.82 + coastNoise(n, 4) * 0.13, 34 + coastNoise(n, 6) * 22, 0.03, 20,
-      24 + coastNoise(n, 7) * 34 + near * 60 * coastNoise(n, 8), buildings[n % 4], "F6EBD6");
+  if ("piers" in landmarks) {
+    const start = breakX(landmarks.town.start);
+    const end = breakX(landmarks.town.end);
+    for (let n = 0; start + n * 31 <= end; n++) {
+      const x = start + n * 31 + coastNoise(n, 3) * 18;
+      if (x > end || (bluff(x) > 0.7 && x > breakX(5))) continue;
+      box(x, 0.82 + coastNoise(n, 4) * 0.13, 30 + coastNoise(n, 6) * 20, 0.03,
+        20 + Math.min(60, bluff(x) * 60), 22 + coastNoise(n, 7) * 30, buildings[n % 4], "F6EBD6");
+    }
+  } else {
+    for (let n = 0; n < 34; n++) {
+      const x = breakX(landmarks.town) + n * 47 + coastNoise(n, 3) * 20;
+      const near = clamp(1 - Math.abs(x - breakX(landmarks.pier + 0.5)) / 500);
+      box(x, 0.82 + coastNoise(n, 4) * 0.13, 34 + coastNoise(n, 6) * 22, 0.03, 20,
+        24 + coastNoise(n, 7) * 34 + near * 60 * coastNoise(n, 8), buildings[n % 4], "F6EBD6");
+    }
+  }
+
+  if (hotel !== null) {
+    const v = 0.77;
+    const depth = key(hotel, v) + 3;
+    box(hotel - 95, v, 190, 0.03, 20, 44, "FFF8EA", "B5412F", depth);
+    for (const [offset, width, height] of [[-88, 30, 62], [-14, 46, 84], [62, 26, 58]]) {
+      const x = hotel + offset;
+      box(x, v - 0.004, width, 0.03, 20, height, "FFF8EA", "B5412F", depth + 1);
+      face([[x - 4, v - 0.006, 20 + height], [x + width + 4, v - 0.006, 20 + height],
+        [x + width / 2, v + 0.01, 20 + height + width * 1.15]], "C04433", depth + 2);
+    }
   }
   for (let n = 0; n < 30; n++) {
     const x = breakX(-0.6) + n * 92 + coastNoise(n, 11) * 50;
-    if (Math.abs(x - pier) < 60) continue;
+    if (piers.some((pier) => Math.abs(x - pier) < 60) || (hotel !== null && Math.abs(x - hotel) < 110)) continue;
     const v = 0.735, ground = 20 + bluff(x) * 66, top = ground + 70 + coastNoise(n, 12) * 34;
     const depth = key(x, v) + 0.5;
     if (!phone) face([[x - 2.5, v, ground], [x + 2.5, v, ground], [x + 1, v, top]], "6B4A30", depth);

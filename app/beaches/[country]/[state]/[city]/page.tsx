@@ -92,7 +92,10 @@ export default async function LocationPage(props: LocationPageProps) {
         )
       : Promise.resolve([]),
     params.country === "usa"
-      ? getCitySurfReport(location.city, params.state, acceptedBeachIds, islandSlug, beaches.map(({ id }) => id))
+      ? getCitySurfReport(location.city, params.state, acceptedBeachIds, islandSlug, {
+          pageBeachIds: beaches.map(({ id }) => id),
+          includeAllPageBeaches: Boolean(coastConfig && metroConfig),
+        })
       : Promise.resolve(null),
     coastConfig
       ? import("./coast-details").then(({ getCoastDetails }) => getCoastDetails(location.city, location.state, beaches, coastConfig))

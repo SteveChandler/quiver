@@ -285,85 +285,101 @@ async function mapInBatches<T, R>(items: T[], size: number, map: (item: T) => Pr
   return results;
 }
 
+async function discoverCityBeachIds(
+  supabase: ReturnType<typeof createPublicReadClient>,
+  cityName: string,
+  stateSlug: string,
+  now: Date,
+  acceptedBeachIds?: string[],
+): Promise<string[]> {
+  const narrowStart = new Date(now.getTime() - 6 * 60 * 60 * 1000);
+  const narrowEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  // Preserve case-insensitive city matching without treating city characters
+  // as ILIKE wildcards. The stored city display names are not normalised.
+  const cityPattern = cityName.replace(/[\\%_]/g, "\\$&");
+
+  const queryForecasts = (start: Date, end: Date) => {
+    let query = supabase
+      .from("enhanced_forecasts")
+      .select(
+        `
+      beach_id,
+      forecast_at,
+      beaches!inner (
+        id,
+        name,
+        slug,
+        city,
+        state
+      )
+    `,
+      )
+      .ilike("beaches.state", stateSlug)
+      .ilike("beaches.city", cityPattern);
+
+    if (acceptedBeachIds) {
+      query = query.in("beach_id", acceptedBeachIds);
+    }
+
+    return query
+      .gte("forecast_at", start.toISOString())
+      .lt("forecast_at", end.toISOString())
+      .order("forecast_at", { ascending: false })
+      .limit(200 + WATER_QUALITY_HOLD_PREFETCH_BUFFER);
+  };
+
+  // These rows only find the city's beaches. Heights come from each beach
+  // page's own report below.
+  let { data: forecasts, error } = await queryForecasts(narrowStart, narrowEnd);
+  if (!error && !forecasts?.length) {
+    // A late model run can empty the current window; older rows still name the beaches.
+    const recentStart = new Date(now);
+    recentStart.setUTCDate(recentStart.getUTCDate() - 3);
+    const tomorrowStart = new Date(now);
+    tomorrowStart.setUTCHours(0, 0, 0, 0);
+    tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
+    ({ data: forecasts, error } = await queryForecasts(recentStart, tomorrowStart));
+  }
+
+  if (error) {
+    logCitySurfReportError(error);
+    return [];
+  }
+
+  // Filter to beaches matching the city name (case-insensitive).
+  // The city slug could be "la-jolla-san-diego" while the DB city is "La Jolla".
+  // We match on the slugified city name from the DB.
+  const cityNameLower = cityName.toLowerCase();
+
+  const cityBeachIds = new Set<string>();
+  for (const row of forecasts ?? []) {
+    // beaches is returned as a single object via !inner join
+    const beach = row.beaches as unknown as { city: string | null };
+    if (!beach?.city || beach.city.toLowerCase() !== cityNameLower) continue;
+    cityBeachIds.add(row.beach_id);
+  }
+  return [...cityBeachIds];
+}
+
+interface CityReportPageScope {
+  pageBeachIds: string[];
+  includeAllPageBeaches?: boolean;
+}
+
 async function fetchCitySurfReport(
   cityName: string,
   stateSlug: string,
   acceptedBeachIds?: string[],
   pageBeachIds?: string[],
+  includeAllPageBeaches = false,
 ): Promise<CitySurfReportSummary | null> {
   if (acceptedBeachIds?.length === 0) return null;
 
   try {
     const supabase = createPublicReadClient();
-
     const now = new Date();
-    const narrowStart = new Date(now.getTime() - 6 * 60 * 60 * 1000);
-    const narrowEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
-    // Preserve case-insensitive city matching without treating city characters
-    // as ILIKE wildcards. The stored city display names are not normalised.
-    const cityPattern = cityName.replace(/[\\%_]/g, "\\$&");
-
-    const queryForecasts = (start: Date, end: Date) => {
-      let query = supabase
-        .from("enhanced_forecasts")
-        .select(
-          `
-        beach_id,
-        forecast_at,
-        beaches!inner (
-          id,
-          name,
-          slug,
-          city,
-          state
-        )
-      `,
-        )
-        .ilike("beaches.state", stateSlug)
-        .ilike("beaches.city", cityPattern);
-
-      if (acceptedBeachIds) {
-        query = query.in("beach_id", acceptedBeachIds);
-      }
-
-      return query
-        .gte("forecast_at", start.toISOString())
-        .lt("forecast_at", end.toISOString())
-        .order("forecast_at", { ascending: false })
-        .limit(200 + WATER_QUALITY_HOLD_PREFETCH_BUFFER);
-    };
-
-    // These rows only find the city's beaches. Heights come from each beach
-    // page's own report below.
-    let { data: forecasts, error } = await queryForecasts(narrowStart, narrowEnd);
-    if (!error && !forecasts?.length) {
-      // A late model run can empty the current window; older rows still name the beaches.
-      const recentStart = new Date(now);
-      recentStart.setUTCDate(recentStart.getUTCDate() - 3);
-      const tomorrowStart = new Date(now);
-      tomorrowStart.setUTCHours(0, 0, 0, 0);
-      tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
-      ({ data: forecasts, error } = await queryForecasts(recentStart, tomorrowStart));
-    }
-
-    if (error) {
-      logCitySurfReportError(error);
-      forecasts = null;
-    }
-
-    // Filter to beaches matching the city name (case-insensitive).
-    // The city slug could be "la-jolla-san-diego" while the DB city is "La Jolla".
-    // We match on the slugified city name from the DB.
-    const cityNameLower = cityName.toLowerCase();
-
-    const cityBeachIds = new Set<string>();
-    for (const row of forecasts ?? []) {
-      // beaches is returned as a single object via !inner join
-      const beach = row.beaches as unknown as { city: string | null };
-      if (!beach?.city || beach.city.toLowerCase() !== cityNameLower) continue;
-      cityBeachIds.add(row.beach_id);
-    }
-
+    const cityBeachIds = includeAllPageBeaches ? pageBeachIds ?? []
+      : await discoverCityBeachIds(supabase, cityName, stateSlug, now, acceptedBeachIds);
     const closedIds = await readCityClosures(supabase, [...new Set([...cityBeachIds, ...(pageBeachIds ?? [])])], now);
     const reportIds = [...new Set([...cityBeachIds, ...closedIds])];
     const resolved = await mapInBatches(reportIds, BEACH_PAGE_READ_CONCURRENCY, (beachId) =>
@@ -392,7 +408,8 @@ async function fetchCitySurfReport(
           ),
       },
     );
-    const open = rankedConditions.slice(0, 15).map(({ condition }) => condition);
+    const open = (includeAllPageBeaches ? rankedConditions : rankedConditions.slice(0, 15))
+      .map(({ condition }) => condition);
     const bestBeach = open[0] ?? null;
     const closed = headlines.filter(({ condition }) => condition.isClosed).map(({ condition }) => condition);
 
@@ -437,11 +454,11 @@ export async function getCitySurfReport(
   stateSlug: string,
   acceptedBeachIds?: string[],
   islandSlug?: string,
-  pageBeachIds?: string[],
+  scope?: CityReportPageScope,
 ): Promise<CitySurfReportSummary | null> {
   const beachIdsKey = acceptedBeachIds ? [...acceptedBeachIds].sort().join(",") : null;
-  const pageIdsKey = pageBeachIds ? [...pageBeachIds].sort().join(",") : null;
-  return getCachedCitySurfReport(cityName, stateSlug, islandSlug ?? null, beachIdsKey, pageIdsKey);
+  const pageIdsKey = scope?.pageBeachIds.join(",") ?? null;
+  return getCachedCitySurfReport(cityName, stateSlug, islandSlug ?? null, beachIdsKey, pageIdsKey, scope?.includeAllPageBeaches ?? false);
 }
 
 const getCachedCitySurfReport = cache(async (
@@ -450,6 +467,7 @@ const getCachedCitySurfReport = cache(async (
   islandSlug: string | null,
   beachIdsKey: string | null,
   pageIdsKey: string | null,
+  includeAllPageBeaches: boolean,
 ): Promise<CitySurfReportSummary | null> => {
   if (islandSlug && beachIdsKey === null) return null;
   return fetchCitySurfReport(
@@ -457,5 +475,6 @@ const getCachedCitySurfReport = cache(async (
     stateSlug,
     beachIdsKey === null ? undefined : beachIdsKey ? beachIdsKey.split(",") : [],
     pageIdsKey ? pageIdsKey.split(",") : undefined,
+    includeAllPageBeaches,
   );
 });

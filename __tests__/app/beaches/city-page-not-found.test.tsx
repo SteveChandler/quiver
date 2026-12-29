@@ -85,7 +85,7 @@ describe("city pages without beach data", () => {
     });
 
     expect(renderToStaticMarkup(await LocationPage(props))).toContain("Oceanside");
-    expect(getCitySurfReport).toHaveBeenCalledWith("Oceanside", "ca", undefined, undefined, ["pier"]);
+    expect(getCitySurfReport).toHaveBeenCalledWith("Oceanside", "ca", undefined, undefined, { pageBeachIds: ["pier"], includeAllPageBeaches: false });
     expect(notFound).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
