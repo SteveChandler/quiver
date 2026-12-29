@@ -12,14 +12,14 @@ function options(time: string): WindowSelectorOptions & { now: Date } {
 describe('Pipes with hourly NOAA predictions', () => {
   it.each([
     ...Array.from({ length: 13 }, (_, index) => ({ shift: index * 15, match: false })),
-    ...[150, 165, 180].map((shift) => ({ shift, match: true })),
+    ...[105, 120, 135, 150, 165, 180].map((shift) => ({ shift, match: true })),
   ])('keeps the supported pass at +$shift minutes (matching afternoon surf $match)', ({ shift, match }) => {
     const grid = shiftedPipes(shift, match);
     const start = new Date(at('12:15').getTime() + shift * 60_000);
     const tideEnd = new Date(at('13:30').getTime() + shift * 60_000);
     // The original 16:00 row is below the rideable tier even with an in-range tide.
-    const weakNextRow = !match && shift >= 150;
-    const end = weakNextRow ? at('16:00') : tideEnd;
+    const weakNextRow = !match && tideEnd > at('15:00');
+    const end = weakNextRow && tideEnd > at('16:00') ? at('16:00') : tideEnd;
     const args = { ...options('11:57'), beach, ...grid };
     const instants = [75, 120, 150].includes(shift)
       ? Array.from({ length: 75 }, (_, minute) => new Date(start.getTime() + minute * 60_000))

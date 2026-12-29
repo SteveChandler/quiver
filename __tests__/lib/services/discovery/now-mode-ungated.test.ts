@@ -10,6 +10,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 /** NOW and scoped current-row calls score independently of usable light. */
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
+import { selectBestWindows, type WindowSelectorOptions } from '@/lib/services/discovery/window-selector';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
 import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries, laterForecasts, shiftedPipes } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
@@ -88,6 +89,11 @@ function makeQuery(rows: unknown[]): unknown {
 jest.mock('@/lib/services/discovery/window-selector/window-scorer', () => {
   const actual = jest.requireActual('@/lib/services/discovery/window-selector/window-scorer');
   return { ...actual, scoreWindowConditionScore: jest.fn(actual.scoreWindowConditionScore) };
+});
+
+jest.mock('@/lib/services/discovery/window-selector', () => {
+  const actual = jest.requireActual('@/lib/services/discovery/window-selector');
+  return { ...actual, selectBestWindows: jest.fn(actual.selectBestWindows) };
 });
 
 jest.mock('@/lib/supabase/server', () => ({
@@ -925,6 +931,40 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     jest.useRealTimers();
   });
 
+  it('ranks anonymous windows with the skill used to rate them', async () => {
+    const { computeCanonicalSurfCall } = await import('@/lib/services/surf-call/canonical-surf-call');
+    const { createSupabaseServiceRoleClient } = await import('@/lib/supabase/server');
+    mockState.userSkillLevel = null;
+    mockState.forecasts = mockState.forecasts.map((row) => ({
+      ...row, wave_height: row.id === '13:00' ? '2 ft' : '4 ft',
+      wind_speed: '4 mph', wind_direction: 'E', tide_height: '2 ft',
+    }));
+    jest.setSystemTime(pipesAt('09:58'));
+    const result = await computeCanonicalSurfCall({
+      supabase: createSupabaseServiceRoleClient(), userId: null, beachId: id, boardClass: null,
+    });
+    if (result.status !== 'ok') throw Error(result.status);
+    expect(result.result.forecastContext?.selectedRowTime).toBe(pipesAt('13:00').toISOString());
+    expect(result.result.report.score).toBeGreaterThanOrEqual(40);
+  });
+
+  it('rates the same Pipes hour on the anonymous daily and scoped calls as on the guest page', async () => {
+    const { computeCanonicalSurfCall } = await import('@/lib/services/surf-call/canonical-surf-call');
+    const { createSupabaseServiceRoleClient } = await import('@/lib/supabase/server');
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.userSkillLevel = null;
+    mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    jest.setSystemTime(pipesAt('13:04'));
+    const args = { supabase: createSupabaseServiceRoleClient(), userId: null, beachId: id, boardClass: null };
+    for (const forecastAt of [undefined, pipesAt('13:00').toISOString()]) {
+      const response = await computeCanonicalSurfCall({ ...args, forecastAt });
+      if (response.status !== 'ok') throw Error(response.status);
+      expect(response.result.report).toMatchObject({ verdict: 'MAYBE', score: 57 });
+    }
+  });
+
   it.each([
     ['12:30', false], ['13:04', false], ['13:29', false],
     ['13:30', false], ['13:30', true], ['14:37', false], ['14:37', true],
@@ -1075,6 +1115,28 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     expect(Math.abs(Date.parse(current.report.currentConditionsEnd) - pipesAt('14:55').getTime())).toBeLessThan(1000);
   });
 
+  it('uses the ranked tide even if the selected row is a copy with its original tide', async () => {
+    expect.assertions(3);
+    jest.setSystemTime(pipesAt('13:30'));
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.forecasts = laterForecasts.map((row) => ({ ...row, beach_id: id }));
+    mockState.tides = laterTideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    const actual = jest.requireActual<typeof import('@/lib/services/discovery/window-selector')>('@/lib/services/discovery/window-selector');
+    type Select = (options: WindowSelectorOptions) => ReturnType<typeof selectBestWindows>;
+    jest.mocked(selectBestWindows as Select).mockImplementationOnce((options) => {
+      const windows = actual.selectBestWindows(options);
+      expect(windows[0].sourceForecast?.tide_height).toBe('2.03 ft');
+      return [{ ...windows[0], sourceForecast: { ...laterForecasts[1], beach_id: id } }];
+    });
+    const ranked = await discoverSurfSpots(USER_ID, { userLocation: USER_LOCATION, maxResults: 1 });
+    expect(laterForecasts[1].tide_height).toBe('4.15108 ft');
+    expect(ranked.recommendations[0]).toMatchObject({
+      score: 41, forecast: { forecast_at: pipesAt('13:00').toISOString(), tide_height: '2.03 ft' },
+    });
+  });
+
   async function readShiftedPass(shift: number, time: string, matchAfternoonSurf: boolean): Promise<[Response, Response]> {
     jest.setSystemTime(pipesAt(time));
     mockBeach = { ...mockBeach, ...pipes, id };
@@ -1093,7 +1155,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
   }
 
   const latePasses = [
-    [120, '14:59', '15:30'], [135, '14:59', '15:45'],
+    [90, '14:59', '15:00'],
     [150, '15:59', '16:00'], [165, '16:00', '16:15'], [180, '16:29', '16:30'],
   ] as const;
   const lateCases = ['false', 'true'].flatMap((flag) => latePasses.map(([shift, time, end]) => ({ shift, time, end, flag })));
@@ -1110,6 +1172,26 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       forecastContext: { currentConditionsEnd: until },
       nowRecommendation: { score: 41, window: { currentConditionsEnd: until } },
     });
+  });
+
+  it.each(['false', 'true'])('withholds a tide end if NOW switches to weak surf before it (tide swing %s)', async (flag) => {
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
+    for (const shift of [105, 120, 135]) {
+      for (let minute = -1; minute < shift - 90; minute++) {
+        const time = minute < 0 ? '14:59' : `15:${String(minute).padStart(2, '0')}`;
+        const [daily, scoped] = await readShiftedPass(shift, time, false);
+        const best = (await daily.json()).data;
+        const current = (await scoped.json()).data;
+        const score = minute < 0 ? 41 : 35;
+        expect(current.report).toMatchObject({ verdict: minute < 0 ? 'MAYBE' : 'NO', score });
+        expect(current.nowRecommendation.score).toBe(score);
+        for (const window of [best.forecastContext, current.forecastContext, current.nowRecommendation.window]) {
+          expect(window.currentConditionsEndStatus).toBe('unknown');
+          expect(window.currentConditionsEnd).toBeUndefined();
+          expect(window.displayEndReason).toBeUndefined();
+        }
+      }
+    }
   });
 
   it.each(['false', 'true'])('keeps the +150 weak row separate from the present reading (tide swing %s)', async (flag) => {

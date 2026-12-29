@@ -2107,10 +2107,12 @@ async function discoverSurfSpotsInner(
       (hoursUntilSunset !== null && hoursUntilSunset < MIN_SESSION_HOURS) ||
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
+    // The public report and the anonymous current call use the same conservative default.
+    const rankingSkill = !userId && !boardClasses.length ? ratingSkill : scoringSkill;
     const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
     const rankedSelection = liveWindowSelection(displayRanked, now, {
       beach, forecasts, tideSeries: tideSeriesByBeach?.get(beach.id),
-      userSkillLevel: scoringSkill, boardClasses,
+      userSkillLevel: rankingSkill, boardClasses,
     });
     let closedByDisplay = false;
     const refineDisplay = rankedSelection.refineDisplay!;
@@ -2164,7 +2166,7 @@ async function discoverSurfSpotsInner(
                 timeSlot,
                 now: nowForFallback,
                 maxWindows: 3,
-                userSkillLevel: scoringSkill,
+                userSkillLevel: rankingSkill,
                 boardClasses,
                 onRejection,
               })
@@ -2187,7 +2189,7 @@ async function discoverSurfSpotsInner(
         timeSlot,
         now: nowForFallback,
         maxWindows: 3,
-        userSkillLevel: scoringSkill,
+        userSkillLevel: rankingSkill,
         boardClasses,
         onRejection,
       });
@@ -2207,7 +2209,7 @@ async function discoverSurfSpotsInner(
       selectBestWindows({
         ...rankedSelection,
         forecasts: todayForecasts, beach, userPrefs, horizonHours, sunTimesCache,
-        now, maxWindows: 1, userSkillLevel: scoringSkill, boardClasses,
+        now, maxWindows: 1, userSkillLevel: rankingSkill, boardClasses,
         // A continuous tide band can start before the row nearest the current hour.
         acceptWindowStart: (start) => start <= now || start.getTime() === sample,
         onWindowRanked: (candidate) => {
@@ -2262,11 +2264,13 @@ async function discoverSurfSpotsInner(
         );
       }
 
-    // Use the exact forecast entity that the window selector scored.
-    // sourceForecast carries the forecast through from window selection;
-    // fuzzy-match fallback handles edge cases where it's absent.
+    // A copied source row can carry its raw tide. Keep the ranked prediction
+    // and its band together, without changing a scoped or current reading.
+    const rankedPass = !forecastAt && discoveryMode !== 'now' && bestWindow.sourceForecast
+      ? rankedSelection.tidePassForecasts?.get(bestWindow.sourceForecast.forecast_at)
+      : undefined;
     const selectionForecasts = forecastAt ? scopedForecasts : forecasts;
-    const bestWindowForecast = bestWindow.sourceForecast
+    const bestWindowForecast = rankedPass?.rating ?? bestWindow.sourceForecast
       ?? selectionForecasts.reduce((closest, f) => {
            const fTime = new Date(f.forecast_at).getTime();
            const closestTime = new Date(closest.forecast_at).getTime();
@@ -2291,9 +2295,6 @@ async function discoverSurfSpotsInner(
     // Calculate personalization bonus for this beach
     const persResult = calculatePersonalizationBonus(beach, bestWindowForecast, personalizationCtx);
 
-    // Ranked forecasts may be cloned. Only a ranked selection can inherit its pass's tide band.
-    const rankedPass = !forecastAt && discoveryMode !== 'now' && bestWindow.sourceForecast &&
-      rankedSelection.tidePassForecasts?.has(bestWindow.sourceForecast.forecast_at);
     const detailedScore = await scoreBeachForDiscovery({
       driveRadiusMiles,
       beach,

@@ -34,6 +34,7 @@ import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-he
 import type { PublicPresentCall } from '@/lib/utils/public-forecast-facts';
 import { isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
 import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
+import { DEFAULT_SKILL_LEVEL } from '@/lib/domains/user-preferences/skill-level';
 import { withCurrentTide } from '@/lib/services/discovery/current-tide';
 import { containsTime } from '@/lib/services/discovery/window-authority';
 
@@ -259,7 +260,7 @@ function buildReport(
 /** Shorter than this, `computeSurfCall` lowers a call for its length; an hour in progress has no length to judge. */
 const PRESENT_CALL_MINUTES = 180;
 
-/** The general call for the row that covers the hour in progress, as the signed-in hour-scoped call reads it. */
+/** Use the public default explicitly. Ranking and immediate scoring disagree on null skill. */
 function buildPresentCall(
   forecasts: EnhancedForecastEntity[],
   beach: Beach,
@@ -272,7 +273,7 @@ function buildPresentCall(
   if (!isDaylightInterval(now, new Date(now.getTime() + 1), timezone, sunTimes)) return null;
   const present = withCurrentTide(forecasts, beach, tideSeries, now);
   const current = resolveImmediateForecast({
-    forecasts: present.forecasts, beach, userSkillLevel: null, currentTideBand: present.band,
+    forecasts: present.forecasts, beach, userSkillLevel: DEFAULT_SKILL_LEVEL, currentTideBand: present.band,
   }, timezone, now, 'current-hour');
   if (!current || !Number.isFinite(current.score)) return null;
 
@@ -432,7 +433,7 @@ function buildTomorrowAskInputs(
     sunTimesCache,
     tideSeries,
     rideabilityBand: null,
-    userSkillLevel: null,
+    userSkillLevel: DEFAULT_SKILL_LEVEL,
   });
   const context = buildForecastRecommendationContext({
     beach,
@@ -554,7 +555,7 @@ async function buildRequestSurfReport(
       sunTimesCache,
       tideSeries,
       rideabilityBand: null,
-      userSkillLevel: null,
+      userSkillLevel: DEFAULT_SKILL_LEVEL,
     });
 
     if (headline) {
@@ -589,7 +590,7 @@ async function buildRequestSurfReport(
       sunTimesCache,
       tideSeries,
       rideabilityBand: null,
-      userSkillLevel: null,
+      userSkillLevel: DEFAULT_SKILL_LEVEL,
     });
 
     if (headline) {

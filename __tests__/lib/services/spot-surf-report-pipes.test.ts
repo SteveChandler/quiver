@@ -81,7 +81,7 @@ describe("Pipes public spot report on December 24 PST", () => {
       displayWindowEnd: iso("13:30"), displayEndReason: "tide", windSpeed: "5 mph", windDirection: "W",
     });
     expect(result.report).toMatchObject({
-      verdict: "MAYBE", score: 41, tideHeight: "1.7ft", tidePhase: "falling", windSpeed: "5 mph",
+      verdict: "MAYBE", score: 57, tideHeight: "1.7ft", tidePhase: "falling", windSpeed: "5 mph",
       recommendationAvailability: { state: "available" },
     });
     expect(result.presentCall).toEqual({ verdict: "MAYBE", score: 57 });
@@ -91,6 +91,15 @@ describe("Pipes public spot report on December 24 PST", () => {
       start: iso("12:15"), end: iso("13:30"),
     });
     expect(resolveMajorEventHolds).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not promote a 4 ft row to guests when the same conditions rate a skip now", async () => {
+    const larger = rows.map((row) => ({ ...row, wave_height: "4 ft" }));
+    const result = await readAt("13:00", false, false, larger);
+    expect(result.forecastContext?.selectedRowTime).toBe(iso("13:00"));
+    expect(result.report.verdict).toBe("NO");
+    expect(result.report.score).toBeLessThan(40);
+    expect(result.presentCall).toBeUndefined();
   });
 
   it("removes the active band and the present call when a hold covers the session", async () => {

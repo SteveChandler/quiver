@@ -380,7 +380,7 @@ describe("spot surf report service", () => {
     expect(mockSelectBestWindow).toHaveBeenCalledWith(
       expect.objectContaining({
         userPrefs: null,
-        userSkillLevel: null,
+        userSkillLevel: "beginner",
         beach: expect.objectContaining({
           max_wind_onshore_mph: 12,
           max_wind_any_mph: 18,
