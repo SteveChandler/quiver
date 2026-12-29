@@ -884,9 +884,9 @@ describe("guest window line", () => {
       answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "tide" },
     });
     const call = screen.getByTestId("public-general-call");
-    expect(call).toHaveTextContent("Now until 11:00 AM · 1 min left · Tide nearing the limit");
+    expect(call).toHaveTextContent("Now until 11:00 AM · 1 min left · Tide moves out of range");
     act(() => { jest.advanceTimersByTime(43_000); });
-    expect(call).not.toHaveTextContent(/GOOD|until|Tide nearing the limit/);
+    expect(call).not.toHaveTextContent(/GOOD|until|Tide moves out of range/);
     expect(call).toHaveTextContent("Ended 11:00 AM · Tide moved out of range");
     act(() => { jest.advanceTimersByTime(4_999); });
     expect(mockRouter.refresh).not.toHaveBeenCalled();
@@ -982,7 +982,7 @@ describe("guest window line", () => {
       answerContext: { ...context, displayEndReason: "tide" }, general: fair, tomorrow: false,
     });
     const call = screen.getByTestId("public-general-call");
-    expect(call).toHaveTextContent("Now until 1:30 PM · 1 min left · Tide nearing the limit");
+    expect(call).toHaveTextContent("Now until 1:30 PM · 1 min left · Tide moves out of range");
     act(() => { jest.advanceTimersByTime(60_000); });
     expect(call).toHaveTextContent(/FAIRNow/);
     expect(call).not.toHaveTextContent(/Ended|left/);
@@ -1270,7 +1270,7 @@ describe("Pipes on an open authenticated beach page", () => {
     ["a hold", () => reply({ ...next, report: { ...next.report, verdict: "NO", score: null } }), "Now"],
   ] as const)("renews five seconds after the display end and handles %s", async (_case, response, line) => {
     await openPage();
-    expect(screen.getByText("Now until 3:30 PM · 53 min left · Tide nearing the limit")).toBeVisible();
+    expect(screen.getByText("Now until 3:30 PM · 53 min left · Tide moves out of range")).toBeVisible();
     let finish!: (value: Response) => void;
     daily.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
     await act(async () => { jest.advanceTimersByTime(untilEnd + 4_999); });

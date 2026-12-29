@@ -38,6 +38,18 @@ describe('createConditionLimit', () => {
     expect(limit(at('15:45'), at('16:00'))?.end).toEqual(at('16:00'));
   });
 
+  it('does not mistake interpolated wind for independent hourly forecasts', () => {
+    const bridge = { from: forecasts[1].forecast_at, to: forecasts[2].forecast_at, t: 1 / 3, tide_source: 'row_lerp' as const };
+    const first = row('13:00', null, '8 mph');
+    const high = row('14:00', null, '16 mph');
+    const crossing = (next: EnhancedForecastEntity) =>
+      createConditionLimit({ beach: noTidePreference, forecasts: [first, next] })(at('13:00'), at('14:00'));
+    expect(crossing(high)).toMatchObject({ reason: 'wind', end: at('13:30') });
+    const inferred = crossing({ ...high, raw_forecast: { hourly_bridge: bridge } });
+    expect(inferred?.unknownEnd).toBe(true);
+    expect(inferred?.reason).toBeUndefined();
+  });
+
   it('allows the exact tolerance edges without extrapolating a rise past the last prediction', () => {
     const limit = createConditionLimit({
       beach, forecasts: [], tideSeries: [tide('13:00', 0.75), tide('14:00', 2), tide('15:00', 3.25)],

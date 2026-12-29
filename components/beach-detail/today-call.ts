@@ -68,7 +68,7 @@ export interface TodayCall {
 }
 
 const END_LABELS = {
-  tide: "Tide nearing the limit",
+  tide: "Tide moves out of range",
   wind: "Wind hits the limit",
   light: "Last light",
 };
@@ -79,6 +79,7 @@ export function timedWindowText(
   reason: string | null,
 ): string {
   const cue = endReason && END_LABELS[endReason];
+  if (line.phase !== "open" && endReason === "tide") return line.text;
   if (line.phase === "open" && !cue) return line.text.split(" · ", 1)[0];
   if (line.phase === "now" || !cue || reason?.toLowerCase().includes(cue.toLowerCase())) return line.text;
   return `${line.text} · ${cue}`;

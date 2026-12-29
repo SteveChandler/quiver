@@ -252,7 +252,7 @@ describe("TodaySurfCall window line", () => {
 
   it.each([
     ["wind", "Wind hits the limit"],
-    ["tide", "Tide nearing the limit"],
+    ["tide", "Tide moves out of range"],
     ["light", "Last light"],
   ])("names the %s cutoff once while the timed window is visible", (displayEndReason, phrase) => {
     jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
@@ -267,6 +267,12 @@ describe("TodaySurfCall window line", () => {
     });
     expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
     expect(screen.getAllByText(/Wind hits the limit/)).toHaveLength(1);
+  });
+
+  it("does not describe a future tide limit as happening now", () => {
+    renderCall(GOOD, { context: { ...displayContext, displayEndReason: "tide" } });
+    expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
+    expect(screen.queryByText(/Tide moves out of range|Tide nearing the limit/)).not.toBeInTheDocument();
   });
 
   it("names the display window and the server reason before the window", () => {
@@ -291,7 +297,7 @@ describe("TodaySurfCall window line", () => {
 
     expect(screen.getByText("GOOD")).toBeInTheDocument();
     expect(screen.getByText("Now")).toBeInTheDocument();
-    expect(screen.queryByText(/11:15|1:45|FAIR|Tide nearing the limit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/11:15|1:45|FAIR|Tide moves out of range/)).not.toBeInTheDocument();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 

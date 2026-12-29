@@ -27,10 +27,12 @@ const pipes = { ...beach, id: "11111111-1111-4111-8111-111111111111" };
 const rows = forecasts.map((row) => ({ ...row, beach_id: pipes.id }));
 const iso = (time: string): string => at(time).toISOString();
 
-async function readAt(time: string, includeTomorrow = false, tideFailure = false): Promise<SpotSurfReportResult> {
+async function readAt(
+  time: string, includeTomorrow = false, tideFailure = false, forecastRows = rows,
+): Promise<SpotSurfReportResult> {
   jest.setSystemTime(at(time));
   const nextDay = (value: string): string => new Date(Date.parse(value) + 86_400_000).toISOString();
-  const grid = [...rows];
+  const grid = [...forecastRows];
   const tides = [...tideSeries];
   if (includeTomorrow) {
     grid.push(...rows.map((row) => ({
@@ -108,6 +110,14 @@ describe("Pipes public spot report on December 24 PST", () => {
     });
     expect(result.presentCall).toBeUndefined();
     expect(result.forecastContext).toBeNull();
+  });
+
+  it("withholds a timed recommendation when only three-hour winds suggest a wind cutoff", async () => {
+    const gusty = rows.map((row) => row.id === "16:00" ? { ...row, wind_speed: "44 mph", wind_direction: "W" } : row);
+    const result = await readAt("13:04", false, false, gusty);
+    expect(result.report.verdict).toBe("MAYBE");
+    expect(result.forecastContext?.currentConditionsEndStatus).toBe("unknown");
+    expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({ start: null, end: null });
   });
 
   it.each(["11:57", "12:14", "12:15", "12:30", "12:59"])("keeps the full tide pass today at %s with tomorrow available", async (time) => {

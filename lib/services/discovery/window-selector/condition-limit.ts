@@ -131,8 +131,10 @@ export function createConditionLimit(options: ConditionLimitOptions): (start: Da
     if (windEnd) {
       if (windEnd <= from) return null;
       const next = rows.findIndex((row) => Date.parse(row.forecast_at) >= windEnd.getTime());
-      const precise = next > 0 && Date.parse(rows[next].forecast_at) - Date.parse(rows[next - 1].forecast_at) <= HOUR_MS;
-      return { start: from, end: windEnd, ...(precise ? { reason: 'wind' as const } : {}) };
+      const precise = next > 0 && !rows[next].raw_forecast?.hourly_bridge && !rows[next - 1].raw_forecast?.hourly_bridge &&
+        Date.parse(rows[next].forecast_at) - Date.parse(rows[next - 1].forecast_at) <= HOUR_MS;
+      // Keep a conservative ranking bound, but a three-hour wind change has no reliable surf clock.
+      return precise ? { start: from, end: windEnd, reason: 'wind' } : { start: from, end: windEnd, unknownEnd: true };
     }
     if (until < end && !interval?.exits) return { start: from, end: until, unknownEnd: true };
     return { start: from, end: until, ...(until < end ? { reason: 'tide' as const } : {}) };
