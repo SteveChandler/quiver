@@ -5,7 +5,7 @@ function oldErrorMessage(error: unknown): string {
 }
 
 describe("errorMessage", () => {
-  it.each([
+  it.each<unknown>([
     new Error("fetch failed"),
     new TypeError("Cannot read properties of undefined"),
     new Error(""),

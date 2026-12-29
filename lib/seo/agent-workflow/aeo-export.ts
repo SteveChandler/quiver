@@ -67,7 +67,7 @@ export function extractAhrefsAeoSummary(raw: unknown): {
     })
     : [];
 
-  const rows = Array.isArray(record?.rows) ? record.rows.filter(asRecord) : [];
+  const rows = Array.isArray(record?.rows) ? record.rows.filter(isRecord) : [];
   const citationDomains = rows
     .map((row) => {
       const domain = stringValue(row["referring domain"]);
