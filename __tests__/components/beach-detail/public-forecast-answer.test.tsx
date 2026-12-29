@@ -923,7 +923,8 @@ describe("guest window line", () => {
     view.rerender(deck(next, window.end));
     expect(screen.getByTestId("public-general-call")).toHaveTextContent("Ended 11:00 AM · Wind hit the limit");
     view.rerender(deck(next, "2026-09-07T18:03:09Z"));
-    expect(screen.getByTestId("public-general-call")).toHaveTextContent("BEST 11:30 AM–1:00 PM · Wind hits the limit");
+    expect(screen.getByTestId("public-general-call")).toHaveTextContent("BEST 11:30 AM–1:00 PM");
+    expect(screen.queryByText(/Wind hits the limit/)).not.toBeInTheDocument();
     act(() => { jest.advanceTimersByTime(120_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
   });

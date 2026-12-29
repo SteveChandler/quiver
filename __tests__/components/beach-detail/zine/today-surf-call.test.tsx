@@ -269,10 +269,10 @@ describe("TodaySurfCall window line", () => {
     expect(screen.getAllByText(/Wind hits the limit/)).toHaveLength(1);
   });
 
-  it("does not describe a future tide limit as happening now", () => {
-    renderCall(GOOD, { context: { ...displayContext, displayEndReason: "tide" } });
+  it.each(["tide", "wind", "light"])("does not describe a future %s limit as happening now", (displayEndReason) => {
+    renderCall(GOOD, { context: { ...displayContext, displayEndReason } });
     expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
-    expect(screen.queryByText(/Tide moves out of range|Tide nearing the limit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tide moves out of range|Wind hits the limit|Last light/)).not.toBeInTheDocument();
   });
 
   it("names the display window and the server reason before the window", () => {

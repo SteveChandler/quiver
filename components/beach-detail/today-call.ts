@@ -78,10 +78,10 @@ export function timedWindowText(
   endReason: ForecastRecommendationContext["displayEndReason"],
   reason: string | null,
 ): string {
+  if (line.phase !== "open") return line.text;
   const cue = endReason && END_LABELS[endReason];
-  if (line.phase !== "open" && endReason === "tide") return line.text;
-  if (line.phase === "open" && !cue) return line.text.split(" · ", 1)[0];
-  if (line.phase === "now" || !cue || reason?.toLowerCase().includes(cue.toLowerCase())) return line.text;
+  if (!cue) return line.text.split(" · ", 1)[0];
+  if (reason?.toLowerCase().includes(cue.toLowerCase())) return line.text;
   return `${line.text} · ${cue}`;
 }
 
