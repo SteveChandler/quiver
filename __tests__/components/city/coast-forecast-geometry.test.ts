@@ -65,6 +65,11 @@ describe("coast forecast", () => {
     });
     const tidePage = cityTideHeadline(view);
     expect(selectCoastHighTide(view)?.value).toBe(`${tidePage.nextTideHeight} at ${tidePage.nextTideTime}`);
+    const evening = buildCityTideView({
+      renderedAtMs: Date.parse("2026-12-30T04:00:00Z"), timeZone: TIMEZONE, station: null, adjustmentFt: 0,
+      hourly: [], extremes: [{ ts: "2026-12-30T10:40:00Z", type: "high", heightM: 1.7 }],
+    });
+    expect(selectCoastHighTide(evening)?.value).toBe("5.6 ft at 2:40 AM tomorrow");
     expect(selectCoastHighTide(null)).toBeNull();
   });
 });

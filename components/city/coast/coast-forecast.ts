@@ -88,7 +88,7 @@ export function selectCoastHighTide(view: CityTideView | null): { time: number; 
   if (!view || !high) return null;
   const time = Date.parse(high.ts);
   const day = new Intl.DateTimeFormat("en-US", { timeZone: view.timeZone, weekday: "short", day: "numeric" });
+  // The next high is at most about a day away, so a different local day is tomorrow.
   const isToday = day.format(time) === day.format(view.renderedAtMs);
-  const label = formatStationTime(time, view.timeZone);
-  return { time, value: `${formatFeet(high.heightM)} at ${isToday ? label : `${day.format(time)} • ${label}`}` };
+  return { time, value: `${formatFeet(high.heightM)} at ${formatStationTime(time, view.timeZone)}${isToday ? "" : " tomorrow"}` };
 }

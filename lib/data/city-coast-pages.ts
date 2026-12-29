@@ -141,7 +141,7 @@ const CITY_COAST_PAGES: Readonly<Record<string, CityCoastConfig>> = {
         { start: 1.45, end: 2.5, height: 0.75 },
         { start: 5.45, end: 6.55, height: 1.05 },
       ],
-      piers: [{ at: 1.4, style: "concrete" }, { at: 3.35, style: "cottages" }],
+      piers: [{ at: 1.5, style: "concrete" }, { at: 3.5, style: "cottages" }],
       town: { start: 1.3, end: 7.55 },
       hotel: 7,
     },
