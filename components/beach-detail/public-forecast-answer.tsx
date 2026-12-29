@@ -204,6 +204,11 @@ export function PublicForecastAnswer({
   const report = hasResolvedAuthenticatedDecision ? decisionReport : publicReport;
   const nowMs = useMinuteClock(publicReport?.updatedAt, authenticatedDecision.presentReport?.currentConditionsEnd ?? report?.currentConditionsEnd);
   const context = hasResolvedAuthenticatedDecision ? decisionContext : publicContext;
+  const sourceDataUpdatedAt = context?.sourceDataUpdatedAt ?? null;
+  const primaryDataSource = context?.primaryDataSource ?? null;
+  const isStale = sourceDataUpdatedAt
+    ? isDataStale(sourceDataUpdatedAt, primaryDataSource)
+    : false;
   const isTomorrow = hasResolvedAuthenticatedDecision
     ? authenticatedDecision.isTomorrow
     : publicIsTomorrow;
@@ -272,6 +277,7 @@ export function PublicForecastAnswer({
         presentLabel,
         isSkip: (present ?? generalDecisionCall).verdict === "NO",
         isWindowSkip: generalDecisionCall.verdict === "NO",
+        isSourceStale: isStale,
         isTomorrow,
         timezone,
         nowMs,
@@ -303,11 +309,6 @@ export function PublicForecastAnswer({
     report?.nextTideType ? `next ${report.nextTideType.toLowerCase()}` : null,
   ].filter((part): part is string => Boolean(part?.trim()));
   const tide = tideParts.length > 0 ? tideParts.join(" · ") : null;
-  const sourceDataUpdatedAt = context?.sourceDataUpdatedAt ?? null;
-  const primaryDataSource = context?.primaryDataSource ?? null;
-  const isStale = sourceDataUpdatedAt
-    ? isDataStale(sourceDataUpdatedAt, primaryDataSource)
-    : false;
   const titleDate = forecastDate ? ` for ${forecastDate}` : "";
   const validAt = context?.selectedRowTime
     ? formatBeachDateTime(context.selectedRowTime, timezone, "EEE h:mm a")

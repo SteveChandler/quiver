@@ -867,7 +867,7 @@ describe("guest window line", () => {
   function renderGuest(general: PublicGeneralCall, at: Date = now, publicWindow: { start: string; end: string } | undefined = window): HTMLElement {
     jest.useFakeTimers().setSystemTime(at);
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
-    renderAnswer({ general, publicWindow, tomorrow: false, answerContext: { ...context, localDate: "2026-09-07" } });
+    renderAnswer({ general, publicWindow, tomorrow: false, answerContext: { ...context, localDate: "2026-09-07", sourceDataUpdatedAt: at.toISOString() } });
     return screen.getByTestId("public-general-call");
   }
   beforeEach(() => {
@@ -910,7 +910,7 @@ describe("guest window line", () => {
     const bounds = { start: "2026-09-07T20:00:00Z", end: "2026-09-07T22:00:00Z" };
     renderAnswer({
       general: good, publicWindow: bounds, tomorrow: false, strict: true,
-      answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "forecast" },
+      answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "forecast", sourceDataUpdatedAt: "2026-09-07T21:00:00Z" },
     });
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("GOOD");
@@ -927,7 +927,7 @@ describe("guest window line", () => {
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
     renderAnswer({
       general: good, publicWindow: window, tomorrow: false, strict: true,
-      answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "tide" },
+      answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "tide", sourceDataUpdatedAt: "2026-09-07T17:00:00Z" },
     });
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("Now until 11:00 AM · 1 min left · Tide moves out of range");
@@ -1020,13 +1020,38 @@ describe("guest window line", () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the tide cue but drops the guest countdown when the source goes stale", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-24T21:03:00Z"));
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({
+      answerReport: { ...report, updatedAt: "2026-12-24T21:03:00Z", currentConditionsEnd: "2026-12-24T21:40:00.501Z" },
+      publicWindow: { start: "2026-12-24T20:15:00Z", end: "2026-12-24T21:30:00Z" },
+      answerContext: {
+        ...context, localDate: "2026-12-24", displayEndReason: "tide",
+        primaryDataSource: "OPEN_METEO", sourceDataUpdatedAt: "2026-12-24T09:03:00Z",
+      },
+      general: fair, tomorrow: false,
+    });
+    const call = screen.getByTestId("public-general-call");
+    expect(screen.queryByText(/Source data is stale/)).not.toBeInTheDocument();
+    expect(call).toHaveTextContent("Now until 1:30 PM · 27 min left · Tide moves out of range");
+    act(() => { jest.advanceTimersByTime(60_000); });
+    expect(screen.getByText(/Source data is stale/)).toBeVisible();
+    expect(call).toHaveTextContent("Now until about 1:30 PM · Tide moves out of range");
+    expect(call).not.toHaveTextContent(/left/);
+    act(() => { jest.advanceTimersByTime(36 * 60_000 + 500); });
+    expect(call).toHaveTextContent("FAIRNow");
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(call).toHaveTextContent("Forecast tide out of range at 1:40 PM");
+  });
+
   it("closes a cached guest call only at the unrounded tide exit and reads again there", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-12-24T21:29:00Z"));
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
     renderAnswer({
       answerReport: { ...report, updatedAt: "2026-12-24T21:29:00Z", currentConditionsEnd: "2026-12-24T21:40:00.501Z" },
       publicWindow: { start: "2026-12-24T20:15:00Z", end: "2026-12-24T21:30:00Z" },
-      answerContext: { ...context, displayEndReason: "tide" }, general: fair, tomorrow: false,
+      answerContext: { ...context, displayEndReason: "tide", sourceDataUpdatedAt: "2026-12-24T21:00:00Z" }, general: fair, tomorrow: false,
     });
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("Now until 1:30 PM · 1 min left · Tide moves out of range");

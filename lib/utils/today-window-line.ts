@@ -27,6 +27,7 @@ export interface TodayWindowInput {
   isSkip?: boolean;
   /** The window's own call is a skip, so it is never named. */
   isWindowSkip?: boolean;
+  isSourceStale?: boolean;
   isTomorrow?: boolean;
   timezone: string | null | undefined;
   nowMs: number;
@@ -78,6 +79,7 @@ export function buildTodayWindowLine({
   presentLabel,
   isSkip = false,
   isWindowSkip = false,
+  isSourceStale = false,
   isTomorrow = false,
   timezone,
   nowMs,
@@ -94,7 +96,7 @@ export function buildTodayWindowLine({
   if (!isTomorrow && nowMs >= startMs) {
     if (isSkip) return NOW_LINE;
     const end = formatTimeInTimezone(windowEnd, timezone);
-    if (displayEndReason === "forecast") return { phase: "open", text: `Now until about ${end}` };
+    if (isSourceStale || displayEndReason === "forecast") return { phase: "open", text: `Now until about ${end}` };
     const left = Math.max(1, Math.round((endMs - nowMs) / MINUTE_MS));
     return { phase: "open", text: `Now until ${end} · ${formatMinutesLeft(left)} left` };
   }

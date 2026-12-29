@@ -64,6 +64,13 @@ describe("buildTodayWindowLine", () => {
     expect(text({ nowMs: at("2026-12-23T21:45:00Z") })).toBe("Now");
   });
 
+  it("gives an approximate end for a stale source only while the window is open", () => {
+    const stale = { isSourceStale: true, displayEndReason: "wind" } as const;
+    expect(text(stale)).toBe("BEST 11:15 AM–1:45 PM");
+    expect(text({ ...stale, nowMs: at("2026-12-23T19:45:00Z") })).toBe("Now until about 1:45 PM");
+    expect(text({ ...stale, nowMs: at("2026-12-23T21:45:00Z") })).toBe("Now");
+  });
+
   it("gives an approximate end at the 3 PM forecast handoff, with no minute countdown", () => {
     const line = text({
       windowStart: "2026-12-24T21:00:00Z", windowEnd: "2026-12-24T23:00:00Z",
