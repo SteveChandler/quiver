@@ -1,6 +1,7 @@
 import type { CityBestForecast } from "@/actions/city/city-conditions-actions";
 import { coastForecastHours, coastHeightFeet, describeCoastDay, selectCoastHighTide } from "@/components/city/coast/coast-forecast";
-import { coastSurface, COAST_LOOP_SECONDS, COAST_WAVE_CAP, scaleCoastWaves } from "@/components/city/coast/coast-geometry";
+import { buildCoastLand, coastSurface, COAST_LOOP_SECONDS, COAST_WAVE_CAP, scaleCoastWaves } from "@/components/city/coast/coast-geometry";
+import { getCityCoastConfig } from "@/lib/data/city-coast-pages";
 import { buildCityTideView } from "@/lib/tides/city-tide-view";
 import { cityTideHeadline } from "@/lib/tides/city-tide-view";
 
@@ -84,5 +85,45 @@ describe("coast wave geometry", () => {
     expect(end[1]).toBeCloseTo(start[1], 10);
     expect(coastSurface(310, 0.32, COAST_LOOP_SECONDS - 0.000001, 100)[0]).toBeCloseTo(start[0], 3);
     expect(coastSurface(310, 0.32, 3, 100)[0]).not.toBeCloseTo(start[0], 1);
+  });
+});
+
+describe("San Diego landmark geometry", () => {
+  const landmarks = getCityCoastConfig("usa", "ca", "san-diego")!.landmarks;
+  if (!("piers" in landmarks)) throw new Error("San Diego needs area landmarks");
+  const [scripps, crystal] = landmarks.piers;
+
+  it.each([false, true])("draws Scripps concrete and Crystal Pier cottages in the phone=%s view", (phone) => {
+    const first = buildCoastLand(phone, { ...landmarks, piers: [scripps] }).pier;
+    const second = buildCoastLand(phone, { ...landmarks, piers: [crystal] }).pier;
+    const both = buildCoastLand(phone, landmarks).pier;
+    const bareCrystal = buildCoastLand(phone, { ...landmarks, piers: [{ ...crystal, style: "concrete" }] }).pier;
+
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(bareCrystal.length);
+    expect(both).toHaveLength(first.length + second.length);
+    expect(first.every(({ color }) => {
+      const [red, , blue] = color.match(/\d+/g)!.map(Number);
+      return blue >= red;
+    })).toBe(true);
+    expect(second.some(({ color }) => {
+      const [red, green, blue] = color.match(/\d+/g)!.map(Number);
+      return red > 225 && green > 225 && blue > 210;
+    })).toBe(true);
+  });
+
+  it.each([false, true])("draws three red hotel turrets and uses the town and bluff ranges in phone=%s view", (phone) => {
+    const land = buildCoastLand(phone, landmarks).land;
+    const redTriangles = land.filter(({ points, color }) => {
+      const [red, green, blue] = color.match(/\d+/g)!.map(Number);
+      return points.length === 3 && red > 2 * green && red > 2 * blue;
+    });
+    expect(redTriangles).toHaveLength(3);
+    expect(buildCoastLand(phone, { ...landmarks, hotel: undefined }).land).not.toEqual(land);
+    const smallerTown = buildCoastLand(phone, { ...landmarks, town: { ...landmarks.town, end: 2 } }).land;
+    expect(smallerTown.length).toBeLessThan(land.length);
+    const bluff = landmarks.bluffs[0];
+    const lowBluffs = [{ ...bluff, height: 0 }, ...landmarks.bluffs.slice(1)];
+    expect(buildCoastLand(phone, { ...landmarks, bluffs: lowBluffs }).land).not.toEqual(land);
   });
 });
