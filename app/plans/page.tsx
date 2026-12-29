@@ -6,7 +6,7 @@ import { SITE_URL } from "@/lib/constants/seo";
 import { buildPageMetadata } from "@/lib/seo/meta";
 
 const PLANS_DESCRIPTION =
-  "Quiver Pro: 14 days free on iPhone and Android. Custom spots stay free; Pro adds personal forecasting, board-aware picks, similarity alerts, and offline session saving.";
+  "14 days free on iPhone and Android. Free custom spots. Pro adds personal forecasting, board-aware picks, similarity alerts and offline session saving.";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Quiver Pro Plans | 14 Days Free on iPhone and Android",

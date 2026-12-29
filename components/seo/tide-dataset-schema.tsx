@@ -95,6 +95,7 @@ export function TideDatasetSchema({
     data.isBasedOn = {
       "@type": "Dataset",
       name: "FES2022 Tide",
+      description: "FES2022 is a global ocean tide model used to predict tide heights and times from harmonic constituents.",
       url: "https://www.aviso.altimetry.fr/en/data/products/auxiliary-products/global-tide-fes.html",
     };
   }

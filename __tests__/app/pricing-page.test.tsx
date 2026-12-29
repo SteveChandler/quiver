@@ -14,6 +14,7 @@ jest.mock("@/components/pricing/founding-offer-surface", () => ({
 
 describe("PlansPage", () => {
   it("exports App Store trial metadata without web prices", () => {
+    expect(metadata.description?.length).toBeLessThanOrEqual(160);
     expect(metadata.title).toEqual({
       absolute: "Quiver Pro Plans | 14 Days Free on iPhone and Android",
     });

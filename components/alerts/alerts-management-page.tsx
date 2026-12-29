@@ -258,12 +258,11 @@ export function AlertsManagementPage() {
     suggestions: beachResults,
     place: searchPlace,
     spellingSuggestion,
-    loading: searchFetching,
+    pending: searchLoading,
     error: searchError,
     retry: retrySearch,
     setQuery: setSearchQuery,
   } = useBeachAutocomplete({ maxResults: 8 });
-  const searchLoading = searchFetching || debouncedQuery !== searchQuery;
   const searchOutcome = useBeachSearchOutcome({
     source: "condition_alerts",
     query: debouncedQuery,

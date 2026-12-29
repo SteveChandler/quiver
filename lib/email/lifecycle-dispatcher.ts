@@ -1,4 +1,4 @@
-import { refreshLifecycleEligibility, refreshLifecycleUserEligibility } from "@/lib/subscription/offer-automation";
+import { refreshLifecycleCohortEligibility, refreshLifecycleEligibility, refreshLifecycleUserEligibility } from "@/lib/subscription/offer-automation";
 import { checkGmailRepliesBeforeSend, gmailFailureCode } from "@/lib/email/gmail-replies";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
@@ -82,6 +82,7 @@ export async function runEmailLifecycle(dryRun: boolean): Promise<Record<string,
   const errors: string[] = [];
   let health: { due_unsent: number; enrollment_pending: number; approval_unavailable: number } | undefined;
   let replyCheck: ReplyCheckSummary = { status: "skipped" };
+  let cohortRefresh: { checked: number; failed: number } | undefined;
   try {
     users = z.array(z.uuid()).max(50).parse(await lifecycleRpc("email_lifecycle_cohort"));
     const reconciliation = z.object({ unknown_handoffs: z.number(), expired_reservations: z.number() }).parse(await lifecycleRpc("reconcile_email_lifecycle"));
@@ -92,6 +93,8 @@ export async function runEmailLifecycle(dryRun: boolean): Promise<Record<string,
     }
     const eligibility = await refreshLifecycleEligibility();
     if (eligibility.failed > 0) errors.push(`Lifecycle eligibility refresh failed for ${eligibility.failed} user(s)`);
+    cohortRefresh = await refreshLifecycleCohortEligibility(users);
+    if (cohortRefresh.failed > 0) errors.push(`Lifecycle cohort eligibility refresh failed for ${cohortRefresh.failed} user(s)`);
     if (process.env.PRO_OFFERS_ENABLED === "true") await lifecycleRpc("enroll_automatic_pro_offers");
     // 50 concurrent evaluations starve each other past the 8 s statement timeout; sequentially they total ~4 s.
     // One slow user (57014) must not stall the cohort: a failed user stays null, so it is never recorded or sent.
@@ -149,13 +152,13 @@ export async function runEmailLifecycle(dryRun: boolean): Promise<Record<string,
       errors.push(`${health.due_unsent} due recipient(s) unsent over 30 min; ${health.enrollment_pending} enrollment pending; ${health.approval_unavailable} approval unavailable`);
       Sentry.captureMessage("Email automation needs attention", { level: "warning", tags: { component: "email-lifecycle" }, extra: health, fingerprint: ["email-automation-backlog"] });
     }
-    return { status: errors.length ? "attention" : "ok", ...(errors.length ? { error_message: errors.join("; ") } : {}), candidates: users.length, accepted: counts.accepted ?? 0, reasons: counts, reconciliation, reply_check: replyCheck, health };
+    return { status: errors.length ? "attention" : "ok", ...(errors.length ? { error_message: errors.join("; ") } : {}), candidates: users.length, accepted: counts.accepted ?? 0, reasons: counts, reconciliation, reply_check: replyCheck, cohort_refresh: cohortRefresh, health };
   } catch (error) {
     errors.push((error instanceof Error ? error.message : String(error)) || "Lifecycle run failed without an error message");
     Sentry.captureException(error, { tags: { component: "email-lifecycle" } });
     throw error;
   } finally {
-    const { error: finishError } = await db.from("cron_runs").update({ status: errors.length ? "error" : "ok", error_message: errors.length ? errors.join("; ") : null, finished_at: new Date().toISOString(), produced: counts.accepted ?? 0, summary: { candidates: users.length, reasons: counts, reply_check: replyCheck, ...(health ? { health } : {}) } }).eq("id", run.id);
+    const { error: finishError } = await db.from("cron_runs").update({ status: errors.length ? "error" : "ok", error_message: errors.length ? errors.join("; ") : null, finished_at: new Date().toISOString(), produced: counts.accepted ?? 0, summary: { candidates: users.length, reasons: counts, reply_check: replyCheck, ...(cohortRefresh ? { cohort_refresh: cohortRefresh } : {}), ...(health ? { health } : {}) } }).eq("id", run.id);
     if (finishError) throw new Error("Cannot finish lifecycle run");
   }
 }

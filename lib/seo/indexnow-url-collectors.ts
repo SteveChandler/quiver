@@ -1,6 +1,7 @@
 import { getAllCamRegionSlugs } from "@/lib/data/cam-regions";
 import { getAllForecastRegionSlugs } from "@/lib/data/forecast-regions";
 import { HUB_REGION_SLUGS } from "@/lib/data/hub-regions";
+import { SPANISH_MEXICO_HUB_PATH } from "@/lib/seo/spanish-beach-pages";
 import { SITE_URL } from "@/lib/constants/seo";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
@@ -62,6 +63,9 @@ const STATIC_INDEXNOW_ROUTES = [
   "/learn",
   "/free-surf-reports",
   "/vs/surfline",
+  "/vs/surfline/free",
+  SPANISH_MEXICO_HUB_PATH,
+  "/us-open-of-surfing-forecast",
   "/forecast-accuracy",
 ] as const;
 

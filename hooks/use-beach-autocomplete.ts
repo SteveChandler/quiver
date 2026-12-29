@@ -7,6 +7,9 @@ import { fetchBeachSearch, type BeachSearchResponse } from "@/lib/beach-search/f
 
 const NO_SEARCH: BeachSearchResponse = { beaches: [], place: null, suggestion: null };
 
+/** A search result tagged with the query it answers. */
+type SearchResult = BeachSearchResponse & { query?: string };
+
 interface UseBeachAutocompleteOptions {
   debounceMs?: number;
   maxResults?: number;
@@ -42,24 +45,31 @@ export function useBeachAutocomplete(options: UseBeachAutocompleteOptions = {}) 
   }, [query, debouncedSetQuery]);
 
   // Memoized fetch function for beach search
-  const fetchBeaches = useCallback(async (): Promise<BeachSearchResponse> => {
+  const fetchBeaches = useCallback(async (): Promise<SearchResult> => {
     if (debouncedQuery.length < minQueryLength) return NO_SEARCH;
     const result = await fetchBeachSearch(debouncedQuery);
-    return { ...result, beaches: result.beaches.slice(0, maxResults) };
+    return { ...result, beaches: result.beaches.slice(0, maxResults), query: debouncedQuery };
   }, [debouncedQuery, maxResults, minQueryLength]);
+
+  // Picking a result fills the input and closes the menu. Only search typed text.
+  const skipSearch = debouncedQuery.length >= minQueryLength && (!isOpen || query !== debouncedQuery);
 
   const {
     data: searchResult,
     loading,
     error,
     refetch,
-  } = useDataFetcher<BeachSearchResponse>(fetchBeaches, {
+  } = useDataFetcher<SearchResult>(fetchBeaches, {
     immediate: false,
-    // Picking a result fills the input and closes the menu. Only search typed text.
-    skip: debouncedQuery.length >= minQueryLength && (!isOpen || query !== debouncedQuery),
+    skip: skipSearch,
     initialData: NO_SEARCH,
   });
   const suggestions: Beach[] | undefined = searchResult?.beaches;
+  // `loading` turns on only in the effect after the debounced query changes, so for one
+  // render the old (empty) results look settled. Settled means results for this query.
+  const awaitingResult =
+    !skipSearch && !error && debouncedQuery.length >= minQueryLength && searchResult?.query !== debouncedQuery;
+  const pending = loading || query !== debouncedQuery || awaitingResult;
 
   // Track autocomplete errors that are silently swallowed
   useEffect(() => {
@@ -131,6 +141,8 @@ export function useBeachAutocomplete(options: UseBeachAutocompleteOptions = {}) 
     /** "Did you mean" from the server, only when nothing matched. */
     spellingSuggestion: searchResult?.suggestion ?? null,
     loading,
+    /** True until the results in state answer the typed query: the search states wait on this. */
+    pending,
     error,
     retry: refetch,
     isOpen,

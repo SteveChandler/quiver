@@ -340,7 +340,9 @@ export default function BestSurfForecastAppPage(): ReactElement {
                 Last updated
               </div>
               <p className="mt-3 font-mono text-sm font-black uppercase tracking-[0.12em] text-[#252D6B]">
-                {formatVerifiedDate(COMPARISON_SOURCE_REVIEW.lastVerified)}
+                <time dateTime={COMPARISON_SOURCE_REVIEW.lastVerified}>
+                  {formatVerifiedDate(COMPARISON_SOURCE_REVIEW.lastVerified)}
+                </time>
               </p>
               <p className="mt-3 text-sm font-semibold leading-6 text-[#252D6B]">
                 Pricing, platform, and feature notes were checked on{" "}
