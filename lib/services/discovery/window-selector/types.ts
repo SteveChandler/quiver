@@ -21,6 +21,8 @@ export interface WindowSelectorOptions {
   onRejection?: (rejection: CandidateRejection) => void;
   forecasts: EnhancedForecastEntity[];
   tideSeries?: readonly TideSeriesSample[];
+  /** Ratings for a tide pass fully between adjacent wave rows, keyed by the supporting wave row. */
+  tidePassForecasts?: ReadonlyMap<string, EnhancedForecastEntity>;
   beach: Beach;
   userPrefs: Awaited<ReturnType<typeof getUserSurfPreferences>> | null;
   horizonHours?: number;
@@ -63,6 +65,7 @@ export interface CandidateWindow {
  */
 export interface ScoredForecast {
   forecast: EnhancedForecastEntity;
+  ratingForecast?: EnhancedForecastEntity;
   forecastTime: Date;
   score: number;
   selectionScore?: number;

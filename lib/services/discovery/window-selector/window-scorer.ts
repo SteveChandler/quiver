@@ -261,6 +261,7 @@ export function scoreWindowForSelection(
   rideabilityBand: RideabilityBand | null = null,
   skillLevel?: SkillLevel | string | null,
   boardClasses?: readonly BoardClass[] | null,
+  confirmedTideBand?: TideBand | null,
 ): number {
   const details = scoreWindowConditionDetails(
     forecast,
@@ -268,6 +269,7 @@ export function scoreWindowForSelection(
     skillLevel,
     rideabilityBand,
     boardClasses,
+    confirmedTideBand,
   );
   const baseScore = details.score;
   const adjustmentBand = details.rideabilityBand;

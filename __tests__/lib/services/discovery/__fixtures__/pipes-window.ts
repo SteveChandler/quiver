@@ -36,6 +36,15 @@ export const laterTideSeries = tideSeries.map(({ ts, heightFt }) => ({
   ts: new Date(Date.parse(ts) + 75 * 60_000).toISOString(), heightFt,
 }));
 
+// Each covered surf row is 45 minutes into its shifted hourly segment. The first prediction is at 11:15.
+const laterRowTides = [
+  { tide_height: null, tide_status: null, tide_rate_ft_per_hour: null },
+  { tide_height: '4.15108 ft', tide_status: 'Falling', tide_rate_ft_per_hour: -1.85368 },
+  { tide_height: '-0.499508 ft', tide_status: 'Falling', tide_rate_ft_per_hour: -0.967848 },
+  { tide_height: '0.344488 ft', tide_status: 'Rising', tide_rate_ft_per_hour: 1.062992 },
+];
+export const laterForecasts = forecasts.map((row, index) => ({ ...row, ...laterRowTides[index] }));
+
 // Control for the clock-only regression. No site-specific tide cutoff.
 export const noTidePreference = { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null };
 

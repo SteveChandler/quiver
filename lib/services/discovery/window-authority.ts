@@ -1,10 +1,12 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
+import type { EnhancedForecastEntity } from '@/types/forecast';
 import { sunTimesForForecasts, usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
 
 import { selectBestWindows } from './window-selector';
-import { createConditionLimit, type ConditionLimitOptions } from './window-selector/condition-limit';
+import { beachTideBand, createConditionLimit, tideIntervals, type ConditionLimitOptions } from './window-selector/condition-limit';
+import { withCurrentTide } from './current-tide';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
 import { compareRankedWindows } from './window-selector/window-selector-core';
 import type { WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
@@ -355,15 +357,44 @@ function refineRankedDisplay(
   };
 }
 
+/** If an entire pass fits between wave samples, rate the supporting row at the middle of the pass. */
+function tidePassForecasts({ beach, forecasts, tideSeries }: ConditionLimitOptions): WindowSelectorOptions['tidePassForecasts'] {
+  const band = beachTideBand(beach);
+  if (!band || !tideSeries?.length) return undefined;
+  const points = tideSeries.map<[number, number]>(({ ts, heightFt }) => [Date.parse(ts), heightFt])
+    .filter(([time, height]) => Number.isFinite(time) && Number.isFinite(height))
+    .sort(([a], [b]) => a - b);
+  const rows = forecasts.filter((row) => row.beach_id === beach.id)
+    .sort((a, b) => Date.parse(a.forecast_at) - Date.parse(b.forecast_at));
+  const ratings = new Map<string, EnhancedForecastEntity>();
+  for (const pass of tideIntervals(points, band)) {
+    if (!pass.exits) continue;
+    const next = rows.findIndex((row) => Date.parse(row.forecast_at) >= pass.start);
+    if (next < 1) continue;
+    const source = rows[next - 1];
+    const sourceTime = Date.parse(source.forecast_at);
+    const nextTime = Date.parse(rows[next].forecast_at);
+    if (nextTime < pass.end || nextTime - sourceTime > 3 * 3_600_000 ||
+        pass.end > sourceTime + DISPLAY_WINDOW_MINUTES * 60_000 || ratings.has(source.forecast_at)) continue;
+    const start = Math.ceil(pass.start / DISPLAY_MARK_MS) * DISPLAY_MARK_MS;
+    const end = Math.floor(pass.end / DISPLAY_MARK_MS) * DISPLAY_MARK_MS;
+    if (end <= start) continue;
+    const rating = withCurrentTide([source], beach, tideSeries, new Date((start + end) / 2));
+    if (rating.band && !rating.skip) ratings.set(source.forecast_at, rating.forecasts[0]);
+  }
+  return ratings;
+}
+
 /** Ranked calls share the row lifetime and the exclusive end the client sees. */
 export function liveWindowSelection(
   display: ReturnType<typeof createRankedWindowDisplay>,
   now: Date,
   options: ConditionLimitOptions & Pick<WindowSelectorOptions, 'peakSearchEnd'>,
-): Pick<WindowSelectorOptions, 'rowLiveness' | 'refineDisplay' | 'peakSearchEnd' | 'prioritizeActiveWindow'> {
+): Pick<WindowSelectorOptions, 'rowLiveness' | 'refineDisplay' | 'peakSearchEnd' | 'prioritizeActiveWindow' | 'tidePassForecasts'> {
   return {
     rowLiveness: 'until-next-row',
     prioritizeActiveWindow: true,
+    tidePassForecasts: tidePassForecasts(options),
     refineDisplay: refineRankedDisplay(display, now, options),
     // A later row that cannot fit in this session competes as its own
     // candidate. Tide adjustments must not move this peak into that session.
@@ -446,6 +477,7 @@ export function selectBeachDayWindows(
     if (options.prioritizeActiveWindow) {
       Object.assign(daySelectorOptions, liveWindowSelection(display, now, { ...daySelectorOptions }));
     } else {
+      daySelectorOptions.tidePassForecasts = tidePassForecasts(daySelectorOptions);
       daySelectorOptions.refineDisplay = refineRankedDisplay(display, now, daySelectorOptions);
     }
     const ranks = new Map<PersonalizedForecastWindow, WindowSelectionRank>();

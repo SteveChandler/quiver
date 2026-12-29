@@ -11,7 +11,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
-import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries } from './__fixtures__/pipes-window';
+import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries, laterForecasts } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -1040,20 +1040,26 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     }
   });
 
-  it('returns the shifted tide pass and its current rating between two stored surf rows', async () => {
-    jest.setSystemTime(pipesAt('14:37'));
+  it.each([
+    ['13:30', 'false'], ['13:30', 'true'], ['14:37', 'false'], ['14:37', 'true'], ['14:44', 'false'], ['14:44', 'true'],
+  ])('returns the shifted tide pass and its current rating at %s (tide swing %s)', async (time, flag) => {
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
+    jest.setSystemTime(pipesAt(time));
     mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.forecasts = laterForecasts.map((row) => ({ ...row, beach_id: id }));
     mockState.tides = laterTideSeries.map(({ ts, heightFt }) => ({
       beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
     }));
     const { GET: call } = require('@/app/api/surf/call/route');
     const url = `http://localhost/api/surf/call?beachId=${id}`;
     const daily = await call(new Request(url));
-    const scoped = await call(new Request(`${url}&forecastAt=${pipesAt('14:00').toISOString()}&includeNow=1`));
+    const hour = pipesAt(time < '14:00' ? '13:00' : '14:00').toISOString();
+    const scoped = await call(new Request(`${url}&forecastAt=${hour}&includeNow=1`));
     expect([daily.status, scoped.status]).toEqual([200, 200]);
     const best = (await daily.json()).data;
     const current = (await scoped.json()).data;
     const end = pipesAt('14:45').toISOString();
+    expect(best).toMatchObject({ report: { verdict: 'MAYBE', score: 41, tideHeight: '2.0ft' }, conditionLabel: 'FAIR' });
     expect(best.forecastContext).toMatchObject({
       selectedRowTime: pipesAt('13:00').toISOString(), displayWindowStart: pipesAt('13:30').toISOString(),
       displayWindowEnd: end, displayEndReason: 'tide',
@@ -1061,9 +1067,28 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     expect(current).toMatchObject({
       report: { verdict: 'MAYBE', score: 41 }, conditionLabel: 'FAIR',
       forecastContext: { selectedRowTime: pipesAt('13:00').toISOString(), currentConditionsEnd: end },
-      nowRecommendation: { conditionLabel: 'FAIR', window: { currentConditionsEnd: end } },
+      nowRecommendation: {
+        conditionLabel: 'FAIR', score: 41, window: { currentConditionsEnd: end },
+        forecast: { tide_height: time === '13:30' ? '3.22 ft' : time === '14:37' ? '1.22 ft' : '1.04 ft' },
+      },
     });
     expect(Math.abs(Date.parse(current.report.currentConditionsEnd) - pipesAt('14:55').getTime())).toBeLessThan(1000);
+  });
+
+  it.each(['true', 'false'])('does not score missing tide data above the in-range prediction (tide swing %s)', async (flag) => {
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
+    jest.setSystemTime(pipesAt('13:29'));
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    const inBand = (await discoverNow()).recommendations[0];
+    mockState.tides = [];
+    const missing = (await discoverNow()).recommendations[0];
+    expect(inBand.score).toBe(41);
+    expect(missing.forecast.tide_height).toBeNull();
+    expect(missing.score).toBeLessThanOrEqual(inBand.score);
+    expect(missing.window.currentConditionsEndStatus).toBe('unknown');
   });
 
   it.each([

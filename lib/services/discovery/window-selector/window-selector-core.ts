@@ -70,6 +70,7 @@ import { calculateTideDrivenBoundaries } from './tide-boundary-calculator';
 import { findPeakRowWithinWindow } from './peak-finder';
 import { applySubHourRefinement } from './window-refiner';
 import { scoreWindowConditionScore, scoreWindowForSelection } from './window-scorer';
+import { beachTideBand } from './condition-limit';
 import { moreInformativeRejection } from './rejection-evidence';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 
@@ -97,6 +98,7 @@ function prepareForecasts(
   boardClasses: readonly BoardClass[],
   userSkillLevel: SkillLevel | string | null,
   rowLiveness: RowLiveness,
+  tidePassForecasts?: WindowSelectorOptions['tidePassForecasts'],
 ): ScoredForecast[] {
   const scoredForecasts = forecasts
     // FALLBACK rows carry no model wave data; a null height would score as a
@@ -106,20 +108,24 @@ function prepareForecasts(
       // Interpret forecast_date + forecast_time as LOCAL time in the beach timezone.
       // This avoids UTC boundary bugs where forecast_time stores local hours.
       const forecastTime = resolveForecastTime(forecast, beachTz);
+      const ratingForecast = tidePassForecasts?.get(forecast.forecast_at);
+      const confirmedBand = ratingForecast ? beachTideBand(beach) : null;
       const selectionScore = scoreWindowForSelection(
-        forecast,
+        ratingForecast ?? forecast,
         beach,
         rideabilityBand,
         userSkillLevel,
         boardClasses,
+        confirmedBand,
       );
       const score = rideabilityBand || boardClasses.length > 0
         ? scoreWindowConditionScore(
-            forecast,
+            ratingForecast ?? forecast,
             beach,
             userSkillLevel,
             rideabilityBand,
             boardClasses,
+            confirmedBand,
           )
         : selectionScore;
 
@@ -136,6 +142,7 @@ function prepareForecasts(
 
       return {
         forecast,
+        ...(ratingForecast ? { ratingForecast } : {}),
         forecastTime,
         score,
         selectionScore,
@@ -346,7 +353,7 @@ function buildResult(
     forecastTime: scoredForecast.forecastTime,
     score:
       getSelectionScore(scoredForecast) +
-      getPeakTimeTideAdjustment(scoredForecast.forecast, beach),
+      getPeakTimeTideAdjustment(scoredForecast.ratingForecast ?? scoredForecast.forecast, beach),
   }));
   const peakEnd = peakSearchEnd && bestWindow.start < peakSearchEnd && peakSearchEnd < bestWindow.end
     ? peakSearchEnd
@@ -389,7 +396,7 @@ function buildResult(
   return {
     start: bestWindow.start,
     end: bestWindow.end,
-    tide: peakForecast.forecast.tide_status || 'Unknown',
+    tide: (peakForecast.ratingForecast ?? peakForecast.forecast).tide_status || 'Unknown',
     wind: formatWindForWindow(peakForecast.forecast),
     waveHeight: peakForecast.forecast.wave_height || 'Unknown',
     wavePeriod: peakForecast.forecast.wave_period || 'Unknown',
@@ -399,11 +406,12 @@ function buildResult(
     usedTideBoundaries: bestWindow.usedTideBoundaries,
     score: peakForecast.score,
     peakTime,
-    sourceForecast: peakForecast.forecast,
+    sourceForecast: peakForecast.ratingForecast ?? peakForecast.forecast,
   };
 }
 
 interface NormalizedWindowSelectorOptions {
+  tidePassForecasts?: WindowSelectorOptions['tidePassForecasts'];
   onRejection?: (rejection: CandidateRejection) => void;
   forecasts: EnhancedForecastEntity[];
   beach: Beach;
@@ -468,6 +476,7 @@ function normalizeWindowSelectorOptions(
 
   return {
     forecasts: optionsOrForecasts.forecasts,
+    tidePassForecasts: optionsOrForecasts.tidePassForecasts,
     onRejection: optionsOrForecasts.onRejection,
     beach: optionsOrForecasts.beach,
     userPrefs: optionsOrForecasts.userPrefs,
@@ -758,6 +767,7 @@ export function selectBestWindows(
     actualBoardClasses,
     actualUserSkillLevel,
     rowLiveness,
+    normalizedOptions.tidePassForecasts,
   );
   forecastPreparationCache?.set(forecasts, scoredForecasts);
   if (scoredForecasts.length === 0) {
