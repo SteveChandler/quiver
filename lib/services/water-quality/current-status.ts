@@ -279,3 +279,34 @@ export async function currentWaterQuality<T extends SampleQualityRow>(
     return unavailable(rows, covered);
   }
 }
+
+const LAST_KNOWN_CLOSURE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * County closures from the last completed run of the past day, for callers whose current read failed.
+ * Closures last days, so an open beach marked closed for a few hours is the safer mistake.
+ */
+export async function readLastKnownClosures(
+  beachIds: readonly string[],
+  now: Date = new Date(),
+  providedClient?: WaterQualityHoldClient,
+): Promise<string[]> {
+  const client = providedClient ?? (createSupabaseServiceRoleClient() as unknown as WaterQualityHoldClient);
+  const points = await readBeachPoints(client, [...new Set(beachIds.map((id) => id.toLowerCase()))], "[water-quality:county-coverage-error]");
+  if (points === null) throw new Error("County coverage unavailable");
+  const runs = await client.from("county_beach_advisory_runs").select(RUN_SELECT)
+    .eq("source_identifier", COUNTY_FEED_SOURCE_IDENTIFIER).eq("status", "completed")
+    .order("fetched_at", { ascending: false }).limit(1);
+  if (runs.error) throw runs.error;
+  const run = runSchema.safeParse(Array.isArray(runs.data) ? runs.data[0] : undefined);
+  if (!run.success) throw new Error("No completed county run");
+  const fetchedAt = new Date(run.data.fetched_at);
+  if (now.getTime() - fetchedAt.getTime() >= LAST_KNOWN_CLOSURE_MS) throw new Error("Last completed county run is over a day old");
+  const notices = await client.from("county_beach_advisories").select(NOTICE_SELECT).eq("run_id", run.data.id);
+  if (notices.error) throw notices.error;
+  // The usual projection as of that run, so the matching rule stays in one place.
+  const rows = projectCurrentWaterQuality(beachIds.map(unsampledWaterQualityRow), {
+    run: run.data, notices: notices.data, owners: [], points, now: fetchedAt,
+  });
+  return rows.filter((row) => row.county_advisory_status === "closure").map((row) => row.beach_id);
+}

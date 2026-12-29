@@ -33,6 +33,7 @@ jest.mock("@/lib/recommendations/major-event-hold/read-scope", () => ({
   runWithPublicWaterQualityReadScope: (read: () => unknown) => read(),
 }));
 const mockWaterRead = jest.fn().mockResolvedValue({ data: [], error: null });
+const mockLastKnownClosures = jest.fn().mockResolvedValue([]);
 const mockCurrentWaterQuality = jest.fn((rows: unknown[]) => Promise.resolve(rows));
 jest.mock("@/lib/supabase/server", () => ({
   createPublicReadClient: jest.fn(() => ({
@@ -43,6 +44,7 @@ jest.mock("@/lib/supabase/server", () => ({
 }));
 jest.mock("@/lib/services/water-quality/current-status", () => ({
   currentWaterQuality: (...args: [unknown[]]) => mockCurrentWaterQuality(...args),
+  readLastKnownClosures: (...args: unknown[]) => mockLastKnownClosures(...args),
   unsampledWaterQualityRow: (beach_id: string) => ({ beach_id, status: "unknown", latest_sample_date: null }),
 }));
 jest.mock("@/lib/recommendations/selection", () => ({
@@ -572,6 +574,20 @@ describe("current closures in the city report", () => {
       expect(report?.bestBeach).toMatchObject({ beachId: "good", isClosed: false });
       expect(report?.beaches.map(({ isClosed }) => isClosed)).toEqual([false, false]);
       expect(warn).toHaveBeenCalledWith("[getCitySurfReport] Water quality unavailable:", expect.any(Object));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps a last known closure off the top when the current county read fails", async () => {
+    mockCurrentWaterQuality.mockRejectedValueOnce(new Error("run in progress"));
+    mockLastKnownClosures.mockResolvedValueOnce(["good"]);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const report = await getCitySurfReport("San Diego", "CA");
+      expect(mockLastKnownClosures).toHaveBeenCalledWith(ids, expect.any(Date));
+      expect(report?.bestBeach).toMatchObject({ beachId: "fair" });
+      expect(report?.beaches.at(-1)).toMatchObject({ beachId: "good", isClosed: true, callLabel: null });
     } finally {
       warn.mockRestore();
     }

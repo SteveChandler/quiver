@@ -6,7 +6,7 @@ import { describeThrownError } from "@/lib/services/forecast/error-message";
 import { createPublicReadClient } from "@/lib/supabase/server";
 import { rankBeaches } from "@/lib/recommendations/selection";
 import { runWithPublicWaterQualityReadScope } from "@/lib/recommendations/major-event-hold/read-scope";
-import { currentWaterQuality, unsampledWaterQualityRow } from "@/lib/services/water-quality/current-status";
+import { currentWaterQuality, readLastKnownClosures, unsampledWaterQualityRow } from "@/lib/services/water-quality/current-status";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
 import { getBeachByIdFromDb } from "@/lib/services/beach-query-service";
 import { getSpotSurfReportPublic, type PublicForecastDay, type PublicForecastHour } from "@/lib/services/spot-surf-report-service";
@@ -171,6 +171,12 @@ async function readCityClosures(
   } catch (error) {
     unstable_rethrow(error);
     console.warn("[getCitySurfReport] Water quality unavailable:", { message: describeThrownError(error) });
+  }
+  try {
+    return new Set(await readLastKnownClosures(beachIds, now));
+  } catch (error) {
+    unstable_rethrow(error);
+    console.warn("[getCitySurfReport] Last known closures unavailable:", { message: describeThrownError(error) });
     return new Set();
   }
 }
