@@ -129,6 +129,7 @@ export function resolveTodayCall({
   const line = buildTodayWindowLine({
     windowStart: window?.start,
     windowEnd: window?.end,
+    displayEndReason: context?.displayEndReason,
     windowLabel,
     presentLabel,
     isSkip,

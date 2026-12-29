@@ -93,7 +93,7 @@ export function selectBeachPageHeadline(
   const bestWindowLabel = windowRange && isNamed ? `${windowRange}${ownLabel}` : null;
   const time =
     bestWindowLabel ??
-    (windowRange && !result.isTomorrow ? "Now" : null) ??
+    (!result.isTomorrow && (windowRange || context?.currentConditionsEndStatus === "unknown") ? "Now" : null) ??
     (selectedRowTime ? formatBeachDateTime(selectedRowTime, timezone, "h:mm a") : null);
 
   return {

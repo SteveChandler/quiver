@@ -158,8 +158,12 @@ describe("selectBeachPageHeadline best window", () => {
   });
 
   it("hides the window when wind samples cannot establish its end", () => {
-    const context = makeContext({ ...window, currentConditionsEndStatus: "unknown" });
-    expect(headlineFor(makeReport({}), context).bestWindowLabel).toBeNull();
+    const context = makeContext({
+      ...window, currentConditionsEndStatus: "unknown", selectedRowTime: "2026-12-09T00:00:00Z",
+    });
+    const present = { verdict: "MAYBE" as const, score: 57 };
+    const headline = headlineFor(makeReport({}), context, false, present, new Date("2026-12-08T21:04:00Z"));
+    expect(headline).toMatchObject({ bestWindowLabel: null, timeLabel: "Now", callLabel: "FAIR", pageScore: 57 });
   });
 
   it.each(["wind", "tide", "forecast"] as const)("withholds a cached %s rating until a post-cutoff report", (cause) => {

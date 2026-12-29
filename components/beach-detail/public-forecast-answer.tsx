@@ -265,6 +265,7 @@ export function PublicForecastAnswer({
     : buildTodayWindowLine({
         windowStart,
         windowEnd,
+        displayEndReason: publicContext?.displayEndReason,
         windowLabel,
         presentLabel,
         isSkip: (present ?? generalDecisionCall).verdict === "NO",

@@ -16,6 +16,7 @@ const BEST_WINDOW_MAX_MINUTES = 150;
 export interface TodayWindowInput {
   windowStart: string | null | undefined;
   windowEnd: string | null | undefined;
+  displayEndReason?: ForecastRecommendationContext["displayEndReason"];
   /** The window's own rating. */
   windowLabel: ScoreLabel | null;
   /** The rating on the same screen, for the hour in progress; null when it is not known. */
@@ -59,6 +60,7 @@ function formatMinutesLeft(minutes: number): string {
 export function buildTodayWindowLine({
   windowStart,
   windowEnd,
+  displayEndReason,
   windowLabel,
   presentLabel,
   isSkip = false,
@@ -72,15 +74,17 @@ export function buildTodayWindowLine({
 
   const startMs = Date.parse(windowStart);
   const endMs = Date.parse(windowEnd);
-  if (!isTomorrow && nowMs >= endMs) return NOW_LINE;
+  if (!isTomorrow && (nowMs >= endMs || isWindowOutranked(windowLabel, presentLabel))) return NOW_LINE;
   if (!isTomorrow && nowMs >= startMs) {
     if (isSkip) return NOW_LINE;
+    const end = formatTimeInTimezone(windowEnd, timezone);
+    if (displayEndReason === "forecast") return { phase: "open", text: `Now until about ${end}` };
     const left = Math.max(1, Math.round((endMs - nowMs) / MINUTE_MS));
-    return { phase: "open", text: `Now until ${formatTimeInTimezone(windowEnd, timezone)} · ${formatMinutesLeft(left)} left` };
+    return { phase: "open", text: `Now until ${end} · ${formatMinutesLeft(left)} left` };
   }
 
   const isToday = formatDateInTimezone(new Date(nowMs), timezone ?? "UTC") === formatDateInTimezone(new Date(startMs), timezone ?? "UTC");
-  if (!isTomorrow && (!isToday || isWindowOutranked(windowLabel, presentLabel))) return NOW_LINE;
+  if (!isTomorrow && !isToday) return NOW_LINE;
   const range = formatTimeRangeInTimezone(windowStart, windowEnd, timezone);
   if (!range) return nothingNamed;
   const ownLabel = presentLabel && windowLabel !== presentLabel ? ` · ${windowLabel}` : "";

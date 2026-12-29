@@ -252,7 +252,6 @@ describe("TodaySurfCall window line", () => {
 
   it.each([
     ["wind", "Wind hits the limit"],
-    ["forecast", "Forecast weakens"],
     ["tide", "Tide moves out of range"],
     ["light", "Last light"],
   ])("names the %s cutoff once while the timed window is visible", (displayEndReason, phrase) => {
@@ -260,6 +259,13 @@ describe("TodaySurfCall window line", () => {
     renderCall(GOOD, { context: { ...displayContext, displayEndReason } });
     expect(screen.getByText(`Now until 1:45 PM · 25 min left · ${phrase}`)).toBeInTheDocument();
     expect(screen.getAllByText(new RegExp(phrase))).toHaveLength(1);
+  });
+
+  it("uses an approximate end for a forecast handoff", () => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(GOOD, { context: { ...displayContext, displayEndReason: "forecast" } });
+    expect(screen.getByText("Now until about 1:45 PM · Forecast weakens")).toBeInTheDocument();
+    expect(screen.queryByText(/min left/)).not.toBeInTheDocument();
   });
 
   it("keeps the end cue in a matching server explanation only once", () => {

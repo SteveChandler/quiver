@@ -5,12 +5,10 @@ import { SCORE_LABEL_INK, SCORE_LABEL_PAPER_WASH } from "@/components/forecast/s
 import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { GuestWindowRenewal, useGuestWindow } from "@/components/beach-detail/forecast-window-renewal";
 import { timedWindowText } from "@/components/beach-detail/today-call";
-import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import { buildTodayWindowLine, reasonForLine, type TodayWindowInput } from "@/lib/utils/today-window-line";
 
 export interface SurfDecisionCallFacts extends Omit<TodayWindowInput, "nowMs"> {
-  displayEndReason?: ForecastRecommendationContext["displayEndReason"];
   currentConditionsEnd?: string | null;
   /** When the server computed the call; the first render reads the clock from it. */
   updatedAt: string | null;

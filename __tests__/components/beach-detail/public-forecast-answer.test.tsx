@@ -876,6 +876,16 @@ describe("guest window line", () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it("shows the better current rating alone during the Kure Beach window", () => {
+    const call = renderGuest(
+      { verdict: "MAYBE", score: 51, present: { verdict: "MAYBE", score: 57 } },
+      new Date("2026-12-29T20:15:00Z"),
+      { start: "2026-12-29T18:30:00Z", end: "2026-12-29T20:30:00Z" },
+    );
+    expect(call).toHaveTextContent(/FAIRNow/);
+    expect(call).not.toHaveTextContent(/until|RIDEABLE|left/);
+  });
+
   it("drops a positive rating at the weaker forecast row even if the guest refresh never returns", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-09-07T21:59:00Z"));
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
@@ -886,7 +896,8 @@ describe("guest window line", () => {
     });
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("GOOD");
-    expect(call).toHaveTextContent("Now until 3:00 PM · 1 min left · Forecast weakens");
+    expect(call).toHaveTextContent("Now until about 3:00 PM · Forecast weakens");
+    expect(call).not.toHaveTextContent(/min left/);
     act(() => { jest.advanceTimersByTime(120_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     expect(call).not.toHaveTextContent(/GOOD|until|Now/);

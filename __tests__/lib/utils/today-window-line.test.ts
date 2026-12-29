@@ -64,6 +64,14 @@ describe("buildTodayWindowLine", () => {
     expect(text({ nowMs: at("2026-12-23T21:45:00Z") })).toBe("Now");
   });
 
+  it("gives an approximate end at the 3 PM forecast handoff, with no minute countdown", () => {
+    const line = text({
+      windowStart: "2026-12-24T21:00:00Z", windowEnd: "2026-12-24T23:00:00Z",
+      displayEndReason: "forecast", nowMs: at("2026-12-24T22:37:00Z"),
+    });
+    expect(line).toBe("Now until about 3:00 PM");
+  });
+
   it("counts nothing down on a skip", () => {
     expect(text({ isSkip: true, nowMs: at("2026-12-23T20:00:00Z") })).toBe("Now");
   });
