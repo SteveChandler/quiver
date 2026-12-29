@@ -225,8 +225,8 @@ export function CoastLayout({
             </section>
           ) : (
             <p className={`${styles.wrap} ${styles.empty}`}>
-              {surfReport?.beaches.some(({ isClosed }) => isClosed)
-                ? "No forecast pick for an open break."
+              {surfReport && beaches.every(({ id }) => byId.get(id)?.isClosed)
+                ? "Every break here is closed for water quality."
                 : <>Today&apos;s surf isn&apos;t in yet.</>}
             </p>
           )}

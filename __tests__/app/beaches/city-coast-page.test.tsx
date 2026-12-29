@@ -225,7 +225,17 @@ it("keeps the closed coast link and omits the best card and alert when all break
   const doc = await renderCity();
   expect(doc.querySelector('[aria-label="HB Cliffs, closed"]')?.getAttribute("href")).toBe("/ca/huntington-beach/hb-cliffs");
   expect(doc.querySelector("#coast-best")).toBeNull();
+  expect(doc.body.textContent).toContain("Every break here is closed for water quality.");
   expect(doc.body.textContent).not.toMatch(/Alert for|isn.t in yet/);
+});
+
+it("does not call every break closed when only one is and the open breaks have no forecast", async () => {
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    bestBeach: null, updatedAt: null, beaches: [{ ...best, isClosed: true, waveHeight: null, callLabel: null }],
+  });
+  const doc = await renderCity();
+  expect(doc.body.textContent).toContain("Today's surf isn't in yet.");
+  expect(doc.body.textContent).not.toContain("Every break here");
 });
 
 it.each(["standard", "editorial"])("renders the closed report in the %s layout without a best card or alert", async (layout) => {
