@@ -1,5 +1,4 @@
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
-import { parseNumber } from "@/lib/utils/number-parsing";
 import { angleDifference } from "@/lib/domains/shared";
 import { cardinalToDegrees } from "@/lib/services/forecast/forecast-transformer";
 import { pickDominantSwell, rowSwellPartitions } from "./dominant-swell";
@@ -35,6 +34,13 @@ export interface DisplaySwell {
   directionDeg: number | null;
   heightFt: number | null;
   source: "partition" | "offshore";
+}
+
+function parseNumber(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function isInWindow(directionDeg: number | null, window: DisplaySwellWindow): boolean {
