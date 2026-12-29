@@ -7,6 +7,7 @@ import {
 } from "@/lib/notifications/copy/swell-card-headline";
 import { getLocalDateStr } from "@/lib/services/discovery/window-selector/time-slot-utils";
 import { degreeToCardinal } from "@/lib/utils/geo-utils";
+import { parseNumericOrNull as numeric } from "@/lib/utils/number-parsing";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-utils";
 
 export type { SwellKind };
@@ -169,12 +170,6 @@ export function buildSwellImagePath(
   if (titleId) search.set("t", titleId);
   search.set("format", format);
   return `/api/og/swell?${search.toString()}`;
-}
-
-function numeric(value: unknown): number | null {
-  const parsed =
-    typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function instant(value: unknown): string | null {

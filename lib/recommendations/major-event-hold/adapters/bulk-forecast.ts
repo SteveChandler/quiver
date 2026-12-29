@@ -4,10 +4,7 @@ import type {
   RecommendationAvailability,
   RecommendationHoldReasonCode,
 } from "../types";
-import {
-  resolveMajorEventHoldBoundary,
-  type MajorEventHoldBoundaryDecision,
-} from "./shared";
+import { resolveMajorEventHoldBoundary } from "./shared";
 import type { RecommendationLabel } from "@/lib/scoring";
 
 const SCORED_SLOT_DURATION_MS = 3 * 60 * 60 * 1000;
@@ -154,13 +151,6 @@ function instant(value: string): number | null {
   return Number.isFinite(milliseconds) ? milliseconds : null;
 }
 
-function unavailableBoundary(
-  candidates: readonly unknown[],
-  decisions: readonly MajorEventHoldCandidateDecision[],
-): MajorEventHoldBoundaryDecision {
-  return resolveMajorEventHoldBoundary(candidates, [], decisions);
-}
-
 function validateBulkBindings(
   response: BulkForecastResponseLike,
   bindings: readonly BulkForecastCandidateBinding[],
@@ -238,7 +228,7 @@ export function sanitizeBulkForecastForMajorEventHold<
         validated.serializedCandidates,
         decisions,
       )
-    : unavailableBoundary(candidates, decisions);
+    : resolveMajorEventHoldBoundary(candidates, [], decisions);
   const conditionScores = { ...response.conditionScores };
   const conditionSummaries = { ...response.conditionSummaries };
   const recommendationLabels = { ...response.recommendationLabels };
@@ -468,7 +458,7 @@ export function sanitizeScoredForecastForMajorEventHold<
         validated.serializedCandidates,
         decisions,
       )
-    : unavailableBoundary(candidates, decisions);
+    : resolveMajorEventHoldBoundary(candidates, [], decisions);
   const clearWholeBoundary =
     boundary.recommendationAvailability.state === "none" &&
     boundary.recommendationAvailability.reasonCode === "hold_state_unavailable";
