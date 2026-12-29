@@ -1,12 +1,18 @@
+import { cloneElement } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AlertCaptureCta } from "@/components/seo/alert-capture-cta";
 
 const mockTrack = jest.fn();
+const mockUseAuth = jest.fn();
 const mockSetPendingAction = jest.fn();
 const mockTrackSignupCtaClick = jest.fn();
 const mockTrackSignupCtaView = jest.fn();
+
+jest.mock("@/context/auth-context", () => ({
+  useAuth: () => mockUseAuth(),
+}));
 
 jest.mock("@/hooks/use-track-event", () => ({
   useTrackEvent: () => ({ track: mockTrack }),
@@ -28,6 +34,7 @@ jest.mock("@/lib/analytics/signup-conversion-tracking", () => ({
 
 describe("AlertCaptureCta", () => {
   beforeEach(() => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false });
     mockTrack.mockClear();
     mockSetPendingAction.mockClear();
     mockTrackSignupCtaClick.mockClear();
@@ -70,4 +77,24 @@ describe("AlertCaptureCta", () => {
       })
     );
   });
+});
+
+it("uses the same signup and analytics flow for the plain city alert and hides it after sign-in", async () => {
+  mockUseAuth.mockReturnValue({ user: null, isLoading: false });
+  const element = <AlertCaptureCta variant="plain" pageContext="city-surf-report"
+    beachId="cliffs" beachName="HB Cliffs" source="city-hub-huntington-beach-ca" />;
+  const { rerender } = render(element);
+  expect(screen.getByRole("heading")).toHaveTextContent("Get an alert when HB Cliffs is glassy");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Set a free alert" }));
+  expect(mockTrackSignupCtaClick).toHaveBeenCalledWith(expect.objectContaining({
+    source: "city-hub-huntington-beach-ca",
+    cta_text: "Set a free alert",
+    page_context: "city-surf-report",
+  }));
+  expect(mockSetPendingAction).toHaveBeenCalledWith(expect.objectContaining({ beachId: "cliffs", presetType: "glass_off" }));
+  expect(screen.getByTestId("auth-modal")).toBeInTheDocument();
+
+  mockUseAuth.mockReturnValue({ user: { id: "signed-in" }, isLoading: false });
+  rerender(cloneElement(element));
+  expect(screen.queryByRole("button", { name: "Set a free alert" })).not.toBeInTheDocument();
 });

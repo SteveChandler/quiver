@@ -15,13 +15,18 @@ import {
   type WaterTempStationRow,
 } from "@/lib/utils/water-temp-source";
 import { parseWaterTempF, getWetsuitRecommendation } from "@/lib/utils/wetsuit-utils";
-import { TideExtremaDetector } from "@/lib/services/noaa-coops/tide-extrema-detector";
-import { seaLevelOffsetFt } from "@/lib/services/noaa-coops/api-client";
-import { selectTideSeries } from "@/lib/services/tide-forecast-selection";
 import { getTideHeightAtTime, getTideStatusAtTime, getNextTideFromTime } from "@/lib/services/noaa-coops/tide-analysis";
 import type { TideData } from "@/lib/services/noaa-coops/types";
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
-import { buildCityTideView, cityTideHeadline, loadStationTideView, type CityTideView } from "@/lib/tides/city-tide-view";
+import { cityTideHeadline, type CityTideView } from "@/lib/tides/city-tide-view";
+import {
+  findRepresentativeBeach,
+  findRepresentativeBeachStrict,
+  getTimezoneForState,
+  MEASUREMENT_HOLDS,
+  readCityTideView,
+  type RepresentativeBeach,
+} from "@/lib/data/server/city-measurement-reads";
 import { formatDateKey } from "@/lib/tide-stations/format";
 import { localDateKey } from "@/lib/tide-stations/series";
 import { findMagicHour } from "@/lib/services/magic-hour/magic-hour-finder";
@@ -36,22 +41,11 @@ import { COLLISION_CITY_MAP } from "@/lib/seo/city-collision-list";
 import { sanitizeIntentForecastForMajorEventHold } from "@/lib/recommendations/major-event-hold/adapters/intent";
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type { RecommendationAvailability } from "@/lib/recommendations/major-event-hold/types";
-import { rankBeaches, selectBeach } from "@/lib/recommendations/selection";
+import { rankBeaches } from "@/lib/recommendations/selection";
 import { communityPhotoTargetKey, getResolvedSpotPhotoMap } from "@/lib/community-photos";
 import { getOptimizedImageUrl } from "@/lib/image-proxy";
 
 type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServiceRoleClient>>;
-
-/**
- * Get timezone for a US state. Covers all in-coverage coastal states.
- */
-function getTimezoneForState(state: string): string {
-  const stateUpper = state.toUpperCase();
-  if (stateUpper === "HI") return "Pacific/Honolulu";
-  if (stateUpper === "PR") return "America/Puerto_Rico";
-  // All other in-coverage states (CA, OR, WA, Baja) use Pacific
-  return "America/Los_Angeles";
-}
 
 /**
  * City-level tide data for intent pages
@@ -377,93 +371,6 @@ function formatDayLabel(date: Date, today: Date, timeZone: string): string {
   }).format(date);
 }
 
-/**
- * Find a representative beach for a city, with state fallback.
- * Centralizes the repeated pattern of query-with-state → fallback-without-state.
- */
-type RepresentativeBeach = { id: string; name: string; timezone: string | null };
-
-// A water-quality hold hides one beach, not the city: when the first beach is held,
-// represent the city with the next unheld one.
-const REPRESENTATIVE_CANDIDATE_LIMIT = 50;
-
-// The representative beach supplies a reading (tide, water temp, sun times),
-// not a call, so runoff after rain doesn't disqualify it.
-const MEASUREMENT_HOLDS = { standingHoldsOnly: true } as const;
-
-async function nextUnheldBeach(
-  supabase: SupabaseClient,
-  cityName: string,
-  state: string | null,
-): Promise<RepresentativeBeach | null> {
-  let query = supabase.from("beaches").select("id, name, timezone").ilike("city", cityName);
-  if (state) query = query.ilike("state", state);
-  const { data, error } = await query.order("name", { ascending: true }).limit(REPRESENTATIVE_CANDIDATE_LIMIT);
-  if (error) throw error;
-  if (!data || data.length === 0) return null;
-  const unheld = await rankBeaches(data as RepresentativeBeach[], {
-    compare: (a, b) => a.name.localeCompare(b.name),
-    ...MEASUREMENT_HOLDS,
-  });
-  return unheld[0] ?? null;
-}
-
-async function findRepresentativeBeach(
-  supabase: SupabaseClient,
-  cityName: string,
-  state: string,
-): Promise<RepresentativeBeach | null> {
-  const { data } = await supabase
-    .from("beaches")
-    .select("id, name, timezone")
-    .ilike("city", cityName)
-    .ilike("state", state)
-    .order("name", { ascending: true })
-    .limit(1)
-    .single();
-
-  if (data) return (await selectBeach(data, MEASUREMENT_HOLDS)) ?? nextUnheldBeach(supabase, cityName, state).catch(() => null);
-
-  const { data: alt } = await supabase
-    .from("beaches")
-    .select("id, name, timezone")
-    .ilike("city", cityName)
-    .order("name", { ascending: true })
-    .limit(1)
-    .single();
-
-  return alt ? ((await selectBeach(alt, MEASUREMENT_HOLDS)) ?? nextUnheldBeach(supabase, cityName, null).catch(() => null)) : null;
-}
-
-async function findRepresentativeBeachStrict(
-  supabase: SupabaseClient,
-  cityName: string,
-  state: string,
-): Promise<RepresentativeBeach | null> {
-  const { data, error } = await supabase
-    .from("beaches")
-    .select("id, name, timezone")
-    .ilike("city", cityName)
-    .ilike("state", state)
-    .order("name", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (data) return (await selectBeach(data, MEASUREMENT_HOLDS)) ?? nextUnheldBeach(supabase, cityName, state);
-
-  const { data: alt, error: altError } = await supabase
-    .from("beaches")
-    .select("id, name, timezone")
-    .ilike("city", cityName)
-    .order("name", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (altError) throw altError;
-  return alt ? ((await selectBeach(alt, MEASUREMENT_HOLDS)) ?? nextUnheldBeach(supabase, cityName, null)) : null;
-}
-
 type CityTideForecastRow = Pick<Tables<"enhanced_forecasts">,
   "beach_id" | "tide_status" | "tide_height" | "next_tide_time" | "next_tide_type" | "next_tide_height" | "raw_forecast"
 > & { beachName: string | undefined };
@@ -612,73 +519,22 @@ export async function getCityTideDataExpanded(
       };
     }
 
-    const now = new Date();
-    const chartStart = new Date(now);
-    chartStart.setDate(chartStart.getDate() - 2); // 48h covers max past need of 33.6h (168h × 0.2 nowBias)
-    const sevenDaysLater = new Date(now);
-    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
-
-    const timeZone = repBeach.timezone || getTimezoneForState(state);
-    return fetchExpandedTideData(supabase, repBeach.id, cityName, state, baseTideData, chartStart, sevenDaysLater, timeZone);
+    return fetchExpandedTideData(supabase, repBeach, cityName, state, baseTideData);
   } catch (error) {
     console.error("Error in getCityTideDataExpanded:", error);
     return null;
   }
 }
 
-/**
- * The beach's stored hourly series (already the station's NOAA table, interpolated
- * to the hour) when the station's own table is not available.
- */
-function storedSeriesView(
-  rows: Array<{ ts: string; tide_height_m: number | null; tide_ft?: number | null; station_id?: string | null }>,
-  timeZone: string,
-  renderedAtMs: number
-): CityTideView {
-  const samples: Array<{ ts: string; tide_height_m: number }> = [];
-  const hourly: Array<{ ts: string; heightM: number }> = [];
-  for (const row of rows) {
-    const heightM = row.tide_height_m ?? (row.tide_ft != null ? row.tide_ft / METERS_TO_FEET : null);
-    if (heightM == null) continue;
-    samples.push({ ts: row.ts, tide_height_m: heightM });
-    // The curve keeps the stored feet value where there is one, so it matches the beach page.
-    hourly.push({ ts: row.ts, heightM: row.tide_ft != null ? row.tide_ft / METERS_TO_FEET : heightM });
-  }
-  const extrema = new TideExtremaDetector({ precision: 2 }).detectExtrema(samples);
-  return buildCityTideView({
-    timeZone,
-    renderedAtMs,
-    station: null,
-    // The ingest added this offset to the stored rows (noaa-tide-service), keyed on the same station id.
-    adjustmentFt: rows[0]?.station_id ? seaLevelOffsetFt(rows[0].station_id) : 0,
-    hourly,
-    extremes: extrema.map((ex) => ({
-      ts: new Date(ex.time * 1000).toISOString(),
-      type: ex.type,
-      heightM: ex.height / METERS_TO_FEET,
-    })),
-  });
-}
-
 async function fetchExpandedTideData(
   supabase: SupabaseClient,
-  beachId: string,
+  beach: RepresentativeBeach,
   cityName: string,
   state: string,
   baseTideData: CityTideData,
-  startDate: Date,
-  endDate: Date,
-  timeZone: string
 ): Promise<CityTideDataExpanded> {
-  // Parallel fetch: hourly tide data + beach preferences
-  const [tideResult, beachesResult] = await Promise.all([
-    supabase
-      .from("tide_forecasts")
-      .select("ts, tide_height_m, tide_ft, source, station_id, created_at")
-      .eq("beach_id", beachId)
-      .gte("ts", startDate.toISOString())
-      .lte("ts", endDate.toISOString())
-      .order("ts", { ascending: true }),
+  const [view, beachesResult] = await Promise.all([
+    readCityTideView(supabase, beach, state),
     supabase
       .from("beaches")
       .select("name, slug, preferred_tide_ft_min, preferred_tide_ft_max, preferred_tide_direction, skill_level")
@@ -686,11 +542,7 @@ async function fetchExpandedTideData(
       .ilike("state", state)
       .order("name", { ascending: true }),
   ]);
-
-  const selectedRows = tideResult.data ? selectTideSeries(tideResult.data) : [];
-  const renderedAtMs = Date.now();
-  // selectTideSeries keeps one station (the latest ingestion), so every selected row names it.
-  const stationView = await loadStationTideView(selectedRows[0]?.station_id, renderedAtMs);
+  const { renderedAtMs } = view;
 
   // Process beach preferences
   const beachTidePreferences: BeachTidePreference[] = (beachesResult.data || []).map(
@@ -703,8 +555,6 @@ async function fetchExpandedTideData(
       skillLevel: beach.skill_level,
     })
   );
-
-  const view = stationView ?? storedSeriesView(selectedRows, timeZone, renderedAtMs);
 
   // Hero, title and table read the same series as the chart. The old fields came from
   // the city's first forecast row, which can be another beach on another station.

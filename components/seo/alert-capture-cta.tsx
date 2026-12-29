@@ -39,7 +39,7 @@ interface AlertCaptureCtaProps {
   source: string;
   className?: string;
   /** "paper" for zine surfaces, where a navy card reads as a foreign app panel. */
-  variant?: "default" | "paper";
+  variant?: "default" | "paper" | "plain";
 }
 
 /**
@@ -58,6 +58,7 @@ export function AlertCaptureCta({
   variant = "default",
 }: AlertCaptureCtaProps) {
   const isPaper = variant === "paper";
+  const isPlain = variant === "plain";
   const { user, isLoading } = useAuth();
   const { setPendingAction } = usePendingAction();
   const { track } = useTrackEvent();
@@ -65,6 +66,7 @@ export function AlertCaptureCta({
   const hasTrackedView = useRef(false);
 
   const config = getContextualPresetConfig(pageContext);
+  const buttonText = isPlain ? "Set a free alert" : config.buttonText;
 
   // Session-deduped view tracking (matches InlineSignupCta pattern)
   useEffect(() => {
@@ -95,7 +97,7 @@ export function AlertCaptureCta({
     trackSignupCtaClick({
       source,
       cta_type: "alert_capture",
-      cta_text: config.buttonText,
+      cta_text: buttonText,
       page_context: pageContext,
       preset_types: config.presets,
     });
@@ -109,7 +111,7 @@ export function AlertCaptureCta({
     });
 
     setAuthModalOpen(true);
-  }, [track, beachId, pageContext, beachName, source, config, setPendingAction]);
+  }, [track, beachId, pageContext, beachName, source, config, buttonText, setPendingAction]);
 
   // Don't render for authenticated users or while loading
   if (user || isLoading) {
@@ -118,6 +120,15 @@ export function AlertCaptureCta({
 
   return (
     <>
+      {isPlain ? (
+        <section className={className} data-testid="alert-capture-cta">
+          {/* The saved rule is the context's first preset (glass_off), so name that condition. */}
+          <h2>Get an alert when {beachName} is glassy</h2>
+          <Button variant="ghost" onClick={handleCtaClick} data-testid="alert-capture-primary-cta">
+            {buttonText}
+          </Button>
+        </section>
+      ) : (
       <div
         className={cn(
           isPaper
@@ -210,6 +221,7 @@ export function AlertCaptureCta({
           </p>
         </div>
       </div>
+      )}
 
       <UnifiedAuthModal
         isOpen={authModalOpen}
