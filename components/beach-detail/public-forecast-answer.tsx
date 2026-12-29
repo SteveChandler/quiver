@@ -266,6 +266,8 @@ export function PublicForecastAnswer({
         windowStart,
         windowEnd,
         displayEndReason: publicContext?.displayEndReason,
+        currentConditionsEndStatus: publicContext?.currentConditionsEndStatus,
+        currentConditionsEnd: publicReport?.currentConditionsEnd,
         windowLabel,
         presentLabel,
         isSkip: (present ?? generalDecisionCall).verdict === "NO",

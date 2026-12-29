@@ -15,7 +15,7 @@ import {
   type PublicPresentCall,
 } from "@/lib/utils/public-forecast-facts";
 import { SCORE_THRESHOLDS, type ScoreLabel } from "@/lib/utils/score-color-utils";
-import { isWindowOutranked, ratingExpired, windowTiming } from "@/lib/utils/today-window-line";
+import { isWindowOutranked, ratingExpired, untimedCallLabel, windowTiming } from "@/lib/utils/today-window-line";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 
@@ -93,7 +93,9 @@ export function selectBeachPageHeadline(
   const bestWindowLabel = windowRange && isNamed ? `${windowRange}${ownLabel}` : null;
   const time =
     bestWindowLabel ??
-    (!result.isTomorrow && (windowRange || context?.currentConditionsEndStatus === "unknown") ? "Now" : null) ??
+    (!result.isTomorrow && (windowRange || context?.currentConditionsEndStatus === "unknown")
+      ? untimedCallLabel(context?.currentConditionsEndStatus, presentLabel, result.report?.currentConditionsEnd)
+      : null) ??
     (selectedRowTime ? formatBeachDateTime(selectedRowTime, timezone, "h:mm a") : null);
 
   return {

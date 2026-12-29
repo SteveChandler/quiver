@@ -876,6 +876,19 @@ describe("guest window line", () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it("labels an uncertain 8 AM session as Today at 5 AM with no present report", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-08T13:00:00Z"));
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    renderAnswer({
+      general: good, publicWindow: { start: null, end: null }, tomorrow: false,
+      answerContext: { ...context, localDate: "2026-12-08", currentConditionsEndStatus: "unknown",
+        displayWindowStart: "2026-12-08T16:00:00Z", displayWindowEnd: "2026-12-08T18:30:00Z" },
+    });
+    const call = screen.getByTestId("public-general-call");
+    expect(call).toHaveTextContent(/GOODToday/);
+    expect(call).not.toHaveTextContent(/Now|until|left/);
+  });
+
   it("shows the better current rating alone during the Kure Beach window", () => {
     const call = renderGuest(
       { verdict: "MAYBE", score: 51, present: { verdict: "MAYBE", score: 57 } },
@@ -884,6 +897,11 @@ describe("guest window line", () => {
     );
     expect(call).toHaveTextContent(/FAIRNow/);
     expect(call).not.toHaveTextContent(/until|RIDEABLE|left/);
+    // Kure has no physical cutoff. Expiry of its hidden time alone cannot invalidate the rating.
+    act(() => { jest.advanceTimersByTime(16 * 60_000); });
+    expect(mockRouter.refresh).toHaveBeenCalled();
+    expect(call).toHaveTextContent(/FAIRNow/);
+    expect(call).not.toHaveTextContent(/ended|updated|changed|until|RIDEABLE/);
   });
 
   it("drops a positive rating at the weaker forecast row even if the guest refresh never returns", () => {
@@ -901,7 +919,7 @@ describe("guest window line", () => {
     act(() => { jest.advanceTimersByTime(120_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     expect(call).not.toHaveTextContent(/GOOD|until|Now/);
-    expect(call).toHaveTextContent("Forecast changed at 3:00 PM");
+    expect(call).toHaveTextContent("Weaker surf forecast from 3:00 PM");
   });
 
   it("drops a stale guest rating at the tide limit and tries again beyond the 15 minute cache", () => {

@@ -68,6 +68,7 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
     windowStart: shownWindow.start,
     windowEnd: shownWindow.end,
     displayEndReason: context?.displayEndReason,
+    currentConditionsEndStatus: context?.currentConditionsEndStatus,
     currentConditionsEnd: report?.currentConditionsEnd,
     windowLabel,
     presentLabel,

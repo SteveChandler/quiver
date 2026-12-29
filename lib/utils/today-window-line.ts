@@ -17,6 +17,8 @@ export interface TodayWindowInput {
   windowStart: string | null | undefined;
   windowEnd: string | null | undefined;
   displayEndReason?: ForecastRecommendationContext["displayEndReason"];
+  currentConditionsEndStatus?: ForecastRecommendationContext["currentConditionsEndStatus"];
+  currentConditionsEnd?: string | null;
   /** The window's own rating. */
   windowLabel: ScoreLabel | null;
   /** The rating on the same screen, for the hour in progress; null when it is not known. */
@@ -37,6 +39,15 @@ export interface TodayWindowLine {
 }
 
 const NOW_LINE: TodayWindowLine = { phase: "now", text: "Now" };
+
+/** A daily rating with no reliable time must not pass for a current reading. */
+export function untimedCallLabel(
+  status: TodayWindowInput["currentConditionsEndStatus"],
+  presentLabel: ScoreLabel | null,
+  currentConditionsEnd?: string | null,
+): "Today" | "Now" {
+  return status === "unknown" && !presentLabel && !Number.isFinite(Date.parse(currentConditionsEnd ?? "")) ? "Today" : "Now";
+}
 
 /** Never call a window best when it rates below the present hour, or has no rating to compare. */
 export function isWindowOutranked(windowLabel: ScoreLabel | null, presentLabel: ScoreLabel | null): boolean {
@@ -61,6 +72,8 @@ export function buildTodayWindowLine({
   windowStart,
   windowEnd,
   displayEndReason,
+  currentConditionsEndStatus,
+  currentConditionsEnd,
   windowLabel,
   presentLabel,
   isSkip = false,
@@ -70,6 +83,9 @@ export function buildTodayWindowLine({
   nowMs,
 }: TodayWindowInput): TodayWindowLine | null {
   const nothingNamed = isTomorrow ? null : NOW_LINE;
+  if (currentConditionsEndStatus === "unknown") {
+    return isTomorrow ? null : { phase: "now", text: untimedCallLabel(currentConditionsEndStatus, presentLabel, currentConditionsEnd) };
+  }
   if (isWindowSkip || !windowStart || !windowEnd || !isBoundedWindow(windowStart, windowEnd)) return nothingNamed;
 
   const startMs = Date.parse(windowStart);

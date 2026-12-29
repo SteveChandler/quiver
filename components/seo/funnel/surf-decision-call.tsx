@@ -9,7 +9,6 @@ import type { ScoreLabel } from "@/lib/utils/score-color-utils";
 import { buildTodayWindowLine, reasonForLine, type TodayWindowInput } from "@/lib/utils/today-window-line";
 
 export interface SurfDecisionCallFacts extends Omit<TodayWindowInput, "nowMs"> {
-  currentConditionsEnd?: string | null;
   /** When the server computed the call; the first render reads the clock from it. */
   updatedAt: string | null;
 }

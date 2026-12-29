@@ -157,6 +157,12 @@ describe("selectBeachPageHeadline best window", () => {
     expect(headline).toMatchObject({ bestWindowLabel: null, timeLabel: "Now" });
   });
 
+  it("never describes an uncertain later session as Now before dawn", () => {
+    const context = makeContext({ ...window, currentConditionsEndStatus: "unknown" });
+    const headline = headlineFor(makeReport({ score: 75 }), context, false, null, new Date("2026-12-08T13:00:00Z"));
+    expect(headline).toMatchObject({ bestWindowLabel: null, timeLabel: "Today" });
+  });
+
   it("hides the window when wind samples cannot establish its end", () => {
     const context = makeContext({
       ...window, currentConditionsEndStatus: "unknown", selectedRowTime: "2026-12-09T00:00:00Z",

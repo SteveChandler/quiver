@@ -18,6 +18,7 @@ const REPORT_FACT_KEYS = [
 
 const CONTEXT_FACT_KEYS = [
   "displayEndReason",
+  "currentConditionsEndStatus",
   "localDate",
   "selectedRowTime",
   "waveHeight",
