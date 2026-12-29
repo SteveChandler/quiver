@@ -70,6 +70,7 @@ export interface TodayCall {
 const END_LABELS = {
   tide: "Tide moves out of range",
   wind: "Wind hits the limit",
+  forecast: "Forecast weakens",
   light: "Last light",
 };
 

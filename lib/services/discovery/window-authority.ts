@@ -337,28 +337,36 @@ export function createRankedWindowDisplay(
 }
 
 // NOW can switch to the next surf row an hour before that row's timestamp.
-function supportedWindowEnd(
+function supportedWindow(
   options: ConditionLimitOptions, window: PersonalizedForecastWindow, start: Date, end: Date,
-): Date {
+): { start: Date; end: Date } | null {
   const sourceScore = window.score ?? 0;
   const required = conditionScoreTier(sourceScore);
-  if (!required || !window.sourceForecast) return end;
+  const source = window.sourceForecast;
+  if (!required || !source) return { start, end };
   const { forecasts, beach, tideSeries, userSkillLevel, rideabilityBand, boardClasses } = options;
+  const supports = (instant: Date): boolean => {
+    const row = currentHourForecastRow(forecasts, instant);
+    if (!row || isFallbackForecastRow(row)) return false;
+    if (row.forecast_at === source.forecast_at) return true;
+    const tide = withCurrentTide([row], beach, tideSeries, instant);
+    if (tide.skip) return false;
+    const score = scoreWindowConditionScore(tide.forecasts[0], beach, userSkillLevel, rideabilityBand, boardClasses, tide.band);
+    if (score < required) return false;
+    return required < SCORE_THRESHOLDS.GOOD ||
+      resolveRecommendationLabel({ beach, forecast: source, score: sourceScore }).label !== 'Worth it' ||
+      resolveRecommendationLabel({ beach, forecast: tide.forecasts[0], score }).label === 'Worth it';
+  };
+  // Trim a weak lead-in. Once the session opens, never bridge a gap.
   const hour = 3_600_000;
+  let first: Date | null = null;
   for (let at = start.getTime(); at < end.getTime(); at = (Math.floor(at / hour) + 1) * hour) {
     const instant = new Date(at);
-    const row = currentHourForecastRow(forecasts, instant);
-    if (!row || isFallbackForecastRow(row)) return instant;
-    if (row.forecast_at === window.sourceForecast.forecast_at) continue;
-    const tide = withCurrentTide([row], beach, tideSeries, instant);
-    if (tide.skip) return instant;
-    const score = scoreWindowConditionScore(tide.forecasts[0], beach, userSkillLevel, rideabilityBand, boardClasses, tide.band);
-    if (score < required) return instant;
-    if (required >= SCORE_THRESHOLDS.GOOD &&
-        resolveRecommendationLabel({ beach, forecast: window.sourceForecast, score: sourceScore }).label === 'Worth it' &&
-        resolveRecommendationLabel({ beach, forecast: tide.forecasts[0], score }).label !== 'Worth it') return instant;
+    if (supports(instant)) first ??= instant;
+    else if (first) return { start: first, end: instant };
+    else if (at >= Date.parse(source.forecast_at)) return null;
   }
-  return end;
+  return first ? { start: first, end } : null;
 }
 
 function refineRankedDisplay(
@@ -367,6 +375,7 @@ function refineRankedDisplay(
   options: ConditionLimitOptions & Pick<WindowSelectorOptions, 'tidePassForecasts'>,
 ): NonNullable<WindowSelectorOptions['refineDisplay']> {
   const limit = createConditionLimit(options, DISPLAY_WINDOW_MINUTES * 60_000);
+  const local = { ...options, forecasts: options.forecasts.filter((row) => row.beach_id === options.beach.id) };
   return (window) => {
     const sourceTime = window.sourceForecast && new Date(window.sourceForecast.forecast_at);
     const anchor = sourceTime && sourceTime >= window.start && sourceTime < window.end ? sourceTime : window.start;
@@ -380,16 +389,20 @@ function refineRankedDisplay(
     }
     const conditions = limit(band.displayWindowStart, band.displayWindowEnd);
     if (!conditions) return null;
-    const start = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
+    const limitStart = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
     const limitEnd = floorToMark(conditions.end);
-    const end = conditions.unknownEnd ? limitEnd : supportedWindowEnd(options, window, start, limitEnd);
+    const supported = conditions.unknownEnd
+      ? { start: limitStart, end: limitEnd }
+      : supportedWindow(local, window, limitStart, limitEnd);
+    if (!supported) return null;
+    const { start, end } = supported;
     if (end <= now || end <= start) return null;
     if (conditions.unknownEnd || (pass && !conditions.reason && end.getTime() === pass.rowEnd.getTime())) {
       return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason: undefined, currentConditionsEndStatus: 'unknown' };
     }
     // A short remaining session can help someone already there, but does not merit a trip.
     if (now < start && end.getTime() - start.getTime() < 45 * 60_000) return null;
-    const displayEndReason = end < limitEnd ? undefined : conditions.reason ??
+    const displayEndReason = end < limitEnd ? 'forecast' : conditions.reason ??
       (end.getTime() === band.displayWindowEnd.getTime() ? band.displayEndReason : undefined);
     return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason };
   };

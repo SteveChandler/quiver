@@ -252,6 +252,7 @@ describe("TodaySurfCall window line", () => {
 
   it.each([
     ["wind", "Wind hits the limit"],
+    ["forecast", "Forecast weakens"],
     ["tide", "Tide moves out of range"],
     ["light", "Last light"],
   ])("names the %s cutoff once while the timed window is visible", (displayEndReason, phrase) => {

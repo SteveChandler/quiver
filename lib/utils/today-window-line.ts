@@ -128,7 +128,7 @@ export interface WindowTiming {
   start: number;
   end: number;
   cutoff: number;
-  cause: "wind" | "tide" | null;
+  cause: "wind" | "tide" | "forecast" | null;
 }
 
 /** A rounded display end triggers a read. A known tide exit can follow it by several minutes. */
@@ -137,8 +137,8 @@ export function windowTiming(facts: WindowFacts): WindowTiming {
   const bounded = isBoundedWindow(windowStart, windowEnd);
   const start = bounded ? Date.parse(windowStart ?? "") : -Infinity;
   const displayEnd = bounded ? Date.parse(windowEnd ?? "") : Infinity;
-  if (bounded && displayEndReason === "wind") {
-    return { start, end: displayEnd, cutoff: displayEnd, cause: "wind" };
+  if (bounded && (displayEndReason === "wind" || displayEndReason === "forecast")) {
+    return { start, end: displayEnd, cutoff: displayEnd, cause: displayEndReason };
   }
   const tide = Date.parse(currentConditionsEnd ?? "");
   const cutoff = Number.isFinite(tide) ? tide : displayEndReason === "tide" ? displayEnd : Infinity;

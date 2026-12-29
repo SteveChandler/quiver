@@ -876,6 +876,23 @@ describe("guest window line", () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it("drops a positive rating at the weaker forecast row even if the guest refresh never returns", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-07T21:59:00Z"));
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
+    const bounds = { start: "2026-09-07T20:00:00Z", end: "2026-09-07T22:00:00Z" };
+    renderAnswer({
+      general: good, publicWindow: bounds, tomorrow: false, strict: true,
+      answerContext: { ...context, localDate: "2026-09-07", displayEndReason: "forecast" },
+    });
+    const call = screen.getByTestId("public-general-call");
+    expect(call).toHaveTextContent("GOOD");
+    expect(call).toHaveTextContent("Now until 3:00 PM · 1 min left · Forecast weakens");
+    act(() => { jest.advanceTimersByTime(120_000); });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
+    expect(call).not.toHaveTextContent(/GOOD|until|Now/);
+    expect(call).toHaveTextContent("Forecast changed at 3:00 PM");
+  });
+
   it("drops a stale guest rating at the tide limit and tries again beyond the 15 minute cache", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-09-07T17:59:17Z"));
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);

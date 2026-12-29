@@ -965,10 +965,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     }
   });
 
-  it.each([
-    ['12:30', false], ['13:04', false], ['13:29', false],
-    ['13:30', false], ['13:30', true], ['14:37', false], ['14:37', true],
-  ] as const)('uses the hourly tide on daily and current calls at %s (tide swing %s)', async (time, swing) => {
+  async function readPipesCalls(time: string, swing: boolean) {
     process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = String(swing);
     mockBeach = { ...mockBeach, ...pipes, id };
     mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
@@ -988,55 +985,70 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     expect([daily.status, scoped.status]).toEqual([200, 200]);
     const best = (await daily.json()).data;
     const current = (await scoped.json()).data;
-    const end = pipesAt('13:30').toISOString();
     expect(current.forecastContext.selectedRowTime).toBe(pipesAt('13:00').toISOString());
-    // The displayed band rounds down. The tide itself is still 1.01 ft at 13:30.
-    if (time === '13:30' || time === '14:37') {
-      const low = time === '14:37';
-      const label = low ? 'MEH' : 'FAIR';
-      const verdict = low ? 'no' : 'maybe';
-      expect(current.report).toMatchObject({
-        verdict: low ? 'NO' : 'MAYBE', tideHeight: low ? '-0.4ft' : '1.0ft', windSpeed: '5 mph',
-      });
-      expect(current.conditionLabel).toBe(label);
-      expect(current.sessionDecision).toMatchObject({ verdict, conditionLabel: label });
-      for (const reading of [home, current.nowRecommendation]) {
-        expect(reading).toMatchObject({
-          verdict, conditionLabel: label, recommendationLabel: low ? 'Skip' : 'Maybe',
-          forecast: { wind_speed: '5 mph', wave_height: '1.2 ft', tide_status: 'Falling' },
-        });
-        expect(parseFloat(reading.forecast.tide_height)).toBeCloseTo(low ? -0.37 : 1.01, 2);
-        if (low) {
-          expect(reading.score).toBeLessThan(40);
-          expect(reading.message).toMatch(/tide.*low/i);
-        }
-      }
-      if (low) {
-        expect(current.sessionDecision.effects).toContainEqual(expect.objectContaining({ code: 'current_tide_outside_band' }));
-        expect(current.report.whySentence).toMatch(/tide.*low/i);
-        expect(current.report.score).toBeLessThan(40);
-      } else {
-        expect(current.report.score).toBe(41);
-        expect(current.report.whySentence).not.toMatch(/tide.*too low/i);
-        const exit = Date.parse(current.report.currentConditionsEnd);
-        expect(exit).toBeGreaterThan(pipesAt('13:39').getTime());
-        expect(exit).toBeLessThan(pipesAt('13:41').getTime());
-      }
+    const windows = [current.forecastContext, current.nowRecommendation.window, home.window];
+    return { best, current, home, windows };
+  }
+
+  it.each(['12:30', '13:04', '13:29'])('shows the same tide window on daily and current calls at %s', async (time) => {
+    const { best, windows } = await readPipesCalls(time, false);
+    const end = pipesAt('13:30').toISOString();
+    expect(best.forecastContext).toMatchObject({
+      displayWindowStart: pipesAt('12:15').toISOString(), displayWindowEnd: end,
+      displayEndReason: 'tide', selectedRowTime: pipesAt('13:00').toISOString(),
+    });
+    for (const reading of windows) {
+      expect(reading.displayWindowStart).toBe(pipesAt('12:15').toISOString());
+      expect(reading.currentConditionsEnd).toBe(end);
+      expect(reading.displayEndReason).toBe('tide');
     }
-    for (const reading of [current.forecastContext, current.nowRecommendation.window, home.window]) {
-      if (time < '13:30') {
-        expect(best.forecastContext).toMatchObject({
-          displayWindowStart: pipesAt('12:15').toISOString(), displayWindowEnd: end,
-          displayEndReason: 'tide', selectedRowTime: pipesAt('13:00').toISOString(),
-        });
-        expect(reading.displayWindowStart).toBe(pipesAt('12:15').toISOString());
-        expect(reading.currentConditionsEnd).toBe(end);
-        expect(reading.displayEndReason).toBe('tide');
-      } else {
-        expect(best.forecastContext).toBeNull();
-        expect(reading.currentConditionsEnd).toBeUndefined();
-        expect(reading.currentConditionsEndStatus).toBe('unknown');
-      }
+  });
+
+  async function readAfterDisplayEnd(time: string, swing: boolean) {
+    const { best, current, home, windows } = await readPipesCalls(time, swing);
+    expect(best.forecastContext).toBeNull();
+    for (const reading of windows) {
+      expect(reading.currentConditionsEnd).toBeUndefined();
+      expect(reading.currentConditionsEndStatus).toBe('unknown');
+    }
+    return { current, readings: [home, current.nowRecommendation] };
+  }
+
+  it.each([false, true])('keeps the rating at 13:30 until the physical crossing (tide swing %s)', async (swing) => {
+    const { current, readings } = await readAfterDisplayEnd('13:30', swing);
+    expect(current.report).toMatchObject({ verdict: 'MAYBE', tideHeight: '1.0ft', windSpeed: '5 mph' });
+    expect(current.conditionLabel).toBe('FAIR');
+    expect(current.sessionDecision).toMatchObject({ verdict: 'maybe', conditionLabel: 'FAIR' });
+    expect(current.report.score).toBe(41);
+    expect(current.report.whySentence).not.toMatch(/tide.*too low/i);
+    const exit = Date.parse(current.report.currentConditionsEnd);
+    expect(exit).toBeGreaterThan(pipesAt('13:39').getTime());
+    expect(exit).toBeLessThan(pipesAt('13:41').getTime());
+    for (const reading of readings) {
+      expect(reading).toMatchObject({
+        verdict: 'maybe', conditionLabel: 'FAIR', recommendationLabel: 'Maybe',
+        forecast: { wind_speed: '5 mph', wave_height: '1.2 ft', tide_status: 'Falling' },
+      });
+      expect(parseFloat(reading.forecast.tide_height)).toBeCloseTo(1.01, 2);
+    }
+  });
+
+  it.each([false, true])('explains the low tide on all current calls at 14:37 (tide swing %s)', async (swing) => {
+    const { current, readings } = await readAfterDisplayEnd('14:37', swing);
+    expect(current.report).toMatchObject({ verdict: 'NO', tideHeight: '-0.4ft', windSpeed: '5 mph' });
+    expect(current.conditionLabel).toBe('MEH');
+    expect(current.sessionDecision).toMatchObject({ verdict: 'no', conditionLabel: 'MEH' });
+    expect(current.sessionDecision.effects).toContainEqual(expect.objectContaining({ code: 'current_tide_outside_band' }));
+    expect(current.report.whySentence).toMatch(/tide.*low/i);
+    expect(current.report.score).toBeLessThan(40);
+    for (const reading of readings) {
+      expect(reading).toMatchObject({
+        verdict: 'no', conditionLabel: 'MEH', recommendationLabel: 'Skip',
+        forecast: { wind_speed: '5 mph', wave_height: '1.2 ft', tide_status: 'Falling' },
+      });
+      expect(parseFloat(reading.forecast.tide_height)).toBeCloseTo(-0.37, 2);
+      expect(reading.score).toBeLessThan(40);
+      expect(reading.message).toMatch(/tide.*low/i);
     }
   });
 
@@ -1053,21 +1065,20 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     for (let minute = 0; minute < 75; minute++) {
       const now = new Date(pipesAt('12:15').getTime() + minute * 60_000);
       jest.setSystemTime(now);
-      if (now < pipesAt('13:00')) {
-        // The signed-in web page requests the hour floor, not the stored wave row.
-        const forecastAt = pipesAt('12:00').toISOString();
-        const params = new URLSearchParams({ beachId: id, forecastAt });
-        const web = await call(new Request(`http://localhost/api/surf/call?${params}`));
-        expect(web.status).toBe(200);
-        expect((await web.json()).data).toMatchObject({
-          forecastAlignment: {
-            requestedForecastAt: forecastAt, matchedForecastAt: pipesAt('13:00').toISOString(), matchType: 'nearest',
-          },
-          report: { verdict: 'MAYBE', score: 41 },
-          conditionLabel: 'FAIR',
-          forecastContext: { selectedRowTime: pipesAt('13:00').toISOString(), currentConditionsEnd: end },
-        });
-      }
+      // The signed-in web page requests the hour floor, not the stored wave row.
+      const beforeSource = now < pipesAt('13:00');
+      const forecastAt = pipesAt(beforeSource ? '12:00' : '13:00').toISOString();
+      const params = new URLSearchParams({ beachId: id, forecastAt });
+      const web = await call(new Request(`http://localhost/api/surf/call?${params}`));
+      expect(web.status).toBe(200);
+      expect((await web.json()).data).toMatchObject({
+        forecastAlignment: {
+          requestedForecastAt: forecastAt, matchedForecastAt: pipesAt('13:00').toISOString(), matchType: beforeSource ? 'nearest' : 'exact',
+        },
+        report: { verdict: 'MAYBE', score: 41 },
+        conditionLabel: 'FAIR',
+        forecastContext: { selectedRowTime: pipesAt('13:00').toISOString(), currentConditionsEnd: end },
+      });
       const response = await call(new Request(url));
       expect(response.status).toBe(200);
       const { data } = await response.json();
@@ -1187,7 +1198,9 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
         const score = skill ? 41 : 57;
         expect(daily.report.score).toBe(score);
         expect(daily.forecastContext.displayWindowEnd).toBe(end);
-        expect(daily.forecastContext.displayEndReason).toBeUndefined();
+        expect(daily.forecastContext.displayEndReason).toBe('forecast');
+        expect(scoped.forecastContext.displayEndReason).toBe('forecast');
+        expect(scoped.nowRecommendation.window.displayEndReason).toBe('forecast');
         expect(scoped.report.score).toBe(score);
         expect(scoped.forecastContext.currentConditionsEnd).toBe(end);
         expect(scoped.nowRecommendation.window.currentConditionsEnd).toBe(end);
@@ -1206,7 +1219,10 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
 
   it.each(['false', 'true'])('keeps a +150 pass only while its 15 minutes are open (tide swing %s)', async (flag) => {
     process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
-    for (const time of ['14:30', '14:43', '14:44', '14:45', '14:59', '15:00', '15:59']) {
+    for (const [time, tide] of [
+      ['14:30', '3.69 ft'], ['14:43', '3.28 ft'], ['14:44', '3.25 ft'], ['14:45', '3.22 ft'],
+      ['14:59', '2.77 ft'], ['15:00', '2.74 ft'], ['15:59', '1.04 ft'],
+    ]) {
       const [daily, scoped] = await readShiftedPass(150, time, false);
       const best = (await daily.json()).data;
       const current = (await scoped.json()).data;
@@ -1214,16 +1230,16 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       const end = active ? pipesAt('15:00').toISOString() : undefined;
       expect(best.report.score).toBe(active ? 41 : null);
       expect(best.forecastContext?.displayWindowEnd).toBe(end);
-      expect(best.forecastContext?.displayEndReason).toBeUndefined();
+      expect(best.forecastContext?.displayEndReason).toBe(active ? 'forecast' : undefined);
       // The tide crosses 3.25 ft at 14:43:54. At 15:00 NOW switches to the weaker 16:00 surf.
       const score = time < '14:44' ? 39 : time < '15:00' ? 41 : 35;
       expect(current.report).toMatchObject({ verdict: score === 41 ? 'MAYBE' : 'NO', score });
       expect(current.nowRecommendation.score).toBe(score);
-      if (time < '14:44') expect(current.report.whySentence).toMatch(/tide.*high/i);
-      if (time === '14:44') expect(current.nowRecommendation.forecast.tide_height).toBe('3.25 ft');
+      expect(/tide.*high/i.test(current.report.whySentence)).toBe(time < '14:44');
+      expect(current.nowRecommendation.forecast.tide_height).toBe(tide);
       for (const window of [current.forecastContext, current.nowRecommendation.window]) {
         expect(window.currentConditionsEnd).toBe(end);
-        expect(window.displayEndReason).toBeUndefined();
+        expect(window.displayEndReason).toBe(active ? 'forecast' : undefined);
       }
     }
   });
@@ -1244,12 +1260,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     expect(missing.window.currentConditionsEndStatus).toBe('unknown');
   });
 
-  it.each([
-    { height: 0.75, skip: null },
-    { height: 0.749, skip: 'low' },
-    { height: 3.25, skip: null },
-    { height: 3.251, skip: 'high' },
-  ])('checks the unrounded tide against both tolerance edges at $height ft', async ({ height, skip }) => {
+  async function readTideEdge(height: number): Promise<Response> {
     jest.setSystemTime(pipesAt('14:30'));
     mockBeach = { ...mockBeach, ...pipes, id };
     // A stronger swell would earn a positive call on either side of the boundary.
@@ -1262,19 +1273,29 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     const url = `http://localhost/api/surf/call?beachId=${id}&forecastAt=${pipesAt('13:00').toISOString()}&includeNow=1`;
     const response = await call(new Request(url));
     expect(response.status).toBe(200);
+    return response;
+  }
+
+  it.each([
+    { height: 0.749, skip: 'low' },
+    { height: 3.251, skip: 'high' },
+  ])('skips the unrounded tide just outside the tolerance at $height ft', async ({ height, skip }) => {
+    const response = await readTideEdge(height);
     const { report, nowRecommendation, sessionDecision } = (await response.json()).data;
-    if (skip) {
-      expect(report).toMatchObject({ verdict: 'NO', score: 39, whySentence: `Tide is too ${skip} for this spot right now.` });
-      expect(report.character).toEqual({ category: 'skip', label: report.whySentence });
-      expect(sessionDecision).toMatchObject({ verdict: 'no', conditionLabel: 'MEH' });
-      expect(nowRecommendation).toMatchObject({
-        score: 39, recommendationLabel: 'Skip', window: { score: 39 }, character: report.character,
-      });
-      expect(nowRecommendation.conditionBadges).not.toContainEqual(expect.objectContaining({ label: 'Good Tide' }));
-    } else {
-      expect(['YES', 'MAYBE']).toContain(report.verdict);
-      expect(nowRecommendation.score).toBeGreaterThanOrEqual(40);
-    }
+    expect(report).toMatchObject({ verdict: 'NO', score: 39, whySentence: `Tide is too ${skip} for this spot right now.` });
+    expect(report.character).toEqual({ category: 'skip', label: report.whySentence });
+    expect(sessionDecision).toMatchObject({ verdict: 'no', conditionLabel: 'MEH' });
+    expect(nowRecommendation).toMatchObject({
+      score: 39, recommendationLabel: 'Skip', window: { score: 39 }, character: report.character,
+    });
+    expect(nowRecommendation.conditionBadges).not.toContainEqual(expect.objectContaining({ label: 'Good Tide' }));
+  });
+
+  it.each([0.75, 3.25])('keeps the unrounded tide at the tolerance edge of %s ft', async (height) => {
+    const response = await readTideEdge(height);
+    const { report, nowRecommendation } = (await response.json()).data;
+    expect(['YES', 'MAYBE']).toContain(report.verdict);
+    expect(nowRecommendation.score).toBeGreaterThanOrEqual(40);
   });
 
   it('uses an isolated prediction exactly on the hour and leaves missing wind unknown', async () => {
@@ -1347,30 +1368,24 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     const band = { displayWindowStart: pipesAt(start).toISOString(), displayWindowEnd: pipesAt(end).toISOString() };
 
     expect(bestCall.forecastContext).toMatchObject({ ...band, selectedRowTime: band.displayWindowStart });
-    if (time === '15:00' || time === '15:29') {
-      expect(bestCall.report).toMatchObject({ verdict: 'NO', score: 29 });
-      expect(hourCall.report).toMatchObject({ verdict: 'NO', score: 29 });
-      expect(now.score).toBe(29);
-    }
+    const bestRating = start === '13:00' ? { verdict: 'MAYBE', score: 41 } : { verdict: 'NO', score: 29 };
+    // At 11:57 the current reading is still on the weaker morning row.
+    const currentRating = hour === '10:00' ? { verdict: 'NO', score: 36 } : bestRating;
+    expect(bestCall.report).toMatchObject(bestRating);
+    expect(hourCall.report).toMatchObject(currentRating);
+    expect(now.score).toBe(currentRating.score);
     expect(hourCall.forecastContext.selectedRowTime).toBe(forecastAt);
     expect(now.forecast.forecast_at).toBe(forecastAt);
     expect(hourCall.nowRecommendation.forecast.forecast_at).toBe(forecastAt);
     expect(hourCall.forecastContext.displayWindowEnd).toBe(now.window.displayWindowEnd);
     expect(hourCall.nowRecommendation.window.displayWindowEnd).toBe(now.window.displayWindowEnd);
+    const displayEnd = hour === '10:00' ? pipesAt('12:30').toISOString() : band.displayWindowEnd;
+    const rowIsAhead = time < hour;
     for (const current of [hourCall.forecastContext, hourCall.nowRecommendation.window, now.window]) {
-      if (time === '11:57') {
-        // NOW retains its own row's end while Best names the stronger afternoon window.
-        expect(current.displayWindowStart).toBe(forecastAt);
-        expect(current.currentConditionsEnd).toBe(pipesAt('12:30').toISOString());
-      } else if (time < start || hour !== start) {
-        expect(current.displayWindowStart).toBe(forecastAt);
-        expect(current.currentConditionsEnd).toBeUndefined();
-        expect(current.currentConditionsEndStatus).toBe('unknown');
-      } else {
-        expect(current).toMatchObject(band);
-        expect(current.currentConditionsEnd).toBe(band.displayWindowEnd);
-        expect(current.currentConditionsEndStatus).toBeUndefined();
-      }
+      expect(current.displayWindowStart).toBe(forecastAt);
+      expect(current.displayWindowEnd).toBe(displayEnd);
+      expect(current.currentConditionsEnd).toBe(rowIsAhead ? undefined : displayEnd);
+      expect(current.currentConditionsEndStatus).toBe(rowIsAhead ? 'unknown' : undefined);
     }
   });
 });

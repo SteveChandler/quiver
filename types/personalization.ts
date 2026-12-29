@@ -127,7 +127,7 @@ export interface PersonalizedForecastWindow {
    */
   displayWindowStart?: Date;
   displayWindowEnd?: Date;
-  displayEndReason?: 'tide' | 'wind' | 'light';
+  displayEndReason?: 'tide' | 'wind' | 'light' | 'forecast';
   /**
    * Additive, NOW only: the end of today's best display band, while the request
    * instant is inside it. A best window never carries it. ISO string in API responses.

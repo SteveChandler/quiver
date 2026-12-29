@@ -1,6 +1,6 @@
 import { resolveTodayHeadline } from '@/lib/services/forecast/today-headline';
 import type { WindowSelectorOptions } from '@/lib/services/discovery/window-selector';
-import { selectBeachDayWindows, withImmediateDisplayWindow } from '@/lib/services/discovery/window-authority';
+import { createRankedWindowDisplay, liveWindowSelection, selectBeachDayWindows, withImmediateDisplayWindow } from '@/lib/services/discovery/window-authority';
 import { withCurrentTide } from '@/lib/services/discovery/current-tide';
 import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
 import { date, at, beach, noTidePreference, forecasts, sunTimes, tideSeries, laterTideSeries, laterForecasts, shiftedPipes } from './__fixtures__/pipes-window';
@@ -29,15 +29,20 @@ describe('Pipes with hourly NOAA predictions', () => {
       const scout = selectBeachDayWindows({
         ...args, now, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true,
       });
+      const tooShortForTrip = now < start && end.getTime() - start.getTime() < 45 * 60_000;
+      const expected = tooShortForTrip || now >= end ? { belowFloor: true } : {
+        belowFloor: false, score: 41, displayWindowStart: start, displayWindowEnd: end,
+        currentConditionsEndStatus: undefined, displayEndReason: weakNextRow ? 'forecast' : 'tide',
+      };
       for (const window of [best, scout.bestDayWindow]) {
-        const tooShortForTrip = now < start && end.getTime() - start.getTime() < 45 * 60_000;
-        if (tooShortForTrip || now >= end) {
-          expect(window?.score ?? 0).toBeLessThan(40);
-          continue;
-        }
-        expect(window).toMatchObject({ displayWindowStart: start, displayWindowEnd: end, score: 41 });
-        expect(window?.currentConditionsEndStatus).toBeUndefined();
-        expect(window?.displayEndReason).toBe(weakNextRow ? undefined : 'tide');
+        expect({
+          belowFloor: (window?.score ?? 0) < 40,
+          score: window?.score,
+          displayWindowStart: window?.displayWindowStart,
+          displayWindowEnd: window?.displayWindowEnd,
+          currentConditionsEndStatus: window?.currentConditionsEndStatus,
+          displayEndReason: window?.displayEndReason,
+        }).toMatchObject(expected);
       }
     }
     expect(resolveTodayHeadline({ ...args, now: tideEnd })).toBeNull();
@@ -173,6 +178,27 @@ describe('Pipes with hourly NOAA predictions', () => {
 });
 
 describe('Pipes clock control on the same grid without a tide limit', () => {
+  it('keeps the supported hours after a weak opening row and stops at the first downgrade', () => {
+    const weak = { ...forecasts[0], wave_height: '0.1 ft' };
+    const source = forecasts[1];
+    const rows = [
+      weak,
+      { ...weak, beach_id: 'other', forecast_at: at('12:00').toISOString() },
+      source,
+      { ...weak, forecast_at: at('14:00').toISOString() },
+    ];
+    const args = { ...options('11:45'), forecasts: rows };
+    const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
+    const refined = selection.refineDisplay!({
+      start: at('10:00'), end: at('16:00'), sourceForecast: source, score: 41,
+      waveHeight: '1.2 ft', wavePeriod: '8s', wind: '5 mph W', tide: 'Falling',
+      dataSource: 'OPEN_METEO', confidence: 82, timezone: 'America/Los_Angeles',
+    });
+    expect(refined).toMatchObject({
+      displayWindowStart: at('12:00'), displayWindowEnd: at('14:00'), displayEndReason: 'forecast',
+    });
+  });
+
   it('does not attribute an earlier wind cutoff across a three-hour gap to last light', () => {
     const grid = forecasts.map((row) => row.id === '16:00'
       ? { ...row, wind_speed: '5 mph', wind_direction: 'W' }
@@ -190,6 +216,7 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
     for (const window of [headline?.window, scout.bestDayWindow]) {
       expect(window?.displayWindowStart).toEqual(at('13:00'));
       expect(window?.displayWindowEnd).toEqual(at('15:00'));
+      expect(window?.displayEndReason).toBe('forecast');
       expect(window?.sourceForecast?.id).toBe('13:00');
       expect(window?.wind).toBe('5 mph W');
     }
