@@ -1,4 +1,5 @@
 import { METERS_TO_FEET } from "@/lib/utils/unit-conversions";
+import { parseNumber } from "@/lib/utils/number-parsing";
 import {
   resolveDisplaySwell,
   type DisplaySwellRow,
@@ -51,13 +52,6 @@ export function pickForecastRowAtOrBefore<T extends { forecast_at: string }>(
     }
   }
   return best;
-}
-
-function parseNumber(value: string | number | null | undefined): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value !== "string") return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function oneDecimal(value: number | null, { positive }: { positive: boolean }): number | null {

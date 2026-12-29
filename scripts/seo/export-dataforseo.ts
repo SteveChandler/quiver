@@ -37,6 +37,7 @@ import { loadSeoEnv } from "./load-env";
 import { fetchWithRetry } from "./resilient-fetch";
 import { chunk as chunkArray } from "../../lib/utils/chunk";
 import { isRecord } from "../../lib/utils/guards";
+import { errorMessage } from "../../lib/utils/error-message";
 
 loadSeoEnv();
 
@@ -776,10 +777,6 @@ async function requestDataForSeo(
   }
 
   throw lastError instanceof Error ? lastError : new Error("DataForSEO request failed");
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function shouldRetryDataForSeoError(error: unknown): boolean {
