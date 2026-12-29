@@ -28,7 +28,7 @@ const rows = forecasts.map((row) => ({ ...row, beach_id: pipes.id }));
 const iso = (time: string): string => at(time).toISOString();
 
 async function readAt(
-  time: string, includeTomorrow = false, tideFailure = false, forecastRows = rows,
+  time: string, includeTomorrow = false, tideFailure = false, forecastRows = rows, spot = pipes,
 ): Promise<SpotSurfReportResult> {
   jest.setSystemTime(at(time));
   const nextDay = (value: string): string => new Date(Date.parse(value) + 86_400_000).toISOString();
@@ -55,7 +55,7 @@ async function readAt(
     else throw new Error(`Unexpected table ${table}`);
     return query;
   });
-  const result = await getSpotSurfReportPublic(pipes);
+  const result = await getSpotSurfReportPublic(spot);
   if (!result) throw new Error("Expected the public Pipes report");
   expect(JSON.stringify(result)).not.toContain('"sourceForecast"');
   expect(result.hourlyForecastDay).toBe("today");
@@ -118,6 +118,17 @@ describe("Pipes public spot report on December 24 PST", () => {
     expect(result.report.verdict).toBe("MAYBE");
     expect(result.forecastContext?.currentConditionsEndStatus).toBe("unknown");
     expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({ start: null, end: null });
+    const after = await readAt("13:31", true, false, gusty);
+    expect(after.isTomorrow).toBe(true);
+    expect(after.presentCall).toBeUndefined();
+  });
+
+  it("keeps the beach aspect when deciding whether strengthening wind is onshore", async () => {
+    const nw = rows.map((row) => ({ ...row, wind_speed: row.id === "16:00" ? "44 mph" : "5 mph", wind_direction: "NW" }));
+    const facing = await readAt("13:04", false, false, nw, { ...pipes, aspect_deg: 315 });
+    const sheltered = await readAt("13:04", false, false, nw, { ...pipes, aspect_deg: 225 });
+    expect(facing.forecastContext?.currentConditionsEndStatus).toBe("unknown");
+    expect(sheltered.forecastContext?.displayEndReason).toBe("tide");
   });
 
   it.each(["11:57", "12:14", "12:15", "12:30", "12:59"])("keeps the full tide pass today at %s with tomorrow available", async (time) => {

@@ -350,6 +350,8 @@ function canonicalizeBeachForSurfCall(beach: Beach): Beach {
     cdip_eligible: b.cdip_eligible ?? null,
     wind_offshore_deg: b.wind_offshore_deg ?? null,
     wind_offshore_tol_deg: b.wind_offshore_tol_deg ?? null,
+    // Absence identifies a partial beach in the window scorer. Preserve a full row's explicit null.
+    ...(Object.hasOwn(b, 'aspect_deg') ? { aspect_deg: b.aspect_deg ?? null } : {}),
     wind_cross_shore_ok_kt: b.wind_cross_shore_ok_kt ?? null,
     wind_onshore_bad_kt: b.wind_onshore_bad_kt ?? null,
     max_wind_onshore_mph: b.max_wind_onshore_mph ?? null,
