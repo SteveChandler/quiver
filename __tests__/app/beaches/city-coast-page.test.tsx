@@ -9,20 +9,26 @@ import { getCoastDetails } from "@/app/beaches/[country]/[state]/[city]/coast-de
 import { getLocationPageData } from "@/actions/beach/beach-location-list-actions";
 import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
 import { getCitySurfReport, type CityBeachCondition, type CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
+import { CoastGraphic } from "@/components/city/coast/coast-graphic";
 import { getCityCoastConfig } from "@/lib/data/city-coast-pages";
 import { getCityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { buildCityTideView } from "@/lib/tides/city-tide-view";
+import { getBestTimeToSurfUrl } from "@/lib/utils/best-time-to-surf-utils";
 import { mockSanDiegoEditorial } from "@/__tests__/fixtures/city-editorial";
 
 jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({ ContentPageAppHandoffCta: () => null }));
 jest.mock("@/components/city/city-map-view", () => ({ CityMapView: () => null }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/location-map-client", () => ({ LocationMapClient: () => null }));
+jest.mock("@/components/city/coast/coast-graphic", () => {
+  const actual = jest.requireActual("@/components/city/coast/coast-graphic");
+  return { CoastGraphic: jest.fn(actual.CoastGraphic) };
+});
 jest.mock("canvas", () => ({}));
 jest.mock("next/image", () => ({
   __esModule: true,
-  default: ({ src, alt }: { src: string; alt: string }) => {
+  default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => {
     // Keep the rendered image semantics without Next's image optimizer.
-    return <img src={src} alt={alt} />;
+    return <img src={src} alt={alt} className={className} />;
   },
 }));
 jest.mock("@/lib/data/city-coast-pages", () => {
@@ -115,7 +121,7 @@ beforeEach(() => {
 });
 
 it("gates the coast layout on the exact city entry and preserves both legacy paths", async () => {
-  expect(getCityCoastConfig("usa", "ca", slug)?.breaks.map(({ slug }) => slug)).toEqual(SLUGS);
+  expect(getCityCoastConfig("usa", "ca", slug)?.breaks?.map(({ slug }) => slug)).toEqual(SLUGS);
   expect(getCityCoastConfig("usa", "ny", slug)).toBeUndefined();
   expect(getCityCoastConfig("mexico", "ca", slug)).toBeUndefined();
   expect((await renderCity("newport-beach")).querySelector("[data-standard-layout]")).not.toBeNull();
@@ -124,6 +130,7 @@ it("gates the coast layout on the exact city entry and preserves both legacy pat
   const doc = await renderCity();
   expect(doc.querySelector("[data-standard-layout], [data-editorial-layout]")).toBeNull();
   expect(doc.querySelector("h1")?.textContent).toBe("Huntington Beach surf today");
+  expect(doc.querySelector("header img")?.classList.contains("colorHero")).toBe(false);
   expect(doc.querySelector("header small a")?.textContent).toContain("Derek Key, CC BY 2.0");
   expect(doc.querySelector("[data-sticky-ask]")).not.toBeNull();
   expect(getCoastDetails).toHaveBeenCalledTimes(1);
@@ -267,4 +274,179 @@ it.each(["standard", "editorial"])("renders the closed report in the %s layout w
   expect(lastCard?.textContent?.includes("closed")).toBe(layout === "standard" ? true : undefined);
   expect(doc.querySelector("[data-testid=city-hub-best-call]")).toBeNull();
   expect(doc.body.textContent).not.toContain("Alert for");
+});
+
+
+// Slugs and cities from the approved metro data, independent of the page configuration.
+const SAN_DIEGO_BEACHES = [
+  ["north-torrey-pines", "North Torrey Pines", "San Diego"],
+  ["torrey-pines-state-beach", "Torrey Pines State Beach", "San Diego"],
+  ["blacks", "Blacks Beach", "San Diego"],
+  ["north-scripps", "North Scripps", "La Jolla"],
+  ["scripps", "Scripps", "La Jolla"],
+  ["la-jolla-shores", "La Jolla Shores", "La Jolla"],
+  ["marine-street-beach", "Marine Street Beach", "San Diego"],
+  ["little-point", "Little Point", "La Jolla"],
+  ["windansea", "Windansea", "La Jolla"],
+  ["horseshoe", "Horseshoe", "La Jolla"],
+  ["big-rock-la-jolla-ca", "Big Rock", "La Jolla"],
+  ["birdrock", "Birdrock", "La Jolla"],
+  ["pb-point", "PB Point", "San Diego"],
+  ["tourmaline-surf-park", "Tourmaline Surf Park", "San Diego"],
+  ["tourmaline", "Tourmaline Beach", "San Diego"],
+  ["law-street", "Law Street", "San Diego"],
+  ["diamond-street", "Diamond Street", "San Diego"],
+  ["pacific-beach", "Pacific Beach", "San Diego"],
+  ["crystal-pier", "Crystal Pier", "San Diego"],
+  ["mission-beach", "Mission Beach", "San Diego"],
+  ["mission-beach-central", "Mission Beach (Central)", "San Diego"],
+  ["big-jetty", "Big Jetty", "San Diego"],
+  ["ocean-beach", "Ocean Beach", "San Diego"],
+  ["ocean-beach-pier", "Ocean Beach Pier", "San Diego"],
+  ["osprey-point", "Osprey Point", "San Diego"],
+  ["sunset-cliffs-luscombs-san-diego-ca", "Sunset Cliffs – Luscombs", "San Diego"],
+  ["sunset-cliffs-garbage-san-diego-ca", "Sunset Cliffs – Garbage", "San Diego"],
+  ["sunset-cliffs-garbage", "Sunset Cliffs North (Garbage)", "San Diego"],
+  ["new-break-nubes", "New Break (Nubes)", "San Diego"],
+  ["hotel-del-coronado", "Hotel Del Coronado", "San Diego"],
+  ["coronado-north-jetty", "Coronado North Jetty", "San Diego"],
+  ["silver-strand-state-beach", "Silver Strand State Beach", "San Diego"],
+  ["tijuana-sloughs", "Tijuana Sloughs", "San Diego"],
+].map(([slug, name, city], index) => ({
+  id: `sd-${index}`, slug, name, city, state: "CA", country: "USA",
+  lat: 32.8, lon: -117.25, skill_level: "intermediate",
+}));
+
+function serveSanDiego(extra = false): void {
+  const sdBeaches = extra ? [...SAN_DIEGO_BEACHES, {
+    ...SAN_DIEGO_BEACHES[0], slug: "extra", id: "extra", name: "Another break",
+  }] : SAN_DIEGO_BEACHES;
+  jest.mocked(getLocationPageData).mockResolvedValue({
+    success: true,
+    data: {
+      location: { city: "San Diego", state: "CA", country: "USA" },
+      stats: { totalBeaches: sdBeaches.length, averageRating: 0, totalReviews: 0 },
+      beaches: sdBeaches,
+    },
+  } as Awaited<ReturnType<typeof getLocationPageData>>);
+}
+
+function sanDiegoCondition(slug: string, facts: Partial<CityBeachCondition> = {}): CityBeachCondition {
+  const beach = SAN_DIEGO_BEACHES.find((item) => item.slug === slug)!;
+  return {
+    ...best, beachId: beach.id, beachSlug: beach.slug, beachName: beach.name, citySlug: beach.city,
+    ...facts,
+  };
+}
+
+it("configures every metro break once, in the eight approved groups", () => {
+  const config = getCityCoastConfig("usa", "ca", "san-diego");
+  expect(config?.areas?.map(({ name, breaks }) => [name, breaks.length])).toEqual([
+    ["Torrey Pines", 3], ["Scripps", 3], ["La Jolla", 6], ["Pacific Beach", 7],
+    ["Mission Beach", 3], ["Ocean Beach", 2], ["Sunset Cliffs", 5], ["Coronado", 4],
+  ]);
+  expect(config?.areas?.flatMap(({ breaks }) => breaks.map(({ slug }) => slug)))
+    .toEqual(SAN_DIEGO_BEACHES.map(({ slug }) => slug));
+});
+
+it("renders the San Diego metro groups as server links and draws one ranked open pick per area", async () => {
+  serveSanDiego();
+  const picks = [
+    sanDiegoCondition("north-torrey-pines"), sanDiegoCondition("scripps", { waveHeight: "6-7 ft", callLabel: "FAIR" }),
+    sanDiegoCondition("windansea"), sanDiegoCondition("tourmaline-surf-park"),
+    sanDiegoCondition("big-jetty"), sanDiegoCondition("ocean-beach"),
+    sanDiegoCondition("new-break-nubes"), sanDiegoCondition("hotel-del-coronado"),
+  ];
+  const closed = sanDiegoCondition("tijuana-sloughs", { isClosed: true, waveHeight: "10 ft", callLabel: "GOOD" });
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    ...report, bestBeach: picks[3], beaches: [closed, ...picks, sanDiegoCondition("north-scripps", { waveHeight: "9 ft" })],
+  });
+
+  const doc = await renderCity("san-diego");
+
+  expect(getCitySurfReport).toHaveBeenCalledWith("San Diego", "ca", undefined, undefined, {
+    pageBeachIds: SAN_DIEGO_BEACHES.map(({ id }) => id), includeAllPageBeaches: true,
+  });
+  expect(doc.querySelector("h1")?.textContent).toBe("San Diego surf today");
+  expect(doc.querySelector("#coast-heading")?.textContent).toBe("Torrey Pines to the border");
+  expect(doc.body.textContent).toContain("The best break in each stretch today.");
+  const list = doc.querySelector('[aria-labelledby="coast-directory"]')!;
+  expect(list.querySelector("h2")?.textContent).toBe("All 33 breaks");
+  expect([...list.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(
+    SAN_DIEGO_BEACHES.map(({ city, slug }) => `/ca/${city.toLowerCase().replace(/ /g, "-")}/${slug}`),
+  );
+  expect(list.querySelector('a[href="/ca/la-jolla/scripps"]')?.textContent).toBe("Scripps6-7 ftFAIR");
+  expect(list.querySelector('a[href="/ca/san-diego/tijuana-sloughs"]')?.textContent).toBe("Tijuana Sloughsclosed");
+  expect(list.querySelector("p")?.textContent).toBe("Tijuana Sloughs is closed for water quality.");
+  const projections = doc.querySelectorAll('[aria-labelledby="coast-heading"] svg[role="group"]');
+  expect(projections).toHaveLength(2);
+  for (const projection of projections) {
+    const labels = [...projection.querySelectorAll("a")];
+    expect(labels).toHaveLength(8);
+    expect(labels.map((a) => a.getAttribute("href"))).toEqual(
+      [...list.querySelectorAll("[id^='coast-area-']")].map((group) => `#${group.id}`),
+    );
+    expect(labels[1].getAttribute("aria-label")).toBe("Scripps, 6-7 ft, FAIR");
+    expect(labels[7].getAttribute("aria-label")).toBe("Coronado, Hotel Del Coronado, 3-4 ft, MEH");
+  }
+  expect(jest.mocked(CoastGraphic).mock.calls[0][0].heights.map((value) => value?.toFixed(1)))
+    .toEqual(["3.5", "6.5", "3.5", "3.5", "3.5", "3.5", "3.5", "3.5"]);
+  expect(doc.querySelector("#coast-best")?.textContent).toBe("Tourmaline Surf Park");
+  expect(doc.body.textContent).toContain("Alert for Tourmaline Surf Park");
+  expect(doc.querySelector("header img")?.getAttribute("src")).toBe("/images/cities/san-diego/surfer-at-scripps-pier.jpg");
+  expect(doc.querySelector("header img")?.classList.contains("colorHero")).toBe(true);
+  expect(doc.querySelector('figure img')?.getAttribute("src")).toBe("/images/cities/san-diego/blacks-beach.jpg");
+});
+
+it("keeps ungrouped links, draws no peak for an all-closed area, and omits today's line for mixed picks", async () => {
+  serveSanDiego(true);
+  const torrey = sanDiegoCondition("north-torrey-pines");
+  const laJolla = sanDiegoCondition("windansea", { isTomorrow: true });
+  const closed = ["north-scripps", "scripps", "la-jolla-shores"]
+    .map((slug) => sanDiegoCondition(slug, { isClosed: true, waveHeight: "9 ft", callLabel: "GOOD" }));
+  const rest = ["law-street", "big-jetty", "ocean-beach", "new-break-nubes", "silver-strand-state-beach"]
+    .map((slug) => sanDiegoCondition(slug));
+  jest.mocked(getCitySurfReport).mockResolvedValue({ ...report, bestBeach: torrey, beaches: [torrey, laJolla, ...rest, ...closed] });
+
+  const doc = await renderCity("san-diego");
+
+  expect(doc.querySelector("#coast-directory")?.textContent).toBe("All 34 breaks");
+  expect(doc.querySelector("#coast-area-more-breaks a")?.getAttribute("href")).toBe("/ca/san-diego/extra");
+  expect(doc.querySelector('a[href="#coast-area-scripps"]')?.getAttribute("aria-label")).toBe("Scripps, closed");
+  expect(jest.mocked(CoastGraphic).mock.calls[0][0].heights[1]).toBeNull();
+  expect(doc.body.textContent).not.toContain("The best break in each stretch today.");
+});
+
+it("preserves San Diego guide links, structured data and the gated lodging disclosure", async () => {
+  serveSanDiego();
+  const tide = buildCityTideView({
+    renderedAtMs: Date.parse(`${STAMP}T17:00:00Z`), timeZone: TIMEZONE, station: null, adjustmentFt: 0,
+    hourly: [], extremes: [{ ts: `${STAMP}T21:00:00Z`, type: "high", heightM: 1.55 }],
+  });
+  jest.mocked(getCoastDetails).mockResolvedValue({
+    tide, water: { currentTemp: 68, source: "ioos" }, cam: null,
+  } as Awaited<ReturnType<typeof getCoastDetails>>);
+  jest.mocked(getCityEditorialContent).mockResolvedValue(mockSanDiegoEditorial);
+  jest.mocked(getBestTimeToSurfUrl).mockResolvedValueOnce("/best-time-to-surf/san-diego").mockResolvedValueOnce("/best-time-to-surf/san-diego");
+  jest.mocked(getCitySurfReport).mockResolvedValue(null);
+  const previous = process.env.STAY22_SAN_DIEGO_PILOT_ENABLED;
+  try {
+    delete process.env.STAY22_SAN_DIEGO_PILOT_ENABLED;
+    expect((await renderCity("san-diego")).querySelector('a[rel~="sponsored"]')).toBeNull();
+    process.env.STAY22_SAN_DIEGO_PILOT_ENABLED = "true";
+    const doc = await renderCity("san-diego");
+    expect(doc.querySelector('a[rel~="sponsored"]')?.textContent?.trim()).toBe("Find stays in San Diego");
+    expect(doc.body.textContent).toContain("Quiver may earn a commission");
+    expect(doc.querySelector('a[href="/water-temp/san-diego"]')?.textContent).toBe("Water 68°F");
+    expect(doc.querySelector('a[href="/tide/san-diego"]')?.textContent).toBe("High tide 5.1 ft at 1:00 PM");
+    expect(doc.querySelector('a[href="/best-time-to-surf/san-diego"]')?.textContent).toContain("Best months");
+    expect(doc.querySelector('a[href="/ca/la-jolla"]')?.textContent).toBe("La Jolla");
+    const schemas = [...doc.querySelectorAll('script[type="application/ld+json"]')].map((script) => JSON.parse(script.textContent!));
+    expect(schemas.map((schema) => schema["@type"])).toEqual(expect.arrayContaining([
+      "Place", "ItemList", "WebPage", "BreadcrumbList", "FAQPage",
+    ]));
+  } finally {
+    if (previous === undefined) delete process.env.STAY22_SAN_DIEGO_PILOT_ENABLED;
+    else process.env.STAY22_SAN_DIEGO_PILOT_ENABLED = previous;
+  }
 });

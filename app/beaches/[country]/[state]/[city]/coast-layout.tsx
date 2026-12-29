@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
-import type { CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
+import type { CityBeachCondition, CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
+import { SanDiegoStaysLink } from "@/components/affiliates/stay22-lodging";
 import { CoastDayChart } from "@/components/city/coast/coast-day-chart";
 import { coastForecastHours, coastHeightFeet, describeCoastDay, selectCoastHighTide } from "@/components/city/coast/coast-forecast";
 import { coastFrame, coastLabelPosition } from "@/components/city/coast/coast-geometry";
@@ -19,8 +20,10 @@ import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
 import type { CityCoastConfig, CoastPhoto } from "@/lib/data/city-coast-pages";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
 import { RichContentRenderer } from "@/lib/seo/rich-content";
+import { waterSentence } from "@/lib/services/discovery/week-scout-glance-water";
 import { formatStationTime } from "@/lib/tide-stations/format";
 import { getBeachHrefSafe, getCountryDisplayNameFromSlug, getUsStateDisplayNameFromSlug } from "@/lib/utils/beach-url-utils";
+import { getLocalDateString, resolveBeachTimezone } from "@/lib/utils/timezone-utils";
 import type { CityEditorialContent } from "@/types/editorial-content";
 import type { BeachWithMetrics, LocationStats, LocationIdentifier } from "@/types/location";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
@@ -51,11 +54,65 @@ const RATING_ON_DARK: Record<ScoreLabel, string> = {
 
 interface CoastBreak {
   name: string;
-  index: number;
   isClosed: boolean;
   href: string;
   height: string | null;
   rating: ScoreLabel | null;
+}
+
+interface CoastLabel extends CoastBreak {
+  index: number;
+  pickName?: string;
+}
+
+interface CoastDirectoryGroup {
+  id: string;
+  name: string;
+  breaks: CoastBreak[];
+}
+
+function coastBreak(name: string, href: string, condition?: CityBeachCondition): CoastBreak {
+  const isClosed = condition?.isClosed ?? false;
+  return {
+    name, href, isClosed,
+    height: isClosed ? null : condition?.waveHeight ?? null,
+    rating: isClosed ? null : condition?.callLabel ?? null,
+  };
+}
+
+function closedLast(a: CoastBreak, b: CoastBreak): number {
+  return Number(a.isClosed) - Number(b.isClosed);
+}
+
+function CoastDirectory({ groups, closure }: {
+  groups: CoastDirectoryGroup[];
+  closure: string | null;
+}): React.JSX.Element {
+  const count = groups.reduce((total, group) => total + group.breaks.length, 0);
+  return (
+    <section className={`${styles.wrap} ${styles.directory}`} aria-labelledby="coast-directory">
+      <h2 id="coast-directory">All {count} {count === 1 ? "break" : "breaks"}</h2>
+      {closure && <p className={styles.closure}>{closure}</p>}
+      <div className={styles.groups}>
+        {groups.map(({ id, name, breaks }) => (
+          <div key={id} id={id} className={styles.group}>
+            <h3>{name}</h3>
+            <ul>
+              {breaks.map(({ name, href, isClosed, height, rating }) => (
+                <li key={href}>
+                  <Link href={href}>
+                    <span className={styles.directoryName}>{name}</span>
+                    <b>{isClosed ? "closed" : height ?? "—"}</b>
+                    {rating && <span className={styles.directoryRating} style={{ color: SCORE_LABEL_INK[rating] }}>{rating}</span>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function PhotoCredit({ photo }: { photo: CoastPhoto }): React.JSX.Element {
@@ -63,18 +120,18 @@ function PhotoCredit({ photo }: { photo: CoastPhoto }): React.JSX.Element {
 }
 
 function CoastLabels({ breaks, phone, pier }: {
-  breaks: CoastBreak[];
+  breaks: CoastLabel[];
   phone: boolean;
-  pier: number;
+  pier?: number;
 }): React.JSX.Element {
   const { top, width, height } = coastFrame(phone);
   return (
     <svg className={phone ? styles.overhead : styles.fromWater} viewBox={`0 ${top} ${width} ${height}`}
       role="group" aria-label={phone ? "Coast from above, north at the top" : "Coast from the water, north on the left"}>
-      {breaks.map(({ name, href, index, height, rating, isClosed }) => {
+      {breaks.map(({ name, href, index, height, rating, isClosed, pickName }) => {
         const [x, y] = coastLabelPosition(index, phone, pier);
         return (
-          <a key={href} href={href} aria-label={[name, isClosed ? "closed" : height ?? "no data", height ? rating : null].filter(Boolean).join(", ")}>
+          <a key={href} href={href} aria-label={[name, pickName === name ? null : pickName, isClosed ? "closed" : height ?? "no data", height ? rating : null].filter(Boolean).join(", ")}>
             <rect x={phone ? 0 : x - 76} y={y - 24} width={phone ? 170 : 152} height={phone ? 54 : 86} fill="transparent" />
             <text x={x} y={y} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
             <text x={x} y={y + (phone ? 21 : 31)} textAnchor={phone ? "start" : "middle"} className={styles.breakHeight}>
@@ -97,7 +154,7 @@ export function CoastLayout({
 }: Props): React.JSX.Element {
   const { faqs } = generateCityRichContent({
     cityName: displayCityName, stateName: location.state, stateSlug: params.state, stats,
-    beaches: beaches.map((beach) => ({ ...beach, average_rating: null })),
+    beaches: config.areas ? beaches : beaches.map((beach) => ({ ...beach, average_rating: null })),
   });
   const country = getCountryDisplayNameFromSlug(params.country);
   const state = getUsStateDisplayNameFromSlug(params.state);
@@ -106,22 +163,55 @@ export function CoastLayout({
   const canonical = `${SITE_ORIGIN}${buildCanonicalCityPath(params)}`;
   const best = surfReport?.bestBeach;
   const forecast = surfReport?.bestForecast;
-  const byId = new Map(surfReport?.beaches.map((beach) => [beach.beachId, beach]));
+  const conditions = surfReport?.beaches ?? [];
+  const byId = new Map(conditions.map((beach) => [beach.beachId, beach]));
   const bySlug = new Map(beaches.map((beach) => [beach.slug, beach]));
-  const ordered = config.breaks.map(({ slug, name }, index): CoastBreak | null => {
-    const beach = bySlug.get(slug);
-    const href = beach && getBeachHrefSafe(beach);
-    if (!beach || !href) return null;
-    const condition = byId.get(beach.id);
-    return { name, index, href, isClosed: condition?.isClosed ?? false, height: condition?.waveHeight ?? null, rating: condition?.callLabel ?? null };
+  const configuredBreaks = config.breaks ?? config.areas.flatMap((area) => area.breaks);
+  const configuredSlugs = new Set(configuredBreaks.map(({ slug }) => slug));
+
+  function entry(beach: BeachWithMetrics, name: string): CoastBreak | null {
+    const href = getBeachHrefSafe(beach);
+    return href ? coastBreak(name, href, byId.get(beach.id)) : null;
+  }
+
+  const extras = beaches.filter(({ slug }) => !configuredSlugs.has(slug ?? ""))
+    .map((beach) => entry(beach, beach.name)).filter((item) => item !== null).sort(closedLast);
+  const areaGroups = config.areas?.map((area, index) => {
+    const members = area.breaks.flatMap(({ slug, name }) => {
+      const beach = bySlug.get(slug);
+      const row = beach && entry(beach, name);
+      return beach && row ? [{ id: beach.id, row }] : [];
+    });
+    const memberIds = new Set(members.map(({ id }) => id));
+    const pick = conditions.find(({ beachId, isClosed }) => memberIds.has(beachId) && !isClosed);
+    const isClosed = members.length > 0 && members.every(({ row }) => row.isClosed);
+    const id = `coast-area-${area.id}`;
+    const label: CoastLabel = {
+      ...coastBreak(area.name, `#${id}`, pick),
+      index, isClosed, pickName: pick?.beachName,
+    };
+    return { id, name: area.name, breaks: members.map(({ row }) => row).sort(closedLast), label, pick };
   });
-  const extras = beaches.filter(({ slug }) => !config.breaks.some((entry) => entry.slug === slug))
-    .sort((a, b) => Number(byId.get(a.id)?.isClosed ?? false) - Number(byId.get(b.id)?.isClosed ?? false));
-  const coastBreaks = ordered.filter((entry) => entry !== null)
-    .sort((a, b) => Number(a.isClosed) - Number(b.isClosed));
+  const ordered = areaGroups?.map(({ label }) => label) ?? config.breaks?.map(({ slug, name }, index) => {
+    const beach = bySlug.get(slug);
+    const row = beach && entry(beach, name);
+    return row ? { ...row, index } : null;
+  }) ?? [];
+  const coastBreaks = ordered.filter((item) => item !== null);
+  if (!areaGroups) coastBreaks.sort(closedLast);
+  const showTodayLine = !best?.isTomorrow && areaGroups?.some(({ pick }) => Boolean(pick)) &&
+    areaGroups.every(({ pick, label }) => label.isClosed || pick?.isTomorrow === false);
+  const directoryGroups = areaGroups && (extras.length > 0
+    ? [...areaGroups, { id: "coast-area-more-breaks", name: "More breaks", breaks: extras }]
+    : areaGroups);
+  const closedBeaches = conditions.filter(({ isClosed }) => isClosed).map(({ beachName }) => beachName);
+  const timezone = resolveBeachTimezone(forecast?.timezone ?? beaches[0]?.timezone);
+  const closure = directoryGroups && closedBeaches.length > 0
+    ? waterSentence({ rain: null, closedBeaches }, getLocalDateString(new Date(), timezone), timezone)
+    : null;
   const bestSpot = best && beaches.find(({ id }) => id === best.beachId);
   const bestHref = bestSpot && getBeachHrefSafe(bestSpot);
-  const bestName = config.breaks.find(({ slug }) => slug === best?.beachSlug)?.name ?? best?.beachName;
+  const bestName = configuredBreaks.find(({ slug }) => slug === best?.beachSlug)?.name ?? best?.beachName;
   const hasBest = Boolean(best && bestName && bestHref);
   const bestDay = best?.isTomorrow ? "tomorrow" : "today";
   const chartDay = forecast?.hourlyForecastDay ?? bestDay;
@@ -141,21 +231,30 @@ export function CoastLayout({
 
   const coast = (
     <section className={styles.shore} aria-labelledby="coast-heading">
-      <div className={`${styles.wrap} ${styles.shoreHeader}`}>
-        <h2 id="coast-heading">Down the beach, north to south</h2>
-        <CoastMotionButton />
-      </div>
+      {config.areas ? (
+        <div className={`${styles.wrap} ${styles.areaShoreHeader}`}>
+          <h2 id="coast-heading">{config.heading}</h2>
+          <div>
+            {showTodayLine && <p>{config.todayLine}</p>}
+            <CoastMotionButton />
+          </div>
+        </div>
+      ) : (
+        <div className={`${styles.wrap} ${styles.shoreHeader}`}>
+          <h2 id="coast-heading">Down the beach, north to south</h2>
+          <CoastMotionButton />
+        </div>
+      )}
       <div className={styles.scene}>
-        <CoastGraphic landmarks={config.landmarks} heights={ordered.map((entry) => coastHeightFeet(entry?.isClosed ? null : entry?.height ?? null))} />
-        <CoastLabels breaks={coastBreaks} phone={false} pier={config.landmarks.pier} />
-        <CoastLabels breaks={coastBreaks} phone pier={config.landmarks.pier} />
+        <CoastGraphic landmarks={config.landmarks} heights={ordered.map((entry) => coastHeightFeet(entry?.height ?? null))} />
+        <CoastLabels breaks={coastBreaks} phone={false} pier={config.breaks ? config.landmarks.pier : undefined} />
+        <CoastLabels breaks={coastBreaks} phone pier={config.breaks ? config.landmarks.pier : undefined} />
       </div>
-      {extras.length > 0 && (
+      {!directoryGroups && extras.length > 0 && (
         <ul className={`${styles.wrap} ${styles.extraBreaks}`}>
-          {extras.map((beach) => {
-            const href = getBeachHrefSafe(beach);
-            return href && <li key={beach.id}><Link href={href}>{beach.name}</Link>{byId.get(beach.id)?.isClosed && " · closed"}</li>;
-          })}
+          {extras.map(({ name, href, isClosed }) => (
+            <li key={href}><Link href={href}>{name}</Link>{isClosed && " · closed"}</li>
+          ))}
         </ul>
       )}
     </section>
@@ -182,11 +281,12 @@ export function CoastLayout({
           "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer },
         })),
       }} />}
-      <div className={styles.page}>
+      <div className={config.areas ? `${styles.page} ${styles.areaPage}` : styles.page}>
         <CoastMotion>
           <header className={config.hero ? styles.hero : styles.textHero}>
             {config.hero && <>
-              <Image src={config.hero.src} alt={config.hero.alt} fill priority sizes="100vw" />
+              <Image src={config.hero.src} alt={config.hero.alt} fill priority sizes="100vw"
+                className={config.colorHero ? styles.colorHero : undefined} />
               <small className={styles.heroCredit}><PhotoCredit photo={config.hero} /></small>
             </>}
             <div className={styles.wrap}>
@@ -232,6 +332,7 @@ export function CoastLayout({
           )}
           {config.hero && coast}
         </CoastMotion>
+        {directoryGroups && <CoastDirectory groups={directoryGroups} closure={closure} />}
         {(config.waterPhoto || (intentCitySlug && (waterDisplay || highTide)) || bestTimeToSurfUrl) && (
           <section className={`${styles.wrap} ${styles.town}`}>
             {config.waterPhoto && (
@@ -258,7 +359,8 @@ export function CoastLayout({
           </div>
         )}
         <div className={`${styles.wrap} ${styles.end}`}>
-          {editorial && (
+          <SanDiegoStaysLink params={params} />
+          {editorial && !config.areas && (
             <section className={styles.editorial} aria-label={`About surfing in ${displayCityName}`}>
               {[editorial.seo_intro, ...(editorial.description ?? []), ...(editorial.session_timing ?? []).map(({ summary }) => summary),
                 editorial.seo_local_guidance, ...(editorial.planning_checklist ?? [])].filter(Boolean).map((copy, i) => <p key={i}>{copy}</p>)}
