@@ -15,10 +15,10 @@ function configured(value: number | null): boolean {
 }
 
 export function windLimitUnknown(row: EnhancedForecastEntity, beach: Beach): boolean {
-  const onshore = configured(beach.max_wind_onshore_mph ?? beach.wind_onshore_bad_kt);
-  if (!onshore && !configured(beach.max_wind_any_mph)) return false;
+  // Missing wind is not evidence of calm, even at a break without a local limit.
   const speed = row.wind_source === null ? null : parseWindSpeedOrNull(row.wind_speed);
   if (speed == null || speed < 0) return true;
+  const onshore = configured(beach.max_wind_onshore_mph ?? beach.wind_onshore_bad_kt);
   // A calm or light wind cannot exceed the onshore limit at any bearing.
   if (!onshore || getDirectionDegrees(row.wind_direction_deg, row.wind_direction) != null) return false;
   return speed > createSpotProfile(beach).windThresholds.maxOnshoreMph;

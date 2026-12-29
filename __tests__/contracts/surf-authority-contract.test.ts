@@ -566,11 +566,11 @@ describe("surf authority producer contract", () => {
       expect(read.nowRecommendation.window.peakTime).toEqual(inside);
     });
 
-    it.each(["gap", "missing wind", "flat surf"])("does not end a band at 17:00 PDT, where the rows turn, with %s", async (reason) => {
+    it.each(["gap", "flat surf"])("does not end a band at 17:00 PDT, where the rows turn, with %s", async (reason) => {
       rows = reason === "gap"
         ? fullDay.filter((row) => row.forecast_time !== "20:00:00")
         : fullDay.map((row) => row.forecast_at === NEXT_AT
-          ? { ...row, ...(reason === "missing wind" ? { wind_speed: null } : { wave_height: "0.2 ft" }) }
+          ? { ...row, wave_height: "0.2 ft" }
           : row);
       const read = await runProducers(NOW);
       expect(read.bestRecommendation.window.start).toEqual(new Date(CURRENT_AT));
@@ -581,6 +581,26 @@ describe("surf authority producer contract", () => {
       expect(read.weekScout.bestDayWindow?.peakTime).toBe(CURRENT_AT);
       expectRankedBandEnds(read, reason === "flat surf" ? "2026-09-10T23:00:00.000Z" : AFTERNOON_END, NEXT_AT);
       expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
+    });
+
+    it("keeps the current reading but withholds a timed pick when the next hour has no wind", async () => {
+      rows = fullDay.map((row) => row.forecast_at === NEXT_AT ? { ...row, wind_speed: null } : row);
+      const read = await runProducers(NOW);
+      expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
+      expect(read.bestRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
+      expect(read.bestRecommendation.window.start).toEqual(new Date(CURRENT_AT));
+      expect(read.bestRecommendation.window.peakTime).toEqual(new Date(CURRENT_AT));
+      expect(await currentEnds(read)).toEqual(UNKNOWN_END);
+      for (const best of [read.bestRecommendation.window, read.bestWindowContext, read.authority.bestDayWindow!]) {
+        expect(best).toHaveProperty("currentConditionsEndStatus", "unknown");
+        expect(best).not.toHaveProperty("currentConditionsEnd");
+        expect(best.displayEndReason).toBeUndefined();
+        // The current forecast switches to the 17:00 row at 16:00 PDT.
+        expect(new Date(best.displayWindowEnd!)).toEqual(new Date("2026-09-10T23:00:00.000Z"));
+      }
+      expect(read.weekScout.bestWindowId).toBeNull();
+      expect(read.weekScout.bestDayWindow).toBeNull();
+      expect(read.bulk.todayHeadlines[BEACH_ID]).toBeUndefined();
     });
 
     it("withholds an end at a model gap without changing the underlying run", async () => {

@@ -178,14 +178,20 @@ describe('Pipes with hourly NOAA predictions', () => {
 });
 
 describe('Pipes clock control on the same grid without a tide limit', () => {
+  const noWindLimit = {
+    ...noTidePreference, max_wind_any_mph: null, max_wind_onshore_mph: null, wind_onshore_bad_kt: null,
+  };
+
   it.each([
-    { speed: '15 mph', unknown: true },
-    { speed: null, unknown: true },
-    { speed: '0 mph', unknown: false },
-    { speed: '12 mph', unknown: false },
-  ])('checks the onshore limit without a bearing at $speed', ({ speed, unknown }) => {
+    { speed: '15 mph', limits: true, unknown: true },
+    { speed: null, limits: true, unknown: true },
+    { speed: '0 mph', limits: true, unknown: false },
+    { speed: '12 mph', limits: true, unknown: false },
+    { speed: null, limits: false, unknown: true },
+    { speed: '15 mph', limits: false, unknown: false },
+  ])('checks timing without a bearing at $speed, limits = $limits', ({ speed, limits, unknown }) => {
     const source = { ...forecasts[1], wind_speed: speed, wind_direction: null, wind_direction_deg: null };
-    const args = { ...options('13:04'), forecasts: [source] };
+    const args = { ...options('13:04'), forecasts: [source], beach: limits ? noTidePreference : noWindLimit };
     const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
     const window = selection.refineDisplay!({
       start: at('13:00'), end: at('15:00'), sourceForecast: source, score: 51,
@@ -197,17 +203,18 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
     expect(window?.displayEndReason).toBeUndefined();
   });
 
-  it.each(['missing', 'fallback', 'missing wind'])('withholds a weakening claim when the next model row is %s', (reason) => {
+  it.each(['missing', 'fallback', 'missing wind', 'missing wind without limits'])('withholds a weakening claim when the next model row is %s', (reason) => {
     // The 10:00 model can stand in for the 13:00 hour, but not the 14:00 hour.
     const source = reason === 'missing' ? { ...forecasts[1], forecast_at: at('10:00').toISOString() } : forecasts[1];
     const rows = [source];
     if (reason === 'fallback') rows.push({
       ...source, forecast_at: at('14:00').toISOString(), wave_height: null, data_source: 'FALLBACK',
     });
-    if (reason === 'missing wind') rows.push({
+    if (reason.startsWith('missing wind')) rows.push({
       ...source, forecast_at: at('14:00').toISOString(), wind_source: null, wind_speed: null,
     });
     const args = { ...options('13:15'), forecasts: rows };
+    if (reason === 'missing wind without limits') args.beach = noWindLimit;
     const selection = liveWindowSelection(createRankedWindowDisplay(args), args.now, args);
     const refined = selection.refineDisplay!({
       start: at('13:00'), end: at('15:00'), sourceForecast: source, score: 41,
