@@ -6,10 +6,7 @@ import type {
   MajorEventHoldCandidateDecision,
   RecommendationAvailability,
 } from "../types";
-import {
-  resolveMajorEventHoldBoundary,
-  type MajorEventHoldBoundaryDecision,
-} from "./shared";
+import { resolveMajorEventHoldBoundary } from "./shared";
 import { isFiniteNumber, isRecord } from "@/lib/utils/guards";
 
 const CIVIL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -69,13 +66,6 @@ type SanitizedDailyIntelResponse<TIntel extends DailyIntelResponseLike> =
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-function unavailableBoundary(
-  candidates: readonly unknown[],
-  decisions: readonly MajorEventHoldCandidateDecision[],
-): MajorEventHoldBoundaryDecision {
-  return resolveMajorEventHoldBoundary(candidates, [], decisions);
 }
 
 function parseCivilDate(value: unknown): string | null {
@@ -500,7 +490,7 @@ export function sanitizeDailyIntelForMajorEventHold<
     exactCandidateList(candidates, [expectedCandidate]);
   const boundary = validBinding
     ? resolveMajorEventHoldBoundary(candidates, [expectedCandidate], decisions)
-    : unavailableBoundary(candidates, decisions);
+    : resolveMajorEventHoldBoundary(candidates, [], decisions);
   const shouldClear = boundary.recommendationAvailability.state === "none";
 
   if (!shouldClear) {

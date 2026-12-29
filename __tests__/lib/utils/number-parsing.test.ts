@@ -1,5 +1,5 @@
 // __tests__/lib/utils/number-parsing.test.ts
-import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod, parseFiniteNumberOrNull, parseNumber } from '@/lib/utils/number-parsing';
+import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod, parseFiniteNumberOrNull, parseNumber, parseNumericOrNull } from '@/lib/utils/number-parsing';
 
 describe('number-parsing', () => {
   describe('parseFloatSafe', () => {
@@ -146,5 +146,36 @@ describe("parseNumber", () => {
     expect(parseNumber(-0)).toBe(-0);
     expect(parseNumber("-0")).toBe(-0);
     expect(parseNumber(0)).toBe(0);
+  });
+});
+
+describe('parseNumericOrNull', () => {
+  const frozen: Record<string, (value: unknown) => number | null> = {
+    snapshots(value) {
+      const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+    'swell-followup/state'(value) {
+      const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+    'swell-share'(value) {
+      const parsed =
+        typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+  };
+
+  const inputs: unknown[] = [
+    270, 13.5, '6.25', '0.12345678901234567', ' 1.25 ', '4.5 ft',
+    0, -0, '-0', '', ' \t\n', null, undefined, true, false, NaN, Infinity, -Infinity,
+    'NaN', 'Infinity', '-Infinity', '1e3', '1e309', '0x10',
+    Number.MAX_VALUE, Number.MIN_VALUE, {}, [7], { valueOf: () => 9 },
+  ];
+
+  describe.each(Object.entries(frozen))('%s', (_name, old) => {
+    it.each(inputs.map((value) => [value] as const))('matches the frozen copy for %p', (value) => {
+      expect(parseNumericOrNull(value)).toBe(old(value));
+    });
   });
 });
