@@ -206,9 +206,7 @@ export function PublicForecastAnswer({
   const context = hasResolvedAuthenticatedDecision ? decisionContext : publicContext;
   const sourceDataUpdatedAt = context?.sourceDataUpdatedAt ?? null;
   const primaryDataSource = context?.primaryDataSource ?? null;
-  const isStale = sourceDataUpdatedAt
-    ? isDataStale(sourceDataUpdatedAt, primaryDataSource)
-    : false;
+  const isStale = isDataStale(sourceDataUpdatedAt, primaryDataSource, nowMs);
   const isTomorrow = hasResolvedAuthenticatedDecision
     ? authenticatedDecision.isTomorrow
     : publicIsTomorrow;

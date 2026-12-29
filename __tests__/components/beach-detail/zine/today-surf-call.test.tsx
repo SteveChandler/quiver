@@ -65,6 +65,7 @@ describe("TodaySurfCall", () => {
 
     expect(screen.getByRole("region", { name: "Tomorrow's surf call" })).toBeInTheDocument();
     expect(screen.getByText("Tomorrow's Surf Call")).toBeInTheDocument();
+    expect(screen.getByText("Forecast for tomorrow")).toBeVisible();
   });
 
   it("says Now alone for YES when no window exists", () => {
@@ -259,6 +260,20 @@ describe("TodaySurfCall window line", () => {
     renderCall(GOOD, { context: { ...displayContext, displayEndReason } });
     expect(screen.getByText(`Now until 1:45 PM · 25 min left · ${phrase}`)).toBeInTheDocument();
     expect(screen.getAllByText(new RegExp(phrase))).toHaveLength(1);
+  });
+
+  it("keeps the tide reason without a minute count when the signed-in forecast is stale", () => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(GOOD, {
+      presentReport: GOOD,
+      context: {
+        ...displayContext, displayEndReason: "tide",
+        primaryDataSource: "OPEN_METEO", sourceDataUpdatedAt: "2026-09-10T07:20:00Z",
+      },
+    });
+
+    expect(screen.getByText("Now until about 1:45 PM · Tide moves out of range")).toBeInTheDocument();
+    expect(screen.queryByText(/min left/)).not.toBeInTheDocument();
   });
 
   it("uses an approximate end for a forecast handoff", () => {

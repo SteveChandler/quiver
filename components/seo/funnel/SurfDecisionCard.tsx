@@ -67,6 +67,8 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
   const callFacts: SurfDecisionCallFacts = {
     windowStart: shownWindow.start,
     windowEnd: shownWindow.end,
+    sourceDataUpdatedAt: context?.sourceDataUpdatedAt,
+    primaryDataSource: context?.primaryDataSource,
     displayEndReason: context?.displayEndReason,
     currentConditionsEndStatus: context?.currentConditionsEndStatus,
     currentConditionsEnd: report?.currentConditionsEnd,

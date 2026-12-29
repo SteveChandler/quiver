@@ -77,6 +77,24 @@ describe("SurfDecisionCard live cells", () => {
     expect(screen.getByText("Clean and fun.")).toBeInTheDocument();
   });
 
+  it("drops the countdown when the cached guide's source ages past its refresh threshold", async () => {
+    const displayWindowStart = "2026-12-01T15:00:00Z";
+    const displayWindowEnd = "2026-12-01T16:30:00Z";
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({ bestWindowStart: displayWindowStart, bestWindowEnd: displayWindowEnd, updatedAt: displayWindowStart }),
+      forecastContext: {
+        displayWindowStart, displayWindowEnd, displayEndReason: "wind",
+        primaryDataSource: "CDIP", sourceDataUpdatedAt: "2026-12-01T11:00:00Z",
+      },
+    });
+    await renderCard();
+    const call = screen.getByTestId("surf-decision-call");
+    expect(call).toHaveTextContent("Now until 8:30 AM · 1 h 30 min left · Wind hits the limit");
+    act(() => { jest.advanceTimersByTime(60_000); });
+    expect(call).toHaveTextContent("Now until about 8:30 AM · Wind hits the limit");
+    expect(call).not.toHaveTextContent(/left/);
+  });
+
   it("refreshes a cached guide at the start, hour and end, and removes the stale rating", async () => {
     const displayWindowStart = "2026-12-01T15:15:00Z";
     const displayWindowEnd = "2026-12-01T16:30:00Z";

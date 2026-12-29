@@ -1,4 +1,5 @@
 import { getSurfCallVerdictCall } from "@/components/forecast/score-band-call";
+import { isDataStale } from "@/lib/utils/forecast-client-utils";
 import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
 import { buildTodayWindowLine, isWindowOutranked, reasonForLine, type TodayWindowLine } from "@/lib/utils/today-window-line";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
@@ -137,6 +138,7 @@ export function resolveTodayCall({
     presentLabel,
     isSkip,
     isWindowSkip: displayedVerdict(report) === "NO",
+    isSourceStale: isDataStale(context?.sourceDataUpdatedAt, context?.primaryDataSource, nowMs),
     isTomorrow,
     timezone,
     nowMs,

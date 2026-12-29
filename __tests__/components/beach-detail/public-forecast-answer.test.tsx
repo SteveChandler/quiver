@@ -1302,7 +1302,10 @@ describe("Pipes on an open authenticated beach page", () => {
   const untilEnd = 53 * 60_000;
   const current = {
     report: { ...report, updatedAt: "2026-12-24T22:37:00Z", bestWindowStart: start, bestWindowEnd: "2026-12-25T01:45:00Z" },
-    forecastContext: { ...context, localDate: "2026-12-24", displayWindowStart: start, displayWindowEnd: end, displayEndReason: "tide" },
+    forecastContext: {
+      ...context, localDate: "2026-12-24", displayWindowStart: start, displayWindowEnd: end, displayEndReason: "tide",
+      primaryDataSource: "OPEN_METEO", sourceDataUpdatedAt: "2026-12-24T20:00:00Z",
+    },
   };
   const next = {
     report: { ...current.report, updatedAt: "2026-12-24T23:30:05Z", bestWindowStart: "2026-12-25T00:00:00Z" },
@@ -1445,17 +1448,20 @@ describe("Pipes on an open authenticated beach page", () => {
     expect(screen.queryByText("FAIR")).not.toBeInTheDocument();
   });
 
-  it("uses RIDEABLE for the intermediate Pipes score at 1:04 PM", async () => {
+  it.each([
+    ["fresh", "2026-12-24T20:00:00Z", "Now until 1:30 PM · 26 min left · Tide moves out of range"],
+    ["stale", "2026-12-23T20:14:55Z", "Now until about 1:30 PM · Tide moves out of range"],
+  ])("uses RIDEABLE for the intermediate Pipes score at 1:04 PM with a %s source", async (_age, sourceDataUpdatedAt, expectedLine) => {
     jest.setSystemTime(new Date("2026-12-24T21:04:00Z"));
     const report = { ...current.report, updatedAt: "2026-12-24T21:04:00Z", verdict: "MAYBE", score: 41 };
     const forecastContext = {
       ...current.forecastContext, displayWindowStart: "2026-12-24T20:15:00Z", displayWindowEnd: "2026-12-24T21:30:00Z",
-      displayEndReason: "tide",
+      displayEndReason: "tide", sourceDataUpdatedAt,
     };
     global.fetch = jest.fn(async () => reply({ report, forecastContext })) as unknown as typeof fetch;
     await openPage();
     expect(screen.getByText("RIDEABLE")).toBeVisible();
-    expect(screen.getByText(/Now until 1:30 PM · 26 min left · Tide moves out of range/)).toBeVisible();
+    expect(screen.getByText(expectedLine)).toBeVisible();
   });
 
   it.each(["fresh", "failed"])("keeps RIDEABLE through a %s 1:30 read, then closes once at 1:40 and recovers", async (response) => {
