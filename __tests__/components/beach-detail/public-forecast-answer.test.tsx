@@ -723,7 +723,7 @@ describe("PublicForecastAnswer", () => {
     expect(call).not.toHaveTextContent("Worth planning");
     expect(call).toHaveTextContent("BEST 11:00 AM–1:00 PM");
     expect(call).toHaveTextContent(
-      "Same for every surfer. Not adjusted for your level or boards.",
+      "Uses a beginner’s wave range. Your call may differ.",
     );
     expect(screen.getByRole("link", { name: "Get your call" })).toHaveAttribute(
       "href",
@@ -921,7 +921,7 @@ describe("guest window line", () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     const next = { start: "2026-09-07T18:30:00Z", end: "2026-09-07T20:00:00Z" };
     view.rerender(deck(next, window.end));
-    expect(screen.getByTestId("public-general-call")).toHaveTextContent("Ended 11:00 AM · Wind hit the limit");
+    expect(screen.getByTestId("public-general-call")).toHaveTextContent("Forecast wind over the limit at 11:00 AM");
     view.rerender(deck(next, "2026-09-07T18:03:09Z"));
     expect(screen.getByTestId("public-general-call")).toHaveTextContent("BEST 11:30 AM–1:00 PM");
     expect(screen.queryByText(/Wind hits the limit/)).not.toBeInTheDocument();
@@ -945,7 +945,7 @@ describe("guest window line", () => {
   it.each([
     ["today", { ...fair, verdict: "NO", score: 30 }, false, /RIDEABLENow|MEHNow/],
     ["today, beside a better present hour", { ...fair, verdict: "NO", score: 30, present: good }, false, /GOODNow/],
-    ["tomorrow", { ...fair, verdict: "NO", score: 30 }, true, /RIDEABLESame|MEHSame/],
+    ["tomorrow", { ...fair, verdict: "NO", score: 30 }, true, /MEHUses a beginner/],
   ] as const)("never calls a skip window best: %s", (_case, general, tomorrow, expected) => {
     jest.useFakeTimers().setSystemTime(now);
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
@@ -1372,6 +1372,19 @@ describe("Pipes on an open authenticated beach page", () => {
     await act(async () => { jest.advanceTimersByTime(5_000); });
     expect(daily).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("FAIR")).not.toBeInTheDocument();
+  });
+
+  it("uses RIDEABLE for the intermediate Pipes score at 1:04 PM", async () => {
+    jest.setSystemTime(new Date("2026-12-24T21:04:00Z"));
+    const report = { ...current.report, updatedAt: "2026-12-24T21:04:00Z", verdict: "MAYBE", score: 41 };
+    const forecastContext = {
+      ...current.forecastContext, displayWindowStart: "2026-12-24T20:15:00Z", displayWindowEnd: "2026-12-24T21:30:00Z",
+      displayEndReason: "tide",
+    };
+    global.fetch = jest.fn(async () => reply({ report, forecastContext })) as unknown as typeof fetch;
+    await openPage();
+    expect(screen.getByText("RIDEABLE")).toBeVisible();
+    expect(screen.getByText(/Now until 1:30 PM · 26 min left · Tide moves out of range/)).toBeVisible();
   });
 
   it.each(["fresh", "failed"])("keeps RIDEABLE through a %s 1:30 read, then closes once at 1:40 and recovers", async (response) => {

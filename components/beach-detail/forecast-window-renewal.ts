@@ -61,7 +61,7 @@ export function expiredRatingText(
 ): string | null {
   if (!ratingExpired(timing, now, updatedAt, isSkip)) return null;
   const time = formatTimeInTimezone(new Date(timing.cutoff), timezone);
-  if (timing.cause === "wind") return `Ended ${time} · Wind hit the limit`;
+  if (timing.cause === "wind") return `Forecast wind over the limit at ${time}`;
   return `Forecast tide out of range at ${time}`;
 }
 

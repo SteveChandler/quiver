@@ -442,7 +442,7 @@ export function PublicForecastAnswer({
                   </>
                 )}
                 <dd className="mt-1 max-w-[17rem] text-sm leading-snug text-[#4A463C]">
-                  Same for every surfer. Not adjusted for your level or boards.
+                  Uses a beginner’s wave range. Your call may differ.
                 </dd>
                 {!authenticatedDecision.isAuthenticated && (
                   <dd className="mt-2">

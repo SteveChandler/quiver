@@ -93,7 +93,7 @@ describe("SurfDecisionCard live cells", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(2);
     act(() => { jest.advanceTimersByTime(30 * 60_000); });
     expect(mockRefresh).toHaveBeenCalledTimes(3);
-    expect(call).toHaveTextContent("Ended 8:30 AM · Wind hit the limit");
+    expect(call).toHaveTextContent("Forecast wind over the limit at 8:30 AM");
     expect(call).not.toHaveTextContent(/GOOD|until|Wind hits/);
     expect(screen.queryByText("Clean and fun.")).not.toBeInTheDocument();
   });
