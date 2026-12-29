@@ -7,6 +7,7 @@
  */
 
 import type { Beach } from '@/types/database';
+import type { TideSeriesSample } from '@/lib/services/tide-series-loader';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { CandidateRejection, PersonalizedForecastWindow, TimeSlot } from '@/types/personalization';
 import type { getUserSurfPreferences } from '@/lib/services/preference-learning-service';
@@ -19,6 +20,7 @@ import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 export interface WindowSelectorOptions {
   onRejection?: (rejection: CandidateRejection) => void;
   forecasts: EnhancedForecastEntity[];
+  tideSeries?: readonly TideSeriesSample[];
   beach: Beach;
   userPrefs: Awaited<ReturnType<typeof getUserSurfPreferences>> | null;
   horizonHours?: number;
@@ -27,8 +29,8 @@ export interface WindowSelectorOptions {
   now?: Date;
   maxWindows?: number;
   rowLiveness?: 'default' | 'until-next-row';
-  /** Check the final band before this candidate can suppress another window. */
-  isWindowOpen?: (window: PersonalizedForecastWindow) => boolean;
+  /** Bound or reject the final band before it can suppress another candidate. */
+  refineDisplay?: (window: PersonalizedForecastWindow) => PersonalizedForecastWindow | null;
   /** The daily call keeps its timing bonus while the displayed band is open. */
   prioritizeActiveWindow?: boolean;
   /** Week Scout candidate scope; other rows remain available for refinement. */

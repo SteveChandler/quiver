@@ -107,6 +107,7 @@ import {
   scoreWindowConditionScore,
 } from './window-selector';
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
+import { beachTideBand } from './window-selector/condition-limit';
 import {
   enrichWithPhotos,
   generateDiscoverySummary,
@@ -1910,18 +1911,19 @@ async function discoverSurfSpotsInner(
   // after the parallel reads, and its tide read joins them.
   const bridgeHourly = isHourlyBridgeEnabledFor('discover');
   const scopedAtMs = forecastAt ? Date.parse(forecastAt) : undefined;
-  const tideWindow = bridgeHourly
-    ? tideWindowForRows(beachForecasts.flatMap(({ forecasts }) => forecasts), scopedAtMs)
+  const tideBeaches = bridgeHourly ? beachForecasts : beachForecasts.filter(({ beach }) => beachTideBand(beach));
+  const tideWindow = tideBeaches.length
+    ? tideWindowForRows(tideBeaches.flatMap(({ forecasts }) => forecasts), scopedAtMs)
     : null;
   const tideSeriesPromise: Promise<Map<string, TideSeriesSample[]> | null> = tideWindow
     ? stageTimer.time('tide-series', () => loadTideSeriesByBeach(
         supabase as unknown as TideSeriesClient,
-        candidateBeachIds,
+        tideBeaches.map(({ beach }) => beach.id),
         tideWindow.startIso,
         tideWindow.endIso,
       )).catch((error: unknown) => {
         // Bridged hours fall back to the row chord (tide_source 'row_lerp') rather than fail the request.
-        log.warn('Hourly bridge tide series read failed; bridging from row tides', error);
+        log.warn('Hourly tide read failed. Using the forecast rows.', error);
         return null;
       })
     : Promise.resolve(null);
@@ -2077,7 +2079,11 @@ async function discoverSurfSpotsInner(
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
     const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
-    const rankedSelection = liveWindowSelection(displayRanked, now);
+    const rankedSelection = liveWindowSelection(displayRanked, now, {
+      beach, forecasts, tideSeries: tideSeriesByBeach?.get(beach.id),
+    });
+    let closedByDisplay = false;
+    const refineDisplay = rankedSelection.refineDisplay!;
     let selectedWindows =
       forecastAt
         ? (() => {
@@ -2115,6 +2121,11 @@ async function discoverSurfSpotsInner(
           : (savedSpotsOnly || todayForecasts.length > 0)
             ? selectBestWindows({
                 ...rankedSelection,
+                refineDisplay: (window) => {
+                  const band = refineDisplay(window);
+                  if (!band) closedByDisplay = true;
+                  return band;
+                },
                 forecasts: savedSpotsOnly ? forecasts : todayForecasts,
                 beach,
                 userPrefs,
@@ -2133,7 +2144,8 @@ async function discoverSurfSpotsInner(
       discoveryMode !== 'now' &&
       !forecastAt &&
       selectedWindows.length === 0 &&
-      (todayForecasts.length === 0 || todayIsEffectivelyOver)
+      (todayForecasts.length === 0 || todayIsEffectivelyOver ||
+        (closedByDisplay && !savedSpotsOnly && !timeSlot && forecasts.length > todayForecasts.length))
     ) {
       selectedWindows = selectBestWindows({
         ...rankedSelection,
@@ -2156,19 +2168,29 @@ async function discoverSurfSpotsInner(
       }
     }
 
-    // The window today's unscoped call ranks first, so NOW ends where that window does.
-    const immediateContext = (): { now: Date; todayWindow: AuthoritativeWindow | null } => {
-      const [best] = selectBestWindows({
+    // A stronger later session can win Best without erasing a still-valid NOW end.
+    const immediateContext = (current: PersonalizedForecastWindow): { now: Date; todayWindow: AuthoritativeWindow | null } => {
+      let active: AuthoritativeWindow | null = null;
+      selectBestWindows({
         ...rankedSelection,
         forecasts: todayForecasts, beach, userPrefs, horizonHours, sunTimesCache,
         now, maxWindows: 1, userSkillLevel: scoringSkill, boardClasses,
+        acceptWindowStart: (start) => start <= now,
+        onWindowRanked: (candidate) => {
+          if (active || !current.sourceForecast) return;
+          const band = displayRanked(candidate);
+          const sample = Date.parse(current.sourceForecast.forecast_at);
+          if (candidate.sourceForecast?.forecast_at !== current.sourceForecast.forecast_at &&
+              (sample < band.displayWindowStart.getTime() || sample >= band.displayWindowEnd.getTime())) return;
+          if (band.displayWindowStart <= now && now < band.displayWindowEnd) active = band;
+        },
       });
-      return { now, todayWindow: best ? displayRanked(best) : null };
+      return { now, todayWindow: active };
     };
     if (forecastAt) {
       const isCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
       selectedWindows = selectedWindows.map((window) => isCurrent
-        ? withImmediateDisplayWindow(window, beachSunTimes, window, immediateContext())
+        ? withImmediateDisplayWindow(window, beachSunTimes, window, immediateContext(window))
         : withDisplayWindow(window, beachSunTimes));
     } else if (discoveryMode === 'now') {
       selectedWindows = selectedWindows.map((window) => {
@@ -2176,7 +2198,7 @@ async function discoverSurfSpotsInner(
         // while the raw interval and request-time peak still describe NOW.
         const anchor = window.sourceForecast ? resolveForecastTime(window.sourceForecast, beachTz) : window.start;
         const source = { ...window, start: anchor, peakTime: anchor };
-        return withImmediateDisplayWindow(window, beachSunTimes, source, immediateContext());
+        return withImmediateDisplayWindow(window, beachSunTimes, source, immediateContext(window));
       });
     } else {
       selectedWindows = selectedWindows.map(displayRanked);

@@ -1,9 +1,11 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
+import { getDaylightWindow } from '@/lib/alerts/sunrise';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
 
 import { selectBestWindows } from './window-selector';
+import { createConditionLimit } from './window-selector/condition-limit';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
 import { compareRankedWindows } from './window-selector/window-selector-core';
 import type { WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
@@ -214,7 +216,7 @@ export function withDisplayWindow(
 type ForecastRows = WindowSelectorOptions['forecasts'];
 
 /**
- * NOW has an end only while the request instant is inside today's best band,
+ * NOW has an end only while the request instant is inside the active row's band,
  * and that end is the band's own. The display pair moves with it, so an app
  * that reads the pair prints the same end. Outside the band no end is claimed.
  */
@@ -244,6 +246,7 @@ export function withImmediateDisplayWindow(
     displayWindowStart: todayWindow.displayWindowStart,
     displayWindowEnd: todayWindow.displayWindowEnd,
     currentConditionsEnd: todayWindow.displayWindowEnd,
+    ...(todayWindow.displayEndReason ? { displayEndReason: todayWindow.displayEndReason } : {}),
   };
 }
 
@@ -306,25 +309,67 @@ function withLiveDisplayWindow(
 export function createRankedWindowDisplay(
   { beach, now = new Date(), sunTimesCache }: Pick<WindowSelectorOptions, 'beach' | 'now' | 'sunTimesCache'>,
 ): (window: PersonalizedForecastWindow) => AuthoritativeWindow {
-  const sunTimes = sunTimesCache?.get(beach.id);
-  return (window) => withLiveDisplayWindow(window, now, sunTimes);
+  const cached = sunTimesCache?.get(beach.id);
+  const timezone = resolveBeachTimezone(beach.timezone);
+  const lightByDate = new Map<string, BeachSunTimes | undefined>();
+  return (window) => {
+    if (window.displayWindowStart && window.displayWindowEnd && window.peakTime) {
+      return { ...window, displayWindowStart: window.displayWindowStart, displayWindowEnd: window.displayWindowEnd, peakTime: window.peakTime };
+    }
+    const date = getLocalDateStr(window.start, timezone);
+    if (!lightByDate.has(date)) {
+      let times = cached;
+      if (!cached?.sunsets.some((t) => getLocalDateStr(t, timezone) === date)
+          && Number.isFinite(beach.lat) && Number.isFinite(beach.lon)) {
+        const { sunrise, sunset } = getDaylightWindow(beach.lat, beach.lon, localDateTimeToUTC(date, '12:00', timezone));
+        if (sunrise < sunset) times = { sunrises: [sunrise], sunsets: [sunset] };
+      }
+      lightByDate.set(date, times);
+    }
+    const times = lightByDate.get(date);
+    const band = withLiveDisplayWindow(window, now, times);
+    const light = usableLightIntervalForDate(date, timezone, times);
+    const lastMark = floorToMark(new Date(light.end.getTime() - 1));
+    if (!times || band.displayWindowEnd < lastMark) return band;
+    return { ...band, displayWindowEnd: lastMark, displayEndReason: 'light' };
+  };
+}
+
+function refineRankedDisplay(
+  display: ReturnType<typeof createRankedWindowDisplay>,
+  now: Date,
+  options: Pick<WindowSelectorOptions, 'beach' | 'forecasts' | 'tideSeries'>,
+): NonNullable<WindowSelectorOptions['refineDisplay']> {
+  const limit = createConditionLimit(options);
+  return (window) => {
+    const band = display(window);
+    const conditions = limit(band.displayWindowStart, band.displayWindowEnd);
+    if (!conditions) return null;
+    const start = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
+    const end = floorToMark(conditions.end);
+    if (end <= now || end <= start) return null;
+    // A short remaining session can help someone already there, but does not merit a trip.
+    if (now < start && end.getTime() - start.getTime() < 45 * 60_000) return null;
+    const displayEndReason = conditions.reason ?? band.displayEndReason;
+    return { ...band, displayWindowStart: start, displayWindowEnd: end, ...(displayEndReason ? { displayEndReason } : {}) };
+  };
 }
 
 /** Ranked calls share the row lifetime and the exclusive end the client sees. */
 export function liveWindowSelection(
   display: ReturnType<typeof createRankedWindowDisplay>,
   now: Date,
-  scopeEnd?: WindowSelectorOptions['peakSearchEnd'],
-): Pick<WindowSelectorOptions, 'rowLiveness' | 'isWindowOpen' | 'peakSearchEnd' | 'prioritizeActiveWindow'> {
+  options: Pick<WindowSelectorOptions, 'beach' | 'forecasts' | 'tideSeries' | 'peakSearchEnd'>,
+): Pick<WindowSelectorOptions, 'rowLiveness' | 'refineDisplay' | 'peakSearchEnd' | 'prioritizeActiveWindow'> {
   return {
     rowLiveness: 'until-next-row',
     prioritizeActiveWindow: true,
-    isWindowOpen: (window) => window.start > now || display(window).displayWindowEnd > now,
+    refineDisplay: refineRankedDisplay(display, now, options),
     // A later row that cannot fit in this session competes as its own
     // candidate. Tide adjustments must not move this peak into that session.
     peakSearchEnd: (start) => {
       const end = new Date(start.getTime() + DISPLAY_WINDOW_MINUTES * 60_000);
-      const limit = scopeEnd?.(start);
+      const limit = options.peakSearchEnd?.(start);
       return limit && limit < end ? limit : end;
     },
   };
@@ -388,7 +433,9 @@ export function selectBeachDayWindows(
   const now = options.now ?? new Date();
   const daySelectorOptions: WindowSelectorOptions = { ...selectorOptions, forecasts: dayRows, now };
   const liveNow = options.rowLiveness === 'until-next-row' ? now : null;
-  const display = createRankedWindowDisplay(daySelectorOptions);
+  const display = options.rowLiveness === 'until-next-row' || options.prioritizeActiveWindow
+    ? createRankedWindowDisplay(daySelectorOptions)
+    : (window: PersonalizedForecastWindow) => withLiveDisplayWindow(window, now, options.sunTimesCache?.get(options.beach.id));
   // The app closes a slot at its display end; never send one it reads as passed.
   const isOpen = (window: AuthoritativeWindow): boolean => !liveNow || window.displayWindowEnd > liveNow;
   if (options.rowLiveness === 'until-next-row') {
@@ -396,7 +443,11 @@ export function selectBeachDayWindows(
     // Keep the peak and sample in the starting daypart. The current
     // conditions can last into the next daypart without moving that peak.
     daySelectorOptions.peakSearchEnd = (start) => daypartEnd(start, timezone);
-    daySelectorOptions.isWindowOpen = (window) => window.start > now || isOpen(display(window));
+    if (options.prioritizeActiveWindow) {
+      Object.assign(daySelectorOptions, liveWindowSelection(display, now, { ...daySelectorOptions }));
+    } else {
+      daySelectorOptions.refineDisplay = refineRankedDisplay(display, now, daySelectorOptions);
+    }
     const ranks = new Map<PersonalizedForecastWindow, WindowSelectionRank>();
     const windows: PersonalizedForecastWindow[] = [];
     for (const daypart of Object.keys(dayparts) as WindowDaypart[]) {
@@ -432,6 +483,7 @@ export function selectBeachDayWindows(
 
   const rankedWindows = selectWindows({
     ...daySelectorOptions,
+    ...(options.prioritizeActiveWindow ? liveWindowSelection(display, now, daySelectorOptions) : {}),
     maxWindows: WINDOW_AUTHORITY_MAX_WINDOWS,
   }).map(display).filter(isOpen);
 

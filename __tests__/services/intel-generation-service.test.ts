@@ -7,6 +7,11 @@ import type { AuthoritativeWindow } from "@/lib/services/discovery";
 const mockFrom = jest.fn();
 const mockGetBatchSunTimes = jest.fn();
 const mockSelectBeachDayWindows = jest.fn();
+const mockLoadTideSeriesByBeach = jest.fn();
+
+jest.mock("@/lib/services/tide-series-loader", () => ({
+  loadTideSeriesByBeach: (...args: unknown[]) => mockLoadTideSeriesByBeach(...args),
+}));
 
 jest.mock("@supabase/supabase-js", () => ({
   createClient: jest.fn(() => ({ from: mockFrom })),
@@ -152,6 +157,54 @@ describe("IntelGenerationService", () => {
     jest.useRealTimers();
   });
 
+  it("reads the calibrated beach's tide series alongside the forecast for the same local day", async () => {
+    mockFrom.mockReturnValueOnce(queryBuilder({
+      data: { ...beachRow, preferred_tide_ft_min: 1, preferred_tide_ft_max: 5 }, error: null,
+    }));
+    const series = [{ ts: "2026-06-20T22:00:00.000Z", heightFt: 0.4 }];
+    mockLoadTideSeriesByBeach.mockResolvedValueOnce(new Map([["beach-1", series]]));
+    mockSelectBeachDayWindows.mockReturnValue(authorityResult(null));
+    let finish!: (value: unknown) => void;
+    forecastQuery.order.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const service = new IntelGenerationService("https://example.supabase.co", "test-key");
+    const pending = service.generateIntel("beach-1");
+    try {
+      await jest.advanceTimersByTimeAsync(0);
+      expect(forecastQuery.order).toHaveBeenCalledTimes(1);
+      expect(mockLoadTideSeriesByBeach).toHaveBeenCalledWith(
+        expect.anything(), ["beach-1"], "2026-06-20T07:00:00.000Z", "2026-06-21T07:00:00.000Z",
+      );
+    } finally {
+      finish({ data: [forecastRow("morning", "2026-06-20T13:00:00.000Z", "3 ft")], error: null });
+      await pending;
+    }
+    expect(mockLoadTideSeriesByBeach).toHaveBeenCalledTimes(1);
+    expect(mockSelectBeachDayWindows).toHaveBeenCalledWith(expect.objectContaining({
+      tideSeries: series, prioritizeActiveWindow: true,
+    }));
+  });
+
+  it("keeps the forecast rows when the tide series read fails", async () => {
+    mockFrom.mockReturnValueOnce(queryBuilder({
+      data: { ...beachRow, preferred_tide_ft_min: 1, preferred_tide_ft_max: 5 }, error: null,
+    }));
+    mockLoadTideSeriesByBeach.mockRejectedValueOnce(new Error("tide unavailable"));
+    mockSelectBeachDayWindows.mockReturnValue(authorityResult(null));
+    const service = new IntelGenerationService("https://example.supabase.co", "test-key");
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await service.generateIntel("beach-1");
+      expect(mockLoadTideSeriesByBeach).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Tide series unavailable"), expect.objectContaining({ beachId: "beach-1" }));
+      expect(mockSelectBeachDayWindows).toHaveBeenCalledWith(expect.objectContaining({
+        forecasts: expect.arrayContaining([expect.objectContaining({ id: "morning" })]),
+        tideSeries: undefined,
+      }));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("names the selector's afternoon display window and saves its bounds", async () => {
     const bestDayWindow = {
       start: new Date("2026-06-20T21:00:00.000Z"),
@@ -173,6 +226,7 @@ describe("IntelGenerationService", () => {
       "America/Los_Angeles"
     );
 
+    expect(mockLoadTideSeriesByBeach).not.toHaveBeenCalled();
     expect(forecastQuery.select).toHaveBeenCalledWith("*");
     expect(forecastQuery.gte).toHaveBeenCalledWith(
       "forecast_at",

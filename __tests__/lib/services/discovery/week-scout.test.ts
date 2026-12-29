@@ -2423,12 +2423,55 @@ describe('Week Scout hourly bridge', () => {
     delete process.env.HOURLY_BRIDGE_SURFACES;
   });
 
-  it('flag off: scores the stored rows only and reads no tide series', async () => {
+  it('flag off with no tide band: scores the stored rows only and reads no tide series', async () => {
     const deps = bridgeDependencies();
     await generate(deps);
 
     expect(selectedRows(deps).some((row) => row.id.includes(':h+'))).toBe(false);
     expect(deps.fetchTideSeries).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('shares one tide read with the ranked windows (bridge enabled: %s)', async (bridge) => {
+    process.env.HOURLY_BRIDGE_ENABLED = String(bridge);
+    const deps = bridgeDependencies();
+    deps.fetchBeaches = jest.fn(async () => [
+      { ...beach(BEACH_A, 'Ala Moana'), preferred_tide_ft_min: 1, preferred_tide_ft_max: 5 },
+      { ...beach(BEACH_B, 'Diamond Head'), preferred_tide_ft_min: -2, preferred_tide_ft_max: 8 },
+    ]);
+    const series = [{ ts: '2026-07-31T19:00:00.000Z', heightFt: 0.2 }];
+    deps.fetchTideSeries = jest.fn(async () => new Map([[BEACH_A, series]]));
+    await generate(deps);
+
+    expect(deps.fetchTideSeries).toHaveBeenCalledTimes(1);
+    expect(deps.fetchTideSeries).toHaveBeenCalledWith(
+      bridge ? [BEACH_A, BEACH_B] : [BEACH_A], expect.any(String), new Date(HEADLINE_END_MS + 6 * HOUR).toISOString(),
+    );
+    expect(deps.selectBestWindows).toHaveBeenCalledWith(
+      expect.objectContaining({ beach: expect.objectContaining({ id: BEACH_A }), tideSeries: series }),
+    );
+    expect(deps.selectBestWindows).toHaveBeenCalledWith(
+      expect.objectContaining({ beach: expect.objectContaining({ id: BEACH_B }), tideSeries: undefined }),
+    );
+    expect(selectedRows(deps).some((row) => row.id.includes(':h+'))).toBe(bridge);
+  });
+
+  it('keeps ranking the stored rows when the tide read fails with the bridge off', async () => {
+    process.env.HOURLY_BRIDGE_ENABLED = 'false';
+    const deps = bridgeDependencies();
+    deps.fetchBeaches = jest.fn(async () => [
+      { ...beach(BEACH_A, 'Ala Moana'), preferred_tide_ft_min: 1, preferred_tide_ft_max: 5 },
+    ]);
+    deps.fetchTideSeries = jest.fn(async () => { throw new Error('tide read down'); });
+    await generateWeekScoutForecastForDays('user-week-scout', {
+      candidateBeachIds: [BEACH_A], localTimezone: 'Pacific/Honolulu', startLocalDate: START, dayCount: 1,
+    }, deps);
+    expectConsoleWarnings([/Hourly tide read failed/]);
+    expect(deps.fetchTideSeries).toHaveBeenCalledTimes(1);
+    expect(deps.fetchTideSeries).toHaveBeenCalledWith(
+      [BEACH_A], expect.any(String), '2026-08-01T16:00:00.000Z',
+    );
+    expect(selectedRows(deps).length).toBeGreaterThan(0);
+    expect(selectedRows(deps).some((row) => row.id.includes(':h+'))).toBe(false);
   });
 
   it('flag on: bridges daylight hours of days 0-6 only, never an early-look day', async () => {
@@ -2486,7 +2529,7 @@ describe('Week Scout hourly bridge', () => {
     const deps = bridgeDependencies();
     deps.fetchTideSeries = jest.fn(async () => { throw new Error('tide read down'); });
     await generate(deps);
-    expectConsoleWarnings([/Hourly bridge tide series read failed/]);
+    expectConsoleWarnings([/Hourly tide read failed/]);
 
     const bridged = selectedRows(deps).filter((row) => row.id.includes(':h+'));
     expect(bridged.length).toBeGreaterThan(0);

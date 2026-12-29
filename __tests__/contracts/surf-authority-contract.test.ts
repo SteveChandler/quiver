@@ -4,7 +4,6 @@
 
 import { NextRequest } from "next/server";
 import type { Beach } from "@/types/database";
-import type { PersonalizedForecastWindow } from "@/types/personalization";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { WeekScoutServiceDependencies } from "@/lib/services/discovery/week-scout";
 import type { ResolvedMajorEventHold } from "@/lib/recommendations/major-event-hold/types";
@@ -276,7 +275,7 @@ import { resolveDisplaySwell } from "@/lib/domains/conditions/display-swell";
 import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
 import { discoverSurfSpots } from "@/lib/services/discovery/surf-discovery-orchestrator";
 import { generateWeekScoutForecast } from "@/lib/services/discovery/week-scout";
-import { selectBeachDayWindows, withDisplayWindow } from "@/lib/services/discovery/window-authority";
+import { selectBeachDayWindows } from "@/lib/services/discovery/window-authority";
 import { selectBestWindows, scoreWindowConditionScore } from "@/lib/services/discovery/window-selector";
 import { beachToSpotProfile, createDiscoveryScoringEngine, scoreBeachWithEngine } from "@/lib/domains/scoring";
 import { rerankHero } from "@/lib/services/discovery/hero-ranking";
@@ -331,6 +330,7 @@ async function runProducers(now: Date) {
   ]);
   const authority = selectBeachDayWindows({
     forecasts: rows, beach, userPrefs: null, sunTimesCache: sunTimes, now,
+    prioritizeActiveWindow: true,
     localDate: "2026-09-10", userSkillLevel: "intermediate",
   });
   const weekScout = await generateWeekScoutForecast("contract-user", {
@@ -518,41 +518,35 @@ describe("surf authority producer contract", () => {
     }
     const UNKNOWN_END = { scoped: "unknown", now: "unknown", nowContext: "unknown" };
 
-    // Installed apps read a ranked window's display pair as its band, so the band stays there.
-    // Week Scout rows are live: a peak at the request instant anchors the band on the row start.
-    function bandEnd(raw: { start: Date | string; end: Date | string; peakTime: Date | string }, now: Date, live = false): string {
-      const window = {
-        start: new Date(raw.start), end: new Date(raw.end), peakTime: new Date(raw.peakTime), timezone: beach.timezone,
-      } as PersonalizedForecastWindow;
-      const sun = sunTimes.get(BEACH_ID);
-      const band = withDisplayWindow(window, sun);
-      if (!live || window.peakTime!.getTime() !== now.getTime()) return band.displayWindowEnd.toISOString();
-      const anchored = withDisplayWindow(window, sun, { ...window, peakTime: window.start });
-      return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd
-        ? anchored.displayWindowEnd.toISOString()
-        : band.displayWindowEnd.toISOString();
-    }
+    const AFTERNOON_END = "2026-09-10T23:30:00.000Z"; // 14:00–16:30 PDT
 
-    function expectRankedBandEnds(read: ProducerResults, now: Date, conditionsEnd: string): void {
+    function expectRankedBandEnds(
+      read: ProducerResults,
+      expectedEnd: string,
+      conditionsEnd: string,
+      storedGridEnd: string = expectedEnd,
+    ): void {
       const day = read.authority.bestDayWindow!;
       const scout = read.weekScout.bestDayWindow!;
       const headline = read.bulk.todayHeadlines[BEACH_ID];
       // Bulk and the day authority select from the same stored rows.
       expect({ start: headline.windowStart, end: headline.windowEnd })
         .toEqual({ start: day.start.toISOString(), end: day.end.toISOString() });
-      const bands = {
-        best: bandEnd({ ...read.bestRecommendation.window, peakTime: read.bestRecommendation.window.peakTime! }, now),
-        day: bandEnd(day, now),
-        scout: bandEnd(scout, now, true),
-      };
-      expect(Object.values(bands)).not.toContain(conditionsEnd);
-      expect({
+      const ends = {
         best: read.bestRecommendation.window.displayWindowEnd?.toISOString(),
         bestContext: read.bestWindowContext.displayWindowEnd,
         day: day.displayWindowEnd.toISOString(),
         scout: scout.displayWindowEnd,
         bulk: headline.displayWindowEnd,
-      }).toEqual({ best: bands.best, bestContext: bands.best, day: bands.day, scout: bands.scout, bulk: bands.day });
+      };
+      expect(Object.values(ends)).not.toContain(conditionsEnd);
+      expect(ends).toEqual({
+        best: expectedEnd,
+        bestContext: expectedEnd,
+        day: storedGridEnd,
+        scout: expectedEnd,
+        bulk: storedGridEnd,
+      });
     }
 
     it("claims no NOW end before the band, and the band end for every NOW producer inside it", async () => {
@@ -560,17 +554,19 @@ describe("surf authority producer contract", () => {
       // 13:40 PDT: the 14:00-16:30 band has not started.
       expect(await currentEnds(result)).toEqual(UNKNOWN_END);
       expect(result.nowRecommendation.window).not.toHaveProperty("currentConditionsEnd");
-      expectRankedBandEnds(result, NOW, lastLight);
+      expectRankedBandEnds(result, AFTERNOON_END, lastLight);
       expect(result.nowRecommendation.window.displayWindowStart?.toISOString()).toBe(CURRENT_AT);
       expect(result.bestWindowContext.selectedWindowEnd).toBe(result.bestRecommendation.window.end.toISOString());
 
       // At 17:20 PDT today's band is 17:00-19:15, and it is on.
       const inside = new Date("2026-09-11T00:20:00.000Z");
       const read = await runProducers(inside);
-      const bandEndAt = read.bestRecommendation.window.displayWindowEnd!.toISOString();
+      const bandEndAt = "2026-09-11T02:15:00.000Z";
+      expect(read.bestRecommendation.window.displayWindowStart?.toISOString()).toBe(NEXT_AT);
+      expectRankedBandEnds(read, bandEndAt, lastLight);
       expect(await currentEnds(read, NEXT_AT)).toEqual({ scoped: bandEndAt, now: bandEndAt, nowContext: bandEndAt });
       expect(read.nowContext.displayWindowEnd).toBe(bandEndAt);
-      expect(Date.parse(bandEndAt)).toBeLessThan(Date.parse(lastLight));
+      expect(read.bestRecommendation.window.displayWindowEnd!.getTime()).toBeLessThan(Date.parse(lastLight));
       expect(read.nowRecommendation.window.peakTime).toEqual(inside);
     });
 
@@ -582,10 +578,12 @@ describe("surf authority producer contract", () => {
           : row);
       const read = await runProducers(NOW);
       expect(read.bestRecommendation.window.start).toEqual(new Date(CURRENT_AT));
-      // The selector still puts its peak at 17:00 for the missing-wind case.
-      expect(read.bestRecommendation.window.peakTime).toEqual(new Date(reason === "missing wind" ? NEXT_AT : CURRENT_AT));
+      // The next row is three hours away and cannot supply this 150-minute session.
+      expect(read.bestRecommendation.window.peakTime).toEqual(new Date(CURRENT_AT));
+      expect(read.bestRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
       expect(await currentEnds(read)).toEqual(UNKNOWN_END);
-      expectRankedBandEnds(read, NOW, NEXT_AT);
+      expect(read.weekScout.bestDayWindow?.peakTime).toBe(CURRENT_AT);
+      expectRankedBandEnds(read, AFTERNOON_END, NEXT_AT);
       expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
     });
 
@@ -594,7 +592,7 @@ describe("surf authority producer contract", () => {
       rows = [...fullDay, unavailable].sort((a, b) => a.forecast_at.localeCompare(b.forecast_at));
       const read = await runProducers(NOW);
       expect(await currentEnds(read)).toEqual(UNKNOWN_END);
-      expectRankedBandEnds(read, NOW, unavailable.forecast_at);
+      expectRankedBandEnds(read, AFTERNOON_END, unavailable.forecast_at);
       expect(read.nowRecommendation.window.end).toEqual(result.nowRecommendation.window.end);
       expect(read.bestRecommendation.window.end).toEqual(result.bestRecommendation.window.end);
       expect(read.bestRecommendation.score).toBe(result.bestRecommendation.score);
@@ -606,13 +604,13 @@ describe("surf authority producer contract", () => {
       rows = fullDay.map((row) => row.forecast_at === NEXT_AT ? { ...row, wind_speed: "40 mph" } : row);
       jest.mocked(isHourlyBridgeEnabledFor).mockImplementation((name) => surface === "both" || name === surface);
       const read = await runProducers(now);
-      const { displayWindowStart, displayWindowEnd } = read.bestRecommendation.window;
-      const end = displayWindowStart! <= now && now < displayWindowEnd! ? displayWindowEnd!.toISOString() : "unknown";
+      const end = "2026-09-10T20:30:00.000Z"; // 11:00–13:30 PDT
+      expect(read.bestRecommendation.window.displayWindowStart?.toISOString()).toBe(PAST_AT);
       expect(await currentEnds(read, PAST_AT)).toEqual({ scoped: end, now: end, nowContext: end });
       expect(read.nowRecommendation.forecast.forecast_at).toBe(PAST_AT);
       expect(read.bestRecommendation.window.start).toEqual(new Date(PAST_AT));
       expect(read.weekScout.bestDayWindow?.start).toBe(PAST_AT);
-      expectRankedBandEnds(read, now, NEXT_AT);
+      expectRankedBandEnds(read, end, NEXT_AT);
     });
 
     it("keeps the synthetic current row when the stored grid maps the hour to 14:00", async () => {
@@ -625,10 +623,13 @@ describe("surf authority producer contract", () => {
         from: PAST_AT, to: CURRENT_AT, t: expect.closeTo(2 / 3, 5), tide_source: "row_lerp",
       });
       expect(read.bulk.displayForecasts[BEACH_ID].forecastAt).toBe(CURRENT_AT);
-      // On the hourly grid today's band already covers 13:40 PDT.
-      const end = read.bestRecommendation.window.displayWindowEnd!.toISOString();
+      // The 13:00 row is active at 13:40 PDT, even with the peak on the 14:00 row.
+      const end = "2026-09-10T22:30:00.000Z"; // 13:00–15:30 PDT
+      expect(read.bestRecommendation.window.displayWindowStart?.toISOString()).toBe(bridgedAt);
+      expect(read.bestRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
+      // The direct authority and bulk still use the stored 14:00 row.
+      expectRankedBandEnds(read, end, "2026-09-11T02:25:00.000Z", AFTERNOON_END);
       expect(await currentEnds(read, bridgedAt)).toEqual({ scoped: end, now: end, nowContext: end });
-      expectRankedBandEnds(read, NOW, "2026-09-11T02:25:00.000Z");
     });
 
     function holdAfterBand(): ResolvedMajorEventHold {

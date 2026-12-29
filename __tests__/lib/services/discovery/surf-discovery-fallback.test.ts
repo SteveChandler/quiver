@@ -25,6 +25,12 @@ describe("surf discovery today fallback eligibility", () => {
     ).toBe(false);
   });
 
+  it("ignores invalid timestamps when deciding whether today remains usable", () => {
+    expect(hasUsableTodayForecastForFallback({
+      forecasts: [forecastAt("invalid")], beachTz: "UTC", sunTimes, now: new Date("2026-08-31T12:00Z"),
+    })).toBe(false);
+  });
+
   it("keeps a sparse daylight row through its last minute but not past its band", () => {
     const forecasts = ["10:00", "13:00"].map((time) => forecastAt(`2026-08-31T${time}:00Z`));
     const usable = (time: string): boolean => hasUsableTodayForecastForFallback({

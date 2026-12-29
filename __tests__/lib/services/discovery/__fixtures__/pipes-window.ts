@@ -26,3 +26,16 @@ export const forecasts = [
   swell_2_height, swell_2_period, swell_2_direction: 'WNW',
   wind_speed, wind_direction, tide_height, tide_status, confidence_score: 82, data_source: 'OPEN_METEO',
 } as EnhancedForecastEntity));
+
+// Hourly NOAA predictions from the local tide_forecasts table, in feet.
+export const tideSeries = [7.01444, 5.54134, 3.68766, 1.7979, 0.226378, -0.74147, -0.961286, -0.452756, 0.610236, 1.94554]
+  .map((heightFt, index) => ({ ts: at(`${index + 10}:00`).toISOString(), heightFt }));
+
+// Control for the clock-only regression. No site-specific tide cutoff.
+export const noTidePreference = { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null };
+
+// SunCalc at local noon. The local sun_times snapshot ends on Nov 28.
+export const sunTimes = {
+  sunrises: [new Date('2026-12-24T14:50:54.024Z')],
+  sunsets: [new Date('2026-12-25T00:49:06.120Z')],
+};

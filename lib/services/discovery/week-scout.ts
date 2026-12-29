@@ -106,6 +106,7 @@ import { isHourlyBridgeEnabledFor } from '@/lib/flags/tide-swing';
 import { isSkillAwareGoChecksOn } from '@/lib/flags/skill-aware-go-checks';
 import { loadTideSeriesByBeach, type TideSeriesClient, type TideSeriesSample } from '@/lib/services/tide-series-loader';
 import { bridgeBeachForecastRows } from '@/lib/services/discovery/hourly-bridge-rows';
+import { beachTideBand } from './window-selector/condition-limit';
 import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
 import { runWithScoringMemo } from '@/lib/domains/scoring/scoring-memo-scope';
 import {
@@ -418,7 +419,7 @@ export interface WeekScoutServiceDependencies {
   loadSwellCrossingHistory?: (beachIds: string[], since: Date) => Promise<SwellCrossingHistory>;
   /** Narrow past swell rows for the detector baseline; never feeds window selection. */
   loadSwellHistory?: (beachIds: string[], from: Date, to: Date) => Promise<Map<string, SwellEventForecastRow[]>>;
-  /** Hourly tide series for the bridged headline days; without it bridged hours use the row chord. */
+  /** Hourly tides for the ranked windows and optional hourly bridge. */
   fetchTideSeries?: (beachIds: string[], startIso: string, endIso: string) => Promise<Map<string, TideSeriesSample[]>>;
 }
 
@@ -467,12 +468,11 @@ const defaultScoreWindowConditionDetails: NonNullable<WeekScoutServiceDependenci
 ) => scoreWindowConditionDetails(forecast, beach, skillLevel, null, boardClasses);
 
 /**
- * The tide read for the bridged headline days: from just before now to a few hours past the
- * request's day-7 midnight, so a beach a few zones west still has its last daylight hours.
+ * Include the last daylight hours for beaches a few zones west of the request.
  */
 function headlineTideWindow(request: WeekScoutDaysRequest, now: Date): { startIso: string; endIso: string } {
   const headlineEnd = localDateTimeToUTC(
-    addLocalDays(request.startLocalDate, HEADLINE_DAY_COUNT),
+    addLocalDays(request.startLocalDate, Math.min(request.dayCount, HEADLINE_DAY_COUNT)),
     '00:00:00',
     request.localTimezone,
   );
@@ -1432,10 +1432,11 @@ async function generateWeekScoutForecastScoped(
     ? deps.fetchForecasts(beaches, 24 * (request.dayCount + 1), { requirePerRowFreshness: true })
     : deps.fetchForecasts(beaches, 24 * (request.dayCount + 1));
   const bridgeHourly = isHourlyBridgeEnabledFor('week-scout');
-  const tideWindow = bridgeHourly ? headlineTideWindow(request, deps.now) : null;
+  const tideIds = bridgeHourly ? beachIds : beaches.filter(beachTideBand).map((candidate) => candidate.id);
+  const tideWindow = tideIds.length ? headlineTideWindow(request, deps.now) : null;
   const tideRequest = tideWindow && deps.fetchTideSeries
-    ? deps.fetchTideSeries(beachIds, tideWindow.startIso, tideWindow.endIso).catch((error: unknown) => {
-        log.warn('Hourly bridge tide series read failed; bridging from row tides', error);
+    ? deps.fetchTideSeries(tideIds, tideWindow.startIso, tideWindow.endIso).catch((error: unknown) => {
+        log.warn('Hourly tide read failed. Using the forecast rows.', error);
         return null;
       })
     : Promise.resolve(null);
@@ -1488,6 +1489,7 @@ async function generateWeekScoutForecastScoped(
       candidate.id,
       selectBeachDayWindows({
         forecasts: forecastsByBeach.get(candidate.id) ?? [],
+        tideSeries: tideByBeach?.get(candidate.id),
         beach: candidate,
         userPrefs,
         sunTimesCache: sunTimes,
@@ -1497,6 +1499,7 @@ async function generateWeekScoutForecastScoped(
         localDate,
         selectWindows: deps.selectBestWindows,
         rowLiveness: 'until-next-row',
+        prioritizeActiveWindow: true,
       }),
     ])),
   ])));

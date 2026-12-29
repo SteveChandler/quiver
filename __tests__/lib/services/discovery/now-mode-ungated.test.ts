@@ -11,7 +11,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
-import { at as pipesAt, beach as pipes, forecasts as pipesRows } from './__fixtures__/pipes-window';
+import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -45,6 +45,7 @@ let mockBeach: Partial<Beach> = {
 
 const mockState = {
   forecasts: [] as Partial<EnhancedForecastEntity>[],
+  tides: [] as Array<Record<string, unknown>>,
   matchEnabled: false,
   favorites: [] as Beach[],
   customSpots: [] as Array<Record<string, unknown>>,
@@ -97,6 +98,7 @@ jest.mock('@/lib/supabase/server', () => ({
       if (table === 'user_entitlements') return makeQuery([{ is_pro: true }]);
       if (table === 'enhanced_forecasts') return makeQuery(mockState.forecasts);
       if (table === 'sun_times') return makeQuery(mockState.sunTimeRows);
+      if (table === 'tide_forecasts') return makeQuery(mockState.tides);
       if (table === 'county_beach_advisory_runs') {
         return makeQuery([
           {
@@ -764,15 +766,16 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     expect(now.end.getTime()).toBeGreaterThan(Date.parse(instant));
   });
 
-  it('uses the 11:00 reading but keeps the active 08:00 band for its last three minutes', async () => {
+  it('never lends the previous countdown to an 11:00 sample outside that band', async () => {
     jest.setSystemTime(new Date('2026-09-23T17:27:00Z'));
     const now = (await discoverNow()).recommendations[0];
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0];
     for (const entry of [now, scoped]) {
       expect(entry.forecast.id).toBe('wed-11');
-      expect(entry.window.displayWindowStart).toEqual(new Date('2026-09-23T15:00:00Z'));
-      expect(entry.window.displayWindowEnd).toEqual(new Date('2026-09-23T17:30:00Z'));
-      expect(entry.window.currentConditionsEnd).toEqual(entry.window.displayWindowEnd);
+      expect(entry.window.displayWindowStart).toEqual(new Date('2026-09-23T18:00:00Z'));
+      expect(entry.window.displayWindowEnd).toEqual(new Date('2026-09-23T20:30:00Z'));
+      expect(entry.window.currentConditionsEnd).toBeUndefined();
+      expect(entry.window.currentConditionsEndStatus).toBe('unknown');
     }
     expect(now.window.peakTime).toEqual(new Date('2026-09-23T17:27:00Z'));
     expect(now.window.start.getTime()).toBeLessThanOrEqual(Date.now());
@@ -797,9 +800,9 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const now = (await discoverNow()).recommendations[0].window;
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
-    expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T15:00:00.000Z');
-    // Equal surf at 11:00 and 14:00 cannot displace the active 08:00 band.
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T17:30:00.000Z');
+    expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
+    expect(now.currentConditionsEndStatus).toBe('unknown');
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
@@ -819,7 +822,7 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     jest.setSystemTime(new Date('2026-09-23T17:27:00Z'));
     const now = (await discoverNow()).recommendations[0].window;
     const future = (await discoverScoped('2026-09-23T21:00:00.000Z')).recommendations[0].window;
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T17:30:00.000Z');
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
     expect(future.displayWindowStart?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
     expect(future.displayWindowEnd?.toISOString()).toBe('2026-09-23T23:30:00.000Z');
   });
@@ -960,7 +963,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
-    mockBeach = { ...originalBeach, ...pipes, id, slug: 'pipes' };
+    mockBeach = { ...originalBeach, ...noTidePreference, id, slug: 'pipes' };
     mockState.forecasts = pipesRows.map((row) => ({ ...row, beach_id: id }));
     mockState.sunTimeRows = [];
     mockState.userSkillLevel = 'intermediate';
@@ -972,14 +975,60 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     jest.useRealTimers();
   });
 
+  it.each(['13:04', '13:29', '13:30', '14:37'])('uses the hourly tide limit on the daily and current calls at %s', async (time) => {
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    jest.setSystemTime(pipesAt(time));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}`;
+    const daily = await call(new Request(url));
+    const scoped = await call(new Request(`${url}&forecastAt=${pipesAt('13:00').toISOString()}&includeNow=1`));
+    const { GET: discover } = require('@/app/api/surf/discover/route');
+    const discovery = await discover(new Request(`http://localhost/api/surf/discover?lat=${pipes.lat}&lon=${pipes.lon}&mode=now`));
+    expect(discovery.status).toBe(200);
+    const home = (await discovery.json()).data.recommendations[0];
+    expect(home.forecast.forecast_at).toBe(pipesAt('13:00').toISOString());
+    expect(home.window).not.toHaveProperty('sourceForecast');
+    expect([daily.status, scoped.status]).toEqual([200, 200]);
+    const best = (await daily.json()).data;
+    const current = (await scoped.json()).data;
+    const end = pipesAt('13:30').toISOString();
+    expect(current.forecastContext.selectedRowTime).toBe(pipesAt('13:00').toISOString());
+    for (const reading of [current.forecastContext, current.nowRecommendation.window, home.window]) {
+      if (time < '13:30') {
+        expect(best.forecastContext).toMatchObject({ displayWindowEnd: end, displayEndReason: 'tide', selectedRowTime: pipesAt('13:00').toISOString() });
+        expect(reading.currentConditionsEnd).toBe(end);
+        expect(reading.displayEndReason).toBe('tide');
+      } else {
+        expect(best.forecastContext).toBeNull();
+        expect(reading.currentConditionsEnd).toBeUndefined();
+        expect(reading.currentConditionsEndStatus).toBe('unknown');
+      }
+    }
+  });
+
+  it('retains the current end when a different row wins the daily call', async () => {
+    jest.setSystemTime(pipesAt('14:37'));
+    mockState.forecasts = mockState.forecasts.map((row) => row.id === '16:00'
+      ? { ...row, wave_height: '4.5 ft', wind_direction: 'E', wind_speed: '4 mph', tide_height: '2.1 ft' } : row);
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}`;
+    const best = (await (await call(new Request(url))).json()).data;
+    const current = (await (await call(new Request(`${url}&forecastAt=${pipesAt('13:00').toISOString()}&includeNow=1`))).json()).data;
+    expect(best.forecastContext.selectedRowTime).toBe(pipesAt('16:00').toISOString());
+    expect(current.forecastContext.currentConditionsEnd).toBe(pipesAt('15:30').toISOString());
+  });
+
   it.each([
     ['11:57', '10:00', '13:00', '15:30'],
     ['13:04', '13:00', '13:00', '15:30'],
     ['14:37', '13:00', '13:00', '15:30'],
     ['15:29', '16:00', '13:00', '15:30'],
-    ['15:30', '16:00', '16:00', '17:45'],
-    ['16:00', '16:00', '16:00', '17:45'],
-  ])('agrees on the best band and countdown at %s PST', async (time, hour, start, end) => {
+    ['15:30', '16:00', '16:00', '17:00'],
+    ['16:00', '16:00', '16:00', '17:00'],
+  ])('agrees on the band and countdown without a tide limit at %s PST', async (time, hour, start, end) => {
     jest.setSystemTime(pipesAt(time));
     const { GET: call } = require('@/app/api/surf/call/route');
     const { GET: discover } = require('@/app/api/surf/discover/route');
@@ -1001,7 +1050,11 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     expect(hourCall.forecastContext.displayWindowEnd).toBe(now.window.displayWindowEnd);
     expect(hourCall.nowRecommendation.window.displayWindowEnd).toBe(now.window.displayWindowEnd);
     for (const current of [hourCall.forecastContext, hourCall.nowRecommendation.window, now.window]) {
-      if (time < start) {
+      if (time === '11:57') {
+        // NOW retains its own row's end while Best names the stronger afternoon window.
+        expect(current.displayWindowStart).toBe(forecastAt);
+        expect(current.currentConditionsEnd).toBe(pipesAt('12:30').toISOString());
+      } else if (time < start || hour !== start) {
         expect(current.displayWindowStart).toBe(forecastAt);
         expect(current.currentConditionsEnd).toBeUndefined();
         expect(current.currentConditionsEndStatus).toBe('unknown');

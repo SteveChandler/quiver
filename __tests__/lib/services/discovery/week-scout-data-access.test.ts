@@ -48,6 +48,9 @@ describe('Week Scout network budget (production dependencies)', () => {
         preferred_tide_ft_min: 0, preferred_tide_ft_max: 5,
       }],
       v_enhanced_forecast_latest: [{ beach_id: BEACH_ID, updated_at: NOW, data_source: 'NOAA_NWS' }],
+      tide_forecasts: [16, 17, 18, 19, 20, 21, 22, 23].map((hour) => ({
+        beach_id: BEACH_ID, ts: `2026-09-23T${hour}:00:00.000Z`, tide_ft: 2, source: 'noaa', station_id: 'test',
+      })),
       enhanced_forecasts: [16, 18, 20].map((hour) => ({
         id: `forecast-${hour}`, beach_id: BEACH_ID,
         forecast_at: `2026-09-23T${hour}:00:00.000Z`,
@@ -88,9 +91,14 @@ describe('Week Scout network budget (production dependencies)', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it.each([1, 3])('uses fewer round trips than origin/main for %i beaches and no per-beach match RPCs', async (beachCount) => {
+  it.each([[1, true], [3, true], [3, false]] as const)('stays within budget for %i beaches and no per-beach RPCs (tide band: %s)', async (beachCount, hasBand) => {
+    if (!hasBand) {
+      mockRows.beaches = (mockRows.beaches as Array<Record<string, unknown>>).map((row) => ({
+        ...row, preferred_tide_ft_min: null, preferred_tide_ft_max: null,
+      }));
+    }
     const ids = Array.from({ length: beachCount }, (_, index) => `${index + 1}1111111-1111-4111-8111-111111111111`);
-    for (const table of ['beaches', 'v_enhanced_forecast_latest', 'enhanced_forecasts', 'sun_times']) {
+    for (const table of ['beaches', 'v_enhanced_forecast_latest', 'enhanced_forecasts', 'sun_times', 'tide_forecasts']) {
       const template = mockRows[table] as Array<Record<string, unknown>>;
       mockRows[table] = ids.flatMap((id) => template.map((row) => ({
         ...row, ...(table === 'beaches' ? { id } : { beach_id: id }),
@@ -102,8 +110,8 @@ describe('Week Scout network budget (production dependencies)', () => {
     });
     expect(result.days[0].windows.length).toBeGreaterThan(0);
     expect(mockCalls.length).toBeLessThanOrEqual(ORIGIN_MAIN_ROUND_TRIPS);
-    // Rain runoff holds add one read of the active gauge events.
-    expect(mockCalls).toHaveLength(13);
+    expect(mockCalls).toHaveLength(hasBand ? 14 : 13);
+    expect(mockCalls.filter((name) => name === 'tide_forecasts')).toHaveLength(hasBand ? 1 : 0);
     expect(mockCalls.filter((name) => name === 'rain_advisory_events')).toHaveLength(1);
     expect(mockCalls.filter((name) => name === 'week_scout_ranking_context')).toHaveLength(1);
     expect(mockCalls).not.toContain('user_entitlements');

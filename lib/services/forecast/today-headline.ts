@@ -92,7 +92,7 @@ export function resolveTodayHeadline(
   const displayRanked = createRankedWindowDisplay({ ...options, now });
   const window = selectBestWindow({
     ...options,
-    ...liveWindowSelection(displayRanked, now, options.peakSearchEnd),
+    ...liveWindowSelection(displayRanked, now, options),
     now,
     maxWindows: 1,
   });

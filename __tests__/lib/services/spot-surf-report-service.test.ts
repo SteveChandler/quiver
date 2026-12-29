@@ -17,6 +17,15 @@ jest.mock("@/lib/services/discovery", () => ({
   getBatchSunTimes: jest.fn(),
 }));
 
+jest.mock("@/lib/services/tide-series-loader", () => ({
+  loadTideSeriesByBeach: jest.fn(),
+}));
+
+jest.mock("@/lib/services/forecast/today-headline", () => {
+  const actual = jest.requireActual("@/lib/services/forecast/today-headline");
+  return { ...actual, resolveTodayHeadline: jest.fn(actual.resolveTodayHeadline) };
+});
+
 jest.mock("@/lib/utils/timezone-utils.server", () => ({
   getTimezoneFromCoords: jest.fn(() => "America/Los_Angeles"),
 }));
@@ -151,8 +160,14 @@ describe("spot surf report service", () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it("starts the forecast query while sun times are still pending", async () => {
-    const { dispatch } = setupDatabase();
+  const tideBeach = { ...beach, preferred_tide_ft_min: 1, preferred_tide_ft_max: 5 };
+
+  it("reads both days of tide and forecast data while sun times are pending and shares the tide series between headlines", async () => {
+    const { dispatch } = setupDatabase([forecast, { ...forecast, forecast_at: "2024-01-16T17:00:00Z" }]);
+    const { loadTideSeriesByBeach } = await import("@/lib/services/tide-series-loader");
+    const { resolveTodayHeadline } = await import("@/lib/services/forecast/today-headline");
+    const series = [{ ts: "2024-01-15T21:00:00Z", heightFt: 1.7979 }, { ts: "2024-01-15T22:00:00Z", heightFt: 0.226378 }];
+    jest.mocked(loadTideSeriesByBeach).mockResolvedValueOnce(new Map([[beachId, series]]));
     const { getBatchSunTimes } = require("@/lib/services/discovery");
     let finishSunTimes!: () => void;
     (getBatchSunTimes as jest.Mock).mockReturnValueOnce(new Promise((resolve) => {
@@ -160,14 +175,49 @@ describe("spot surf report service", () => {
     }));
     const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
 
-    const report = getSpotSurfReportPublic(beach);
+    const report = getSpotSurfReportPublic(tideBeach);
     try {
       await jest.advanceTimersByTimeAsync(0);
       expect(getBatchSunTimes).toHaveBeenCalledTimes(1);
       expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(loadTideSeriesByBeach).toHaveBeenCalledWith(
+        expect.anything(), [beachId], "2024-01-15T08:00:00.000Z", "2024-01-17T08:00:00.000Z",
+      );
     } finally {
       finishSunTimes();
       await report;
+    }
+    expect(loadTideSeriesByBeach).toHaveBeenCalledTimes(1);
+    expect(resolveTodayHeadline).toHaveBeenCalledWith(expect.objectContaining({ horizonHours: 24, tideSeries: series }));
+    expect(resolveTodayHeadline).toHaveBeenCalledWith(expect.objectContaining({ horizonHours: 48, tideSeries: series }));
+  });
+
+  it.each([
+    ["missing", beach],
+    ["partial", { ...beach, preferred_tide_ft_min: 1 }],
+    ["any tide", { ...beach, preferred_tide_ft_min: -2, preferred_tide_ft_max: 8 }],
+  ] as const)("skips the tide query for a %s preference", async (_case, input) => {
+    setupDatabase();
+    const { loadTideSeriesByBeach } = await import("@/lib/services/tide-series-loader");
+    const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+    expect((await getSpotSurfReportPublic(input))?.report).toBeDefined();
+    expect(loadTideSeriesByBeach).not.toHaveBeenCalled();
+  });
+
+  it("keeps the report and hourly rows if the tide series read fails", async () => {
+    setupDatabase();
+    const { loadTideSeriesByBeach } = await import("@/lib/services/tide-series-loader");
+    jest.mocked(loadTideSeriesByBeach).mockRejectedValueOnce(new Error("tide unavailable"));
+    const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await getSpotSurfReportPublic(tideBeach);
+      expect(loadTideSeriesByBeach).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("[getRequestSurfReport] Tide series unavailable", { beachId, message: "tide unavailable" });
+      expect(result?.report).toBeDefined();
+      expect(result?.hourlyForecasts).toEqual([expect.objectContaining({ forecast_at: forecast.forecast_at })]);
+    } finally {
+      warn.mockRestore();
     }
   });
 
@@ -441,6 +491,75 @@ describe("spot surf report service", () => {
     expect(result?.report.bestWindowEnd).toBe(end);
     expect(result?.forecastContext).toMatchObject({ selectedWindowEnd: end, displayWindowEnd: end });
     expect(result?.forecastContext).not.toHaveProperty("currentConditionsEnd");
+  });
+
+  describe("the source row for the public headline", () => {
+    const source = {
+      ...forecast, forecast_at: "2024-01-15T18:00:00.000Z", forecast_time: "18:00",
+      wind_speed: "6 mph", wind_direction: "E", wind_direction_deg: 90,
+      tide_height: "3.2", tide_status: "Falling",
+    };
+    const later = {
+      ...forecast, id: "later", forecast_at: "2024-01-15T21:00:00.000Z", forecast_time: "21:00",
+      wind_speed: "30 mph", wind_direction: "W", wind_direction_deg: 270,
+      tide_height: "-1", tide_status: "Rising",
+    };
+    const window = {
+      start: new Date(source.forecast_at), end: new Date("2024-01-15T23:00:00Z"),
+      peakTime: new Date("2024-01-15T19:37:00Z"), waveHeight: "6 ft", confidence: 90, score: 85,
+      timezone: "America/Los_Angeles",
+    };
+
+    it("keeps the selected grade, wind and tide as the clock gets closer to a worse row outside the display band", async () => {
+      jest.setSystemTime(window.peakTime);
+      setupDatabase([source, later]);
+      mockSelectBestWindow.mockImplementationOnce(({ forecasts }: { forecasts: EnhancedForecastEntity[] }) => ({
+        ...window, sourceForecast: forecasts[0],
+      }));
+      const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+      const result = await getSpotSurfReportPublic({ ...beach, wind_offshore_deg: 90 });
+
+      expect(result?.report).toMatchObject({
+        verdict: "YES", windSpeed: "6 mph", windCompass: "E", tideHeight: "3.2ft", tidePhase: "falling",
+      });
+      expect(result?.forecastContext).toMatchObject({
+        selectedRowTime: source.forecast_at, windSpeed: "6 mph", windDirection: "E",
+      });
+      const displayEnd = Date.parse(result?.forecastContext?.displayWindowEnd ?? "");
+      expect(displayEnd).toBeGreaterThan(window.peakTime.getTime());
+      expect(displayEnd).toBeLessThan(Date.parse(later.forecast_at));
+      expect(result?.hourlyForecasts).toEqual([
+        expect.objectContaining({ forecast_at: source.forecast_at, wind_speed: "6 mph" }),
+        expect.objectContaining({ forecast_at: later.forecast_at, wind_speed: "30 mph", tide_status: "Rising" }),
+      ]);
+    });
+
+    it.each([
+      ["missing", undefined],
+      ["invalid", { ...later, forecast_at: "invalid" }],
+      ["from another beach", { ...later, beach_id: "another-beach" }],
+      ["outside the selected window", { ...later, forecast_at: "2024-01-15T15:00:00.000Z" }],
+    ] as const)("uses the available grid when the selector source is %s", async (_case, sourceForecast) => {
+      setupDatabase([source]);
+      mockSelectBestWindow.mockReturnValueOnce({ ...window, sourceForecast });
+      const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+      const result = await getSpotSurfReportPublic(beach);
+      expect(result?.forecastContext).toMatchObject({ selectedRowTime: source.forecast_at, windSpeed: "6 mph" });
+      expect(result?.report).toMatchObject({ windSpeed: "6 mph", tidePhase: "falling" });
+    });
+
+    it("keeps tomorrow's selected conditions separate from its earlier rows", async () => {
+      jest.setSystemTime(new Date("2024-01-14T18:00:00Z"));
+      setupDatabase([source, later]);
+      mockSelectBestWindow.mockImplementationOnce(({ forecasts }: { forecasts: EnhancedForecastEntity[] }) => ({
+        ...window, peakTime: new Date(later.forecast_at), sourceForecast: forecasts[1],
+      }));
+      const { getSpotSurfReportPublic } = await import("@/lib/services/spot-surf-report-service");
+      const result = await getSpotSurfReportPublic(beach);
+      expect(result?.isTomorrow).toBe(true);
+      expect(result?.forecastContext?.selectedRowTime).toBe(later.forecast_at);
+      expect(result?.report).toMatchObject({ windSpeed: "30 mph", tidePhase: "rising" });
+    });
   });
 
   describe("the call for the hour in progress", () => {

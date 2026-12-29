@@ -12,6 +12,8 @@ import { extractForecastDate } from '@/lib/utils/forecast-at-adapter';
 import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
 import { createSupabaseServiceRoleClient } from '@/lib/supabase/server';
 import { getBatchSunTimes } from '@/lib/services/discovery';
+import { beachTideBand } from './discovery/window-selector/condition-limit';
+import { loadTideSeriesByBeach, type TideSeriesClient, type TideSeriesSample } from '@/lib/services/tide-series-loader';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import {
   buildForecastRecommendationContext,
@@ -32,6 +34,7 @@ import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-he
 import type { PublicPresentCall } from '@/lib/utils/public-forecast-facts';
 import { isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
 import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
+import { containsTime } from '@/lib/services/discovery/window-authority';
 
 export interface SpotSurfReportResult {
   report: MajorEventHoldSurfCallResult;
@@ -384,6 +387,17 @@ export async function getSpotSurfReportPublicForSharedCache(beach: Beach): Promi
   return applySurfCallMajorEventHold(result, canonical.id, null, null);
 }
 
+function headlineForecasts(
+  window: PersonalizedForecastWindow | null,
+  forecasts: EnhancedForecastEntity[],
+  beachId: string,
+): EnhancedForecastEntity[] {
+  // The peak can advance to now. The row the selector scored stays the same.
+  const source = window?.sourceForecast;
+  if (!window || !source || source.beach_id !== beachId) return forecasts;
+  return containsTime(window.start, window.end, new Date(source.forecast_at)) ? [source] : forecasts;
+}
+
 /**
  * Tomorrow as this page would show it: the hero's resolver and context builder
  * in tomorrow mode, and the day strip's tomorrow card, from the rows the hero
@@ -394,6 +408,7 @@ function buildTomorrowAskInputs(
   tomorrowForecasts: EnhancedForecastEntity[],
   sunTimesCache: Awaited<ReturnType<typeof getBatchSunTimes>>,
   timezone: string,
+  tideSeries?: readonly TideSeriesSample[],
 ): SpotAskTomorrowInputs | null {
   if (tomorrowForecasts.length === 0) return null;
 
@@ -403,12 +418,13 @@ function buildTomorrowAskInputs(
     userPrefs: null,
     horizonHours: 48,
     sunTimesCache,
+    tideSeries,
     rideabilityBand: null,
     userSkillLevel: null,
   });
   const context = buildForecastRecommendationContext({
     beach,
-    forecasts: tomorrowForecasts,
+    forecasts: headlineForecasts(headline?.window ?? null, tomorrowForecasts, beach.id),
     window: headline?.window ?? null,
     timezone,
   });
@@ -448,19 +464,33 @@ async function buildRequestSurfReport(
   const tomorrowStr = tomorrow.toISOString().slice(0, 10);
 
   const dayAfterTomorrow = new Date(new Date(tomorrowStr + 'T00:00:00Z').getTime() + 86400000).toISOString().split('T')[0];
-  const forecastQuery = createSupabaseServiceRoleClient()
+  const startIso = localDateTimeToUTC(todayStr, '00:00:00', beachTz).toISOString();
+  const endIso = localDateTimeToUTC(dayAfterTomorrow, '00:00:00', beachTz).toISOString();
+  const supabase = createSupabaseServiceRoleClient();
+  const forecastQuery = supabase
     .from('enhanced_forecasts')
     .select('*')
     .eq('beach_id', beachId)
-    .gte('forecast_at', localDateTimeToUTC(todayStr, '00:00:00', beachTz).toISOString())
-    .lt('forecast_at', localDateTimeToUTC(dayAfterTomorrow, '00:00:00', beachTz).toISOString())
+    .gte('forecast_at', startIso)
+    .lt('forecast_at', endIso)
     .order('forecast_at', { ascending: true })
     .limit(48);
 
-  const [sunTimesCache, { data, error }] = await Promise.all([
+  const tides = beachTideBand(beach)
+    ? loadTideSeriesByBeach(supabase as unknown as TideSeriesClient, [beachId], startIso, endIso)
+      .catch((error: unknown) => {
+        console.warn('[getRequestSurfReport] Tide series unavailable', {
+          beachId, message: error instanceof Error ? error.message : 'Unknown error',
+        });
+        return null;
+      })
+    : null;
+  const [sunTimesCache, { data, error }, tidesByBeach] = await Promise.all([
     getBatchSunTimes([beachId], [todayStr, tomorrowStr]),
     forecastQuery,
+    tides,
   ]);
+  const tideSeries = tidesByBeach?.get(beachId);
 
   if (error) {
     if (options.throwOnReadError) {
@@ -509,26 +539,27 @@ async function buildRequestSurfReport(
       userPrefs: null,
       horizonHours: 24,
       sunTimesCache,
+      tideSeries,
       rideabilityBand: null,
       userSkillLevel: null,
     });
 
     if (headline) {
+      const rows = headlineForecasts(headline.window, todayForecasts, beachId);
       const forecastContext = buildForecastRecommendationContext({
         beach,
-        forecasts: todayForecasts,
+        forecasts: rows,
         window: headline.window,
         timezone: beachTz,
       });
-      delete headline.window.sourceForecast;
       return {
-        report: buildReport(headline.window, todayForecasts, beach, { isTomorrow: false }),
+        report: buildReport(headline.window, rows, beach, { isTomorrow: false }),
         presentCall: buildPresentCall(todayForecasts, beach, beachTz, now, sunTimesCache.get(beachId)),
         isTomorrow: false,
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
         hourlyForecastDay,
-        tomorrowAsk: buildTomorrowAskInputs(beach, tomorrowForecasts, sunTimesCache, beachTz),
+        tomorrowAsk: buildTomorrowAskInputs(beach, tomorrowForecasts, sunTimesCache, beachTz, tideSeries),
       };
     }
   }
@@ -541,20 +572,21 @@ async function buildRequestSurfReport(
       userPrefs: null,
       horizonHours: 48,
       sunTimesCache,
+      tideSeries,
       rideabilityBand: null,
       userSkillLevel: null,
     });
 
     if (headline) {
+      const rows = headlineForecasts(headline.window, tomorrowForecasts, beachId);
       const forecastContext = buildForecastRecommendationContext({
         beach,
-        forecasts: tomorrowForecasts,
+        forecasts: rows,
         window: headline.window,
         timezone: beachTz,
       });
-      delete headline.window.sourceForecast;
       return {
-        report: buildReport(headline.window, tomorrowForecasts, beach, { isTomorrow: true }),
+        report: buildReport(headline.window, rows, beach, { isTomorrow: true }),
         isTomorrow: true,
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),

@@ -43,6 +43,7 @@ export interface ForecastRecommendationContext {
   selectedWindowEnd: string | null;
   displayWindowStart?: string | null;
   displayWindowEnd?: string | null;
+  displayEndReason?: PersonalizedForecastWindow['displayEndReason'];
   /** Additive, NOW only: the end of today's best display band while now is inside it. */
   currentConditionsEnd?: string | null;
   /** Additive, NOW only: 'unknown' outside that band; show no countdown. */
@@ -467,6 +468,7 @@ export function buildForecastRecommendationContext({
       selectedWindowEnd: endTime,
       displayWindowStart,
       displayWindowEnd,
+      ...(window.displayEndReason ? { displayEndReason: window.displayEndReason } : {}),
       ...(currentConditionsEnd ? { currentConditionsEnd } : {}),
       ...(window.currentConditionsEndStatus ? { currentConditionsEndStatus: window.currentConditionsEndStatus } : {}),
       displayTimeLabel: displayWindowStart && displayWindowEnd

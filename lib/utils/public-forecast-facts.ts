@@ -16,6 +16,7 @@ const REPORT_FACT_KEYS = [
 ] as const satisfies readonly (keyof SurfCallResult)[];
 
 const CONTEXT_FACT_KEYS = [
+  "displayEndReason",
   "localDate",
   "selectedRowTime",
   "waveHeight",

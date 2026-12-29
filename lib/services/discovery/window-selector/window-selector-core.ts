@@ -413,7 +413,7 @@ interface NormalizedWindowSelectorOptions {
   now: Date;
   maxWindows: number;
   rowLiveness: RowLiveness;
-  isWindowOpen?: WindowSelectorOptions['isWindowOpen'];
+  refineDisplay?: WindowSelectorOptions['refineDisplay'];
   prioritizeActiveWindow?: boolean;
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'];
   peakSearchEnd?: WindowSelectorOptions['peakSearchEnd'];
@@ -476,7 +476,7 @@ function normalizeWindowSelectorOptions(
     now: optionsOrForecasts.now ?? new Date(),
     maxWindows: optionsOrForecasts.maxWindows ?? DEFAULT_MAX_WINDOWS,
     rowLiveness: optionsOrForecasts.rowLiveness ?? 'default',
-    isWindowOpen: optionsOrForecasts.isWindowOpen,
+    refineDisplay: optionsOrForecasts.refineDisplay,
     prioritizeActiveWindow: optionsOrForecasts.prioritizeActiveWindow,
     acceptWindowStart: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.acceptWindowStart : undefined,
     peakSearchEnd: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.peakSearchEnd : undefined,
@@ -694,7 +694,7 @@ export function selectBestWindows(
     now: actualNow,
     maxWindows: actualMaxWindows,
     rowLiveness,
-    isWindowOpen,
+    refineDisplay,
     acceptWindowStart,
     peakSearchEnd,
     disableBelowFloorFallback,
@@ -1028,12 +1028,13 @@ export function selectBestWindows(
         { ...candidateWindow, start: lit.start, end: lit.end },
         filteredForecasts, actualBeach, beachTz, actualNow, peakSearchEnd?.(lit.start) ?? null, rowLiveness,
       );
-      if (isWindowOpen && !isWindowOpen(result)) {
+      const ranked = refineDisplay ? refineDisplay(result) : result;
+      if (!ranked) {
         expiredForecasts.add(candidateWindow.forecast);
         return [];
       }
-      onWindowRanked?.(result, candidateWindow);
-      return [result];
+      onWindowRanked?.(ranked, candidateWindow);
+      return [ranked];
     })
     .flat();
 
