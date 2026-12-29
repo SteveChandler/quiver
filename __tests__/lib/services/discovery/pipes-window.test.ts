@@ -14,7 +14,7 @@ describe('Pipes with hourly NOAA predictions', () => {
     const scout = selectBeachDayWindows({ ...args, localDate: date, rowLiveness: 'until-next-row' });
     for (const window of [headline?.window, scout.bestDayWindow]) {
       expect(window?.sourceForecast?.id).toBe('13:00');
-      expect(window?.displayWindowStart).toEqual(at('13:00'));
+      expect(window?.displayWindowStart).toEqual(at('12:15'));
       expect(window?.displayWindowEnd).toEqual(at('13:30'));
       expect(window?.displayEndReason).toBe('tide');
       expect(window?.end).toEqual(at('17:00'));
@@ -25,19 +25,24 @@ describe('Pipes with hourly NOAA predictions', () => {
     expect(resolveTodayHeadline({ ...options(time), beach, tideSeries })).toBeNull();
   });
 
-  it('does not recommend a trip for a future 30-minute slot', () => {
-    expect(resolveTodayHeadline({ ...options('11:57'), beach, tideSeries })).toBeNull();
+  it('keeps the whole tide pass stable each minute as the peak passes', () => {
+    for (let minute = 0; minute < 93; minute++) {
+      const now = new Date(at('11:57').getTime() + minute * 60_000);
+      const best = resolveTodayHeadline({ ...options('11:57'), now, beach, tideSeries });
+      expect(best?.window).toMatchObject({ displayWindowStart: at('12:15'), displayWindowEnd: at('13:30') });
+    }
   });
 
   it('does not name a tide-sensitive end based on sparse data alone', () => {
-    expect(resolveTodayHeadline({ ...options('13:04'), beach })).toBeNull();
+    expect(resolveTodayHeadline({ ...options('13:04'), beach })?.window.currentConditionsEndStatus).toBe('unknown');
   });
 
   it('cuts the session at the wind limit before the tide limit', () => {
     const windRows = forecasts.map((row) => row.id === '16:00'
       ? { ...row, wind_direction: 'W', wind_speed: '44 mph' } : row);
     const window = resolveTodayHeadline({ ...options('13:04'), beach, forecasts: windRows, tideSeries })?.window;
-    expect(window).toMatchObject({ displayWindowEnd: at('13:30'), displayEndReason: 'wind' });
+    expect(window?.displayWindowEnd).toEqual(at('13:30'));
+    expect(window?.displayEndReason).toBeUndefined();
   });
 
   it('opens at the first full mark after the rising tide enters range', () => {

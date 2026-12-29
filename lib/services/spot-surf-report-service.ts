@@ -34,6 +34,7 @@ import type { SpotAskTomorrowInputs } from '@/lib/app-store/spot-ask-tomorrow-he
 import type { PublicPresentCall } from '@/lib/utils/public-forecast-facts';
 import { isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
 import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
+import { withCurrentTide } from '@/lib/services/discovery/current-tide';
 import { containsTime } from '@/lib/services/discovery/window-authority';
 
 export interface SpotSurfReportResult {
@@ -263,10 +264,12 @@ function buildPresentCall(
   timezone: string,
   now: Date,
   sunTimes: BeachSunTimes | undefined,
+  tideSeries: readonly TideSeriesSample[] | undefined,
 ): PresentCallRead | null {
   // The signed-in call gives a dark hour no rating.
   if (!isDaylightInterval(now, new Date(now.getTime() + 1), timezone, sunTimes)) return null;
-  const current = resolveImmediateForecast({ forecasts, beach, userSkillLevel: null }, timezone, now, 'current-hour');
+  const present = withCurrentTide(forecasts, beach, tideSeries, now);
+  const current = resolveImmediateForecast({ forecasts: present.forecasts, beach, userSkillLevel: null }, timezone, now, 'current-hour');
   if (!current || !Number.isFinite(current.score)) return null;
 
   const { forecast, start } = current;
@@ -282,8 +285,8 @@ function buildPresentCall(
     dataSource: forecast.data_source || 'FALLBACK',
     confidence: forecast.confidence_score || 50,
     timezone,
-    score: current.score,
-  }, [forecast], beach);
+    score: present.skip ? Math.min(current.score, present.skip.verdictCeiling) : current.score,
+  }, [forecast], beach, present.skip ? { verdict: 'NO' } : {});
   return { verdict, score: clampScore(score), startsAt: start.toISOString(), endsAt: end.toISOString() };
 }
 
@@ -479,6 +482,7 @@ async function buildRequestSurfReport(
   const tides = beachTideBand(beach)
     ? loadTideSeriesByBeach(supabase as unknown as TideSeriesClient, [beachId], startIso, endIso)
       .catch((error: unknown) => {
+        if (options.throwOnReadError) throw error;
         console.warn('[getRequestSurfReport] Tide series unavailable', {
           beachId, message: error instanceof Error ? error.message : 'Unknown error',
         });
@@ -545,7 +549,9 @@ async function buildRequestSurfReport(
     });
 
     if (headline) {
-      const rows = headlineForecasts(headline.window, todayForecasts, beachId);
+      const selected = headlineForecasts(headline.window, todayForecasts, beachId);
+      const active = headline.window.displayWindowStart <= now && now < headline.window.displayWindowEnd;
+      const rows = active ? withCurrentTide(selected, beach, tideSeries, now).forecasts : selected;
       const forecastContext = buildForecastRecommendationContext({
         beach,
         forecasts: rows,
@@ -554,7 +560,7 @@ async function buildRequestSurfReport(
       });
       return {
         report: buildReport(headline.window, rows, beach, { isTomorrow: false }),
-        presentCall: buildPresentCall(todayForecasts, beach, beachTz, now, sunTimesCache.get(beachId)),
+        presentCall: buildPresentCall(todayForecasts, beach, beachTz, now, sunTimesCache.get(beachId), tideSeries),
         isTomorrow: false,
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),

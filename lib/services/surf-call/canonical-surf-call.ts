@@ -25,6 +25,7 @@ import { resolveWaterQualityHolds } from '@/lib/recommendations/major-event-hold
 import { surfCallWaterQuality, type SurfCallWaterQuality } from '@/lib/services/surf-call/water-quality-notice';
 import { resolveScopedRecommendationAvailability } from '@/lib/services/discovery/discovery-availability';
 import { loadNowRecommendation } from '@/lib/services/discovery/now-recommendation';
+import { CURRENT_TIDE_SKIP } from '@/lib/services/discovery/current-tide';
 import {
   FORECAST_ALIGNMENT_TOLERANCE_MINUTES,
   resolveForecastAlignment,
@@ -328,14 +329,16 @@ function buildCanonicalSurfCall(
       : null;
   const personalReasons =
     selection?.evidence.personalMatch?.reasons.join(' ') ?? '';
+  const tideSkip = decision.effects?.find((effect) => effect.code === CURRENT_TIDE_SKIP);
   const whySentence = appendBoardNote(
     decision.decisionBasis === 'safety_override'
       ? safetyReason(decision, beach.name, skillDefaulted)
-      : personalReasons || baseline.whySentence,
+      : tideSkip?.message || personalReasons || baseline.whySentence,
     boardNote,
   );
   const report = {
     ...baseline,
+    ...(tideSkip ? { character: { category: 'skip' as const, label: tideSkip.message } } : {}),
     verdict: reportVerdict,
     bestWindowStart: exactSelection ? selection.windowStart : null,
     bestWindowEnd: exactSelection ? selection.windowEnd : null,

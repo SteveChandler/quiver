@@ -110,9 +110,10 @@ export function selectPublicHeadlineWaveHeight(
  * are no longer than a band.
  */
 export function selectPublicDecisionWindow(
-  context: Pick<ForecastRecommendationContext, "displayWindowStart" | "displayWindowEnd"> | null | undefined,
+  context: Pick<ForecastRecommendationContext, "displayWindowStart" | "displayWindowEnd" | "currentConditionsEndStatus"> | null | undefined,
   report: Pick<SurfCallResult, "bestWindowStart" | "bestWindowEnd"> | null | undefined,
 ): { start: string | null; end: string | null } {
+  if (context?.currentConditionsEndStatus === "unknown") return { start: null, end: null };
   if (context?.displayWindowStart && context.displayWindowEnd) {
     return { start: context.displayWindowStart, end: context.displayWindowEnd };
   }

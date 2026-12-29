@@ -35,6 +35,7 @@ import {
   forecastRowIntervalEnd,
   forecastRowLiveEnds,
   isDaylightInterval,
+  sunTimesForForecasts,
   usableLightIntervalForDate,
 } from '../daylight-eligibility';
 
@@ -766,7 +767,10 @@ export function selectBestWindows(
   }
 
   // Get sun times
-  const sunTimes = actualSunTimesCache?.get(actualBeach.id);
+  const cachedSunTimes = actualSunTimesCache?.get(actualBeach.id);
+  const sunTimes = normalizedOptions.prioritizeActiveWindow
+    ? sunTimesForForecasts(actualBeach, forecasts, cachedSunTimes)
+    : cachedSunTimes;
   const sunsets = sunTimes?.sunsets || [];
   const sunrises = sunTimes?.sunrises || [];
   const clampWindow = (start: Date, end: Date): ReturnType<typeof clampToUsableLight> => (

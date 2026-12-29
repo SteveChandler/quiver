@@ -15,8 +15,8 @@ export function beachTideBand(beach: Beach): ReturnType<typeof resolveTideBand> 
 
 type TidePoint = [time: number, height: number];
 type TideBand = NonNullable<ReturnType<typeof resolveTideBand>>;
-type Interval = { start: number; end: number };
-type ConditionWindow = { start: Date; end: Date; reason?: 'tide' | 'wind' };
+type Interval = { start: number; end: number; exits: boolean };
+type ConditionWindow = { start: Date; end: Date; reason?: 'tide' | 'wind'; unknownEnd?: boolean };
 
 /** Intersect each hourly segment with the beach range. Never join across a gap or excursion. */
 function tideIntervals(points: TidePoint[], band: TideBand): Interval[] {
@@ -32,8 +32,11 @@ function tideIntervals(points: TidePoint[], band: TideBand): Interval[] {
     const end = target < low ? crossing(low) : target > high ? crossing(high) : to;
     if (start >= end) continue;
     const previous = intervals[intervals.length - 1];
-    if (previous && previous.end === start) previous.end = end;
-    else intervals.push({ start, end });
+    const exits = target < low || target > high;
+    if (previous && previous.end === start) {
+      previous.end = end;
+      previous.exits = exits;
+    } else intervals.push({ start, end, exits });
   }
   return intervals;
 }
@@ -57,14 +60,39 @@ export function createConditionLimit({
       if (Number.isFinite(time) && Number.isFinite(heightFt)) heights.set(time, heightFt);
     }
   }
-  const intervals = band ? tideIntervals([...heights].sort(([a], [b]) => a - b), band) : null;
+  const points = [...heights].sort(([a], [b]) => a - b);
+  const intervals = band ? tideIntervals(points, band) : null;
   return (start, end) => {
     const interval = intervals?.find((segment) => segment.end > start.getTime() && segment.start < end.getTime());
-    if (intervals && !interval) return null;
-    const from = interval ? new Date(Math.max(interval.start, start.getTime())) : start;
+    if (intervals && !interval) {
+      const known = points.some(([time], i) => i > 0 && start.getTime() < time && end.getTime() > points[i - 1][0] &&
+        time - points[i - 1][0] <= HOUR_MS);
+      if (known) return null;
+      if (firstWindLimit(rows, beach, start, end)?.getTime() === start.getTime()) return null;
+      return { start, end, unknownEnd: true };
+    }
+    // A short tide pass can straddle the break between two three-hour rows.
+    // Keep it together only when the preceding surf and wind also support it.
+    let from = interval ? new Date(Math.max(interval.start, start.getTime())) : start;
     const until = interval ? new Date(Math.min(interval.end, end.getTime())) : end;
+    if (interval?.exits && interval.start < start.getTime() && interval.end < end.getTime() &&
+        interval.end - interval.start <= end.getTime() - start.getTime()) {
+      const index = rows.findIndex((row) => Date.parse(row.forecast_at) === start.getTime());
+      const previous = rows[index - 1];
+      const entry = new Date(interval.start);
+      if (previous && Date.parse(previous.forecast_at) <= interval.start &&
+          start.getTime() - Date.parse(previous.forecast_at) <= 3 * HOUR_MS &&
+          previous.wave_height && previous.wave_height === rows[index].wave_height &&
+          previous.wind_speed && rows[index].wind_speed && !firstWindLimit(rows, beach, entry, start)) from = entry;
+    }
     const windEnd = firstWindLimit(rows, beach, from, until);
-    if (windEnd) return windEnd <= from ? null : { start: from, end: windEnd, reason: 'wind' };
+    if (windEnd) {
+      if (windEnd <= from) return null;
+      const next = rows.findIndex((row) => Date.parse(row.forecast_at) >= windEnd.getTime());
+      const precise = next > 0 && Date.parse(rows[next].forecast_at) - Date.parse(rows[next - 1].forecast_at) <= HOUR_MS;
+      return { start: from, end: windEnd, ...(precise ? { reason: 'wind' as const } : {}) };
+    }
+    if (until < end && !interval?.exits) return { start: from, end: until, unknownEnd: true };
     return { start: from, end: until, ...(until < end ? { reason: 'tide' as const } : {}) };
   };
 }

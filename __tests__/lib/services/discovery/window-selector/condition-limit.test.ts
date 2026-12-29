@@ -23,7 +23,7 @@ describe('createConditionLimit', () => {
     const bridge = { from: forecasts[1].forecast_at, to: forecasts[2].forecast_at, t: 1 / 3, tide_source: 'row_lerp' as const };
     const synthetic = { ...row('14:00', '1.5 ft'), raw_forecast: { hourly_bridge: bridge } };
     for (const grid of [forecasts, [...forecasts, synthetic]]) {
-      expect(createConditionLimit({ beach, forecasts: grid })(at('13:00'), at('15:30'))).toBeNull();
+      expect(createConditionLimit({ beach, forecasts: grid })(at('13:00'), at('15:30'))?.unknownEnd).toBe(true);
     }
   });
 
@@ -56,8 +56,8 @@ describe('createConditionLimit', () => {
       ],
       tideSeries: [{ ts: 'invalid', heightFt: 8 }, tide('14:00', Number.NaN)],
     });
-    expect(limit(at('13:00'), at('16:00'))).toBeNull();
-    expect(limit(at('13:00'), at('17:00'))).toBeNull();
+    expect(limit(at('13:00'), at('16:00'))?.unknownEnd).toBe(true);
+    expect(limit(at('13:00'), at('17:00'))?.unknownEnd).toBe(true);
   });
 
   it.each([

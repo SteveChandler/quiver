@@ -2444,7 +2444,7 @@ describe('Week Scout hourly bridge', () => {
 
     expect(deps.fetchTideSeries).toHaveBeenCalledTimes(1);
     expect(deps.fetchTideSeries).toHaveBeenCalledWith(
-      bridge ? [BEACH_A, BEACH_B] : [BEACH_A], expect.any(String), new Date(HEADLINE_END_MS + 6 * HOUR).toISOString(),
+      bridge ? [BEACH_A, BEACH_B] : [BEACH_A], expect.any(String), '2026-08-10T16:00:00.000Z',
     );
     expect(deps.selectBestWindows).toHaveBeenCalledWith(
       expect.objectContaining({ beach: expect.objectContaining({ id: BEACH_A }), tideSeries: series }),

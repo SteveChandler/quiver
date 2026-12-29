@@ -1031,7 +1031,7 @@ export async function bulkForecastHandler(
           userSkillLevel: ratingSkillLevel,
           ...(decisionContext?.skillAware ? { boardClasses } : {}),
         });
-        if (headline) {
+        if (headline && headline.window.currentConditionsEndStatus !== "unknown") {
           const { window } = headline;
           todayHeadlineMap[beach.id] = {
             label: headline.display.label,

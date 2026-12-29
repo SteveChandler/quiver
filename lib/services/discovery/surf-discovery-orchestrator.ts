@@ -28,6 +28,7 @@ import {
   lightMetadataForInterval,
   pointInterval,
   scopedLightInterval,
+  sunTimesForForecasts,
   type LightInterval,
 } from './daylight-eligibility';
 import { recommendBoard, PERSONAL_BOARD_SELECT, type PersonalBoard } from '@/lib/scoring/personal-board';
@@ -108,6 +109,7 @@ import {
 } from './window-selector';
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
 import { beachTideBand } from './window-selector/condition-limit';
+import { withCurrentTide, type CurrentTideSkip } from './current-tide';
 import {
   enrichWithPhotos,
   generateDiscoverySummary,
@@ -355,7 +357,8 @@ export function applyWindowWaveHeightBadgesForRecommendations(
 export function generateConditionBadges(
   forecast: EnhancedForecastEntity,
   beach: Beach,
-  subscores: { waveHeightFit: number; periodEnergyScore: number; windAlignment: number; tideFit: number }
+  subscores: { waveHeightFit: number; periodEnergyScore: number; windAlignment: number; tideFit: number },
+  tideOutsideRange = false,
 ): ConditionBadge[] {
   const badges: ConditionBadge[] = [];
 
@@ -381,7 +384,7 @@ export function generateConditionBadges(
   }
 
   // Good Tide: if tide score is high (>= 12 out of 15)
-  if (subscores.tideFit >= 12) {
+  if (!tideOutsideRange && subscores.tideFit >= 12) {
     const tideStatus = forecast.tide_status?.toLowerCase() || '';
     if (tideStatus.includes('rising') || tideStatus.includes('incoming')) {
       badges.push({ label: 'Rising Tide', contribution: subscores.tideFit });
@@ -1438,6 +1441,7 @@ export function buildDiscoveryDisplayScore(args: {
 async function scoreBeachForDiscovery(args: {
   beach: Beach;
   forecast: EnhancedForecastEntity;
+  currentTideSkip?: CurrentTideSkip | null;
   userPrefs: Awaited<ReturnType<typeof getUserSurfPreferences>> | null;
   /** Pre-parsed and validated skill level from candidate pool builder */
   userSkillLevel: SkillLevel | null;
@@ -1531,12 +1535,22 @@ async function scoreBeachForDiscovery(args: {
   }
 
   // Generate condition badges (keep existing badge generation)
-  const conditionBadges = generateConditionBadges(forecast, beach, detailedScore.subscores);
+  const conditionBadges = generateConditionBadges(forecast, beach, detailedScore.subscores, !!args.currentTideSkip);
 
   // Generate wave height badge from forecast
   const waveHeight = parseFloat(String(forecast.wave_height ?? '0'));
   const waveHeightBadge = formatWaveHeightRange(waveHeight);
 
+  const skip = args.currentTideSkip;
+  if (skip) {
+    detailedScore.total = Math.min(detailedScore.total, skip.verdictCeiling);
+    detailedScore.rankingTotal = Math.min(detailedScore.rankingTotal, skip.verdictCeiling);
+    detailedScore.matchQuality = 'minimal';
+    detailedScore.effects = [skip, ...(detailedScore.effects ?? [])];
+    const warnings = prependReasons(reasonList(detailedScore.warnings, detailedScore.warningCodes), [skip.message]);
+    detailedScore.warnings = warnings.reasons;
+    detailedScore.warningCodes = warnings.reasonCodes;
+  }
   return {
     ...detailedScore,
     conditionBadges,
@@ -1957,6 +1971,11 @@ async function discoverSurfSpotsInner(
     userPrefsPromise,
     tideSeriesPromise,
   ]);
+  // Bridging, immediate reads and ranked calls must use the same light when a stored day is missing.
+  for (const { beach, forecasts } of beachForecasts) {
+    const beachSunTimes = sunTimesForForecasts(beach, forecasts, sunTimesCache.get(beach.id));
+    if (beachSunTimes) sunTimesCache.set(beach.id, beachSunTimes);
+  }
   if (bridgeHourly) {
     beachForecasts = beachForecasts.map((entry) => {
       const forecasts = bridgeBeachForecastRows(entry.forecasts, {
@@ -2029,6 +2048,10 @@ async function discoverSurfSpotsInner(
     const currentRowStart = forecastAt
       ? currentHourRowStart(forecasts.map((forecast) => resolveForecastTime(forecast, beachTz)), now)
       : null;
+    const scopedCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
+    const immediateRows = (forecastAt ? scopedCurrent : discoveryMode === 'now')
+      ? withCurrentTide(forecasts, beach, tideSeriesByBeach?.get(beach.id), now)
+      : { forecasts, skip: null };
     const lightInterval = scopedLightInterval(
       forecastAt,
       scopedForecast && scopedStart
@@ -2088,7 +2111,7 @@ async function discoverSurfSpotsInner(
       forecastAt
         ? (() => {
             const immediate = selectImmediateWindow(
-              forecasts, beach, sunTimesCache, scopedStart ?? selectionNow,
+              immediateRows.forecasts, beach, sunTimesCache, scopedStart ?? selectionNow,
               scoringSkill, boardClasses,
             );
             if (!immediate.window && immediate.afterDark && scopedForecast) {
@@ -2099,7 +2122,7 @@ async function discoverSurfSpotsInner(
         : discoveryMode === 'now'
           ? (() => {
               const immediate = selectImmediateWindow(
-                forecasts,
+                immediateRows.forecasts,
                 beach,
                 sunTimesCache,
                 nowForFallback,
@@ -2170,17 +2193,20 @@ async function discoverSurfSpotsInner(
 
     // A stronger later session can win Best without erasing a still-valid NOW end.
     const immediateContext = (current: PersonalizedForecastWindow): { now: Date; todayWindow: AuthoritativeWindow | null } => {
+      const source = current.sourceForecast;
+      if (!source) return { now, todayWindow: null };
+      const sample = Date.parse(source.forecast_at);
       let active: AuthoritativeWindow | null = null;
       selectBestWindows({
         ...rankedSelection,
         forecasts: todayForecasts, beach, userPrefs, horizonHours, sunTimesCache,
         now, maxWindows: 1, userSkillLevel: scoringSkill, boardClasses,
-        acceptWindowStart: (start) => start <= now,
+        // A continuous tide band can start before the row nearest the current hour.
+        acceptWindowStart: (start) => start <= now || start.getTime() === sample,
         onWindowRanked: (candidate) => {
-          if (active || !current.sourceForecast) return;
+          if (active) return;
           const band = displayRanked(candidate);
-          const sample = Date.parse(current.sourceForecast.forecast_at);
-          if (candidate.sourceForecast?.forecast_at !== current.sourceForecast.forecast_at &&
+          if (candidate.sourceForecast?.forecast_at !== source.forecast_at &&
               (sample < band.displayWindowStart.getTime() || sample >= band.displayWindowEnd.getTime())) return;
           if (band.displayWindowStart <= now && now < band.displayWindowEnd) active = band;
         },
@@ -2188,8 +2214,7 @@ async function discoverSurfSpotsInner(
       return { now, todayWindow: active };
     };
     if (forecastAt) {
-      const isCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
-      selectedWindows = selectedWindows.map((window) => isCurrent
+      selectedWindows = selectedWindows.map((window) => scopedCurrent
         ? withImmediateDisplayWindow(window, beachSunTimes, window, immediateContext(window))
         : withDisplayWindow(window, beachSunTimes));
     } else if (discoveryMode === 'now') {
@@ -2245,6 +2270,9 @@ async function discoverSurfSpotsInner(
     // Strip sourceForecast to avoid bloating the API response
     const responseWindow: PersonalizedForecastWindow = { ...bestWindow };
     delete responseWindow.sourceForecast;
+    if (immediateRows.skip && responseWindow.score != null) {
+      responseWindow.score = Math.min(responseWindow.score, immediateRows.skip.verdictCeiling);
+    }
 
     // Calculate distance
     const distanceMiles = calculateDistance(userLocation, {
@@ -2260,6 +2288,7 @@ async function discoverSurfSpotsInner(
       driveRadiusMiles,
       beach,
       forecast: bestWindowForecast,
+      currentTideSkip: immediateRows.skip,
       userPrefs,
       userSkillLevel,
       distanceMiles,
@@ -2340,6 +2369,7 @@ async function discoverSurfSpotsInner(
           }
         : {}),
     });
+    const tideCharacter = immediateRows.skip ? { category: 'skip', label: immediateRows.skip.message } : null;
     const baseRecommendation: SurfDiscoveryRecommendation = {
       kind: 'beach',
       customSpotId: null,
@@ -2351,7 +2381,7 @@ async function discoverSurfSpotsInner(
       score: detailedScore.total,
       rankingScore: detailedScore.rankingTotal,
       matchQuality: detailedScore.matchQuality,
-      character: conditionCharacter,
+      character: tideCharacter ?? conditionCharacter,
       // Carry the SpotProfile through so hero-ranking's setupSuitability
       // consumes the same window/exposure config the engine just used.
       spotProfile: beachToSpotProfile(beach),
@@ -2408,6 +2438,7 @@ async function discoverSurfSpotsInner(
         driveRadiusMiles,
         beach: customBeach,
         forecast: customForecast,
+        currentTideSkip: immediateRows.skip,
         userPrefs,
         userSkillLevel,
         distanceMiles: customCandidate.distanceMiles,
@@ -2475,7 +2506,7 @@ async function discoverSurfSpotsInner(
         score: customDetailedScore.total,
         rankingScore: customDetailedScore.rankingTotal,
         matchQuality: customDetailedScore.matchQuality,
-        character: customConditionCharacter,
+        character: tideCharacter ?? customConditionCharacter,
         spotProfile: beachToSpotProfile(customBeach),
         recommendationLabel: customRecommendationLabel,
         subscores: customDetailedScore.subscores,
@@ -2490,6 +2521,7 @@ async function discoverSurfSpotsInner(
         reasonCodes: customDetailedScore.reasonCodes,
         warnings: customDetailedScore.warnings,
         warningCodes: customDetailedScore.warningCodes,
+        ...(immediateRows.skip ? { effects: customDetailedScore.effects } : {}),
         conditionBadges: customDetailedScore.conditionBadges,
         waveHeightBadge: customDetailedScore.waveHeightBadge,
         boardPick: null,

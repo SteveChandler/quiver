@@ -1,8 +1,7 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
-import { getDaylightWindow } from '@/lib/alerts/sunrise';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
-import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
+import { sunTimesForForecasts, usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
 
 import { selectBestWindows } from './window-selector';
 import { createConditionLimit } from './window-selector/condition-limit';
@@ -228,7 +227,8 @@ export function withImmediateDisplayWindow(
 ): AuthoritativeWindow {
   const displayed = withDisplayWindow(window, sunTimes, displaySource);
   // A gap or deterioration can end the current reading before the ranked band.
-  if (!todayWindow || now < todayWindow.displayWindowStart || now >= todayWindow.displayWindowEnd
+  if (!todayWindow || todayWindow.currentConditionsEndStatus === 'unknown' ||
+      now < todayWindow.displayWindowStart || now >= todayWindow.displayWindowEnd
       || todayWindow.displayWindowEnd > window.end) {
     // At dusk the nearest row can start after last light. The display then
     // covers the light that is left, so a hold on that light still applies.
@@ -318,13 +318,7 @@ export function createRankedWindowDisplay(
     }
     const date = getLocalDateStr(window.start, timezone);
     if (!lightByDate.has(date)) {
-      let times = cached;
-      if (!cached?.sunsets.some((t) => getLocalDateStr(t, timezone) === date)
-          && Number.isFinite(beach.lat) && Number.isFinite(beach.lon)) {
-        const { sunrise, sunset } = getDaylightWindow(beach.lat, beach.lon, localDateTimeToUTC(date, '12:00', timezone));
-        if (sunrise < sunset) times = { sunrises: [sunrise], sunsets: [sunset] };
-      }
-      lightByDate.set(date, times);
+      lightByDate.set(date, sunTimesForForecasts(beach, [{ forecast_at: window.start.toISOString() }], cached));
     }
     const times = lightByDate.get(date);
     const band = withLiveDisplayWindow(window, now, times);
@@ -342,12 +336,17 @@ function refineRankedDisplay(
 ): NonNullable<WindowSelectorOptions['refineDisplay']> {
   const limit = createConditionLimit(options);
   return (window) => {
-    const band = display(window);
+    const sourceTime = window.sourceForecast && new Date(window.sourceForecast.forecast_at);
+    const anchor = sourceTime && sourceTime >= window.start && sourceTime < window.end ? sourceTime : window.start;
+    const band = { ...display({ ...window, peakTime: anchor }), peakTime: window.peakTime ?? anchor };
     const conditions = limit(band.displayWindowStart, band.displayWindowEnd);
     if (!conditions) return null;
     const start = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
     const end = floorToMark(conditions.end);
     if (end <= now || end <= start) return null;
+    if (conditions.unknownEnd) {
+      return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason: undefined, currentConditionsEndStatus: 'unknown' };
+    }
     // A short remaining session can help someone already there, but does not merit a trip.
     if (now < start && end.getTime() - start.getTime() < 45 * 60_000) return null;
     const displayEndReason = conditions.reason ?? band.displayEndReason;

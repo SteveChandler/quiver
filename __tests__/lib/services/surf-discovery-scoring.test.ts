@@ -302,7 +302,12 @@ describe("discoverSurfSpots scoring behavior", () => {
     jest.clearAllMocks();
     consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    const { __setMockProfile, __setMockFavorites, __setMockAffinity, __setMockNearby, __setMockBeaches } = require("@/lib/supabase/server");
+    const { __setMockProfile, __setMockFavorites, __setMockAffinity, __setMockNearby, __setMockBeaches, __setMockSunTimes } = require("@/lib/supabase/server");
+    // These scoring fixtures use UTC hours with San Diego coordinates.
+    __setMockSunTimes([{
+      beach_id: "beach-1", local_date: "2025-01-20",
+      sunrise_utc: "2025-01-20T06:15:00Z", sunset_utc: "2025-01-20T17:30:00Z",
+    }]);
 
     // Default: profile with experience level only
     __setMockProfile({

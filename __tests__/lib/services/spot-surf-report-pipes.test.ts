@@ -26,7 +26,7 @@ const pipes = { ...beach, id: "11111111-1111-4111-8111-111111111111" };
 const rows = forecasts.map((row) => ({ ...row, beach_id: pipes.id }));
 const iso = (time: string): string => at(time).toISOString();
 
-async function readAt(time: string, includeTomorrow = false): Promise<SpotSurfReportResult> {
+async function readAt(time: string, includeTomorrow = false, tideFailure = false): Promise<SpotSurfReportResult> {
   jest.setSystemTime(at(time));
   const nextDay = (value: string): string => new Date(Date.parse(value) + 86_400_000).toISOString();
   const grid = [...rows];
@@ -47,7 +47,8 @@ async function readAt(time: string, includeTomorrow = false): Promise<SpotSurfRe
       gte: () => query, lt: () => query, order: () => query,
     };
     if (table === "enhanced_forecasts") Object.assign(query, { limit: async () => ({ data: grid, error: null }) });
-    else if (table === "tide_forecasts") Object.assign(query, { range: async () => ({ data: tideRows, error: null }) });
+    else if (table === "tide_forecasts") Object.assign(query, { range: async () => tideFailure
+      ? { data: null, error: { message: "No hourly tides" } } : { data: tideRows, error: null } });
     else throw new Error(`Unexpected table ${table}`);
     return query;
   });
@@ -73,16 +74,16 @@ describe("Pipes public spot report on December 24 PST", () => {
     const result = await readAt("13:04");
     expect(result.isTomorrow).toBe(false);
     expect(result.forecastContext).toMatchObject({
-      contextType: "best_window", selectedRowTime: iso("13:00"), displayWindowStart: iso("13:00"),
+      contextType: "best_window", selectedRowTime: iso("13:00"), displayWindowStart: iso("12:15"),
       displayWindowEnd: iso("13:30"), displayEndReason: "tide", windSpeed: "5 mph", windDirection: "W",
     });
     expect(result.report).toMatchObject({
-      verdict: "MAYBE", score: 41, tideHeight: "1.8ft", tidePhase: "falling", windSpeed: "5 mph",
+      verdict: "MAYBE", score: 41, tideHeight: "1.7ft", tidePhase: "falling", windSpeed: "5 mph",
       recommendationAvailability: { state: "available" },
     });
     expect(result.presentCall).toEqual({ verdict: "MAYBE", score: 57 });
     expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({
-      start: iso("13:00"), end: iso("13:30"),
+      start: iso("12:15"), end: iso("13:30"),
     });
     expect(resolveMajorEventHolds).toHaveBeenCalledTimes(1);
   });
@@ -104,6 +105,29 @@ describe("Pipes public spot report on December 24 PST", () => {
     });
     expect(result.presentCall).toBeUndefined();
     expect(result.forecastContext).toBeNull();
+  });
+
+  it.each(["11:57", "12:14", "12:15", "12:30", "12:59"])("keeps the full tide pass today at %s with tomorrow available", async (time) => {
+    const result = await readAt(time, true);
+    expect(result.isTomorrow).toBe(false);
+    if (time === "11:57") expect(result.presentCall?.verdict).toBe("NO");
+    expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({
+      start: iso("12:15"), end: iso("13:30"),
+    });
+  });
+
+  it("preserves the rating but names no end on a failed hourly read", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await readAt("13:04", true, true);
+      expect(result.isTomorrow).toBe(false);
+      expect(result.report.verdict).toBe("MAYBE");
+      expect(result.forecastContext?.currentConditionsEndStatus).toBe("unknown");
+      expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({ start: null, end: null });
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it.each(["13:30", "14:37"])("offers no window after the cut at %s without a tomorrow forecast", async (time) => {

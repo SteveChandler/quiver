@@ -123,7 +123,6 @@ export class IntelGenerationService {
           sunTimesCache,
           prioritizeActiveWindow: true,
           localDate: forecasts.localDate,
-          // The stored payload is read after generation; keep the band end.
         }).bestDayWindow
       : null;
 
@@ -137,7 +136,7 @@ export class IntelGenerationService {
       targetTime,
       effectiveTimezone,
       generatedAt,
-      bestDayWindow,
+      bestDayWindow?.currentConditionsEndStatus === 'unknown' ? null : bestDayWindow,
       effectiveWq
         ? {
             ...effectiveWq,
