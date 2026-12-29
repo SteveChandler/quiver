@@ -1208,8 +1208,12 @@ export function computeSurfCall(
   }
 
   // Build explanation — override for small-wave MAYBE to explain the nuance
+  const cleanWind = wind.type === 'glassy' || wind.type === 'offshore';
+  const smallSize = waveHeight ? ` — ${waveHeight}` : '';
   const smallWaveOverride = (wavesBelowMin || windowWavesBelowMin) && verdict === 'MAYBE'
-    ? `Small for this break but conditions look fun${waveHeight ? ` — ${waveHeight}` : ''} with ${wind.type === 'glassy' || wind.type === 'offshore' ? 'clean winds' : 'manageable wind'}.`
+    ? cleanWind
+      ? `Small for this break but conditions look fun${smallSize} with clean winds.`
+      : `Small for this break${smallSize} with ${wind.type === 'onshore' ? 'onshore' : 'manageable'} wind.`
     : undefined;
   const setupRiskOverride = cautions.length > 0
     ? `${cautions[0]}.`

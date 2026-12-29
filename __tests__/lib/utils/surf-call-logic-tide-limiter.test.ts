@@ -115,14 +115,14 @@ describe('computeSurfCall tide limiter', () => {
       ['tourmaline', '00', 45, 'Size is there, but onshore wind hurts shape.'],
       ['lower-trestles', '00', 55, 'Size is there, but onshore wind hurts shape.'],
       ['tourmaline', '18', 45, 'Size is there, but onshore wind hurts shape.'],
-      ['pb-point', '18', 45, 'Small for this break but conditions look fun — 1.4 ft with manageable wind.'],
+      ['pb-point', '18', 45, 'Small for this break — 1.4 ft with onshore wind.'],
     ] as const)('%s at %s:00Z', (slug, hour, score, sentence) => {
       expect(callAt(slug, hour, score).whySentence).toBe(sentence);
     });
 
     it('hourly rows with a series rate change nothing', () => {
       expect(callAt('pb-point', '17', 45, hourlyRows('pb-point', LA_JOLLA_TIDE)).whySentence)
-        .toBe('Small for this break but conditions look fun — 1.6 ft with manageable wind.');
+        .toBe('Small for this break — 1.6 ft with manageable wind.');
       expect(callAt('lower-trestles', '00', 55, hourlyRows('lower-trestles', LOWER_TRESTLES_TIDE)).whySentence)
         .toBe('Size is there, but onshore wind hurts shape.');
       expect(callAt('tourmaline', '18', 45, glassySingleSwellTourmaline()).whySentence)
@@ -229,7 +229,7 @@ describe('computeSurfCall tide handoff (bridged hourly rows)', () => {
     withFlag(false);
     expect(pbFirstLight()).toBe(PB_FIRST_LIGHT_FLAG_OFF);
     expect(trestlesMidday()).toBe('Size is there, but onshore wind hurts shape.');
-    expect(pbAfterHigh()).toBe('Small for this break but conditions look fun — 1.5 ft with manageable wind.');
+    expect(pbAfterHigh()).toBe('Small for this break — 1.5 ft with onshore wind.');
   });
 
   it('PB Point first light says to go early before the 9 AM high floods it', () => {
@@ -246,7 +246,7 @@ describe('computeSurfCall tide handoff (bridged hourly rows)', () => {
   it('a window straight after a high-water stretch opens once the tide drops', () => {
     withFlag(true);
     expect(pbAfterHigh())
-      .toBe('Small for this break but conditions look fun — 1.5 ft with manageable wind — once the tide drops, from ~12 PM.');
+      .toBe('Small for this break — 1.5 ft with onshore wind — once the tide drops, from ~12 PM.');
   });
 
   it('names when it is better again when that fits', () => {
