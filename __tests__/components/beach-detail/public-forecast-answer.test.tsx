@@ -876,7 +876,7 @@ describe("guest window line", () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  it("drops a guest countdown at its end and refreshes a stale server response only twice", () => {
+  it("drops a stale guest rating at the tide limit and tries again beyond the 15 minute cache", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-09-07T17:59:17Z"));
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
     renderAnswer({
@@ -886,7 +886,8 @@ describe("guest window line", () => {
     const call = screen.getByTestId("public-general-call");
     expect(call).toHaveTextContent("Now until 11:00 AM · 1 min left · Tide moves out of range");
     act(() => { jest.advanceTimersByTime(43_000); });
-    expect(call).not.toHaveTextContent(/until|Tide moves out of range/);
+    expect(call).not.toHaveTextContent(/GOOD|until|Tide moves out of range/);
+    expect(call).toHaveTextContent("Call unavailable");
     act(() => { jest.advanceTimersByTime(4_999); });
     expect(mockRouter.refresh).not.toHaveBeenCalled();
     act(() => { jest.advanceTimersByTime(1); });
@@ -895,14 +896,18 @@ describe("guest window line", () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     act(() => { jest.advanceTimersByTime(120_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(2);
+    act(() => { jest.advanceTimersByTime(14 * 60_000); });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(3);
+    act(() => { jest.advanceTimersByTime(20 * 60_000); });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(3);
   });
 
   it("renews an already expired guest payload and cancels the retry when the server sends a new band", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-09-07T18:03:00Z"));
     mockUseAuth.mockReturnValue({ user: null, isLoading: false } as ReturnType<typeof useAuth>);
-    const deck = (bounds: typeof window) => (
+    const deck = (bounds: typeof window, updatedAt = report.updatedAt) => (
       <PublicForecastAnswer
-        beach={beach} report={report} context={{ ...context, displayEndReason: "wind" }}
+        beach={beach} report={{ ...report, updatedAt }} context={{ ...context, displayEndReason: "wind" }}
         generalCall={good} isTomorrow={false} publicDecisionWindow={bounds} nearbyBeaches={[]}
         headingLevel="h1" returnTo="/ca/san-diego/ocean-beach"
       />
@@ -914,7 +919,10 @@ describe("guest window line", () => {
     view.rerender(deck({ ...window }));
     act(() => { jest.advanceTimersByTime(5_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
-    view.rerender(deck({ start: "2026-09-07T18:30:00Z", end: "2026-09-07T20:00:00Z" }));
+    const next = { start: "2026-09-07T18:30:00Z", end: "2026-09-07T20:00:00Z" };
+    view.rerender(deck(next, window.end));
+    expect(screen.getByTestId("public-general-call")).toHaveTextContent("Call unavailable");
+    view.rerender(deck(next, "2026-09-07T18:03:09Z"));
     expect(screen.getByTestId("public-general-call")).toHaveTextContent("BEST 11:30 AM–1:00 PM · Wind hits the limit");
     act(() => { jest.advanceTimersByTime(120_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
@@ -957,14 +965,21 @@ describe("guest window line", () => {
     expect(mockRouter.refresh).not.toHaveBeenCalled();
   });
 
-  it("counts down inside the window and moves with the clock", () => {
+  it("refreshes a guest at the hour and at a mid-hour start", () => {
+    renderGuest(good, now, { start: "2026-09-07T16:15:00Z", end: "2026-09-07T18:00:00Z" });
+    act(() => { jest.advanceTimersByTime(15 * 60_000 + 5_000); });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(15 * 60_000); });
+    expect(mockRouter.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an explicit end without a countdown when there is no physical cutoff", () => {
     const call = renderGuest({ ...fair, present: { verdict: "MAYBE", score: 58 } }, new Date("2026-09-07T17:20:00Z"));
-    expect(call).toHaveTextContent("Now until 11:00 AM · 40 min left");
-    act(() => { jest.advanceTimersByTime(60_000); });
-    expect(call).toHaveTextContent("Now until 11:00 AM · 39 min left");
+    expect(call).toHaveTextContent("Now until 11:00 AM");
+    expect(call).not.toHaveTextContent(/min left/);
     act(() => { jest.advanceTimersByTime(40 * 60_000); });
     expect(call).not.toHaveTextContent(/until|left/);
-    expect(call).toHaveTextContent(/FAIRNow/);
+    expect(call).not.toHaveTextContent(/FAIRNow/);
   });
 });
 
@@ -1143,12 +1158,12 @@ describe("Pipes on an open authenticated beach page", () => {
   const end = "2026-12-24T23:30:00Z";
   const untilEnd = 53 * 60_000;
   const current = {
-    report: { ...report, bestWindowStart: start, bestWindowEnd: "2026-12-25T01:45:00Z" },
-    forecastContext: { ...context, localDate: "2026-12-24", displayWindowStart: start, displayWindowEnd: end },
+    report: { ...report, updatedAt: "2026-12-24T22:37:00Z", bestWindowStart: start, bestWindowEnd: "2026-12-25T01:45:00Z" },
+    forecastContext: { ...context, localDate: "2026-12-24", displayWindowStart: start, displayWindowEnd: end, displayEndReason: "tide" },
   };
   const next = {
-    report: { ...current.report, bestWindowStart: "2026-12-25T00:00:00Z" },
-    forecastContext: { ...current.forecastContext, displayWindowStart: "2026-12-25T00:00:00Z", displayWindowEnd: "2026-12-25T01:45:00Z" },
+    report: { ...current.report, updatedAt: "2026-12-24T23:30:05Z", bestWindowStart: "2026-12-25T00:00:00Z" },
+    forecastContext: { ...current.forecastContext, displayWindowStart: "2026-12-25T00:00:00Z", displayWindowEnd: "2026-12-25T01:45:00Z", displayEndReason: undefined },
   };
   const reply = (data: unknown): Response => new Response(JSON.stringify({ data }));
   let daily: jest.Mock;
@@ -1184,19 +1199,20 @@ describe("Pipes on an open authenticated beach page", () => {
     ["a hold", () => reply({ ...next, report: { ...next.report, verdict: "NO", score: null } }), "Now"],
   ] as const)("renews five seconds after the display end and handles %s", async (_case, response, line) => {
     await openPage();
-    expect(screen.getByText("Now until 3:30 PM · 53 min left")).toBeVisible();
+    expect(screen.getByText("Now until 3:30 PM · 53 min left · Tide moves out of range")).toBeVisible();
     let finish!: (value: Response) => void;
     daily.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
     await act(async () => { jest.advanceTimersByTime(untilEnd + 4_999); });
     expect(daily).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Now")).toBeVisible();
+    expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
+    expect(screen.getByText("Call unavailable")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(daily).toHaveBeenCalledTimes(2);
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/surf/call?beachId=pipes&forecastAt=2026-12-24T23%3A00%3A00.000Z",
       expect.anything(),
     );
-    expect(screen.getByText("Now")).toBeVisible();
+    expect(screen.getByText("Call unavailable")).toBeVisible();
     await act(async () => { finish(response()); });
     expect(screen.getByText(line)).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(60_000); });
@@ -1206,13 +1222,15 @@ describe("Pipes on an open authenticated beach page", () => {
   it.each([
     ["the stale window", () => reply(current), () => reply(next), "BEST 4:00 PM–5:45 PM"],
     ["a 503", () => new Response("{}", { status: 503 }), () => reply(next), "BEST 4:00 PM–5:45 PM"],
-    ["two stale replies", () => reply(current), () => reply(current), "Now"],
-    ["two failures", () => new Response("{}", { status: 503 }), () => new Response("{}", { status: 503 }), "Now"],
+    ["two stale replies", () => reply(current), () => reply(current), "Call unavailable"],
+    ["two failures", () => new Response("{}", { status: 503 }), () => new Response("{}", { status: 503 }), "Call unavailable"],
+    ["a cached new band", () => reply({ ...next, report: { ...next.report, updatedAt: end } }), () => reply(next), "BEST 4:00 PM–5:45 PM"],
   ] as const)("retries once a minute later after %s", async (_case, response, retry, expected) => {
     await openPage();
     daily.mockImplementationOnce(response).mockImplementationOnce(retry);
     await act(async () => { jest.advanceTimersByTime(untilEnd + 5_000); });
-    expect(screen.getByText("Now")).toBeVisible();
+    expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
+    expect(screen.getByText("Call unavailable")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(59_999); });
     expect(daily).toHaveBeenCalledTimes(2);
     await act(async () => { jest.advanceTimersByTime(1); });
@@ -1222,21 +1240,86 @@ describe("Pipes on an open authenticated beach page", () => {
     expect(daily).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps a cached call off the answer deck after expiry and stops after the cache retry", async () => {
+    renderAnswer();
+    await act(async () => {});
+    expect(screen.getByText("GOOD")).toBeVisible();
+    expect(screen.getByText("78/100")).toBeInTheDocument();
+    await act(async () => { jest.advanceTimersByTime(untilEnd + 5_000); });
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    await act(async () => { jest.advanceTimersByTime(15 * 60_000); });
+    expect(daily).toHaveBeenCalledTimes(4);
+    await act(async () => { jest.advanceTimersByTime(20 * 60_000); });
+    expect(daily).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
+    expect(screen.queryByText("78/100")).not.toBeInTheDocument();
+  });
+
+  it("recovers when the first authenticated read is already stale", async () => {
+    jest.setSystemTime(new Date("2026-12-24T23:30:05Z"));
+    daily.mockImplementationOnce(() => reply(current)).mockImplementationOnce(() => reply(next));
+    await openPage();
+    expect(screen.getByText("Call unavailable")).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(daily).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("BEST 4:00 PM–5:45 PM")).toBeVisible();
+  });
+
+  it("ignores an hourly reply that arrives after the fresher window start read", async () => {
+    jest.setSystemTime(new Date("2026-12-24T20:37:00Z"));
+    daily.mockImplementation(async () => reply({
+      ...current, forecastContext: { ...current.forecastContext, displayWindowStart: "2026-12-24T21:15:00Z" },
+    }));
+    let finish!: (value: Response) => void;
+    const present = jest.fn()
+      .mockResolvedValueOnce(reply({ report }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(reply({ report: { ...report, verdict: "NO", score: 10 } }));
+    global.fetch = jest.fn(async (url: string) => url.includes("forecastAt") ? present() : daily()) as unknown as typeof fetch;
+    await openPage();
+    await act(async () => { jest.advanceTimersByTime(38 * 60_000 + 5_000); });
+    expect(screen.getByText("MEH")).toBeVisible();
+    await act(async () => { finish(reply({ report })); });
+    expect(screen.getByText("MEH")).toBeVisible();
+  });
+
+  it("refreshes the present call at the hour and at the start without reselecting the day", async () => {
+    jest.setSystemTime(new Date("2026-12-24T20:37:00Z"));
+    daily.mockImplementation(async () => reply({
+      ...current, forecastContext: { ...current.forecastContext, displayWindowStart: "2026-12-24T21:15:00Z" },
+    }));
+    const present = jest.fn()
+      .mockResolvedValueOnce(reply({ report: { ...report, verdict: "MAYBE", score: 58 } }))
+      .mockResolvedValueOnce(reply({ report: { ...report, verdict: "NO", score: 10 } }))
+      .mockResolvedValueOnce(reply({ report }));
+    global.fetch = jest.fn(async (url: string) => url.includes("forecastAt") ? present() : daily()) as unknown as typeof fetch;
+    await openPage();
+    expect(screen.getByText("FAIR")).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(23 * 60_000 + 5_000); });
+    expect(screen.getByText("MEH")).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(15 * 60_000); });
+    expect(screen.getByText("GOOD")).toBeVisible();
+    expect(screen.getByText(/Now until 3:30 PM/)).toBeVisible();
+    expect(present).toHaveBeenCalledTimes(3);
+    expect(daily).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
-    ["tomorrow", "", { ...current, isTomorrow: true }],
-    ["a selected date", "date=2026-12-24", current],
-    ["a linked window", `window=${start}`, current],
-    ["an unknown end", "", { ...current, forecastContext: { ...current.forecastContext, currentConditionsEndStatus: "unknown" } }],
-    ["a missing end", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: null } }],
-    ["an expired window", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: "2026-12-24T22:30:00Z" } }],
-  ] as const)("does not schedule a renewal for %s", async (_case, search, data) => {
+    ["tomorrow", "", { ...current, isTomorrow: true }, 0],
+    ["a selected date", "date=2026-12-24", current, 0],
+    ["a linked window", `window=${start}`, current, 0],
+    ["an unknown end", "", { ...current, forecastContext: { ...current.forecastContext, currentConditionsEndStatus: "unknown" } }, 1],
+    ["a missing end", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: null } }, 1],
+    ["an expired window", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: "2026-12-24T22:30:00Z" } }, 0],
+  ] as const)("does not schedule a daily renewal for %s", async (_case, search, data, hourlyReads) => {
     mockSearch = new URLSearchParams(search);
     daily.mockImplementation(async () => reply(data));
     await openPage();
     const count = search.includes("window=") ? 1 : 2;
     expect(global.fetch).toHaveBeenCalledTimes(count);
     await act(async () => { jest.advanceTimersByTime(untilEnd + 60_000); });
-    expect(global.fetch).toHaveBeenCalledTimes(count);
+    expect(daily).toHaveBeenCalledTimes(search.includes("window=") ? 0 : 1);
+    expect(global.fetch).toHaveBeenCalledTimes(count + hourlyReads);
   });
 
   it("renews if the initial response arrives after the display end", async () => {
@@ -1248,7 +1331,7 @@ describe("Pipes on an open authenticated beach page", () => {
     await act(async () => { finish(reply(current)); });
     await act(async () => { jest.advanceTimersByTime(60_000); });
     expect(daily).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Now")).toBeVisible();
+    expect(screen.getByText("Call unavailable")).toBeVisible();
   });
 
   it("cancels the pending timeout when the user selects a linked window", async () => {
@@ -1314,7 +1397,7 @@ describe("the read of the hour in progress", () => {
   });
 
   it("prints the score of the rating on screen, not the later window's", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-09-07T15:45:00Z"));
+    jest.useFakeTimers().setSystemTime(new Date("2026-08-09T17:30:00Z"));
     mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
     global.fetch = jest.fn(async (url: string) => new Response(JSON.stringify({
       data: { report: url.includes("forecastAt") ? good : fair, forecastContext: context, isTomorrow: false },

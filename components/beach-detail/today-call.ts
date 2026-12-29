@@ -5,6 +5,7 @@ import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import type { ForecastRecommendationContext } from "@/lib/services/forecast-recommendation-context";
 import type { SurfCallResult, SurfCallVerdict } from "@/lib/utils/surf-call-logic";
 import type { ScoreLabel } from "@/lib/utils/score-color-utils";
+import { ratingExpired } from "./forecast-window-renewal";
 
 export type TierKey = "beginner" | "intermediate" | "advanced";
 
@@ -58,7 +59,7 @@ export function selectNamedWindow({
 
 export interface TodayCall {
   /** The big rating: the hour in progress, or the window's own when that hour is not known. */
-  label: ScoreLabel;
+  label: ScoreLabel | null;
   /** The score behind `label`. */
   score: number | null;
   line: TodayWindowLine | null;
@@ -77,6 +78,7 @@ export function timedWindowText(
   reason: string | null,
 ): string {
   const cue = endReason && END_LABELS[endReason];
+  if (line.phase === "open" && !cue) return line.text.split(" · ", 1)[0];
   if (line.phase === "now" || !cue || reason?.toLowerCase().includes(cue.toLowerCase())) return line.text;
   return `${line.text} · ${cue}`;
 }
@@ -106,6 +108,9 @@ export function resolveTodayCall({
   const present = isTomorrow ? null : presentReport;
   const isUnbounded = context?.currentConditionsEndStatus === "unknown";
   const window = hasWindow && !isUnbounded ? selectPublicDecisionWindow(context, report) : null;
+  if (!isTomorrow && ratingExpired(nowMs, window?.end, report.updatedAt)) {
+    return { label: null, score: null, line: null, reason: null };
+  }
   // The rating on screen: every fact beside it comes from the same call.
   const shown = present ?? report;
   const isSkip = displayedVerdict(shown) === "NO";

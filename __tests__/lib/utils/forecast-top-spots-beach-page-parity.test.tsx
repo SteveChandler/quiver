@@ -15,6 +15,7 @@ jest.mock("next/server", () => ({ connection: jest.fn(async () => undefined) }))
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/navigation"),
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
 jest.mock("@/components/beach-detail/rip-current-warning", () => ({ RipCurrentWarning: () => null }));
 jest.mock("@/context/auth-context", () => ({ useAuth: jest.fn() }));

@@ -16,6 +16,7 @@ jest.mock("next/server", () => ({ connection: jest.fn(async () => undefined) }))
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/navigation"),
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
 // Client-only pieces of the two rendered surfaces; neither prints a call word.
 jest.mock("@/components/beach-detail/rip-current-warning", () => ({ RipCurrentWarning: () => null }));

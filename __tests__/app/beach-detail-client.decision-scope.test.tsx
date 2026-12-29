@@ -217,6 +217,7 @@ describe("BeachDetailClient decision scope on the old route", () => {
 
   afterEach(() => {
     cleanup();
+    jest.useRealTimers();
     for (const [key, original] of [
       ["requestIdleCallback", originalRequestIdleCallback],
       ["cancelIdleCallback", originalCancelIdleCallback],
@@ -325,6 +326,7 @@ describe("BeachDetailClient decision scope on the old route", () => {
   });
 
   it("does not shadow the real provider", async () => {
+    jest.useFakeTimers().setSystemTime(new Date(DISPLAY_START));
     const idleGate = installIdleGate();
     render(
       <AuthenticatedForecastDecisionProvider beachId={beach.id}>

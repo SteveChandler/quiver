@@ -70,6 +70,7 @@ export function TodaySurfCall({
     timezone: beachTimezone,
     nowMs,
   });
+  if (!label) return <p role="status">Call unavailable</p>;
   const color = SCORE_LABEL_INK[label];
 
   const isAuthed = userTier != null;

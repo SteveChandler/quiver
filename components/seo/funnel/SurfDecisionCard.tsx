@@ -55,7 +55,8 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
       return pickBeachBySlug(result.success ? result.data ?? [] : [], slug);
     })
   );
-  const shownWindow = selectPublicDecisionWindow(surfReportResult?.forecastContext, report);
+  const context = surfReportResult?.forecastContext;
+  const shownWindow = selectPublicDecisionWindow(context, report);
   // The internal YES / MAYBE / NO verdict is never copy: show the rating, as native does.
   const windowLabel =
     hasLiveData && report?.verdict ? getSurfCallVerdictCall(report.verdict, report.score).label : null;
@@ -66,6 +67,7 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
   const callFacts: SurfDecisionCallFacts = {
     windowStart: shownWindow.start,
     windowEnd: shownWindow.end,
+    displayEndReason: context?.displayEndReason,
     windowLabel,
     presentLabel,
     isSkip: (present ?? report)?.verdict === "NO",
@@ -104,13 +106,14 @@ export async function SurfDecisionCard({ decision }: SurfDecisionCardProps) {
               </p>
             ) : report?.whySentence ? (
               <SurfDecisionReason
+                key={beach?.id}
                 facts={callFacts}
                 whySentence={report.whySentence}
               />
             ) : null}
           </div>
           {callLabel ? (
-            <SurfDecisionCallStamp label={callLabel} facts={callFacts} />
+            <SurfDecisionCallStamp key={beach?.id} label={callLabel} facts={callFacts} />
           ) : (
             <div className="w-fit border-[2.5px] border-[#11100D] bg-[#F4EBD8] px-4 py-2 font-heading text-xl font-bold text-[#11100D]" style={{ borderRadius: "12px 4px 14px 6px" }}>
               Check the app

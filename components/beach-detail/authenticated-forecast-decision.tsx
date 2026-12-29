@@ -13,7 +13,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { isBoundedWindow } from "@/lib/utils/today-window-line";
-import { scheduleWindowRenewal, WINDOW_RETRY_MS } from "./forecast-window-renewal";
+import { schedulePresentUpdates, scheduleWindowRenewal, WINDOW_RETRY_MS } from "./forecast-window-renewal";
 
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/context/auth-context";
@@ -137,15 +137,15 @@ export function AuthenticatedForecastDecisionProvider({
 
     const controller = new AbortController();
     let renewal: number | undefined;
+    let cancelPresent: (() => void) | undefined;
     setDecision({ ...DEFAULT_DECISION, scope, isLoading: true });
     const unavailable = { ...DEFAULT_DECISION, scope };
 
-    async function fetchDecision(previousEnd?: number, isRetry = false): Promise<void> {
-      // An expired call already reads "Now". Keep it if the refresh fails.
+    async function fetchDecision(previousEnd?: number, attempt = 0): Promise<void> {
       const onFailure = (): void => {
         if (previousEnd === undefined) setDecision(unavailable);
-        else if (!isRetry) {
-          renewal = window.setTimeout(() => void fetchDecision(previousEnd, true), WINDOW_RETRY_MS);
+        else if (attempt < WINDOW_RETRY_MS.length) {
+          renewal = window.setTimeout(() => void fetchDecision(previousEnd, attempt + 1), WINDOW_RETRY_MS[attempt]);
         }
       };
       try {
@@ -165,6 +165,12 @@ export function AuthenticatedForecastDecisionProvider({
 
         const isTomorrow = Boolean(data.isTomorrow);
         const context: ForecastRecommendationContext | null = data.forecastContext ?? null;
+        const bounded = context?.currentConditionsEndStatus !== "unknown" &&
+          isBoundedWindow(context?.displayWindowStart, context?.displayWindowEnd);
+        const end = bounded ? Date.parse(context?.displayWindowEnd ?? "") : Infinity;
+        if (previousEnd !== undefined && (
+          !(Date.parse(data.report.updatedAt) > previousEnd) || end <= previousEnd || end <= requestedAt
+        )) return onFailure();
         const presentReport = isTomorrow ? null : await presentRead;
         if (controller.signal.aborted) return;
 
@@ -177,11 +183,18 @@ export function AuthenticatedForecastDecisionProvider({
           isLoading: false,
         });
 
-        if (!isDaily || isTomorrow || !context?.displayWindowEnd || context.currentConditionsEndStatus === "unknown") return;
-        if (!isBoundedWindow(context.displayWindowStart, context.displayWindowEnd)) return;
-        const end = Date.parse(context.displayWindowEnd);
-        if (previousEnd !== undefined && (end <= previousEnd || end <= requestedAt)) return onFailure();
-        if (end <= requestedAt) return;
+        if (!isDaily || isTomorrow) return;
+        const start = bounded ? Date.parse(context?.displayWindowStart ?? "") : NaN;
+        cancelPresent?.();
+        let presentRevision = 0;
+        cancelPresent = schedulePresentUpdates(start, end, () => {
+          const revision = ++presentRevision;
+          void fetchPresentSurfCall(beachId, controller.signal).then((presentReport) => {
+            if (controller.signal.aborted || revision !== presentRevision || Date.now() >= end) return;
+            setDecision((current) => current.report === data.report ? { ...current, presentReport } : current);
+          });
+        });
+        if (!bounded || (end <= requestedAt && Date.parse(data.report.updatedAt) > end)) return;
         renewal = scheduleWindowRenewal(end, () => void fetchDecision(end));
       } catch (error) {
         if (controller.signal.aborted || (error as Error).name === "AbortError") return;
@@ -191,6 +204,7 @@ export function AuthenticatedForecastDecisionProvider({
 
     void fetchDecision();
     return () => {
+      cancelPresent?.();
       window.clearTimeout(renewal);
       controller.abort();
     };

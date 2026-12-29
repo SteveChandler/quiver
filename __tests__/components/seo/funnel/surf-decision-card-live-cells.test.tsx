@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 import { SurfDecisionCard } from "@/components/seo/funnel/SurfDecisionCard";
 import type { SeoDecisionConfig } from "@/lib/seo/funnel-pages";
@@ -6,6 +6,8 @@ import { FAIR_ACTION_PHRASES } from "@/lib/utils/fair-action-phrase";
 
 const mockGetBeachesBySlug = jest.fn();
 const mockGetSpotSurfReportPublic = jest.fn();
+const mockRefresh = jest.fn();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 
 jest.mock("@/actions/beach/beach-query-actions", () => ({
   getBeachesBySlug: (...args: unknown[]) => mockGetBeachesBySlug(...args),
@@ -54,6 +56,7 @@ describe("SurfDecisionCard live cells", () => {
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date("2026-12-01T15:00:00Z"));
     mockGetSpotSurfReportPublic.mockReset();
+    mockRefresh.mockClear();
     mockGetBeachesBySlug.mockResolvedValue({
       success: true,
       data: [{ id: "b1", slug: "scripps-pier", name: "Scripps Pier", lat: 32.86, lon: -117.25 }],
@@ -72,6 +75,27 @@ describe("SurfDecisionCard live cells", () => {
     expect(screen.getByTestId("surf-decision-call")).toHaveTextContent("GOODBEST 8:00 AM–10:30 AM");
     expect(screen.queryByText("Best window")).not.toBeInTheDocument();
     expect(screen.getByText("Clean and fun.")).toBeInTheDocument();
+  });
+
+  it("refreshes a cached guide at the start, hour and end, and removes the stale rating", async () => {
+    const displayWindowStart = "2026-12-01T15:15:00Z";
+    const displayWindowEnd = "2026-12-01T16:30:00Z";
+    mockGetSpotSurfReportPublic.mockResolvedValue({
+      ...report({ bestWindowStart: displayWindowStart, bestWindowEnd: displayWindowEnd, updatedAt: "2026-12-01T15:00:00Z" }),
+      forecastContext: { displayWindowStart, displayWindowEnd, displayEndReason: "wind" },
+    });
+    await renderCard();
+    const call = screen.getByTestId("surf-decision-call");
+    act(() => { jest.advanceTimersByTime(15 * 60_000 + 5_000); });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(call).toHaveTextContent("Now until 8:30 AM · 1 h 15 min left · Wind hits the limit");
+    act(() => { jest.advanceTimersByTime(45 * 60_000); });
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+    act(() => { jest.advanceTimersByTime(30 * 60_000); });
+    expect(mockRefresh).toHaveBeenCalledTimes(3);
+    expect(call).toHaveTextContent("Call unavailable");
+    expect(call).not.toHaveTextContent(/GOOD|until|Wind hits/);
+    expect(screen.queryByText("Clean and fun.")).not.toBeInTheDocument();
   });
 
   it("names no window, and no substitute text, when the report has no display window", async () => {

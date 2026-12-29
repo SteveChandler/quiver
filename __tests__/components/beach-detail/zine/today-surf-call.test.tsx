@@ -295,16 +295,16 @@ describe("TodaySurfCall window line", () => {
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 
-  it("counts down to the band end inside the window", () => {
+  it("names the end with no countdown when there is no cutoff reason", () => {
     jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
     renderCall(FAIR, { presentReport: FAIR });
 
-    expect(screen.getByText("Now until 1:45 PM · 25 min left")).toBeInTheDocument();
+    expect(screen.getByText("Now until 1:45 PM")).toBeInTheDocument();
     expect(screen.getByText(REASON)).toBeInTheDocument();
   });
 
   it.each([
-    ["after the window", "2026-09-10T20:45:00Z", {}],
+    ["with an unknown current end", "2026-09-10T20:00:00Z", { context: { ...displayContext, currentConditionsEndStatus: "unknown" } }],
     ["with no context", "2026-09-10T17:00:00Z", { context: null }],
     ["with one end of the pair", "2026-09-10T17:00:00Z", { context: { ...displayContext, displayWindowEnd: null } }],
     ["when the provider holds another call", "2026-09-10T17:00:00Z", { report: { ...FAIR } }],
