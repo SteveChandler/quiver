@@ -32,7 +32,7 @@ export async function getCoastDetails(city: string, state: string, beaches: Beac
   const [tide, water, cam] = await Promise.all([
     getCityStoredTideView(city, state),
     getCityWaterTempHistory(city, state),
-    findCoastCam(beaches, config.breaks[config.landmarks.pier]?.slug),
+    config.breaks ? findCoastCam(beaches, config.breaks[config.landmarks.pier]?.slug) : null,
   ]);
   return { tide, water, cam };
 }
