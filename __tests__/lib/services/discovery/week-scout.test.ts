@@ -2140,7 +2140,7 @@ describe('generateWeekScoutForecast', () => {
     ]);
   });
 
-  describe('board order under skill-aware go checks', () => {
+  describe('skill and board selection under skill-aware go checks', () => {
     const USER = 'go-check-user';
     const savedEnabled = process.env.SKILL_AWARE_GO_CHECKS_ENABLED;
     const savedAllowlist = process.env.SKILL_AWARE_GO_CHECKS_USER_ALLOWLIST;
@@ -2178,6 +2178,35 @@ describe('generateWeekScoutForecast', () => {
       expect(deps.scoreWindowCondition).toHaveBeenCalled();
       return (deps.scoreWindowCondition as jest.Mock).mock.calls[0][3];
     }
+
+    it.each([false, true])('ranks and rates the same beginner row without skill or boards (flag %s)', async (flag) => {
+      setFlag(flag);
+      const deps = dependencies();
+      const live = weekScoutDependenciesAt(deps.now);
+      const spot = { ...beach(BEACH_A, 'Ala Moana'), skill_level: 'beginner' };
+      const rows = [
+        { ...forecast(BEACH_A, '2026-07-31T16:00:00.000Z'), wave_height: '4' },
+        { ...forecast(BEACH_A, '2026-07-31T19:00:00.000Z'), wave_height: '2' },
+      ];
+      deps.fetchBeaches = async () => [spot];
+      deps.fetchForecasts = async () => new Map([[BEACH_A, rows]]);
+      deps.fetchSkill = async () => null;
+      deps.fetchBoardClasses = async () => [];
+      const selector = jest.fn((options: WindowSelectorOptions) => live.selectBestWindows(options));
+      deps.selectBestWindows = selector as unknown as WeekScoutServiceDependencies['selectBestWindows'];
+      deps.scoreWindowCondition = live.scoreWindowCondition;
+      deps.scoreWindowConditionDetails = live.scoreWindowConditionDetails;
+      const response = await generateWeekScoutForecastForDays(USER, {
+        candidateBeachIds: [BEACH_A], localTimezone: 'Pacific/Honolulu',
+        startLocalDate: '2026-07-31', dayCount: 1,
+      }, deps);
+      expect(selector).toHaveBeenCalledWith(expect.objectContaining({ userSkillLevel: 'beginner', boardClasses: [] }));
+      const morning = response.days[0].windows.find(({ bucket }) => bucket === 'morning');
+      expect(morning).toMatchObject({
+        forecast: { waveHeight: '2' },
+        conditionScore: scoreWindowForSelection(rows[1], spot, null, 'beginner', []),
+      });
+    });
 
     it('keeps the read order with the flag off', async () => {
       await expect(scoredBoardClasses(false)).resolves.toEqual(['shortboard', 'longboard']);
