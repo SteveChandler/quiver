@@ -52,6 +52,7 @@ const RATING_ON_DARK: Record<ScoreLabel, string> = {
 interface CoastBreak {
   name: string;
   index: number;
+  isClosed: boolean;
   href: string;
   height: string | null;
   rating: ScoreLabel | null;
@@ -70,14 +71,14 @@ function CoastLabels({ breaks, phone, pier }: {
   return (
     <svg className={phone ? styles.overhead : styles.fromWater} viewBox={`0 ${top} ${width} ${height}`}
       role="group" aria-label={phone ? "Coast from above, north at the top" : "Coast from the water, north on the left"}>
-      {breaks.map(({ name, href, index, height, rating }) => {
+      {breaks.map(({ name, href, index, height, rating, isClosed }) => {
         const [x, y] = coastLabelPosition(index, phone, pier);
         return (
-          <a key={href} href={href} aria-label={[name, height ?? "no data", height ? rating : null].filter(Boolean).join(", ")}>
+          <a key={href} href={href} aria-label={[name, isClosed ? "closed" : height ?? "no data", height ? rating : null].filter(Boolean).join(", ")}>
             <rect x={phone ? 0 : x - 76} y={y - 24} width={phone ? 170 : 152} height={phone ? 54 : 86} fill="transparent" />
             <text x={x} y={y} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
             <text x={x} y={y + (phone ? 21 : 31)} textAnchor={phone ? "start" : "middle"} className={styles.breakHeight}>
-              {height ?? "no data"}
+              {isClosed ? "closed" : height ?? "no data"}
               {phone && height && rating && <tspan dx={8} className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</tspan>}
             </text>
             {!phone && height && rating && (
@@ -112,10 +113,12 @@ export function CoastLayout({
     const href = beach && getBeachHrefSafe(beach);
     if (!beach || !href) return null;
     const condition = byId.get(beach.id);
-    return { name, index, href, height: condition?.waveHeight ?? null, rating: condition?.callLabel ?? null };
+    return { name, index, href, isClosed: condition?.isClosed ?? false, height: condition?.waveHeight ?? null, rating: condition?.callLabel ?? null };
   });
-  const extras = beaches.filter(({ slug }) => !config.breaks.some((entry) => entry.slug === slug));
-  const coastBreaks = ordered.filter((entry) => entry !== null);
+  const extras = beaches.filter(({ slug }) => !config.breaks.some((entry) => entry.slug === slug))
+    .sort((a, b) => Number(byId.get(a.id)?.isClosed ?? false) - Number(byId.get(b.id)?.isClosed ?? false));
+  const coastBreaks = ordered.filter((entry) => entry !== null)
+    .sort((a, b) => Number(a.isClosed) - Number(b.isClosed));
   const bestSpot = best && beaches.find(({ id }) => id === best.beachId);
   const bestHref = bestSpot && getBeachHrefSafe(bestSpot);
   const bestName = config.breaks.find(({ slug }) => slug === best?.beachSlug)?.name ?? best?.beachName;
@@ -143,7 +146,7 @@ export function CoastLayout({
         <CoastMotionButton />
       </div>
       <div className={styles.scene}>
-        <CoastGraphic landmarks={config.landmarks} heights={ordered.map((entry) => coastHeightFeet(entry?.height ?? null))} />
+        <CoastGraphic landmarks={config.landmarks} heights={ordered.map((entry) => coastHeightFeet(entry?.isClosed ? null : entry?.height ?? null))} />
         <CoastLabels breaks={coastBreaks} phone={false} pier={config.landmarks.pier} />
         <CoastLabels breaks={coastBreaks} phone pier={config.landmarks.pier} />
       </div>
@@ -151,7 +154,7 @@ export function CoastLayout({
         <ul className={`${styles.wrap} ${styles.extraBreaks}`}>
           {extras.map((beach) => {
             const href = getBeachHrefSafe(beach);
-            return href && <li key={beach.id}><Link href={href}>{beach.name}</Link></li>;
+            return href && <li key={beach.id}><Link href={href}>{beach.name}</Link>{byId.get(beach.id)?.isClosed && " · closed"}</li>;
           })}
         </ul>
       )}
@@ -221,7 +224,11 @@ export function CoastLayout({
                 window={chartDay === bestDay && window ? window : { start: null, end: null }} rating={best.callLabel} />
             </section>
           ) : (
-            <p className={`${styles.wrap} ${styles.empty}`}>Today&apos;s surf isn&apos;t in yet.</p>
+            <p className={`${styles.wrap} ${styles.empty}`}>
+              {surfReport && beaches.every(({ id }) => byId.get(id)?.isClosed)
+                ? "Every break here is closed for water quality."
+                : <>Today&apos;s surf isn&apos;t in yet.</>}
+            </p>
           )}
           {config.hero && coast}
         </CoastMotion>

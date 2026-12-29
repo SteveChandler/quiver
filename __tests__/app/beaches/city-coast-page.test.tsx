@@ -3,6 +3,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import LocationPage from "@/app/beaches/[country]/[state]/[city]/page";
+import { StandardLayout } from "@/app/beaches/[country]/[state]/[city]/standard-layout";
+import { EditorialLayout } from "@/app/beaches/[country]/[state]/[city]/editorial-layout";
 import { getCoastDetails } from "@/app/beaches/[country]/[state]/[city]/coast-details";
 import { getLocationPageData } from "@/actions/beach/beach-location-list-actions";
 import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
@@ -12,6 +14,9 @@ import { getCityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { buildCityTideView } from "@/lib/tides/city-tide-view";
 import { mockSanDiegoEditorial } from "@/__tests__/fixtures/city-editorial";
 
+jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({ ContentPageAppHandoffCta: () => null }));
+jest.mock("@/components/city/city-map-view", () => ({ CityMapView: () => null }));
+jest.mock("@/app/beaches/[country]/[state]/[city]/location-map-client", () => ({ LocationMapClient: () => null }));
 jest.mock("canvas", () => ({}));
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -43,10 +48,10 @@ jest.mock("@/components/seo/alert-capture-cta", () => ({
 }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/city-page-metadata", () => ({ generateMetadata: jest.fn() }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/editorial-layout", () => ({
-  EditorialLayout: () => <div data-editorial-layout />,
+  EditorialLayout: jest.fn(() => <div data-editorial-layout />),
 }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/standard-layout", () => ({
-  StandardLayout: () => <div data-standard-layout />,
+  StandardLayout: jest.fn(() => <div data-standard-layout />),
 }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/coast-details", () => ({ getCoastDetails: jest.fn() }));
 
@@ -65,7 +70,7 @@ const STAMP = "2026-12-29";
 const TIMEZONE = "America/Los_Angeles";
 const best: CityBeachCondition = {
   beachId: "1", beachName: "HB Cliffs", beachSlug: "hb-cliffs", citySlug: slug, stateSlug: "ca",
-  waveHeight: "3-4 ft", forecastTimeLabel: "10:00 AM–12:30 PM", isNow: false, isTomorrow: false,
+  isClosed: false, waveHeight: "3-4 ft", forecastTimeLabel: "10:00 AM–12:30 PM", isNow: false, isTomorrow: false,
   windDescription: "Light", callLabel: "MEH", whySentence: "Not used",
 };
 const report: CitySurfReportSummary = {
@@ -99,7 +104,7 @@ beforeEach(() => {
     success: true,
     data: {
       location: { city, state: "CA", country: "USA" },
-      stats: { totalBeaches: beaches.length },
+      stats: { totalBeaches: beaches.length, averageRating: 4.8, totalReviews: 1 },
       beaches: [...beaches].reverse(),
     },
   } as Awaited<ReturnType<typeof getLocationPageData>>);
@@ -209,4 +214,57 @@ it("moves the coast ahead of the report without a hero photo", async () => {
   expect(sections.map((el) => el.textContent)).toEqual([
     "Huntington Beach surf today", "Down the beach, north to south", "HB Cliffs",
   ]);
+});
+
+it("keeps the closed coast link and omits the best card and alert when all breaks are closed", async () => {
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    bestBeach: null, updatedAt: null, beaches: beaches.map((beach) => ({
+      ...best, beachId: beach.id, beachSlug: beach.slug, isClosed: true, waveHeight: null, callLabel: null,
+    })),
+  });
+  const doc = await renderCity();
+  expect(doc.querySelector('[aria-label="HB Cliffs, closed"]')?.getAttribute("href")).toBe("/ca/huntington-beach/hb-cliffs");
+  expect(doc.querySelector("#coast-best")).toBeNull();
+  expect(doc.body.textContent).toContain("Every break here is closed for water quality.");
+  expect(doc.body.textContent).not.toMatch(/Alert for|isn.t in yet/);
+});
+
+it("does not call every break closed when only one is and the open breaks have no forecast", async () => {
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    bestBeach: null, updatedAt: null, beaches: [{ ...best, isClosed: true, waveHeight: null, callLabel: null }],
+  });
+  const doc = await renderCity();
+  expect(doc.body.textContent).toContain("Today's surf isn't in yet.");
+  expect(doc.body.textContent).not.toContain("Every break here");
+});
+
+it.each(["standard", "editorial"])("renders the closed report in the %s layout without a best card or alert", async (layout) => {
+  const component = layout === "standard" ? StandardLayout : EditorialLayout;
+  if (layout === "standard") {
+    const actual = jest.requireActual<typeof import("@/app/beaches/[country]/[state]/[city]/standard-layout")>(
+      "@/app/beaches/[country]/[state]/[city]/standard-layout",
+    );
+    jest.mocked(StandardLayout).mockImplementationOnce(actual.StandardLayout);
+  } else {
+    const actual = jest.requireActual<typeof import("@/app/beaches/[country]/[state]/[city]/editorial-layout")>(
+      "@/app/beaches/[country]/[state]/[city]/editorial-layout",
+    );
+    jest.mocked(EditorialLayout).mockImplementationOnce(actual.EditorialLayout);
+    jest.mocked(getCityEditorialContent).mockResolvedValue(mockSanDiegoEditorial);
+  }
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    bestBeach: null, updatedAt: null, beaches: [{ ...best, isClosed: true, waveHeight: null, callLabel: null }],
+  });
+
+  const doc = await renderCity("newport-beach");
+  const row = doc.querySelector('table tbody tr');
+  expect(component).toHaveBeenCalledTimes(1);
+  expect(row?.querySelector("a")?.getAttribute("href")).toBe("/ca/huntington-beach/hb-cliffs");
+  expect(row?.textContent).toBe("HB Cliffsclosed");
+  const cards = [...doc.querySelectorAll('[data-testid="beach-card"]')];
+  const lastCard = cards.at(-1);
+  expect(lastCard?.getAttribute("data-beach-slug")).toBe(layout === "standard" ? "hb-cliffs" : undefined);
+  expect(lastCard?.textContent?.includes("closed")).toBe(layout === "standard" ? true : undefined);
+  expect(doc.querySelector("[data-testid=city-hub-best-call]")).toBeNull();
+  expect(doc.body.textContent).not.toContain("Alert for");
 });

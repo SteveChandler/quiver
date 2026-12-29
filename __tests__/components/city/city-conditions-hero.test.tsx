@@ -4,11 +4,11 @@ import { CityConditionsHero } from '@/components/city/city-conditions-hero';
 import { ContentPageAppHandoffCta } from '@/components/app-store/content-page-app-handoff-cta';
 import type { CitySurfReportSummary } from '@/actions/city/city-conditions-actions';
 
-jest.mock('@/components/seo/alert-capture-cta', () => ({ AlertCaptureCta: () => null }));
+jest.mock('@/components/seo/alert-capture-cta', () => ({ AlertCaptureCta: () => <button>Get an alert</button> }));
 jest.mock('@/components/app-store/content-page-app-handoff-cta', () => ({ ContentPageAppHandoffCta: jest.fn(() => null) }));
 const report: CitySurfReportSummary = {
   bestBeach: null, updatedAt: '2026-09-15T12:00:00.000Z',
-  beaches: [{beachId: 'a', beachName: 'A', beachSlug: 'a', citySlug: 'san-diego', stateSlug: 'ca', waveHeight: '3 ft', forecastTimeLabel: null, isNow: false, isTomorrow: false, windDescription: 'Light', callLabel: 'FAIR', whySentence: null}],
+  beaches: [{beachId: 'a', beachName: 'A', beachSlug: 'a', citySlug: 'san-diego', stateSlug: 'ca', isClosed: false, waveHeight: '3 ft', forecastTimeLabel: null, isNow: false, isTomorrow: false, windDescription: 'Light', callLabel: 'FAIR', whySentence: null}],
 };
 const view = (data: CitySurfReportSummary) => <CityConditionsHero cityName="San Diego" stateSlug="ca" citySlug="san-diego" report={data} />;
 it('renders a stable, explicitly zoned source time across regeneration', () => {
@@ -136,4 +136,15 @@ describe('app handoff on the best beach card', () => {
     expect(cta).toHaveTextContent('keep checking the wave and wind after you leave the page.');
     expect(cta).not.toHaveTextContent(/score/i);
   });
+});
+
+it('keeps the closed break link and replaces its values with the closure', () => {
+  const closed = { ...report.beaches[0], isClosed: true };
+  render(view({ ...report, beaches: [closed] }));
+  const row = screen.getByRole('link', { name: 'A' }).closest('tr')!;
+  expect(within(row).getByText('closed')).toBeInTheDocument();
+  expect(within(row).queryByText('FAIR')).not.toBeInTheDocument();
+  expect(within(row).queryByText('3 ft')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Get an alert' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Best of/)).not.toBeInTheDocument();
 });

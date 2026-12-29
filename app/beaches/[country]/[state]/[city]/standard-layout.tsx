@@ -79,6 +79,8 @@ export function StandardLayout({
   beachHighlights,
   surfReport,
 }: StandardLayoutProps) {
+  const closedIds = new Set(surfReport?.beaches.filter(({ isClosed }) => isClosed).map(({ beachId }) => beachId));
+  const directory = [...beaches].sort((a, b) => Number(closedIds.has(a.id)) - Number(closedIds.has(b.id)));
   const { summary: citySummary, faqs: cityFaqs } = generateCityRichContent({
     cityName: displayCityName,
     stateName: location.state,
@@ -252,7 +254,8 @@ export function StandardLayout({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Beaches List (2/3 width on desktop) */}
           <div className="lg:col-span-2 space-y-4">
-            {beaches.map((beach) => {
+            {directory.map((beach) => {
+              const isClosed = closedIds.has(beach.id);
               const tier = getRankingTier(beach.compositeScore);
               const badgeLabel = getRankingBadgeLabel(tier);
               const beachHref = getBeachHrefSafe(beach);
@@ -293,7 +296,7 @@ export function StandardLayout({
                               {beach.name}
                             </span>
                           )}
-                          <RankingBadge tier={tier} label={badgeLabel} />
+                          {isClosed ? <span>closed</span> : <RankingBadge tier={tier} label={badgeLabel} />}
 
                           {/* Show neighborhood badge for metro areas */}
                           {metroConfig && beach.city && (
