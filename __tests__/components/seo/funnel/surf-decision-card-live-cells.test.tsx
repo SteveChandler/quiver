@@ -121,7 +121,7 @@ describe("SurfDecisionCard live cells", () => {
     const call = screen.getByTestId("surf-decision-call");
     expect(call).toHaveTextContent(/^GOODNow$/);
     act(() => { jest.advanceTimersByTime(63_000); });
-    expect(call).toHaveTextContent("Ended 7:01 AM · Tide moved out of range");
+    expect(call).toHaveTextContent("Forecast tide out of range at 7:01 AM");
     act(() => { jest.advanceTimersByTime(5_000); });
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });

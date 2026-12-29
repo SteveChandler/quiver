@@ -60,8 +60,9 @@ export function expiredRatingText(
   timing: WindowTiming, now: number, updatedAt: string | null | undefined, timezone: string | null | undefined, isSkip = false,
 ): string | null {
   if (!ratingExpired(timing, now, updatedAt, isSkip)) return null;
-  const cue = timing.cause === "wind" ? "Wind hit the limit" : "Tide moved out of range";
-  return `Ended ${formatTimeInTimezone(new Date(timing.cutoff), timezone)} · ${cue}`;
+  const time = formatTimeInTimezone(new Date(timing.cutoff), timezone);
+  if (timing.cause === "wind") return `Ended ${time} · Wind hit the limit`;
+  return `Forecast tide out of range at ${time}`;
 }
 
 // A cache can return a different band computed before the last one closed.

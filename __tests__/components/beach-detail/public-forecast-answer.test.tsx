@@ -887,7 +887,7 @@ describe("guest window line", () => {
     expect(call).toHaveTextContent("Now until 11:00 AM · 1 min left · Tide moves out of range");
     act(() => { jest.advanceTimersByTime(43_000); });
     expect(call).not.toHaveTextContent(/GOOD|until|Tide moves out of range/);
-    expect(call).toHaveTextContent("Ended 11:00 AM · Tide moved out of range");
+    expect(call).toHaveTextContent("Forecast tide out of range at 11:00 AM");
     act(() => { jest.advanceTimersByTime(4_999); });
     expect(mockRouter.refresh).not.toHaveBeenCalled();
     act(() => { jest.advanceTimersByTime(1); });
@@ -986,13 +986,13 @@ describe("guest window line", () => {
     expect(call).toHaveTextContent("Now until 1:30 PM · 1 min left · Tide moves out of range");
     act(() => { jest.advanceTimersByTime(60_000); });
     expect(call).toHaveTextContent(/FAIRNow/);
-    expect(call).not.toHaveTextContent(/Ended|left/);
+    expect(call).not.toHaveTextContent(/Ended|Forecast tide out of range|left/);
     act(() => { jest.advanceTimersByTime(5_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     act(() => { jest.advanceTimersByTime(595_500); });
     expect(call).toHaveTextContent(/FAIRNow/);
     act(() => { jest.advanceTimersByTime(1); });
-    expect(call).toHaveTextContent("Ended 1:40 PM · Tide moved out of range");
+    expect(call).toHaveTextContent("Forecast tide out of range at 1:40 PM");
     expect(mockRouter.refresh).toHaveBeenCalledTimes(2);
     act(() => { jest.advanceTimersByTime(5_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(3);
@@ -1008,7 +1008,7 @@ describe("guest window line", () => {
     });
     act(() => { jest.advanceTimersByTime(1_501); });
     expect(screen.getByTestId("public-general-call")).toHaveTextContent("MEHBEST 2:00 PM–3:30 PM · GOOD");
-    expect(screen.queryByText(/Ended/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ended|Forecast tide out of range/)).not.toBeInTheDocument();
   });
 
   it("pauses guest reads in a hidden tab and reads once on return", () => {
@@ -1039,7 +1039,7 @@ describe("guest window line", () => {
     expect(call).toHaveTextContent(/FAIRNow/);
     expect(call).not.toHaveTextContent(/until|left/);
     act(() => { jest.advanceTimersByTime(1); });
-    expect(call).toHaveTextContent("Ended 1:40 PM · Tide moved out of range");
+    expect(call).toHaveTextContent("Forecast tide out of range at 1:40 PM");
     expect(call).not.toHaveTextContent(/FAIR/);
     act(() => { jest.advanceTimersByTime(5_000); });
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
@@ -1277,14 +1277,14 @@ describe("Pipes on an open authenticated beach page", () => {
     await act(async () => { jest.advanceTimersByTime(untilEnd + 4_999); });
     expect(daily).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(daily).toHaveBeenCalledTimes(2);
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/surf/call?beachId=pipes&forecastAt=2026-12-24T23%3A00%3A00.000Z",
       expect.anything(),
     );
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
     await act(async () => { finish(response()); });
     expect(screen.getByText(line)).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(60_000); });
@@ -1294,15 +1294,15 @@ describe("Pipes on an open authenticated beach page", () => {
   it.each([
     ["the stale window", () => reply(current), () => reply(next), "BEST 4:00 PM–5:45 PM"],
     ["a 503", () => new Response("{}", { status: 503 }), () => reply(next), "BEST 4:00 PM–5:45 PM"],
-    ["two stale replies", () => reply(current), () => reply(current), "Ended 3:30 PM · Tide moved out of range"],
-    ["two failures", () => new Response("{}", { status: 503 }), () => new Response("{}", { status: 503 }), "Ended 3:30 PM · Tide moved out of range"],
+    ["two stale replies", () => reply(current), () => reply(current), "Forecast tide out of range at 3:30 PM"],
+    ["two failures", () => new Response("{}", { status: 503 }), () => new Response("{}", { status: 503 }), "Forecast tide out of range at 3:30 PM"],
     ["a cached new band", () => reply({ ...next, report: { ...next.report, updatedAt: end } }), () => reply(next), "BEST 4:00 PM–5:45 PM"],
   ] as const)("retries once a minute later after %s", async (_case, response, retry, expected) => {
     await openPage();
     daily.mockImplementationOnce(response).mockImplementationOnce(retry);
     await act(async () => { jest.advanceTimersByTime(untilEnd + 5_000); });
     expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(59_999); });
     expect(daily).toHaveBeenCalledTimes(2);
     await act(async () => { jest.advanceTimersByTime(1); });
@@ -1325,7 +1325,7 @@ describe("Pipes on an open authenticated beach page", () => {
     expect(daily).toHaveBeenCalledTimes(4);
     expect(screen.queryByText("GOOD")).not.toBeInTheDocument();
     expect(screen.queryByText("78/100")).not.toBeInTheDocument();
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
   });
 
   it.each([undefined, "light"])("keeps the present rating after a non-physical end (%s)", async (displayEndReason) => {
@@ -1337,7 +1337,7 @@ describe("Pipes on an open authenticated beach page", () => {
     expect(daily).toHaveBeenCalledTimes(2);
     expect(screen.getByText("GOOD")).toBeVisible();
     expect(screen.getByText("Now")).toBeVisible();
-    expect(screen.queryByText(/Ended|until|Last light/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ended|Forecast tide out of range|until|Last light/)).not.toBeInTheDocument();
   });
 
   it("retains the last present rating on a failed read at the hour", async () => {
@@ -1367,7 +1367,7 @@ describe("Pipes on an open authenticated beach page", () => {
     expect(screen.getByText("FAIR")).toBeVisible();
     expect(screen.getByText("Now")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(187_000); });
-    expect(screen.getByText("Ended 2:40 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 2:40 PM")).toBeVisible();
     expect(screen.queryByText("FAIR")).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(5_000); });
     expect(daily).toHaveBeenCalledTimes(2);
@@ -1405,9 +1405,9 @@ describe("Pipes on an open authenticated beach page", () => {
     await act(async () => { jest.advanceTimersByTime(60_000); });
     await act(async () => { jest.advanceTimersByTime(535_500); });
     expect(screen.getByText("RIDEABLE")).toBeVisible();
-    expect(screen.queryByText(/Ended/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ended|Forecast tide out of range/)).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1); });
-    expect(screen.getByText("Ended 1:40 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 1:40 PM")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(5_000); });
     expect(daily).toHaveBeenCalledTimes(response === "failed" ? 4 : 3);
     expect(screen.getByText("MEH")).toBeVisible();
@@ -1421,7 +1421,7 @@ describe("Pipes on an open authenticated beach page", () => {
     await openPage();
     await act(async () => { jest.advanceTimersByTime(3 * 60_000); });
     expect(screen.getByText("MEH")).toBeVisible();
-    expect(screen.queryByText(/Ended/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ended|Forecast tide out of range/)).not.toBeInTheDocument();
   });
 
   it("does not revive a cached positive hour alongside a fresh post-cut skip", async () => {
@@ -1440,7 +1440,7 @@ describe("Pipes on an open authenticated beach page", () => {
     jest.setSystemTime(new Date("2026-12-24T23:30:05Z"));
     daily.mockImplementationOnce(() => reply(current)).mockImplementationOnce(() => reply(next));
     await openPage();
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(daily).toHaveBeenCalledTimes(2);
     expect(screen.getByText("BEST 4:00 PM–5:45 PM")).toBeVisible();
@@ -1512,7 +1512,7 @@ describe("Pipes on an open authenticated beach page", () => {
     await act(async () => { finish(reply(current)); });
     await act(async () => { jest.advanceTimersByTime(60_000); });
     expect(daily).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Ended 3:30 PM · Tide moved out of range")).toBeVisible();
+    expect(screen.getByText("Forecast tide out of range at 3:30 PM")).toBeVisible();
   });
 
   it("cancels the pending timeout when the user selects a linked window", async () => {
