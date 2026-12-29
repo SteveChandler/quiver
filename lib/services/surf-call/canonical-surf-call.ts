@@ -338,6 +338,8 @@ function buildCanonicalSurfCall(
   );
   const report = {
     ...baseline,
+    ...(exactSelection && reportVerdict !== 'NO' && window?.tideExitAt
+      ? { currentConditionsEnd: window.tideExitAt.toISOString() } : {}),
     ...(tideSkip ? { character: { category: 'skip' as const, label: tideSkip.message } } : {}),
     verdict: reportVerdict,
     bestWindowStart: exactSelection ? selection.windowStart : null,

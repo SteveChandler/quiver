@@ -13,6 +13,7 @@ const REPORT_FACT_KEYS = [
   "nextTideType",
   "forecastConfidence",
   "updatedAt",
+  "currentConditionsEnd",
 ] as const satisfies readonly (keyof SurfCallResult)[];
 
 const CONTEXT_FACT_KEYS = [

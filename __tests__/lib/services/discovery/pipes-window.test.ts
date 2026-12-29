@@ -1,13 +1,39 @@
 import { resolveTodayHeadline } from '@/lib/services/forecast/today-headline';
 import type { WindowSelectorOptions } from '@/lib/services/discovery/window-selector';
 import { selectBeachDayWindows, withImmediateDisplayWindow } from '@/lib/services/discovery/window-authority';
-import { date, at, beach, noTidePreference, forecasts, sunTimes, tideSeries } from './__fixtures__/pipes-window';
+import { withCurrentTide } from '@/lib/services/discovery/current-tide';
+import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
+import { date, at, beach, noTidePreference, forecasts, sunTimes, tideSeries, laterTideSeries } from './__fixtures__/pipes-window';
 
 function options(time: string): WindowSelectorOptions & { now: Date } {
   return { beach: noTidePreference, forecasts, userPrefs: null, horizonHours: 24, now: at(time), sunTimesCache: new Map([[beach.id, sunTimes]]) };
 }
 
 describe('Pipes with hourly NOAA predictions', () => {
+  it.each(['12:30', '13:04', '13:30', '14:37', '14:44'])('names a pass between surf rows when the tide shifts 75 minutes later at %s', (time) => {
+    const args = { ...options(time), beach, tideSeries: laterTideSeries };
+    const best = resolveTodayHeadline(args);
+    const scout = selectBeachDayWindows({ ...args, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true });
+    for (const window of [best?.window, scout.bestDayWindow]) {
+      expect(window).toMatchObject({
+        displayWindowStart: at('13:30'), displayWindowEnd: at('14:45'), displayEndReason: 'tide',
+        sourceForecast: { id: '13:00' },
+      });
+    }
+  });
+
+  it('drops the shifted pass at the exclusive end', () => {
+    expect(resolveTodayHeadline({ ...options('14:45'), beach, tideSeries: laterTideSeries })).toBeNull();
+  });
+
+  it('can still join the rows when the prediction lies between samples at 13:00', () => {
+    const shifted = tideSeries.map(({ ts, heightFt }) => ({ ts: new Date(Date.parse(ts) + 15 * 60_000).toISOString(), heightFt }));
+    const args = { ...options('12:15'), beach, tideSeries: shifted };
+    expect(resolveTodayHeadline(args)?.window).toMatchObject({
+      displayWindowStart: at('12:30'), displayWindowEnd: at('13:45'), displayEndReason: 'tide',
+    });
+  });
+
   it.each(['13:00', '13:04', '13:29'])('stops at the last full quarter hour before the tide leaves the band at %s', (time) => {
     const args = { ...options(time), beach, tideSeries };
     const headline = resolveTodayHeadline(args);
@@ -25,12 +51,67 @@ describe('Pipes with hourly NOAA predictions', () => {
     expect(resolveTodayHeadline({ ...options(time), beach, tideSeries })).toBeNull();
   });
 
-  it('keeps the whole tide pass stable each minute as the peak passes', () => {
-    for (let minute = 0; minute < 93; minute++) {
-      const now = new Date(at('11:57').getTime() + minute * 60_000);
-      const best = resolveTodayHeadline({ ...options('11:57'), now, beach, tideSeries });
-      expect(best?.window).toMatchObject({ displayWindowStart: at('12:15'), displayWindowEnd: at('13:30') });
+  it.each([
+    ['1.2 ft', 'false'], ['1.1 ft', 'false'], ['1.2 ft', 'true'], ['1.1 ft', 'true'],
+  ])('keeps the tide pass stable on the daily call and Week Scout for 93 minutes (earlier surf %s, tide swing %s)', (height, flag) => {
+    const grid = forecasts.map((row) => row.id === '10:00' ? { ...row, wave_height: height } : row);
+    const original = process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
+    try {
+      for (let minute = 0; minute < 93; minute++) {
+        const now = new Date(at('11:57').getTime() + minute * 60_000);
+        const args = { ...options('11:57'), forecasts: grid, now, beach, tideSeries };
+        const best = resolveTodayHeadline(args);
+        expect(best?.window).toMatchObject({
+          displayWindowStart: at('12:15'), displayWindowEnd: at('13:30'), displayEndReason: 'tide',
+          sourceForecast: { id: '13:00' },
+        });
+        const scout = selectBeachDayWindows({
+          ...args, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true,
+        });
+        expect(scout.bestDayWindow).toMatchObject({
+          displayWindowStart: at('12:15'), displayWindowEnd: at('13:30'), displayEndReason: 'tide',
+          sourceForecast: { id: '13:00' },
+        });
+      }
+    } finally {
+      if (original == null) delete process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
+      else process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = original;
     }
+  });
+
+  it('uses the curated band with tide swing off only for a current prediction at a beach with an explicit range', () => {
+    const original = process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = 'false';
+    try {
+      const now = at('13:00');
+      const grid = forecasts.map((row) => row.id === '13:00' ? { ...row, tide_height: '1.01 ft' } : row);
+      const series = [{ ts: now.toISOString(), heightFt: 1.01 }, { ts: at('14:00').toISOString(), heightFt: 0.1 }];
+      for (const [spot, samples, expected] of [
+        [beach, series, 41], [beach, [], 38], [noTidePreference, series, 38],
+      ] as const) {
+        const present = withCurrentTide(grid, spot, samples, now);
+        const current = resolveImmediateForecast({
+          forecasts: present.forecasts, beach: spot, userSkillLevel: 'intermediate', currentTideBand: present.band,
+        }, beach.timezone!, now, 'current-hour');
+        expect(current?.score).toBe(expected);
+      }
+    } finally {
+      if (original == null) delete process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
+      else process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = original;
+    }
+  });
+
+  it.each(['11:57', '12:15', '12:29'])('allows stronger surf on the earlier row to support the pass at %s', (time) => {
+    const grid = forecasts.map((row) => row.id === '10:00' ? { ...row, wave_height: '3 ft', swell_1_period: '14s' } : row);
+    const best = resolveTodayHeadline({ ...options(time), beach, tideSeries, forecasts: grid });
+    expect(best?.window).toMatchObject({ displayWindowStart: at('12:15'), displayWindowEnd: at('13:30') });
+  });
+
+  it('does not extend a session over an earlier row with worse surf', () => {
+    const grid = forecasts.map((row) => row.id === '10:00' ? { ...row, wave_height: '0.1 ft' } : row);
+    const best = resolveTodayHeadline({ ...options('13:04'), beach, tideSeries, forecasts: grid });
+    expect(best?.window).toMatchObject({ displayWindowStart: at('13:00'), displayWindowEnd: at('13:30') });
   });
 
   it('does not name a tide-sensitive end based on sparse data alone', () => {
@@ -53,6 +134,14 @@ describe('Pipes with hourly NOAA predictions', () => {
 });
 
 describe('Pipes clock control on the same grid without a tide limit', () => {
+  it('does not attribute an earlier wind cutoff across a three-hour gap to last light', () => {
+    const grid = forecasts.map((row) => row.id === '16:00'
+      ? { ...row, wind_speed: '5 mph', wind_direction: 'W' }
+      : row.id === '19:00' ? { ...row, wind_speed: '33 mph', wind_direction: 'W' } : row);
+    const best = resolveTodayHeadline({ ...options('16:08'), forecasts: grid });
+    expect(best?.window.displayWindowEnd).toEqual(at('16:45'));
+    expect(best?.window.displayEndReason).toBeUndefined();
+  });
   it.each(['11:57', '13:00', '13:04', '13:46', '14:37', '15:29'])('keeps the selected surf and band at %s', (time) => {
     const args = options(time);
     const headline = resolveTodayHeadline(args);

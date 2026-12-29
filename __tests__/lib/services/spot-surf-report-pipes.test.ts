@@ -3,7 +3,8 @@
 import { resolveMajorEventHolds } from "@/lib/recommendations/major-event-hold/repository";
 import { getBatchSunTimes } from "@/lib/services/discovery";
 import { getSpotSurfReportPublic, type SpotSurfReportResult } from "@/lib/services/spot-surf-report-service";
-import { selectPublicDecisionWindow } from "@/lib/utils/public-forecast-facts";
+import { selectPublicDecisionWindow, selectPublicForecastReportFacts } from "@/lib/utils/public-forecast-facts";
+import { withCurrentTide } from "@/lib/services/discovery/current-tide";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import { at, beach, forecasts, sunTimes, tideSeries } from "./discovery/__fixtures__/pipes-window";
 
@@ -82,6 +83,8 @@ describe("Pipes public spot report on December 24 PST", () => {
       recommendationAvailability: { state: "available" },
     });
     expect(result.presentCall).toEqual({ verdict: "MAYBE", score: 57 });
+    expect(selectPublicForecastReportFacts(result.report)?.currentConditionsEnd)
+      .toEqual(expect.stringMatching(/^2026-12-24T21:40:/));
     expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({
       start: iso("12:15"), end: iso("13:30"),
     });
@@ -100,7 +103,7 @@ describe("Pipes public spot report on December 24 PST", () => {
     });
     const result = await readAt("13:04");
     expect(result.report).toMatchObject({
-      verdict: "NO", bestWindowStart: null, bestWindowEnd: null,
+      verdict: "NO", bestWindowStart: null, bestWindowEnd: null, currentConditionsEnd: null,
       recommendationAvailability: { state: "none", reasonCode: "major_event_hold" },
     });
     expect(result.presentCall).toBeUndefined();
@@ -122,12 +125,34 @@ describe("Pipes public spot report on December 24 PST", () => {
       const result = await readAt("13:04", true, true);
       expect(result.isTomorrow).toBe(false);
       expect(result.report.verdict).toBe("MAYBE");
+      expect(result.report.currentConditionsEnd).toBeUndefined();
       expect(result.forecastContext?.currentConditionsEndStatus).toBe("unknown");
       expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({ start: null, end: null });
       expect(warn).toHaveBeenCalled();
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("expires the present rating at the unrounded exit, even after the session closes", () => {
+    const before = withCurrentTide(rows, pipes, tideSeries, at("13:30"));
+    expect(before.skip).toBeNull();
+    expect(before.tideExitAt?.getTime()).toBeGreaterThan(at("13:40").getTime());
+    expect(before.tideExitAt?.getTime()).toBeLessThan(at("13:41").getTime());
+    const after = withCurrentTide(rows, pipes, tideSeries, new Date(before.tideExitAt!.getTime() + 1));
+    expect(after.skip?.message).toMatch(/too low/);
+    expect(after.tideExitAt).toBeNull();
+    expect(rows.find((row) => row.id === "13:00")?.tide_height).toBe("1.8 ft");
+  });
+
+  it("never promises the next crossing past a missing hour", () => {
+    const gap = tideSeries.filter(({ ts }) => ts !== iso("14:00"));
+    const before = withCurrentTide(rows, pipes, gap, at("12:45"));
+    expect(before.tideExitAt).toBeNull();
+    const during = withCurrentTide(rows, pipes, gap, at("13:30"));
+    expect(during.forecasts.find((row) => row.id === "13:00")?.tide_height).toBeNull();
+    expect(during.skip).toBeNull();
+    expect(during.tideExitAt).toBeNull();
   });
 
   it.each(["13:30", "14:37"])("offers no window after the cut at %s without a tomorrow forecast", async (time) => {

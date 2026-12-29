@@ -11,7 +11,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
-import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries } from './__fixtures__/pipes-window';
+import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -953,18 +953,16 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     // The displayed band rounds down. The tide itself is still 1.01 ft at 13:30.
     if (time === '13:30' || time === '14:37') {
       const low = time === '14:37';
-      // At 1.01 ft the fixed scoring table gives 38 and the beach-specific table gives 41.
-      const maybe = !low && swing;
-      const label = maybe ? 'FAIR' : 'MEH';
-      const verdict = maybe ? 'maybe' : 'no';
+      const label = low ? 'MEH' : 'FAIR';
+      const verdict = low ? 'no' : 'maybe';
       expect(current.report).toMatchObject({
-        verdict: maybe ? 'MAYBE' : 'NO', tideHeight: low ? '-0.4ft' : '1.0ft', windSpeed: '5 mph',
+        verdict: low ? 'NO' : 'MAYBE', tideHeight: low ? '-0.4ft' : '1.0ft', windSpeed: '5 mph',
       });
       expect(current.conditionLabel).toBe(label);
       expect(current.sessionDecision).toMatchObject({ verdict, conditionLabel: label });
       for (const reading of [home, current.nowRecommendation]) {
         expect(reading).toMatchObject({
-          verdict, conditionLabel: label, recommendationLabel: maybe ? 'Maybe' : 'Skip',
+          verdict, conditionLabel: label, recommendationLabel: low ? 'Skip' : 'Maybe',
           forecast: { wind_speed: '5 mph', wave_height: '1.2 ft', tide_status: 'Falling' },
         });
         expect(parseFloat(reading.forecast.tide_height)).toBeCloseTo(low ? -0.37 : 1.01, 2);
@@ -977,8 +975,11 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
         expect(current.report.whySentence).toMatch(/tide.*low/i);
         expect(current.report.score).toBeLessThan(40);
       } else {
-        expect(current.report.score).toBe(swing ? 41 : 38);
+        expect(current.report.score).toBe(41);
         expect(current.report.whySentence).not.toMatch(/tide.*too low/i);
+        const exit = Date.parse(current.report.currentConditionsEnd);
+        expect(exit).toBeGreaterThan(pipesAt('13:39').getTime());
+        expect(exit).toBeLessThan(pipesAt('13:41').getTime());
       }
     }
     for (const reading of [current.forecastContext, current.nowRecommendation.window, home.window]) {
@@ -996,6 +997,73 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
         expect(reading.currentConditionsEndStatus).toBe('unknown');
       }
     }
+  });
+
+  it.each(['false', 'true'])('keeps the signed-in verdict positive every minute of the tide pass (tide swing %s)', async (flag) => {
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = flag;
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.forecasts = mockState.forecasts.map((row) => row.id === '10:00' ? { ...row, wave_height: '1.1 ft' } : row);
+    mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}&forecastAt=${pipesAt('13:00').toISOString()}&includeNow=1`;
+    const end = pipesAt('13:30').toISOString();
+    for (let minute = 0; minute < 75; minute++) {
+      const now = new Date(pipesAt('12:15').getTime() + minute * 60_000);
+      jest.setSystemTime(now);
+      if (now < pipesAt('13:00')) {
+        // The signed-in web page requests the hour floor, not the stored wave row.
+        const forecastAt = pipesAt('12:00').toISOString();
+        const params = new URLSearchParams({ beachId: id, forecastAt });
+        const web = await call(new Request(`http://localhost/api/surf/call?${params}`));
+        expect(web.status).toBe(200);
+        expect((await web.json()).data).toMatchObject({
+          forecastAlignment: {
+            requestedForecastAt: forecastAt, matchedForecastAt: pipesAt('13:00').toISOString(), matchType: 'nearest',
+          },
+          report: { verdict: 'MAYBE', score: 41 },
+          conditionLabel: 'FAIR',
+          forecastContext: { selectedRowTime: pipesAt('13:00').toISOString(), currentConditionsEnd: end },
+        });
+      }
+      const response = await call(new Request(url));
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      expect(data).toMatchObject({
+        report: { verdict: 'MAYBE', score: 41 },
+        conditionLabel: 'FAIR',
+        sessionDecision: { verdict: 'maybe' },
+        forecastContext: { currentConditionsEnd: end },
+        nowRecommendation: { verdict: 'maybe', conditionLabel: 'FAIR', window: { currentConditionsEnd: end } },
+      });
+    }
+  });
+
+  it('returns the shifted tide pass and its current rating between two stored surf rows', async () => {
+    jest.setSystemTime(pipesAt('14:37'));
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.tides = laterTideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}`;
+    const daily = await call(new Request(url));
+    const scoped = await call(new Request(`${url}&forecastAt=${pipesAt('14:00').toISOString()}&includeNow=1`));
+    expect([daily.status, scoped.status]).toEqual([200, 200]);
+    const best = (await daily.json()).data;
+    const current = (await scoped.json()).data;
+    const end = pipesAt('14:45').toISOString();
+    expect(best.forecastContext).toMatchObject({
+      selectedRowTime: pipesAt('13:00').toISOString(), displayWindowStart: pipesAt('13:30').toISOString(),
+      displayWindowEnd: end, displayEndReason: 'tide',
+    });
+    expect(current).toMatchObject({
+      report: { verdict: 'MAYBE', score: 41 }, conditionLabel: 'FAIR',
+      forecastContext: { selectedRowTime: pipesAt('13:00').toISOString(), currentConditionsEnd: end },
+      nowRecommendation: { conditionLabel: 'FAIR', window: { currentConditionsEnd: end } },
+    });
+    expect(Math.abs(Date.parse(current.report.currentConditionsEnd) - pipesAt('14:55').getTime())).toBeLessThan(1000);
   });
 
   it.each([
@@ -1054,7 +1122,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       beach_id: id, ts: pipesAt(hour).toISOString(), tide_ft: -1, source: 'noaa', station_id: 'test',
     }));
     const current = (await discoverNow()).recommendations[0];
-    expect(current.forecast.tide_height).toBe('1.8 ft');
+    expect(current.forecast.tide_height).toBeNull();
     expect(current.window.currentConditionsEndStatus).toBe('unknown');
     mockState.tides.push({ ...mockState.tides[0], ts: pipesAt('14:00').toISOString(), tide_ft: 2 });
     const later = (await discoverScoped(pipesAt('16:00').toISOString())).recommendations[0];

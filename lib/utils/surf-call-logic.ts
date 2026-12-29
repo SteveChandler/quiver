@@ -77,6 +77,8 @@ export interface SurfCallResult {
   peakTime: string | null;
   trendTags: TrendTag[];
   updatedAt: string;
+  /** Refresh the current rating at this predicted crossing. Independent of the displayed window. */
+  currentConditionsEnd?: string | null;
   /**
    * **Beach-level** calibration flag. `true` means this beach has an empirical
    * shoaling calibration (`beaches.shoaling_factors IS NOT NULL`) — the surf

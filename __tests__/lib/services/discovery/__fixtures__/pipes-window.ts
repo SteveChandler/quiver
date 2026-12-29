@@ -31,6 +31,11 @@ export const forecasts = [
 export const tideSeries = [7.01444, 5.54134, 3.68766, 1.7979, 0.226378, -0.74147, -0.961286, -0.452756, 0.610236, 1.94554]
   .map((heightFt, index) => ({ ts: at(`${index + 10}:00`).toISOString(), heightFt }));
 
+// Synthetic timing control. The entire tide pass now falls between the 13:00 and 16:00 surf rows.
+export const laterTideSeries = tideSeries.map(({ ts, heightFt }) => ({
+  ts: new Date(Date.parse(ts) + 75 * 60_000).toISOString(), heightFt,
+}));
+
 // Control for the clock-only regression. No site-specific tide cutoff.
 export const noTidePreference = { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null };
 

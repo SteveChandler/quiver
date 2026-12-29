@@ -133,6 +133,8 @@ export interface PersonalizedForecastWindow {
    * instant is inside it. A best window never carries it. ISO string in API responses.
    */
   currentConditionsEnd?: Date;
+  /** Unrounded predicted tide exit for refreshing the current rating, never a display window. */
+  tideExitAt?: Date;
   /**
    * Additive, NOW only: 'unknown' when the request instant is outside today's
    * best display band. Clients show no countdown then.

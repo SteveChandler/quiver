@@ -51,7 +51,7 @@ export interface SpotSurfReportResult {
 }
 
 /** The call for the hour in progress, with the interval that a hold is checked against. */
-type PresentCallRead = PublicPresentCall & { startsAt: string; endsAt: string };
+type PresentCallRead = PublicPresentCall & { startsAt: string; endsAt: string; tideExitAt?: string };
 
 interface CachedSpotSurfReportResult {
   report: SurfCallResult;
@@ -218,7 +218,9 @@ async function applySurfCallMajorEventHold(
   ).allowedCandidateIds.has(presentCandidate.candidateId);
   return {
     ...rest,
-    report,
+    report: presentAllowed && presentRead?.tideExitAt
+      ? { ...report, currentConditionsEnd: presentRead.tideExitAt }
+      : report,
     ...(presentRead && presentAllowed
       ? { presentCall: { verdict: presentRead.verdict, score: presentRead.score } }
       : {}),
@@ -269,7 +271,9 @@ function buildPresentCall(
   // The signed-in call gives a dark hour no rating.
   if (!isDaylightInterval(now, new Date(now.getTime() + 1), timezone, sunTimes)) return null;
   const present = withCurrentTide(forecasts, beach, tideSeries, now);
-  const current = resolveImmediateForecast({ forecasts: present.forecasts, beach, userSkillLevel: null }, timezone, now, 'current-hour');
+  const current = resolveImmediateForecast({
+    forecasts: present.forecasts, beach, userSkillLevel: null, currentTideBand: present.band,
+  }, timezone, now, 'current-hour');
   if (!current || !Number.isFinite(current.score)) return null;
 
   const { forecast, start } = current;
@@ -287,7 +291,10 @@ function buildPresentCall(
     timezone,
     score: present.skip ? Math.min(current.score, present.skip.verdictCeiling) : current.score,
   }, [forecast], beach, present.skip ? { verdict: 'NO' } : {});
-  return { verdict, score: clampScore(score), startsAt: start.toISOString(), endsAt: end.toISOString() };
+  return {
+    verdict, score: clampScore(score), startsAt: start.toISOString(), endsAt: end.toISOString(),
+    ...(verdict !== 'NO' && present.tideExitAt ? { tideExitAt: present.tideExitAt.toISOString() } : {}),
+  };
 }
 
 function clampScore(score: number | null): number | null {

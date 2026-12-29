@@ -110,6 +110,7 @@ import {
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
 import { beachTideBand } from './window-selector/condition-limit';
 import { withCurrentTide, type CurrentTideSkip } from './current-tide';
+import type { TideBand } from '@/lib/domains/scoring/tide-swing';
 import {
   enrichWithPhotos,
   generateDiscoverySummary,
@@ -1400,6 +1401,7 @@ export function composeRankingScore(args: {
 export function buildDiscoveryDisplayScore(args: {
   beach: Beach;
   forecast: EnhancedForecastEntity;
+  currentTideBand?: TideBand | null;
   userSkillLevel: SkillLevel | null;
   affinityBonus: number;
   distancePenalty: number;
@@ -1413,6 +1415,7 @@ export function buildDiscoveryDisplayScore(args: {
     args.boardClasses.length > 0 ? args.userSkillLevel : resolveNativeSkillLevel(args.userSkillLevel),
     null,
     args.boardClasses,
+    args.currentTideBand,
   );
   const nativeMatchQuality = getNativeConditionMatchQuality(displayConditionScore);
 
@@ -1442,6 +1445,7 @@ async function scoreBeachForDiscovery(args: {
   beach: Beach;
   forecast: EnhancedForecastEntity;
   currentTideSkip?: CurrentTideSkip | null;
+  currentTideBand?: TideBand | null;
   userPrefs: Awaited<ReturnType<typeof getUserSurfPreferences>> | null;
   /** Pre-parsed and validated skill level from candidate pool builder */
   userSkillLevel: SkillLevel | null;
@@ -1483,6 +1487,7 @@ async function scoreBeachForDiscovery(args: {
   const displayScore = buildDiscoveryDisplayScore({
     beach,
     forecast,
+    currentTideBand: args.currentTideBand,
     userSkillLevel: args.ratingSkillLevel !== undefined ? args.ratingSkillLevel : userSkillLevel,
     affinityBonus,
     distancePenalty,
@@ -1595,7 +1600,7 @@ function afterDarkAvailabilityFor(
 }
 
 function selectImmediateWindow(
-  allForecasts: EnhancedForecastEntity[],
+  immediateRows: ReturnType<typeof withCurrentTide>,
   beach: Beach,
   sunTimesCache: Map<string, { sunrises: Date[]; sunsets: Date[] }>,
   now: Date,
@@ -1614,7 +1619,8 @@ function selectImmediateWindow(
     sunTimes,
   );
   const bucket = resolveImmediateForecast(
-    { forecasts: allForecasts, beach, userSkillLevel, boardClasses }, beachTz, now, rowRule,
+    { forecasts: immediateRows.forecasts, currentTideBand: immediateRows.band, beach, userSkillLevel, boardClasses },
+    beachTz, now, rowRule,
   );
   if (!bucket) return { window: null, afterDark: currentlyDark };
   // A row that starts later in the hour still opens the window at now.
@@ -2051,7 +2057,7 @@ async function discoverSurfSpotsInner(
     const scopedCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
     const immediateRows = (forecastAt ? scopedCurrent : discoveryMode === 'now')
       ? withCurrentTide(forecasts, beach, tideSeriesByBeach?.get(beach.id), now)
-      : { forecasts, skip: null };
+      : { forecasts, skip: null, band: null, tideExitAt: null };
     const lightInterval = scopedLightInterval(
       forecastAt,
       scopedForecast && scopedStart
@@ -2104,6 +2110,7 @@ async function discoverSurfSpotsInner(
     const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
     const rankedSelection = liveWindowSelection(displayRanked, now, {
       beach, forecasts, tideSeries: tideSeriesByBeach?.get(beach.id),
+      userSkillLevel: scoringSkill, boardClasses,
     });
     let closedByDisplay = false;
     const refineDisplay = rankedSelection.refineDisplay!;
@@ -2111,7 +2118,7 @@ async function discoverSurfSpotsInner(
       forecastAt
         ? (() => {
             const immediate = selectImmediateWindow(
-              immediateRows.forecasts, beach, sunTimesCache, scopedStart ?? selectionNow,
+              immediateRows, beach, sunTimesCache, scopedStart ?? selectionNow,
               scoringSkill, boardClasses,
             );
             if (!immediate.window && immediate.afterDark && scopedForecast) {
@@ -2122,7 +2129,7 @@ async function discoverSurfSpotsInner(
         : discoveryMode === 'now'
           ? (() => {
               const immediate = selectImmediateWindow(
-                immediateRows.forecasts,
+                immediateRows,
                 beach,
                 sunTimesCache,
                 nowForFallback,
@@ -2270,6 +2277,7 @@ async function discoverSurfSpotsInner(
     // Strip sourceForecast to avoid bloating the API response
     const responseWindow: PersonalizedForecastWindow = { ...bestWindow };
     delete responseWindow.sourceForecast;
+    if (immediateRows.tideExitAt) responseWindow.tideExitAt = immediateRows.tideExitAt;
     if (immediateRows.skip && responseWindow.score != null) {
       responseWindow.score = Math.min(responseWindow.score, immediateRows.skip.verdictCeiling);
     }
@@ -2289,6 +2297,7 @@ async function discoverSurfSpotsInner(
       beach,
       forecast: bestWindowForecast,
       currentTideSkip: immediateRows.skip,
+      currentTideBand: immediateRows.band,
       userPrefs,
       userSkillLevel,
       distanceMiles,
@@ -2439,6 +2448,7 @@ async function discoverSurfSpotsInner(
         beach: customBeach,
         forecast: customForecast,
         currentTideSkip: immediateRows.skip,
+        currentTideBand: immediateRows.band,
         userPrefs,
         userSkillLevel,
         distanceMiles: customCandidate.distanceMiles,

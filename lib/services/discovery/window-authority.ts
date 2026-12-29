@@ -4,7 +4,7 @@ import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { sunTimesForForecasts, usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
 
 import { selectBestWindows } from './window-selector';
-import { createConditionLimit } from './window-selector/condition-limit';
+import { createConditionLimit, type ConditionLimitOptions } from './window-selector/condition-limit';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
 import { compareRankedWindows } from './window-selector/window-selector-core';
 import type { WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
@@ -332,7 +332,7 @@ export function createRankedWindowDisplay(
 function refineRankedDisplay(
   display: ReturnType<typeof createRankedWindowDisplay>,
   now: Date,
-  options: Pick<WindowSelectorOptions, 'beach' | 'forecasts' | 'tideSeries'>,
+  options: ConditionLimitOptions,
 ): NonNullable<WindowSelectorOptions['refineDisplay']> {
   const limit = createConditionLimit(options);
   return (window) => {
@@ -349,8 +349,9 @@ function refineRankedDisplay(
     }
     // A short remaining session can help someone already there, but does not merit a trip.
     if (now < start && end.getTime() - start.getTime() < 45 * 60_000) return null;
-    const displayEndReason = conditions.reason ?? band.displayEndReason;
-    return { ...band, displayWindowStart: start, displayWindowEnd: end, ...(displayEndReason ? { displayEndReason } : {}) };
+    const displayEndReason = conditions.reason ??
+      (end.getTime() === band.displayWindowEnd.getTime() ? band.displayEndReason : undefined);
+    return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason };
   };
 }
 
@@ -358,7 +359,7 @@ function refineRankedDisplay(
 export function liveWindowSelection(
   display: ReturnType<typeof createRankedWindowDisplay>,
   now: Date,
-  options: Pick<WindowSelectorOptions, 'beach' | 'forecasts' | 'tideSeries' | 'peakSearchEnd'>,
+  options: ConditionLimitOptions & Pick<WindowSelectorOptions, 'peakSearchEnd'>,
 ): Pick<WindowSelectorOptions, 'rowLiveness' | 'refineDisplay' | 'peakSearchEnd' | 'prioritizeActiveWindow'> {
   return {
     rowLiveness: 'until-next-row',

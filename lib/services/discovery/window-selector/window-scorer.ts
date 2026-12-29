@@ -10,6 +10,8 @@ import type { Beach } from "@/types/database";
 import type { BeachWithThresholds } from "@/lib/scoring/types";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { CompositeScore } from "@/lib/domains/scoring";
+import type { TideBand } from "@/lib/domains/scoring/tide-swing";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
 import type { BoardClass, RideabilityBand } from "@/lib/domains/rideability";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { beachToSpotProfile, forecastToSnapshot } from "@/lib/domains/scoring";
@@ -36,6 +38,16 @@ const SELECTOR_ACCEPTABLE_RIDEABILITY_BONUS = 1;
 const SELECTOR_OUT_OF_BAND_PENALTY_PER_FOOT = 5;
 const SELECTOR_OUT_OF_BAND_PENALTY_CAP = 12;
 const COMPOSITE_SKIP_CEILING = 39; // top of MEH
+
+/** A hidden EPIC label must not extend a band over weaker conditions. */
+export function conditionScoreTier(score: number): number {
+  return [
+    SCORE_THRESHOLDS.EPIC,
+    SCORE_THRESHOLDS.GOOD,
+    SCORE_THRESHOLDS.FAIR,
+    SCORE_THRESHOLDS.RIDEABLE,
+  ].find((floor) => score >= floor) ?? 0;
+}
 
 /**
  * Score a forecast window using the native-compatible condition score.
@@ -148,6 +160,7 @@ export function scoreWindowConditionDetails(
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
   boardClasses?: readonly BoardClass[] | null,
+  confirmedTideBand?: TideBand | null,
 ): WindowConditionScoreDetails {
   const resolvedSkillLevel = resolveNativeSkillLevel(
     skillLevel,
@@ -162,7 +175,8 @@ export function scoreWindowConditionDetails(
   const appliedEffects = (score: number): string[] =>
     score > ceiling ? effectDetails.effects : [];
   const direction = directionInput(forecast, beach);
-  const inputs = nativeScoreInputsFromForecast(forecast, displayTideBand(beach));
+  // A prediction from the hourly series uses the same explicit range as the tide cutoff.
+  const inputs = nativeScoreInputsFromForecast(forecast, confirmedTideBand ?? displayTideBand(beach));
   const baselineScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, null, direction);
 
   if (uniqueBoardClasses.length === 0) {
@@ -225,6 +239,7 @@ export function scoreWindowConditionScore(
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
   boardClasses?: readonly BoardClass[] | null,
+  confirmedTideBand?: TideBand | null,
 ): number {
   return scoreWindowConditionDetails(
     forecast,
@@ -232,6 +247,7 @@ export function scoreWindowConditionScore(
     skillLevel,
     rideabilityBand,
     boardClasses,
+    confirmedTideBand,
   ).score;
 }
 
