@@ -13,6 +13,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
 import { chunk } from "../lib/utils/chunk";
+import { asRecord } from "../lib/utils/guards";
 import path from "node:path";
 
 config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -144,11 +145,6 @@ function toGreeting(displayName: string | null): string | null {
   if (first === first.toUpperCase() && first.length <= 3) return null;
 
   return first.charAt(0).toUpperCase() + first.slice(1);
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, unknown>;
 }
 
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;

@@ -3,6 +3,8 @@
  * Kept apart from the script so the rules can be tested without a database.
  */
 
+import { asRecord } from "../lib/utils/guards";
+
 export type GateScopeRule = {
   /** Metadata key that names the surface, e.g. `source`. */
   key: string;
@@ -48,11 +50,6 @@ export const AUTH_FAILURE_OUT_OF_SCOPE: GateScopeRule = {
 };
 
 type GateEventScope = "counted" | "out-of-scope" | "dev-build";
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, unknown>;
-}
 
 /** Apply a metadata rule only to its named baseline event. */
 export function matchesGateBaseline(

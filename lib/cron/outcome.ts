@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { observedCronRun } from "@/lib/cron/observability";
+import { errorMessage } from "@/lib/utils/error-message";
 
 export interface CronOutcome {
   /** Stable id, matching the scheduled route (and phase, when applicable). */
@@ -64,10 +65,6 @@ interface PersistedOutcome extends CronOutcome {
   durationMs: number;
   summary?: unknown;
   errorMessage?: string;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function asProduced(value: number): number {

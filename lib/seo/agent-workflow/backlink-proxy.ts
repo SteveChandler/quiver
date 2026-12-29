@@ -11,6 +11,7 @@ import type {
   VercelReferrerMetric,
 } from "./types";
 import { isRecord } from "../../utils/guards";
+import { errorMessage } from "../../utils/error-message";
 
 const OUTREACH_STATUS_VALUES = new Set([
   "queued",
@@ -441,8 +442,4 @@ function booleanFieldValue(value: unknown): boolean | undefined {
   if (normalized === "true" || normalized === "yes") return true;
   if (normalized === "false" || normalized === "no") return false;
   return undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
