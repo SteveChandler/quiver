@@ -13,6 +13,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { isBoundedWindow } from "@/lib/utils/today-window-line";
+import { scheduleWindowRenewal, WINDOW_RETRY_MS } from "./forecast-window-renewal";
 
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/context/auth-context";
@@ -139,10 +140,13 @@ export function AuthenticatedForecastDecisionProvider({
     setDecision({ ...DEFAULT_DECISION, scope, isLoading: true });
     const unavailable = { ...DEFAULT_DECISION, scope };
 
-    async function fetchDecision(previousEnd?: number): Promise<void> {
+    async function fetchDecision(previousEnd?: number, isRetry = false): Promise<void> {
       // An expired call already reads "Now". Keep it if the refresh fails.
       const onFailure = (): void => {
         if (previousEnd === undefined) setDecision(unavailable);
+        else if (!isRetry) {
+          renewal = window.setTimeout(() => void fetchDecision(previousEnd, true), WINDOW_RETRY_MS);
+        }
       };
       try {
         const requestedAt = Date.now();
@@ -176,9 +180,9 @@ export function AuthenticatedForecastDecisionProvider({
         if (!isDaily || isTomorrow || !context?.displayWindowEnd || context.currentConditionsEndStatus === "unknown") return;
         if (!isBoundedWindow(context.displayWindowStart, context.displayWindowEnd)) return;
         const end = Date.parse(context.displayWindowEnd);
-        // A slow read can cross the boundary. Renew once, never for the same end.
-        if (end <= requestedAt || end <= (previousEnd ?? 0) || end - requestedAt > 24 * HOUR_MS) return;
-        renewal = window.setTimeout(() => void fetchDecision(end), Math.max(0, end - Date.now()));
+        if (previousEnd !== undefined && (end <= previousEnd || end <= requestedAt)) return onFailure();
+        if (end <= requestedAt) return;
+        renewal = scheduleWindowRenewal(end, () => void fetchDecision(end));
       } catch (error) {
         if (controller.signal.aborted || (error as Error).name === "AbortError") return;
         onFailure();

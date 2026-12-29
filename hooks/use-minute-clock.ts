@@ -11,10 +11,15 @@ export function useMinuteClock(initialIso: string | null | undefined): number {
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
-    const tick = (): void => setNowMs(Date.now());
+    let timer: number;
+    const tick = (): void => {
+      const now = Date.now();
+      setNowMs(now);
+      // Forecast boundaries fall on the minute, independent of when the page opened.
+      timer = window.setTimeout(tick, 60_000 - (now % 60_000));
+    };
     tick();
-    const timer = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(timer);
+    return () => window.clearTimeout(timer);
   }, []);
 
   return nowMs ?? (Number.isFinite(initialMs) ? initialMs : 0);

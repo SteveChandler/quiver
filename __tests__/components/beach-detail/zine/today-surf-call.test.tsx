@@ -250,6 +250,25 @@ describe("TodaySurfCall window line", () => {
   beforeEach(() => jest.useFakeTimers().setSystemTime(new Date("2026-09-10T17:00:00Z")));
   afterEach(() => jest.useRealTimers());
 
+  it.each([
+    ["wind", "Wind hits the limit"],
+    ["tide", "Tide moves out of range"],
+    ["light", "Last light"],
+  ])("names the %s cutoff once while the timed window is visible", (displayEndReason, phrase) => {
+    jest.setSystemTime(new Date("2026-09-10T20:20:00Z"));
+    renderCall(GOOD, { context: { ...displayContext, displayEndReason } });
+    expect(screen.getByText(`Now until 1:45 PM · 25 min left · ${phrase}`)).toBeInTheDocument();
+    expect(screen.getAllByText(new RegExp(phrase))).toHaveLength(1);
+  });
+
+  it("keeps the end cue in a matching server explanation only once", () => {
+    renderCall({ ...GOOD, whySentence: "Wind hits the limit at the end." }, {
+      context: { ...displayContext, displayEndReason: "wind" },
+    });
+    expect(screen.getByText("BEST 11:15 AM–1:45 PM")).toBeInTheDocument();
+    expect(screen.getAllByText(/Wind hits the limit/)).toHaveLength(1);
+  });
+
   it("names the display window and the server reason before the window", () => {
     renderCall(FAIR, { presentReport: FAIR });
 
@@ -268,11 +287,11 @@ describe("TodaySurfCall window line", () => {
   });
 
   it("never names a window that rates below the hour in progress", () => {
-    renderCall(FAIR, { presentReport: GOOD });
+    renderCall(FAIR, { presentReport: GOOD, context: { ...displayContext, displayEndReason: "tide" } });
 
     expect(screen.getByText("GOOD")).toBeInTheDocument();
     expect(screen.getByText("Now")).toBeInTheDocument();
-    expect(screen.queryByText(/11:15|1:45|FAIR/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/11:15|1:45|FAIR|Tide moves out of range/)).not.toBeInTheDocument();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 

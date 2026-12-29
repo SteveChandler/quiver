@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, use, useContext, type ReactElement } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, use, useContext, useEffect, useEffectEvent, type ReactElement } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import type { Beach } from "@/types/database";
 import { formatBeachDateTime, formatDateInTimezone, formatTimeInTimezone, formatTimeRangeInTimezone } from "@/lib/utils/date-time";
@@ -13,7 +13,8 @@ import { ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/
 import { ForecastDecisionLoginLink } from "@/components/beach-detail/forecast-decision-login-link";
 import { buildBeachUrl } from "@/lib/utils/beach-url-utils";
 import { getSurfCallVerdictCall, SCORE_LABEL_INK } from "@/components/forecast/score-band-call";
-import { resolveTodayCall } from "@/components/beach-detail/today-call";
+import { resolveTodayCall, timedWindowText } from "@/components/beach-detail/today-call";
+import { scheduleWindowRenewal, WINDOW_RETRY_MS } from "./forecast-window-renewal";
 import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { buildTodayWindowLine, isBoundedWindow, reasonForLine } from "@/lib/utils/today-window-line";
 import { CARDINAL_TO_DEGREES } from "@/lib/domains/shared/angle-utils";
@@ -25,6 +26,21 @@ import {
   type PublicForecastReportFacts,
   type PublicGeneralCall,
 } from "@/lib/utils/public-forecast-facts";
+
+// A fresh server render replaces the guest's call, window and measurements together.
+function GuestWindowRenewal({ endMs }: { endMs: number }): null {
+  const router = useRouter();
+  const refresh = useEffectEvent(() => router.refresh());
+  useEffect(() => {
+    let timer: number | undefined = scheduleWindowRenewal(endMs, () => {
+      // A new end cancels this retry. The same cached result cannot start another cycle.
+      timer = window.setTimeout(() => refresh(), WINDOW_RETRY_MS);
+      refresh();
+    });
+    return () => window.clearTimeout(timer);
+  }, [endMs]);
+  return null;
+}
 
 const DECK_LABEL =
   "font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#8A5E00]";
@@ -357,6 +373,11 @@ export function PublicForecastAnswer({
       data-testid="public-forecast-answer"
       className="border-t-2 border-dashed border-[#11100D]/30 pt-5"
     >
+      {generalDecisionCall && generalDecisionCall.verdict !== "NO" && !isTomorrow &&
+        !authenticatedDecision.isAuthenticated && !authenticatedDecision.isLoading &&
+        windowEnd && isBoundedWindow(windowStart, windowEnd) && (
+          <GuestWindowRenewal key={beach.id} endMs={Date.parse(windowEnd)} />
+        )}
       <HeadingTag id="public-forecast-answer-heading" className="font-mono text-sm font-bold uppercase text-[#8A5E00]">
         {beach.name} Surf Forecast{hasSelection ? "" : titleDate}
       </HeadingTag>
@@ -421,7 +442,7 @@ export function PublicForecastAnswer({
                 <dd className={DECK_VALUE} style={{ color: SCORE_LABEL_INK[generalLabel] }}>
                   {generalLabel}
                 </dd>
-                {publicLine && <dd className={DECK_LINE}>{publicLine.text}</dd>}
+                {publicLine && <dd className={DECK_LINE}>{timedWindowText(publicLine, publicContext?.displayEndReason, reason)}</dd>}
                 <dd className="mt-1 max-w-[17rem] text-sm leading-snug text-[#4A463C]">
                   Same for every surfer. Not adjusted for your level or boards.
                 </dd>

@@ -6,7 +6,7 @@ import type { SurfCallResult } from "@/lib/utils/surf-call-logic";
 import { degreeWindowToCardinal } from "@/lib/utils/direction-utils";
 import { formatTimeInTimezone } from "@/lib/utils/date-time";
 import { SCORE_LABEL_INK, SCORE_LABEL_PAPER_WASH } from "@/components/forecast/score-band-call";
-import { resolveTodayCall, selectDisplayTier, type TierKey } from "@/components/beach-detail/today-call";
+import { resolveTodayCall, selectDisplayTier, timedWindowText, type TierKey } from "@/components/beach-detail/today-call";
 import { useMinuteClock } from "@/hooks/use-minute-clock";
 import { useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { selectPublicHeadlineWaveHeight } from "@/lib/utils/public-forecast-facts";
@@ -127,7 +127,7 @@ export function TodaySurfCall({
             )}
             <CallCaption
               label={label}
-              line={line?.text ?? null}
+              line={line ? timedWindowText(line, context?.displayEndReason, reason) : null}
               color={color}
               wash={SCORE_LABEL_PAPER_WASH[label]}
             />

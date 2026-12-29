@@ -65,6 +65,22 @@ export interface TodayCall {
   reason: string | null;
 }
 
+const END_LABELS = {
+  tide: "Tide moves out of range",
+  wind: "Wind hits the limit",
+  light: "Last light",
+};
+
+export function timedWindowText(
+  line: TodayWindowLine,
+  endReason: ForecastRecommendationContext["displayEndReason"],
+  reason: string | null,
+): string {
+  const cue = endReason && END_LABELS[endReason];
+  if (line.phase === "now" || !cue || reason?.toLowerCase().includes(cue.toLowerCase())) return line.text;
+  return `${line.text} · ${cue}`;
+}
+
 /**
  * The rating, the window line and the reason of a beach page call. The card,
  * the answer deck and the forecast tab all read it here, so they cannot differ.
