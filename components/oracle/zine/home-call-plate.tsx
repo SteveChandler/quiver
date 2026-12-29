@@ -99,7 +99,7 @@ export function HomeCallPlate({
   // The one place the page states when to go.
   const when =
     verdict === "no"
-      ? "Wait for swell"
+      ? "Skip this one"
       : bestWindowTime && bestWindowTime !== "—"
         ? `${isTomorrow ? "Tomorrow" : "Best"} at ${bestWindowTime}`
         : "Check the windows";
