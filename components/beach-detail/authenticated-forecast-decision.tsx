@@ -12,6 +12,7 @@ import {
 
 import { useSearchParams } from "next/navigation";
 import { normalizeForecastDateParam, normalizeForecastWindowParam, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
+import { isBoundedWindow } from "@/lib/utils/today-window-line";
 
 import { track } from "@/lib/analytics";
 import { useAuth } from "@/context/auth-context";
@@ -101,6 +102,7 @@ export function AuthenticatedForecastDecisionProvider({
     (linkedStart === initialExpiredWindow.start && linkedEnd === initialExpiredWindow.end)
   ) ? initialExpiredWindow : null;
   const forecastAt = selectedDate || expiredWindow ? null : linkedStart;
+  const isDaily = !selectedDate && !forecastAt;
   const scope = userId ? `${userId}:${beachId}:${forecastAt ?? "latest"}` : undefined;
   const [decision, setDecision] = useState<ForecastDecisionState>(
     DEFAULT_DECISION,
@@ -133,53 +135,62 @@ export function AuthenticatedForecastDecisionProvider({
     }
 
     const controller = new AbortController();
+    let renewal: number | undefined;
     setDecision({ ...DEFAULT_DECISION, scope, isLoading: true });
     const unavailable = { ...DEFAULT_DECISION, scope };
 
-    async function fetchDecision(): Promise<void> {
+    async function fetchDecision(previousEnd?: number): Promise<void> {
+      // An expired call already reads "Now". Keep it if the refresh fails.
+      const onFailure = (): void => {
+        if (previousEnd === undefined) setDecision(unavailable);
+      };
       try {
+        const requestedAt = Date.now();
         const presentRead = forecastAt ? null : fetchPresentSurfCall(beachId, controller.signal);
         const response = await fetch(`/api/surf/call?${new URLSearchParams({ beachId, ...(forecastAt ? { forecastAt } : {}) })}`, {
           cache: "no-store",
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (!response.ok) {
-          setDecision(unavailable);
-          return;
-        }
+        if (!response.ok) return onFailure();
 
         const payload = await response.json();
         if (controller.signal.aborted) return;
         const data = payload?.data;
-        if (!data?.report) {
-          setDecision(unavailable);
-          return;
-        }
+        if (!data?.report) return onFailure();
 
         const isTomorrow = Boolean(data.isTomorrow);
+        const context: ForecastRecommendationContext | null = data.forecastContext ?? null;
         const presentReport = isTomorrow ? null : await presentRead;
         if (controller.signal.aborted) return;
 
         setDecision({
           scope,
           report: data.report as SurfCallResult,
-          context:
-            (data.forecastContext as ForecastRecommendationContext | null) ??
-            null,
+          context,
           isTomorrow,
           presentReport,
           isLoading: false,
         });
+
+        if (!isDaily || isTomorrow || !context?.displayWindowEnd || context.currentConditionsEndStatus === "unknown") return;
+        if (!isBoundedWindow(context.displayWindowStart, context.displayWindowEnd)) return;
+        const end = Date.parse(context.displayWindowEnd);
+        // A slow read can cross the boundary. Renew once, never for the same end.
+        if (end <= requestedAt || end <= (previousEnd ?? 0) || end - requestedAt > 24 * HOUR_MS) return;
+        renewal = window.setTimeout(() => void fetchDecision(end), Math.max(0, end - Date.now()));
       } catch (error) {
         if (controller.signal.aborted || (error as Error).name === "AbortError") return;
-        setDecision(unavailable);
+        onFailure();
       }
     }
 
     void fetchDecision();
-    return () => controller.abort();
-  }, [beachId, userId, scope, forecastAt]);
+    return () => {
+      window.clearTimeout(renewal);
+      controller.abort();
+    };
+  }, [beachId, userId, scope, forecastAt, isDaily]);
 
   const value = useMemo(
     () => ({

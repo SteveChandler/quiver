@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
+import { TodaySurfCall } from "@/components/beach-detail/zine/today-surf-call";
 import { AuthenticatedForecastDecisionProvider, ForecastDataLoadingContext, useAuthenticatedForecastDecision } from "@/components/beach-detail/authenticated-forecast-decision";
 import { getExpiredForecastWindow, type ExpiredForecastWindow } from "@/lib/utils/forecast-window-param";
 import { useAuth } from "@/context/auth-context";
@@ -1082,6 +1083,122 @@ function DecisionProbe() {
   const decision = useAuthenticatedForecastDecision();
   return <span data-testid="decision-beach">{decision.context?.beachId ?? "unavailable"}</span>;
 }
+
+describe("Pipes on an open authenticated beach page", () => {
+  const start = "2026-12-24T21:00:00Z";
+  const end = "2026-12-24T23:30:00Z";
+  const untilEnd = 53 * 60_000;
+  const current = {
+    report: { ...report, bestWindowStart: start, bestWindowEnd: "2026-12-25T01:45:00Z" },
+    forecastContext: { ...context, localDate: "2026-12-24", displayWindowStart: start, displayWindowEnd: end },
+  };
+  const next = {
+    report: { ...current.report, bestWindowStart: "2026-12-25T00:00:00Z" },
+    forecastContext: { ...current.forecastContext, displayWindowStart: "2026-12-25T00:00:00Z", displayWindowEnd: "2026-12-25T01:45:00Z" },
+  };
+  const reply = (data: unknown): Response => new Response(JSON.stringify({ data }));
+  let daily: jest.Mock;
+
+  function Card() {
+    const decision = useAuthenticatedForecastDecision();
+    return <TodaySurfCall beach={beach} beachTimezone={beach.timezone} surfCallReport={decision.report} isTomorrow={decision.isTomorrow} />;
+  }
+
+  async function openPage() {
+    const view = render(<AuthenticatedForecastDecisionProvider beachId="pipes"><Card /></AuthenticatedForecastDecisionProvider>);
+    await act(async () => {});
+    return view;
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-24T22:37:00Z"));
+    mockSearch = new URLSearchParams();
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    daily = jest.fn(async () => reply(current));
+    global.fetch = jest.fn(async (url: string, options: RequestInit) =>
+      url.includes("forecastAt") ? reply({ report }) : daily(options.signal)) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    mockSearch = new URLSearchParams();
+  });
+
+  it.each([
+    ["the next good window", () => reply(next), "BEST 4:00 PM–5:45 PM"],
+    ["a lower rating", () => reply({ ...next, report: { ...next.report, verdict: "MAYBE", score: 58 } }), "Now"],
+    ["a hold", () => reply({ ...next, report: { ...next.report, verdict: "NO", score: null } }), "Now"],
+    ["a stale reply", () => reply(current), "Now"],
+    ["a failed read", () => new Response("{}", { status: 503 }), "Now"],
+  ] as const)("renews once at the display end and handles %s", async (_case, response, line) => {
+    await openPage();
+    expect(screen.getByText("Now until 3:30 PM · 53 min left")).toBeVisible();
+    let finish!: (value: Response) => void;
+    daily.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    await act(async () => { jest.advanceTimersByTime(untilEnd - 1); });
+    expect(daily).toHaveBeenCalledTimes(1);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(daily).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/surf/call?beachId=pipes&forecastAt=2026-12-24T23%3A00%3A00.000Z",
+      expect.anything(),
+    );
+    expect(screen.getByText("Now")).toBeVisible();
+    await act(async () => { finish(response()); });
+    expect(screen.getByText(line)).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(daily).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["tomorrow", "", { ...current, isTomorrow: true }],
+    ["a selected date", "date=2026-12-24", current],
+    ["a linked window", `window=${start}`, current],
+    ["an unknown end", "", { ...current, forecastContext: { ...current.forecastContext, currentConditionsEndStatus: "unknown" } }],
+    ["a missing end", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: null } }],
+    ["an expired window", "", { ...current, forecastContext: { ...current.forecastContext, displayWindowEnd: "2026-12-24T22:30:00Z" } }],
+  ] as const)("does not schedule a renewal for %s", async (_case, search, data) => {
+    mockSearch = new URLSearchParams(search);
+    daily.mockImplementation(async () => reply(data));
+    await openPage();
+    const count = search.includes("window=") ? 1 : 2;
+    expect(global.fetch).toHaveBeenCalledTimes(count);
+    await act(async () => { jest.advanceTimersByTime(untilEnd + 60_000); });
+    expect(global.fetch).toHaveBeenCalledTimes(count);
+  });
+
+  it("renews if the initial response arrives after the display end", async () => {
+    let finish!: (value: Response) => void;
+    daily.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    await openPage();
+    await act(async () => { jest.advanceTimersByTime(untilEnd); });
+    expect(daily).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(reply(current)); });
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(daily).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Now")).toBeVisible();
+  });
+
+  it("cancels the pending timeout when the user selects a linked window", async () => {
+    const view = await openPage();
+    mockSearch = new URLSearchParams({ window: start });
+    view.rerender(<AuthenticatedForecastDecisionProvider beachId="pipes"><Card /></AuthenticatedForecastDecisionProvider>);
+    await act(async () => { jest.advanceTimersByTime(untilEnd); });
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(daily).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels an in-flight renewal on unmount", async () => {
+    const view = await openPage();
+    daily.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    await act(async () => { jest.advanceTimersByTime(untilEnd); });
+    expect(daily).toHaveBeenCalledTimes(2);
+    const signal: AbortSignal = daily.mock.calls[1][0];
+    expect(signal.aborted).toBe(false);
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+  });
+});
 
 describe("the read of the hour in progress", () => {
   const good = { ...report, verdict: "YES", score: 78 };
