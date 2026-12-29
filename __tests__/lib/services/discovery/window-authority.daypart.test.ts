@@ -118,7 +118,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
       const result = selectBeachDayWindows({ ...options(profiles[5], now), rowLiveness: 'until-next-row' });
       expect(result.dayparts.morning).toMatchObject({
         start: time('09:00'), end: time('12:45'), peakTime: time(now === '09:16' ? '09:16' : '09:20'),
-        displayWindowStart: time('09:00'), displayWindowEnd: time('11:30'),
+        displayWindowStart: time('09:00'), displayWindowEnd: time('10:00'),
         sourceForecast: expect.objectContaining({ forecast_at: time('09:00').toISOString() }),
       });
       expect(result.dayparts.morning).not.toHaveProperty('currentConditionsEnd');
@@ -133,7 +133,7 @@ describe.each(['Pacific/Honolulu', 'America/Los_Angeles'])('Week Scout dayparts 
     const result = selectBeachDayWindows({ ...options(profiles[2], now), rowLiveness: 'until-next-row' });
     expect(result.dayparts.morning).toMatchObject({
       start: time('08:00'), end: time('12:00'),
-      displayWindowStart: time('08:00'), displayWindowEnd: time('10:30'),
+      displayWindowStart: time('08:00'), displayWindowEnd: time('10:00'),
       sourceForecast: expect.objectContaining({ forecast_at: time('08:00').toISOString() }),
     });
     expect(result.dayparts.morning).not.toHaveProperty('currentConditionsEnd');

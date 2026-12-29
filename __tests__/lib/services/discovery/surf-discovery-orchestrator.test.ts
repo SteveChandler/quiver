@@ -4029,7 +4029,7 @@ describe('discoverSurfSpots - Today-First No-Fallback Guard', () => {
     expect(mockSelectBestWindow).toHaveBeenCalledTimes(1);
     expect(mockSelectBestWindow.mock.calls[0][0]).toMatchObject({
       forecasts: [todayForecast],
-      userSkillLevel: null,
+      userSkillLevel: 'beginner',
     });
 
     // No recommendation should have leaked through from the tomorrow fallback.

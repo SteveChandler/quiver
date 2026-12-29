@@ -482,11 +482,13 @@ describe("discoverSurfSpots scoring behavior", () => {
   it("adds nearby beaches via get_nearby_beaches RPC when userLocation is provided", async () => {
     const { getBatchFreshForecastsFromCache } = require("@/lib/utils/forecast-service-utils");
     const {
+      __setMockProfile,
       __setMockNearby,
       __setMockBeaches,
       createSupabaseServiceRoleClient,
     } = require("@/lib/supabase/server");
 
+    __setMockProfile({ id: "user-1", experience_level: "intermediate" });
     __setMockNearby([
       { id: "beach-1", is_private: false, distance_meters: 0 },
       { id: "beach-2", is_private: false, distance_meters: 1200 },
@@ -581,7 +583,9 @@ describe("discoverSurfSpots scoring behavior", () => {
     });
 
     expect(result.metadata.totalBeachesConsidered).toBeGreaterThanOrEqual(4);
-    expect(result.recommendations.length).toBeGreaterThanOrEqual(3);
+    expect(result.recommendations.map(({ beach }) => beach.id).sort()).toEqual([
+      "beach-1", "beach-2", "beach-3", "beach-4",
+    ]);
 
     const clients = (createSupabaseServiceRoleClient as jest.Mock).mock.results
       .map((r: any) => r?.value)
@@ -1032,14 +1036,19 @@ describe("discoverSurfSpots sunset filtering", () => {
     expect(rec.window.start.getUTCHours()).not.toBe(21); // NOT 9pm UTC
   });
 
-  it("trims a dawn window to first light instead of rejecting it", async () => {
+  it.each([
+    ["advanced", "05:45"],
+    [null, "08:00"],
+  ])("trims a supported dawn window to first light for skill %s", async (skill, start) => {
+    const { __setMockProfile } = require("@/lib/supabase/server");
+    __setMockProfile({ id: "user-1", experience_level: skill });
     const { getBatchFreshForecastsFromCache } = require("@/lib/utils/forecast-service-utils");
 
     // System time: midnight UTC
     jest.setSystemTime(new Date("2025-01-20T00:00:00Z"));
     setSunsetTime("2025-01-20T17:30:00Z");
 
-    // Create forecast at 4am UTC (too early - before 6am night filter)
+    // The stronger 04:00 sample can support dawn patrol for an advanced surfer.
     const earlyMorningForecast = mkForecast("2025-01-20T04:00:00Z", {
       wave_height: "5",
       wave_period: "14s",
@@ -1072,11 +1081,10 @@ describe("discoverSurfSpots sunset filtering", () => {
     assertHasRecommendation(result, consoleErrorSpy.mock.calls);
     const rec = result.recommendations[0];
 
-    // The better 4am window overlaps first light (sunrise 06:15 - 30 min), so it
-    // is kept for dawn patrol but never presented as starting in the dark.
-    const firstLight = new Date("2025-01-20T05:45:00.000Z").getTime();
-    expect(rec.window.start.getTime()).toBe(firstLight);
-    expect(rec.window.start.getUTCHours()).not.toBe(4);
+    // First light is 05:45. The no-skill default instead prefers the smaller 08:00 row.
+    const expectedStart = new Date(`2025-01-20T${start}:00Z`);
+    expect(rec.window.start).toEqual(expectedStart);
+    expect(rec.window.displayWindowStart).toEqual(expectedStart);
   });
 
   it("caps window end time at sunset", async () => {

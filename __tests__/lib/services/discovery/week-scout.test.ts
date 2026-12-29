@@ -423,7 +423,7 @@ describe('generateWeekScoutForecast', () => {
       expect(morning[0]).toMatchObject({
         start: time('08:00').toISOString(), end: time('12:00').toISOString(),
         peakTime: time('09:16').toISOString(), rankingScore: 82,
-        displayWindowStart: time('08:00').toISOString(), displayWindowEnd: time('10:30').toISOString(),
+        displayWindowStart: time('08:00').toISOString(), displayWindowEnd: time(scores[1] === 90 ? '10:00' : '10:30').toISOString(),
       });
       expect(morning[0]).not.toHaveProperty('currentConditionsEnd');
       expect(Date.parse(morning[0].start)).toBeLessThan(deps.now.getTime());
@@ -523,9 +523,9 @@ describe('generateWeekScoutForecast', () => {
       expect(Date.parse(morning!.displayWindowEnd)).toBeLessThanOrEqual(Date.parse(midday!.displayWindowStart));
     });
 
-    it('grades an underway midday session from the live 10:00 row, not the later 12:00 row', async () => {
+    it('keeps the 10:00 row until NOW switches to the weaker noon row at 11:00', async () => {
       const bands = [];
-      for (const clock of ['10:20', '11:30']) {
+      for (const clock of ['10:20', '10:59']) {
         const now = time(clock);
         const { response } = await generate(profiles[2], clock);
         const midday = response.days[0].windows.find(({ bucket }) => bucket === 'midday');
@@ -538,6 +538,10 @@ describe('generateWeekScoutForecast', () => {
       }
       // The band holds still while the same row stays live.
       expect(bands[1]).toEqual(bands[0]);
+      expect(bands[0][1]).toBe(time('11:00').toISOString());
+      const { response } = await generate(profiles[2], '11:30');
+      expect(response.days[0].windows.find(({ bucket }) => bucket === 'midday'))
+        .toMatchObject({ start: time('12:00').toISOString(), conditionScore: 30 });
     });
 
     it('still grades midday from the 12:00 row at 10:20 when it beats the live 10:00 row', async () => {

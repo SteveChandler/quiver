@@ -2107,8 +2107,8 @@ async function discoverSurfSpotsInner(
       (hoursUntilSunset !== null && hoursUntilSunset < MIN_SESSION_HOURS) ||
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
-    // The public report and the anonymous current call use the same conservative default.
-    const rankingSkill = !userId && !boardClasses.length ? ratingSkill : scoringSkill;
+    // Even a signed-in surfer can have no skill or boards. Match the current rating's default.
+    const rankingSkill = boardClasses.length ? scoringSkill : ratingSkill;
     const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
     const rankedSelection = liveWindowSelection(displayRanked, now, {
       beach, forecasts, tideSeries: tideSeriesByBeach?.get(beach.id),

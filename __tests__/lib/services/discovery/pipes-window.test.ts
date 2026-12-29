@@ -19,25 +19,27 @@ describe('Pipes with hourly NOAA predictions', () => {
     const tideEnd = new Date(at('13:30').getTime() + shift * 60_000);
     // The original 16:00 row is below the rideable tier even with an in-range tide.
     const weakNextRow = !match && tideEnd > at('15:00');
-    const end = weakNextRow && tideEnd > at('16:00') ? at('16:00') : tideEnd;
+    const end = weakNextRow ? at('15:00') : tideEnd;
     const args = { ...options('11:57'), beach, ...grid };
     const instants = [75, 120, 150].includes(shift)
       ? Array.from({ length: 75 }, (_, minute) => new Date(start.getTime() + minute * 60_000))
-      : [start, new Date(end.getTime() - 60_000)];
+      : [start, new Date(tideEnd.getTime() - 60_000)];
     for (const now of [at('11:57'), ...instants]) {
       const best = resolveTodayHeadline({ ...args, now })?.window;
       const scout = selectBeachDayWindows({
         ...args, now, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true,
       });
       for (const window of [best, scout.bestDayWindow]) {
+        const tooShortForTrip = now < start && end.getTime() - start.getTime() < 45 * 60_000;
+        if (tooShortForTrip || now >= end) {
+          expect(window?.score ?? 0).toBeLessThan(40);
+          continue;
+        }
         expect(window).toMatchObject({ displayWindowStart: start, displayWindowEnd: end, score: 41 });
-        if (weakNextRow) {
-          expect(window?.currentConditionsEndStatus).toBe('unknown');
-          expect(window?.displayEndReason).toBeUndefined();
-        } else expect(window?.displayEndReason).toBe('tide');
+        expect(window?.currentConditionsEndStatus).toBeUndefined();
+        expect(window?.displayEndReason).toBe(weakNextRow ? undefined : 'tide');
       }
     }
-    if (end < tideEnd) expect(resolveTodayHeadline({ ...args, now: end })?.window.score).toBeLessThan(40);
     expect(resolveTodayHeadline({ ...args, now: tideEnd })).toBeNull();
   });
 
@@ -166,7 +168,7 @@ describe('Pipes with hourly NOAA predictions', () => {
   it('opens at the first full mark after the rising tide enters range', () => {
     const rising = tideSeries.map((sample) => ({ ...sample, heightFt: sample.ts <= at('13:00').toISOString() ? 0.5 : 1.5 }));
     const window = resolveTodayHeadline({ ...options('13:04'), beach, tideSeries: rising })?.window;
-    expect(window).toMatchObject({ displayWindowStart: at('13:15'), displayWindowEnd: at('15:30') });
+    expect(window).toMatchObject({ displayWindowStart: at('13:15'), displayWindowEnd: at('15:00') });
   });
 });
 
@@ -180,23 +182,23 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
     expect(best?.window.currentConditionsEndStatus).toBe('unknown');
     expect(best?.window.displayEndReason).toBeUndefined();
   });
-  it.each(['11:57', '13:00', '13:04', '13:46', '14:37', '15:29'])('keeps the selected surf and band at %s', (time) => {
+  it.each(['11:57', '13:00', '13:04', '13:46', '14:37', '14:59'])('keeps the selected surf and band at %s', (time) => {
     const args = options(time);
     const headline = resolveTodayHeadline(args);
     const scout = selectBeachDayWindows({ ...args, localDate: date, rowLiveness: 'until-next-row' });
     expect(headline?.display.forecastAt).toBe(at('13:00').toISOString());
     for (const window of [headline?.window, scout.bestDayWindow]) {
       expect(window?.displayWindowStart).toEqual(at('13:00'));
-      expect(window?.displayWindowEnd).toEqual(at('15:30'));
+      expect(window?.displayWindowEnd).toEqual(at('15:00'));
       expect(window?.sourceForecast?.id).toBe('13:00');
       expect(window?.wind).toBe('5 mph W');
     }
     const best = headline!.window;
     const now = withImmediateDisplayWindow(best, undefined, best, { now: args.now, todayWindow: best });
-    expect(now.currentConditionsEnd).toEqual(time < '13:00' ? undefined : at('15:30'));
+    expect(now.currentConditionsEnd).toEqual(time < '13:00' ? undefined : at('15:00'));
   });
 
-  it.each(['15:30', '15:31', '16:08'])('moves to a different live row only after the band ends at %s', (time) => {
+  it.each(['15:00', '15:29', '15:30', '15:31', '16:08'])('moves to a different live row only after the band ends at %s', (time) => {
     const args = options(time);
     const headline = resolveTodayHeadline(args);
     const scout = selectBeachDayWindows({ ...args, localDate: date, rowLiveness: 'until-next-row' });
@@ -241,7 +243,7 @@ describe('Pipes clock control on the same grid without a tide limit', () => {
     for (const window of [headline?.window, scout.bestDayWindow]) {
       expect(window?.sourceForecast?.id).toBe('13:00');
       expect(window?.score).toBeGreaterThanOrEqual(70);
-      expect(window?.displayWindowEnd).toEqual(at('15:30'));
+      expect(window?.displayWindowEnd).toEqual(at('15:00'));
     }
   });
 

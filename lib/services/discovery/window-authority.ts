@@ -1,5 +1,7 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
+import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
+import { resolveRecommendationLabel } from './recommendation-label';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
@@ -335,22 +337,28 @@ export function createRankedWindowDisplay(
 }
 
 // NOW can switch to the next surf row an hour before that row's timestamp.
-function supportsPassThroughEnd(
-  options: ConditionLimitOptions, source: EnhancedForecastEntity, start: Date, end: Date,
-): boolean {
+function supportedWindowEnd(
+  options: ConditionLimitOptions, window: PersonalizedForecastWindow, start: Date, end: Date,
+): Date {
+  const sourceScore = window.score ?? 0;
+  const required = conditionScoreTier(sourceScore);
+  if (!required || !window.sourceForecast) return end;
   const { forecasts, beach, tideSeries, userSkillLevel, rideabilityBand, boardClasses } = options;
   const hour = 3_600_000;
   for (let at = start.getTime(); at < end.getTime(); at = (Math.floor(at / hour) + 1) * hour) {
     const instant = new Date(at);
     const row = currentHourForecastRow(forecasts, instant);
-    if (!row || isFallbackForecastRow(row)) return false;
-    if (row.forecast_at === source.forecast_at) continue;
+    if (!row || isFallbackForecastRow(row)) return instant;
+    if (row.forecast_at === window.sourceForecast.forecast_at) continue;
     const tide = withCurrentTide([row], beach, tideSeries, instant);
-    if (!tide.band || tide.skip) return false;
+    if (tide.skip) return instant;
     const score = scoreWindowConditionScore(tide.forecasts[0], beach, userSkillLevel, rideabilityBand, boardClasses, tide.band);
-    if (!conditionScoreTier(score)) return false;
+    if (score < required) return instant;
+    if (required >= SCORE_THRESHOLDS.GOOD &&
+        resolveRecommendationLabel({ beach, forecast: window.sourceForecast, score: sourceScore }).label === 'Worth it' &&
+        resolveRecommendationLabel({ beach, forecast: tide.forecasts[0], score }).label !== 'Worth it') return instant;
   }
-  return true;
+  return end;
 }
 
 function refineRankedDisplay(
@@ -373,15 +381,15 @@ function refineRankedDisplay(
     const conditions = limit(band.displayWindowStart, band.displayWindowEnd);
     if (!conditions) return null;
     const start = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
-    const end = floorToMark(conditions.end);
+    const limitEnd = floorToMark(conditions.end);
+    const end = conditions.unknownEnd ? limitEnd : supportedWindowEnd(options, window, start, limitEnd);
     if (end <= now || end <= start) return null;
-    if (conditions.unknownEnd || (pass && !conditions.reason && conditions.end.getTime() === pass.rowEnd.getTime()) ||
-        (pass && window.sourceForecast && !supportsPassThroughEnd(options, window.sourceForecast, start, end))) {
+    if (conditions.unknownEnd || (pass && !conditions.reason && end.getTime() === pass.rowEnd.getTime())) {
       return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason: undefined, currentConditionsEndStatus: 'unknown' };
     }
     // A short remaining session can help someone already there, but does not merit a trip.
     if (now < start && end.getTime() - start.getTime() < 45 * 60_000) return null;
-    const displayEndReason = conditions.reason ??
+    const displayEndReason = end < limitEnd ? undefined : conditions.reason ??
       (end.getTime() === band.displayWindowEnd.getTime() ? band.displayEndReason : undefined);
     return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason };
   };

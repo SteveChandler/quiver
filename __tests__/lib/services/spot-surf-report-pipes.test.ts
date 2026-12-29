@@ -59,7 +59,7 @@ async function readAt(
   if (!result) throw new Error("Expected the public Pipes report");
   expect(JSON.stringify(result)).not.toContain('"sourceForecast"');
   expect(result.hourlyForecastDay).toBe("today");
-  expect(result.hourlyForecasts?.map((row) => row.forecast_at)).toEqual(rows.map((row) => row.forecast_at));
+  expect(result.hourlyForecasts?.map((row) => row.forecast_at)).toEqual(forecastRows.map((row) => row.forecast_at));
   return result;
 }
 
@@ -99,7 +99,35 @@ describe("Pipes public spot report on December 24 PST", () => {
     expect(result.forecastContext?.selectedRowTime).toBe(iso("13:00"));
     expect(result.report.verdict).toBe("NO");
     expect(result.report.score).toBeLessThan(40);
+    // Four feet is the upper edge of the range. Only a larger wave trips the size gate.
+    expect(result.report.whySentence).toBe("Not worth paddling out right now.");
+    expect(result.report.tiers?.beginner.trail).toBe("WAIT FOR SWELL");
     expect(result.presentCall).toBeUndefined();
+  });
+
+  it("ends a strong call on a wind shift even when both scores clear 70", async () => {
+    const point = {
+      ...pipes, name: "Stoners Point (San Blas)", lat: 21.5122, lon: -105.2642, timezone: "America/Mazatlan",
+      break_type: "point", skill_level: "advanced", aspect_deg: 165, wind_offshore_deg: 345, wind_offshore_tol_deg: 30,
+      preferred_tide_ft_min: null, preferred_tide_ft_max: null, preferred_tide_direction: null,
+      max_wind_onshore_mph: null, max_wind_any_mph: null,
+    };
+    const swell = {
+      ...rows[0], wave_height: "2.5 ft", wave_period: "12s", wave_direction: "W",
+      swell_1_height: "1.8 ft", swell_1_period: "12s", swell_1_direction: "W",
+      swell_2_height: "1.2 ft", swell_2_period: "5s", swell_2_direction: "WNW",
+    };
+    const grid = [
+      { ...swell, forecast_at: iso("10:00"), wind_speed: "3 mph", wind_direction: "NW", wind_direction_deg: 315, tide_height: "2.5 ft", tide_status: "Rising" },
+      { ...swell, id: "13:00", forecast_at: iso("13:00"), wind_speed: "5 mph", wind_direction: "W", wind_direction_deg: 281, tide_height: "2.3 ft", tide_status: "Falling" },
+    ];
+    const before = await readAt("11:59", false, false, grid, point);
+    expect(before.report.verdict).toBe("YES");
+    expect(before.forecastContext?.displayWindowEnd).toBe(iso("12:00"));
+    const after = await readAt("12:15", false, false, grid, point);
+    expect(after.presentCall?.score).toBeGreaterThanOrEqual(70);
+    expect(after.presentCall?.verdict).toBe("MAYBE");
+    expect(after.report.verdict).toBe("MAYBE");
   });
 
   it("removes the active band and the present call when a hold covers the session", async () => {

@@ -578,21 +578,21 @@ describe("surf authority producer contract", () => {
           : row);
       const read = await runProducers(NOW);
       expect(read.bestRecommendation.window.start).toEqual(new Date(CURRENT_AT));
-      // The next row is three hours away and cannot supply this 150-minute session.
+      // NOW starts using the 17:00 row at 16:00. A flat row ends the countdown then.
       expect(read.bestRecommendation.window.peakTime).toEqual(new Date(CURRENT_AT));
       expect(read.bestRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
       expect(await currentEnds(read)).toEqual(UNKNOWN_END);
       expect(read.weekScout.bestDayWindow?.peakTime).toBe(CURRENT_AT);
-      expectRankedBandEnds(read, AFTERNOON_END, NEXT_AT);
+      expectRankedBandEnds(read, reason === "flat surf" ? "2026-09-10T23:00:00.000Z" : AFTERNOON_END, NEXT_AT);
       expect(read.nowRecommendation.forecast.forecast_at).toBe(CURRENT_AT);
     });
 
-    it("keeps the band across a model gap inside the selected run without resampling it", async () => {
+    it("stops the displayed band at a model gap without changing the underlying run", async () => {
       const unavailable = { ...forecast(15), data_source: "FALLBACK" as const, wave_height: null };
       rows = [...fullDay, unavailable].sort((a, b) => a.forecast_at.localeCompare(b.forecast_at));
       const read = await runProducers(NOW);
       expect(await currentEnds(read)).toEqual(UNKNOWN_END);
-      expectRankedBandEnds(read, AFTERNOON_END, unavailable.forecast_at);
+      expectRankedBandEnds(read, unavailable.forecast_at, AFTERNOON_END);
       expect(read.nowRecommendation.window.end).toEqual(result.nowRecommendation.window.end);
       expect(read.bestRecommendation.window.end).toEqual(result.bestRecommendation.window.end);
       expect(read.bestRecommendation.score).toBe(result.bestRecommendation.score);
