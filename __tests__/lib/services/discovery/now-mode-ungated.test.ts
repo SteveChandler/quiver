@@ -11,6 +11,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
+import { at as pipesAt, beach as pipes, forecasts as pipesRows } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -30,7 +31,7 @@ const SUN_TIME_ROWS = [
   },
 ];
 
-const mockBeach: Partial<Beach> = {
+let mockBeach: Partial<Beach> = {
   id: 'beach-1',
   name: 'Ocean Beach',
   slug: 'ocean-beach',
@@ -423,7 +424,9 @@ describe('discoverSurfSpots - now mode attaches light without gating scores', ()
     expect(result.recommendations[0].window.end).toEqual(new Date('2026-04-15T21:00:00Z'));
     // The display keeps the 150-minute band from the 15:00Z row.
     expect(result.recommendations[0].window.displayWindowEnd).toEqual(new Date('2026-04-15T17:30:00Z'));
-    expect(result.recommendations[0].window.currentConditionsEndStatus).toBe('unknown');
+    // The 21:00 change limits the raw run. The active 15:00 band ends much earlier.
+    expect(result.recommendations[0].window.currentConditionsEnd).toEqual(new Date('2026-04-15T17:30:00Z'));
+    expect(result.recommendations[0].window.currentConditionsEndStatus).toBeUndefined();
     expect(result.recommendations[0].forecast.id).toBe('hour-15');
   });
   it('uses actual irregular timestamps and stops before an uncovered gap', async () => {
@@ -433,6 +436,8 @@ describe('discoverSurfSpots - now mode attaches light without gating scores', ()
     const result = await discoverNow();
     expect(result.recommendations[0].window.end).toEqual(new Date('2026-04-15T18:45:00Z'));
     expect(result.recommendations[0].window.displayWindowEnd).toEqual(new Date('2026-04-15T18:45:00Z'));
+    expect(result.recommendations[0].window.currentConditionsEndStatus).toBe('unknown');
+    expect(result.recommendations[0].window.currentConditionsEnd).toBeUndefined();
   });
   it('does not select a later good session when the current conditions are poor', async () => {
     jest.setSystemTime(new Date('2026-04-15T16:57:00Z'));
@@ -739,7 +744,6 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
   // 10:27 and 10:56 sit in the 08:00 bucket, but the 11:00 row is the one the
   // client's current hour maps to, so Home NOW asks the scoped call for it.
   it.each([
-    ['10:27', '2026-09-23T17:27:00Z'],
     ['10:56', '2026-09-23T17:56:00Z'],
     ['11:30', '2026-09-23T18:30:00Z'],
     ['12:40', '2026-09-23T19:40:00Z'],
@@ -760,6 +764,21 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     expect(now.end.getTime()).toBeGreaterThan(Date.parse(instant));
   });
 
+  it('uses the 11:00 reading but keeps the active 08:00 band for its last three minutes', async () => {
+    jest.setSystemTime(new Date('2026-09-23T17:27:00Z'));
+    const now = (await discoverNow()).recommendations[0];
+    const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0];
+    for (const entry of [now, scoped]) {
+      expect(entry.forecast.id).toBe('wed-11');
+      expect(entry.window.displayWindowStart).toEqual(new Date('2026-09-23T15:00:00Z'));
+      expect(entry.window.displayWindowEnd).toEqual(new Date('2026-09-23T17:30:00Z'));
+      expect(entry.window.currentConditionsEnd).toEqual(entry.window.displayWindowEnd);
+    }
+    expect(now.window.peakTime).toEqual(new Date('2026-09-23T17:27:00Z'));
+    expect(now.window.start.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(now.window.end.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it('moves to the next row only when the current hour does', async () => {
     jest.setSystemTime(new Date('2026-09-23T20:40:00Z')); // 13:40 PDT
 
@@ -778,9 +797,9 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     const now = (await discoverNow()).recommendations[0].window;
     const scoped = (await discoverScoped('2026-09-23T18:00:00.000Z')).recommendations[0].window;
 
-    expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T18:00:00.000Z');
-    // 11:00 and 14:00 read the same; the 17:00 row turns flat.
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
+    expect(now.displayWindowStart?.toISOString()).toBe('2026-09-23T15:00:00.000Z');
+    // Equal surf at 11:00 and 14:00 cannot displace the active 08:00 band.
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T17:30:00.000Z');
     expect(now.displayWindowEnd).toEqual(scoped.displayWindowEnd);
   });
 
@@ -800,7 +819,7 @@ describe('NOW display band holds still on the row the scoped call anchors on', (
     jest.setSystemTime(new Date('2026-09-23T17:27:00Z'));
     const now = (await discoverNow()).recommendations[0].window;
     const future = (await discoverScoped('2026-09-23T21:00:00.000Z')).recommendations[0].window;
-    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T20:30:00.000Z');
+    expect(now.displayWindowEnd?.toISOString()).toBe('2026-09-23T17:30:00.000Z');
     expect(future.displayWindowStart?.toISOString()).toBe('2026-09-23T21:00:00.000Z');
     expect(future.displayWindowEnd?.toISOString()).toBe('2026-09-23T23:30:00.000Z');
   });
@@ -931,5 +950,66 @@ describe('Ponto public response parity', () => {
     expect([c.conditionLabel, d.recommendations[0].conditionLabel, b.conditionLabels[id]]).toEqual(['GOOD', 'GOOD', 'GOOD']);
     expect([c.report.score, d.recommendations[0].score, b.conditionScores[id]]).toEqual([94, 94, 94]);
     expect(Date.parse(c.forecastContext.selectedWindowStart)).toBeLessThanOrEqual(Date.parse('2026-09-23T15:00:00Z'));
+  });
+});
+
+describe('Pipes surf call and Home NOW on the same forecast', () => {
+  const id = '00000000-0000-4000-8000-000000000002';
+  const originalBeach = mockBeach;
+  const originalState = { ...mockState };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockBeach = { ...originalBeach, ...pipes, id, slug: 'pipes' };
+    mockState.forecasts = pipesRows.map((row) => ({ ...row, beach_id: id }));
+    mockState.sunTimeRows = [];
+    mockState.userSkillLevel = 'intermediate';
+    mockState.matchEnabled = false;
+  });
+  afterEach(() => {
+    mockBeach = originalBeach;
+    Object.assign(mockState, originalState);
+    jest.useRealTimers();
+  });
+
+  it.each([
+    ['11:57', '10:00', '13:00', '15:30'],
+    ['13:04', '13:00', '13:00', '15:30'],
+    ['14:37', '13:00', '13:00', '15:30'],
+    ['15:29', '16:00', '13:00', '15:30'],
+    ['15:30', '16:00', '16:00', '17:45'],
+    ['16:00', '16:00', '16:00', '17:45'],
+  ])('agrees on the best band and countdown at %s PST', async (time, hour, start, end) => {
+    jest.setSystemTime(pipesAt(time));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const { GET: discover } = require('@/app/api/surf/discover/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}`;
+    const forecastAt = pipesAt(hour).toISOString();
+    const best = await call(new Request(url));
+    const scoped = await call(new Request(`${url}&forecastAt=${forecastAt}&includeNow=1`));
+    const home = await discover(new Request(`http://localhost/api/surf/discover?lat=${pipes.lat}&lon=${pipes.lon}&mode=now`));
+    expect([best.status, scoped.status, home.status]).toEqual([200, 200, 200]);
+    const bestCall = (await best.json()).data;
+    const hourCall = (await scoped.json()).data;
+    const now = (await home.json()).data.recommendations[0];
+    const band = { displayWindowStart: pipesAt(start).toISOString(), displayWindowEnd: pipesAt(end).toISOString() };
+
+    expect(bestCall.forecastContext).toMatchObject({ ...band, selectedRowTime: band.displayWindowStart });
+    expect(hourCall.forecastContext.selectedRowTime).toBe(forecastAt);
+    expect(now.forecast.forecast_at).toBe(forecastAt);
+    expect(hourCall.nowRecommendation.forecast.forecast_at).toBe(forecastAt);
+    expect(hourCall.forecastContext.displayWindowEnd).toBe(now.window.displayWindowEnd);
+    expect(hourCall.nowRecommendation.window.displayWindowEnd).toBe(now.window.displayWindowEnd);
+    for (const current of [hourCall.forecastContext, hourCall.nowRecommendation.window, now.window]) {
+      if (time < start) {
+        expect(current.displayWindowStart).toBe(forecastAt);
+        expect(current.currentConditionsEnd).toBeUndefined();
+        expect(current.currentConditionsEndStatus).toBe('unknown');
+      } else {
+        expect(current).toMatchObject(band);
+        expect(current.currentConditionsEnd).toBe(band.displayWindowEnd);
+        expect(current.currentConditionsEndStatus).toBeUndefined();
+      }
+    }
   });
 });

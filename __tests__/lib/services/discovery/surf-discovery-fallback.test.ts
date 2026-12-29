@@ -25,6 +25,15 @@ describe("surf discovery today fallback eligibility", () => {
     ).toBe(false);
   });
 
+  it("keeps a sparse daylight row through its last minute but not past its band", () => {
+    const forecasts = ["10:00", "13:00"].map((time) => forecastAt(`2026-08-31T${time}:00Z`));
+    const usable = (time: string): boolean => hasUsableTodayForecastForFallback({
+      forecasts, beachTz: "UTC", sunTimes, now: new Date(`2026-08-31T${time}:00Z`),
+    });
+    expect(usable("15:29")).toBe(true);
+    expect(usable("15:30")).toBe(false);
+  });
+
   it("accepts a fresh daylight slot with a full session before sunset", () => {
     expect(
       hasUsableTodayForecastForFallback({

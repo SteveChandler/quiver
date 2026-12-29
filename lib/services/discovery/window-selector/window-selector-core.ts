@@ -201,9 +201,13 @@ function filterByTimeSlot(
   });
 }
 
-function isExtendedRow(start: Date, now: Date, rowLiveness: RowLiveness): boolean {
+function timingBonus(start: Date, now: Date, limitToDefaultLifetime: boolean): number {
   const defaultLifetimeMs = (FORECAST_WINDOW_DURATION_MINUTES + PAST_WINDOW_TOLERANCE_MINUTES) * 60_000;
-  return rowLiveness === 'until-next-row' && start.getTime() + defaultLifetimeMs < now.getTime();
+  const deltaMs = start.getTime() - now.getTime();
+  if (limitToDefaultLifetime && deltaMs < -defaultLifetimeMs) return 0;
+  if (deltaMs < 0) return SOON_BONUS_2HR + UNDERWAY_BONUS;
+  if (deltaMs <= 2 * 3_600_000) return SOON_BONUS_2HR;
+  return deltaMs <= 4 * 3_600_000 ? SOON_BONUS_4HR : 0;
 }
 
 /**
@@ -216,7 +220,7 @@ function calculateAdjustedScore(
   isToday: boolean,
   isMorning: boolean,
   beachTz: string,
-  rowLiveness: RowLiveness,
+  limitToDefaultLifetime: boolean,
 ): number {
   const rawHoursAhead = (startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
   const hoursAhead = Math.max(0, rawHoursAhead);
@@ -224,17 +228,6 @@ function calculateAdjustedScore(
   // Time decay
   const cappedHours = Math.min(hoursAhead, MAX_TIME_DECAY_HOURS);
   const timeDecay = cappedHours * TIME_DECAY_PER_HOUR;
-
-  // Start-soon bonus
-  let soonBonus = 0;
-  // Rows retained solely for coverage must not outrank a full upcoming session.
-  if (!isExtendedRow(startTime, now, rowLiveness)) {
-    if (hoursAhead <= 2) soonBonus = SOON_BONUS_2HR;
-    else if (hoursAhead <= 4) soonBonus = SOON_BONUS_4HR;
-  }
-
-  // Underway bonus
-  const underwayBonus = rawHoursAhead < 0 && !isExtendedRow(startTime, now, rowLiveness) ? UNDERWAY_BONUS : 0;
 
   // Morning priority
   const todayBonus = (isMorning && isToday) ? TODAY_BONUS_POINTS : 0;
@@ -255,7 +248,7 @@ function calculateAdjustedScore(
     }
   }
 
-  return startScore - timeDecay + todayBonus + morningTimeBonus + soonBonus + underwayBonus;
+  return startScore - timeDecay + todayBonus + morningTimeBonus + timingBonus(startTime, now, limitToDefaultLifetime);
 }
 
 /**
@@ -420,6 +413,8 @@ interface NormalizedWindowSelectorOptions {
   now: Date;
   maxWindows: number;
   rowLiveness: RowLiveness;
+  isWindowOpen?: WindowSelectorOptions['isWindowOpen'];
+  prioritizeActiveWindow?: boolean;
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'];
   peakSearchEnd?: WindowSelectorOptions['peakSearchEnd'];
   disableBelowFloorFallback: boolean;
@@ -481,6 +476,8 @@ function normalizeWindowSelectorOptions(
     now: optionsOrForecasts.now ?? new Date(),
     maxWindows: optionsOrForecasts.maxWindows ?? DEFAULT_MAX_WINDOWS,
     rowLiveness: optionsOrForecasts.rowLiveness ?? 'default',
+    isWindowOpen: optionsOrForecasts.isWindowOpen,
+    prioritizeActiveWindow: optionsOrForecasts.prioritizeActiveWindow,
     acceptWindowStart: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.acceptWindowStart : undefined,
     peakSearchEnd: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.peakSearchEnd : undefined,
     disableBelowFloorFallback: optionsOrForecasts.rowLiveness === 'until-next-row' && optionsOrForecasts.disableBelowFloorFallback === true,
@@ -697,6 +694,7 @@ export function selectBestWindows(
     now: actualNow,
     maxWindows: actualMaxWindows,
     rowLiveness,
+    isWindowOpen,
     acceptWindowStart,
     peakSearchEnd,
     disableBelowFloorFallback,
@@ -793,6 +791,9 @@ export function selectBestWindows(
 
   log.debug(`[selectBestWindows] ${actualBeach.name}: ${filteredForecasts.length} forecasts to evaluate, isMorning=${isMorning}`);
 
+  // Coverage alone earns no timing bonus. An open display band keeps its
+  // priority until expiry, including when the next row has an equal score.
+  const limitToDefaultLifetime = rowLiveness === 'until-next-row' && !normalizedOptions.prioritizeActiveWindow;
   let candidateWindows: RankedCandidateWindow[] = [];
   const refinements = new Map<CandidateWindow, ReturnType<typeof applySubHourRefinement>>();
   const refineCandidate = (candidate: CandidateWindow): ReturnType<typeof applySubHourRefinement> => {
@@ -948,7 +949,7 @@ export function selectBestWindows(
       isToday,
       isMorning,
       beachTz,
-      rowLiveness,
+      limitToDefaultLifetime,
     );
 
     candidateWindows.push({
@@ -993,7 +994,7 @@ export function selectBestWindows(
       getLocalDateStrForBeach,
       actualBeach.name, // Pass beach name for logging
       reject,
-      rowLiveness,
+      limitToDefaultLifetime,
       rowLiveness === 'until-next-row' ? clampWindow : undefined,
       acceptWindowStart,
     );
@@ -1027,6 +1028,10 @@ export function selectBestWindows(
         { ...candidateWindow, start: lit.start, end: lit.end },
         filteredForecasts, actualBeach, beachTz, actualNow, peakSearchEnd?.(lit.start) ?? null, rowLiveness,
       );
+      if (isWindowOpen && !isWindowOpen(result)) {
+        expiredForecasts.add(candidateWindow.forecast);
+        return [];
+      }
       onWindowRanked?.(result, candidateWindow);
       return [result];
     })
@@ -1067,7 +1072,7 @@ function selectFallbackWindow(
   getLocalDateStrForBeach: (d: Date) => string,
   beachName?: string, // For debug logging
   reject?: (rejection: CandidateRejection) => void,
-  rowLiveness: RowLiveness = 'default',
+  limitToDefaultLifetime = false,
   clampWindow?: (start: Date, end: Date) => ReturnType<typeof clampToUsableLight>,
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'],
 ): CandidateWindow | null {
@@ -1118,17 +1123,6 @@ function selectFallbackWindow(
 
   // Calculate adjusted score for fallback selection
   const getAdjustedScore = (f: ScoredForecast) => {
-    const rawHoursAhead = (f.forecastTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-    const hoursAhead = Math.max(0, rawHoursAhead);
-
-    let soonBonus = 0;
-    if (!isExtendedRow(f.forecastTime, now, rowLiveness)) {
-      if (hoursAhead <= 2) soonBonus = SOON_BONUS_2HR;
-      else if (hoursAhead <= 4) soonBonus = SOON_BONUS_4HR;
-    }
-
-    const underwayBonus = rawHoursAhead < 0 && !isExtendedRow(f.forecastTime, now, rowLiveness) ? UNDERWAY_BONUS : 0;
-
     let bonus = 0;
     if (isMorning && f.isToday) {
       bonus += TODAY_BONUS_POINTS;
@@ -1145,7 +1139,7 @@ function selectFallbackWindow(
       }
     }
 
-    return getSelectionScore(f) + bonus + soonBonus + underwayBonus;
+    return getSelectionScore(f) + bonus + timingBonus(f.forecastTime, now, limitToDefaultLifetime);
   };
 
   // Constrain to the horizon BEFORE picking a winner. Selecting the globally

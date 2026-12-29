@@ -27,9 +27,13 @@ export interface WindowSelectorOptions {
   now?: Date;
   maxWindows?: number;
   rowLiveness?: 'default' | 'until-next-row';
+  /** Check the final band before this candidate can suppress another window. */
+  isWindowOpen?: (window: PersonalizedForecastWindow) => boolean;
+  /** The daily call keeps its timing bonus while the displayed band is open. */
+  prioritizeActiveWindow?: boolean;
   /** Week Scout candidate scope; other rows remain available for refinement. */
   acceptWindowStart?: (start: Date) => boolean;
-  /** Week Scout: latest peak for a window starting at `start`, so a slot's conditions come from inside it. */
+  /** Exclusive limit on the rows that can supply this session's peak and conditions. */
   peakSearchEnd?: (start: Date) => Date | null;
   disableBelowFloorFallback?: boolean;
   /** Reuse only within one immutable beach/day/preferences/clock context. */

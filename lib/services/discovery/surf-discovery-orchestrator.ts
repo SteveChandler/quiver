@@ -20,6 +20,7 @@ import { clamp } from "@/lib/utils/clamp";
 
 import {
   forecastRowIntervalEnd,
+  forecastRowLiveEnds,
   isDaylightInterval,
   nextFirstLight,
   currentHourRowStart,
@@ -103,8 +104,6 @@ import {
   getLocalDateStr,
   getLocalHour,
   MIN_SESSION_HOURS,
-  FORECAST_WINDOW_DURATION_MINUTES,
-  PAST_WINDOW_TOLERANCE_MINUTES,
   scoreWindowConditionScore,
 } from './window-selector';
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
@@ -143,6 +142,8 @@ import { boardStyleFit } from './board-style-fit';
 import { FORECAST_ALIGNMENT_TOLERANCE_MINUTES, resolveForecastAlignment } from './forecast-alignment';
 import {
   createRankedWindowDisplay,
+  DISPLAY_WINDOW_MINUTES,
+  liveWindowSelection,
   withDisplayWindow,
   withImmediateDisplayWindow,
   type AuthoritativeWindow,
@@ -1090,18 +1091,13 @@ export function hasUsableTodayForecastForFallback(args: {
   sunTimes?: { sunrises: Date[]; sunsets: Date[] };
   now: Date;
 }): boolean {
-  const pastToleranceMs =
-    (FORECAST_WINDOW_DURATION_MINUTES + PAST_WINDOW_TOLERANCE_MINUTES) * 60 * 1000;
-  const usableCutoffMs = args.now.getTime() - pastToleranceMs;
-
-  return args.forecasts.some((forecast) => {
-    const forecastTime = resolveForecastTime(forecast, args.beachTz);
-    if (!Number.isFinite(forecastTime.getTime()) || forecastTime.getTime() < usableCutoffMs) {
-      return false;
-    }
-    const rowEnd = getForecastRowEnd(forecast, args.forecasts, args.beachTz);
-    return isDaylightInterval(forecastTime, rowEnd, args.beachTz, args.sunTimes);
-  });
+  const times = args.forecasts.map((row) => resolveForecastTime(row, args.beachTz).getTime());
+  for (const [start, end] of forecastRowLiveEnds(times)) {
+    const latestEnd = Math.min(end, start + DISPLAY_WINDOW_MINUTES * 60_000);
+    if (latestEnd <= args.now.getTime()) continue;
+    if (isDaylightInterval(new Date(start), new Date(latestEnd), args.beachTz, args.sunTimes)) return true;
+  }
+  return false;
 }
 
 function recommendationKey(rec: Pick<SurfDiscoveryRecommendation, 'kind' | 'customSpotId' | 'beach'>): string {
@@ -2068,11 +2064,8 @@ async function discoverSurfSpotsInner(
     // Forecasts arrive at 3-hour cadence, so the dead zone is wider than the
     // sunset proximity check alone catches: at 17:52 PDT with sunset 19:30,
     // hoursUntilSunset=1.6 (gate stays closed) but the only remaining today
-    // slots are 20:00/23:00 (both post-sunset). Detect that case explicitly
-    // by checking whether any cached today forecast is still pre-sunset AND
-    // not yet stale per the window selector's own past-tolerance filter
-    // (window-selector-core.ts:103-110). Mirroring that filter keeps this
-    // gate aligned with what selectBestWindow actually accepts.
+    // slots are 20:00/23:00 (both post-sunset). Check whether a row still
+    // has time left in its local daylight session.
     const hasUsableTodayForecast = hasUsableTodayForecastForFallback({
       forecasts: todayForecasts,
       beachTz,
@@ -2083,6 +2076,8 @@ async function discoverSurfSpotsInner(
       (hoursUntilSunset !== null && hoursUntilSunset < MIN_SESSION_HOURS) ||
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
+    const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
+    const rankedSelection = liveWindowSelection(displayRanked, now);
     let selectedWindows =
       forecastAt
         ? (() => {
@@ -2119,6 +2114,7 @@ async function discoverSurfSpotsInner(
             })()
           : (savedSpotsOnly || todayForecasts.length > 0)
             ? selectBestWindows({
+                ...rankedSelection,
                 forecasts: savedSpotsOnly ? forecasts : todayForecasts,
                 beach,
                 userPrefs,
@@ -2140,6 +2136,7 @@ async function discoverSurfSpotsInner(
       (todayForecasts.length === 0 || todayIsEffectivelyOver)
     ) {
       selectedWindows = selectBestWindows({
+        ...rankedSelection,
         forecasts,
         beach,
         userPrefs,
@@ -2159,10 +2156,10 @@ async function discoverSurfSpotsInner(
       }
     }
 
-    const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
     // The window today's unscoped call ranks first, so NOW ends where that window does.
     const immediateContext = (): { now: Date; todayWindow: AuthoritativeWindow | null } => {
       const [best] = selectBestWindows({
+        ...rankedSelection,
         forecasts: todayForecasts, beach, userPrefs, horizonHours, sunTimesCache,
         now, maxWindows: 1, userSkillLevel: scoringSkill, boardClasses,
       });

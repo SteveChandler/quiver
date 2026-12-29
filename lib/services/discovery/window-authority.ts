@@ -1,5 +1,5 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
-import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
+import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
 import { usableLightIntervalForDate, type BeachSunTimes } from './daylight-eligibility';
 
@@ -225,7 +225,9 @@ export function withImmediateDisplayWindow(
   { now, todayWindow }: { now: Date; todayWindow: AuthoritativeWindow | null },
 ): AuthoritativeWindow {
   const displayed = withDisplayWindow(window, sunTimes, displaySource);
-  if (!todayWindow || now < todayWindow.displayWindowStart || now >= todayWindow.displayWindowEnd) {
+  // A gap or deterioration can end the current reading before the ranked band.
+  if (!todayWindow || now < todayWindow.displayWindowStart || now >= todayWindow.displayWindowEnd
+      || todayWindow.displayWindowEnd > window.end) {
     // At dusk the nearest row can start after last light. The display then
     // covers the light that is left, so a hold on that light still applies.
     const latest = latestDisplayEnd(displayed.displayWindowEnd, { peak: now, timezone: displayed.timezone, sunTimes });
@@ -284,19 +286,20 @@ function daypartEnd(start: Date, timezone: string): Date | null {
 }
 
 /**
- * A peak clamped to the request instant slides a peak-centred band with the
- * clock. While the band from the window's own start still covers now, show
- * that one: it holds still, as the call endpoint's row-anchored band does.
+ * The reported peak can advance to now. The band stays on its source row,
+ * even at expiry, so the clock cannot create another band for the same surf.
  */
 function withLiveDisplayWindow(
   window: PersonalizedForecastWindow,
   now: Date,
   sunTimes?: BeachSunTimes,
 ): AuthoritativeWindow {
-  const displayed = withDisplayWindow(window, sunTimes);
-  if (window.peakTime?.getTime() !== now.getTime()) return displayed;
-  const anchored = withDisplayWindow(window, sunTimes, { ...window, peakTime: window.start });
-  return anchored.displayWindowStart <= now && now < anchored.displayWindowEnd ? anchored : displayed;
+  if (window.peakTime?.getTime() !== now.getTime()) return withDisplayWindow(window, sunTimes);
+  const sourceTime = window.sourceForecast
+    ? resolveForecastTime(window.sourceForecast, resolveBeachTimezone(window.timezone))
+    : window.start;
+  const peakTime = sourceTime >= window.start && sourceTime < window.end ? sourceTime : window.start;
+  return withDisplayWindow(window, sunTimes, { ...window, peakTime });
 }
 
 /** The display band of each ranked window of one beach. It never carries a current conditions end. */
@@ -305,6 +308,26 @@ export function createRankedWindowDisplay(
 ): (window: PersonalizedForecastWindow) => AuthoritativeWindow {
   const sunTimes = sunTimesCache?.get(beach.id);
   return (window) => withLiveDisplayWindow(window, now, sunTimes);
+}
+
+/** Ranked calls share the row lifetime and the exclusive end the client sees. */
+export function liveWindowSelection(
+  display: ReturnType<typeof createRankedWindowDisplay>,
+  now: Date,
+  scopeEnd?: WindowSelectorOptions['peakSearchEnd'],
+): Pick<WindowSelectorOptions, 'rowLiveness' | 'isWindowOpen' | 'peakSearchEnd' | 'prioritizeActiveWindow'> {
+  return {
+    rowLiveness: 'until-next-row',
+    prioritizeActiveWindow: true,
+    isWindowOpen: (window) => window.start > now || display(window).displayWindowEnd > now,
+    // A later row that cannot fit in this session competes as its own
+    // candidate. Tide adjustments must not move this peak into that session.
+    peakSearchEnd: (start) => {
+      const end = new Date(start.getTime() + DISPLAY_WINDOW_MINUTES * 60_000);
+      const limit = scopeEnd?.(start);
+      return limit && limit < end ? limit : end;
+    },
+  };
 }
 
 /**
@@ -373,6 +396,7 @@ export function selectBeachDayWindows(
     // Keep the peak and sample in the starting daypart. The current
     // conditions can last into the next daypart without moving that peak.
     daySelectorOptions.peakSearchEnd = (start) => daypartEnd(start, timezone);
+    daySelectorOptions.isWindowOpen = (window) => window.start > now || isOpen(display(window));
     const ranks = new Map<PersonalizedForecastWindow, WindowSelectionRank>();
     const windows: PersonalizedForecastWindow[] = [];
     for (const daypart of Object.keys(dayparts) as WindowDaypart[]) {
