@@ -73,7 +73,8 @@ export function EditorialLayout({
   editorialPhoto,
 }: EditorialLayoutProps) {
   const surfSpots = transformBeachesToSurfSpots(beaches);
-  const topSpot = beaches[0];
+  const closedIds = new Set(surfReport?.beaches.filter(({ isClosed }) => isClosed).map(({ beachId }) => beachId));
+  const topSpot = beaches.find(({ id }) => !closedIds.has(id));
   const isUsa = params.country === "usa";
   const countryName = getCountryDisplayNameFromSlug(params.country);
   // Canada has no country or region pages, so its hubs must not link to them.

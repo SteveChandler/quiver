@@ -93,7 +93,10 @@ function thenable<T>(value: () => T) {
 }
 
 jest.mock("@/lib/supabase/server", () => ({
-  createPublicReadClient: jest.fn(() => thenable(() => mockDiscoveryRows())),
+  createPublicReadClient: jest.fn(() => ({
+    ...thenable(() => mockDiscoveryRows()),
+    from: (table: string) => table === "beach_water_quality" ? thenable(() => []) : thenable(() => mockDiscoveryRows()),
+  })),
   createSupabaseServiceRoleClient: jest.fn(() => {
     let beachId = "";
     const chain = thenable(() => mockForecastRows.get(beachId) ?? []);
@@ -108,6 +111,10 @@ jest.mock("@/lib/supabase/server", () => ({
 const mockGetBeachById = jest.fn(async (id: string) => ({
   success: true,
   data: id === BEACH_ID ? beachRow(BEACH_ID, "Pleasure Point") : beachRow(QUIET_ID, "The Hook"),
+}));
+jest.mock("@/lib/services/water-quality/current-status", () => ({
+  currentWaterQuality: async (rows: unknown[]) => rows,
+  unsampledWaterQualityRow: (beach_id: string) => ({ beach_id, status: "unknown", latest_sample_date: null }),
 }));
 jest.mock("@/lib/services/beach-query-service", () => ({
   getBeachByIdFromDb: (id: string) => mockGetBeachById(id),
