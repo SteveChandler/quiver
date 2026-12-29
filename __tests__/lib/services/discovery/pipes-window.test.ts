@@ -21,7 +21,10 @@ describe('Pipes with hourly NOAA predictions', () => {
     const weakNextRow = !match && shift >= 150;
     const end = weakNextRow ? at('16:00') : tideEnd;
     const args = { ...options('11:57'), beach, ...grid };
-    for (const now of [at('11:57'), start, new Date(end.getTime() - 60_000)]) {
+    const instants = [75, 120, 150].includes(shift)
+      ? Array.from({ length: 75 }, (_, minute) => new Date(start.getTime() + minute * 60_000))
+      : [start, new Date(end.getTime() - 60_000)];
+    for (const now of [at('11:57'), ...instants]) {
       const best = resolveTodayHeadline({ ...args, now })?.window;
       const scout = selectBeachDayWindows({
         ...args, now, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true,

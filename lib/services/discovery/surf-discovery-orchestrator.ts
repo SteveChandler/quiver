@@ -2291,14 +2291,15 @@ async function discoverSurfSpotsInner(
     // Calculate personalization bonus for this beach
     const persResult = calculatePersonalizationBonus(beach, bestWindowForecast, personalizationCtx);
 
-    // Detailed scoring
+    // Ranked forecasts may be cloned. Only a ranked selection can inherit its pass's tide band.
+    const rankedPass = !forecastAt && discoveryMode !== 'now' && bestWindow.sourceForecast &&
+      rankedSelection.tidePassForecasts?.has(bestWindow.sourceForecast.forecast_at);
     const detailedScore = await scoreBeachForDiscovery({
       driveRadiusMiles,
       beach,
       forecast: bestWindowForecast,
       currentTideSkip: immediateRows.skip,
-      currentTideBand: rankedSelection.tidePassForecasts?.get(bestWindowForecast.forecast_at)?.rating === bestWindowForecast
-        ? beachTideBand(beach) : immediateRows.band,
+      currentTideBand: rankedPass ? beachTideBand(beach) : immediateRows.band,
       userPrefs,
       userSkillLevel,
       distanceMiles,
