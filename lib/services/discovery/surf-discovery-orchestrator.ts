@@ -2297,7 +2297,8 @@ async function discoverSurfSpotsInner(
       beach,
       forecast: bestWindowForecast,
       currentTideSkip: immediateRows.skip,
-      currentTideBand: immediateRows.band,
+      currentTideBand: rankedSelection.tidePassForecasts?.get(bestWindowForecast.forecast_at)?.rating === bestWindowForecast
+        ? beachTideBand(beach) : immediateRows.band,
       userPrefs,
       userSkillLevel,
       distanceMiles,

@@ -7,7 +7,7 @@ export const beach = {
   id: 'pipes', name: 'Pipes', lat: 33.0257, lon: -117.288029,
   timezone: 'America/Los_Angeles', break_type: 'reef', skill_level: 'intermediate',
   preferred_tide_ft_min: 1, preferred_tide_ft_max: 3, preferred_tide_direction: 'rising',
-  wind_offshore_deg: 68, wind_onshore_bad_kt: 8, max_wind_onshore_mph: 12,
+  aspect_deg: 248, wind_offshore_deg: 68, wind_offshore_tol_deg: 45, wind_onshore_bad_kt: 8, max_wind_onshore_mph: 12,
   max_wind_any_mph: 20, swell_window_min_deg: 140, swell_window_max_deg: 0,
   swell_window_center_deg: 250, swell_window_halfwidth_deg: 110,
 } as Beach;
@@ -31,19 +31,28 @@ export const forecasts = [
 export const tideSeries = [7.01444, 5.54134, 3.68766, 1.7979, 0.226378, -0.74147, -0.961286, -0.452756, 0.610236, 1.94554]
   .map((heightFt, index) => ({ ts: at(`${index + 10}:00`).toISOString(), heightFt }));
 
-// Synthetic timing control. The entire tide pass now falls between the 13:00 and 16:00 surf rows.
-export const laterTideSeries = tideSeries.map(({ ts, heightFt }) => ({
-  ts: new Date(Date.parse(ts) + 75 * 60_000).toISOString(), heightFt,
-}));
+// Move only the tide. Keep the wave rows on the clock, including a missing tide before the first prediction.
+export function shiftedPipes(minutes: number, matchAfternoonSurf = false): { forecasts: EnhancedForecastEntity[]; tideSeries: typeof tideSeries } {
+  const samples = tideSeries.map(({ ts, heightFt }) => ({
+    ts: new Date(Date.parse(ts) + minutes * 60_000).toISOString(), heightFt,
+  }));
+  const rows = forecasts.map((row) => {
+    const hour = (Date.parse(row.forecast_at) - Date.parse(samples[0].ts)) / 3_600_000;
+    if (hour < 0) return { ...row, tide_height: null, tide_status: null, tide_rate_ft_per_hour: null };
+    const index = Math.min(Math.floor(hour), samples.length - 2);
+    const rate = samples[index + 1].heightFt - samples[index].heightFt;
+    const height = samples[index].heightFt + (hour - index) * rate;
+    const surf = matchAfternoonSurf && row.id === '16:00' ? forecasts[1] : row;
+    return {
+      ...surf, id: row.id, forecast_at: row.forecast_at,
+      tide_height: `${Number(height.toFixed(7))} ft`, tide_status: rate < 0 ? 'Falling' : 'Rising',
+      tide_rate_ft_per_hour: Number(rate.toFixed(6)),
+    };
+  });
+  return { forecasts: rows, tideSeries: samples };
+}
 
-// Each covered surf row is 45 minutes into its shifted hourly segment. The first prediction is at 11:15.
-const laterRowTides = [
-  { tide_height: null, tide_status: null, tide_rate_ft_per_hour: null },
-  { tide_height: '4.15108 ft', tide_status: 'Falling', tide_rate_ft_per_hour: -1.85368 },
-  { tide_height: '-0.499508 ft', tide_status: 'Falling', tide_rate_ft_per_hour: -0.967848 },
-  { tide_height: '0.344488 ft', tide_status: 'Rising', tide_rate_ft_per_hour: 1.062992 },
-];
-export const laterForecasts = forecasts.map((row, index) => ({ ...row, ...laterRowTides[index] }));
+export const { forecasts: laterForecasts, tideSeries: laterTideSeries } = shiftedPipes(75);
 
 // Control for the clock-only regression. No site-specific tide cutoff.
 export const noTidePreference = { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null };

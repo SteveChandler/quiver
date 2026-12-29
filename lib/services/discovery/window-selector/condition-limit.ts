@@ -47,7 +47,7 @@ export function tideIntervals(points: TidePoint[], band: TideBand): Interval[] {
 }
 
 /** A three-hour chord can miss an entire tide turn. Only name an end backed by hourly data. */
-export function createConditionLimit(options: ConditionLimitOptions): (start: Date, end: Date) => ConditionWindow | null {
+export function createConditionLimit(options: ConditionLimitOptions, maxPassMs?: number): (start: Date, end: Date) => ConditionWindow | null {
   const { beach, forecasts, tideSeries, userSkillLevel, rideabilityBand, boardClasses } = options;
   const rows = forecasts.filter((row) => row.beach_id === beach.id && Number.isFinite(Date.parse(row.forecast_at)))
     .sort((a, b) => Date.parse(a.forecast_at) - Date.parse(b.forecast_at));
@@ -110,7 +110,7 @@ export function createConditionLimit(options: ConditionLimitOptions): (start: Da
     // Keep it together only when the preceding surf and wind also support it.
     let from = interval ? new Date(Math.max(interval.start, start.getTime())) : start;
     const until = interval ? new Date(Math.min(interval.end, end.getTime())) : end;
-    if (interval?.exits && interval.end - interval.start <= end.getTime() - start.getTime()) {
+    if (interval?.exits && interval.end - interval.start <= (maxPassMs ?? end.getTime() - start.getTime())) {
       const index = rows.findIndex((row) => Date.parse(row.forecast_at) > interval.start);
       const previous = rows[index - 1];
       const entry = new Date(interval.start);

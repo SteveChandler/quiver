@@ -3,13 +3,41 @@ import type { WindowSelectorOptions } from '@/lib/services/discovery/window-sele
 import { selectBeachDayWindows, withImmediateDisplayWindow } from '@/lib/services/discovery/window-authority';
 import { withCurrentTide } from '@/lib/services/discovery/current-tide';
 import { resolveImmediateForecast } from '@/lib/services/discovery/immediate-forecast';
-import { date, at, beach, noTidePreference, forecasts, sunTimes, tideSeries, laterTideSeries, laterForecasts } from './__fixtures__/pipes-window';
+import { date, at, beach, noTidePreference, forecasts, sunTimes, tideSeries, laterTideSeries, laterForecasts, shiftedPipes } from './__fixtures__/pipes-window';
 
 function options(time: string): WindowSelectorOptions & { now: Date } {
   return { beach: noTidePreference, forecasts, userPrefs: null, horizonHours: 24, now: at(time), sunTimesCache: new Map([[beach.id, sunTimes]]) };
 }
 
 describe('Pipes with hourly NOAA predictions', () => {
+  it.each([
+    ...Array.from({ length: 13 }, (_, index) => ({ shift: index * 15, match: false })),
+    ...[150, 165, 180].map((shift) => ({ shift, match: true })),
+  ])('keeps the supported pass at +$shift minutes (matching afternoon surf $match)', ({ shift, match }) => {
+    const grid = shiftedPipes(shift, match);
+    const start = new Date(at('12:15').getTime() + shift * 60_000);
+    const tideEnd = new Date(at('13:30').getTime() + shift * 60_000);
+    // The original 16:00 row is below the rideable tier even with an in-range tide.
+    const weakNextRow = !match && shift >= 150;
+    const end = weakNextRow ? at('16:00') : tideEnd;
+    const args = { ...options('11:57'), beach, ...grid };
+    for (const now of [at('11:57'), start, new Date(end.getTime() - 60_000)]) {
+      const best = resolveTodayHeadline({ ...args, now })?.window;
+      const scout = selectBeachDayWindows({
+        ...args, now, localDate: date, rowLiveness: 'until-next-row', prioritizeActiveWindow: true,
+      });
+      for (const window of [best, scout.bestDayWindow]) {
+        expect(window).toMatchObject({ displayWindowStart: start, displayWindowEnd: end, score: 41 });
+        if (weakNextRow) {
+          expect(window?.currentConditionsEndStatus).toBe('unknown');
+          expect(window?.displayEndReason).toBeUndefined();
+        } else expect(window?.displayEndReason).toBe('tide');
+      }
+    }
+    if (end < tideEnd) expect(resolveTodayHeadline({ ...args, now: end })?.window.score).toBeLessThan(40);
+    expect(resolveTodayHeadline({ ...args, now: tideEnd })).toBeNull();
+  });
+
   it.each(['12:30', '13:04', '13:30', '14:37', '14:44'])('names a pass between surf rows when the tide shifts 75 minutes later at %s', (time) => {
     const args = { ...options(time), beach, forecasts: laterForecasts, tideSeries: laterTideSeries };
     const best = resolveTodayHeadline(args);

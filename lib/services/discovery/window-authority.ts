@@ -9,7 +9,7 @@ import { beachTideBand, createConditionLimit, tideIntervals, type ConditionLimit
 import { withCurrentTide } from './current-tide';
 import { getLocalDateStr, getLocalHour } from './window-selector/time-slot-utils';
 import { compareRankedWindows } from './window-selector/window-selector-core';
-import type { WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
+import type { TidePassForecast, WindowSelectionRank, WindowSelectorOptions } from './window-selector/types';
 
 export const DISPLAY_WINDOW_MINUTES = 150;
 const DISPLAY_WINDOW_HALF_MINUTES = DISPLAY_WINDOW_MINUTES / 2;
@@ -334,19 +334,26 @@ export function createRankedWindowDisplay(
 function refineRankedDisplay(
   display: ReturnType<typeof createRankedWindowDisplay>,
   now: Date,
-  options: ConditionLimitOptions,
+  options: ConditionLimitOptions & Pick<WindowSelectorOptions, 'tidePassForecasts'>,
 ): NonNullable<WindowSelectorOptions['refineDisplay']> {
-  const limit = createConditionLimit(options);
+  const limit = createConditionLimit(options, DISPLAY_WINDOW_MINUTES * 60_000);
   return (window) => {
     const sourceTime = window.sourceForecast && new Date(window.sourceForecast.forecast_at);
     const anchor = sourceTime && sourceTime >= window.start && sourceTime < window.end ? sourceTime : window.start;
     const band = { ...display({ ...window, peakTime: anchor }), peakTime: window.peakTime ?? anchor };
+    const pass = window.sourceForecast && options.tidePassForecasts?.get(window.sourceForecast.forecast_at)?.support;
+    // The display budget starts when the tide permits surfing. The next row still limits its support.
+    if (pass && pass.start > band.displayWindowStart && pass.start < window.end) {
+      const shifted = display({ ...window, start: pass.start, peakTime: pass.start });
+      band.displayWindowEnd = shifted.displayWindowEnd < pass.rowEnd ? shifted.displayWindowEnd : pass.rowEnd;
+      band.displayEndReason = shifted.displayEndReason;
+    }
     const conditions = limit(band.displayWindowStart, band.displayWindowEnd);
     if (!conditions) return null;
     const start = new Date(Math.ceil(conditions.start.getTime() / DISPLAY_MARK_MS) * DISPLAY_MARK_MS);
     const end = floorToMark(conditions.end);
     if (end <= now || end <= start) return null;
-    if (conditions.unknownEnd) {
+    if (conditions.unknownEnd || (pass && !conditions.reason && conditions.end.getTime() === pass.rowEnd.getTime())) {
       return { ...band, displayWindowStart: start, displayWindowEnd: end, displayEndReason: undefined, currentConditionsEndStatus: 'unknown' };
     }
     // A short remaining session can help someone already there, but does not merit a trip.
@@ -357,7 +364,7 @@ function refineRankedDisplay(
   };
 }
 
-/** If an entire pass fits between wave samples, rate the supporting row at the middle of the pass. */
+/** Rate a short pass at the middle of the part supported by this wave row. */
 function tidePassForecasts({ beach, forecasts, tideSeries }: ConditionLimitOptions): WindowSelectorOptions['tidePassForecasts'] {
   const band = beachTideBand(beach);
   if (!band || !tideSeries?.length) return undefined;
@@ -366,7 +373,11 @@ function tidePassForecasts({ beach, forecasts, tideSeries }: ConditionLimitOptio
     .sort(([a], [b]) => a - b);
   const rows = forecasts.filter((row) => row.beach_id === beach.id)
     .sort((a, b) => Date.parse(a.forecast_at) - Date.parse(b.forecast_at));
-  const ratings = new Map<string, EnhancedForecastEntity>();
+  const ratings = new Map<string, TidePassForecast>();
+  const rate = (row: EnhancedForecastEntity, at: number, support?: TidePassForecast['support']): void => {
+    const prediction = withCurrentTide([row], beach, tideSeries, new Date(at));
+    if (prediction.band && !prediction.skip) ratings.set(row.forecast_at, { rating: prediction.forecasts[0], support });
+  };
   for (const pass of tideIntervals(points, band)) {
     if (!pass.exits) continue;
     const next = rows.findIndex((row) => Date.parse(row.forecast_at) >= pass.start);
@@ -374,13 +385,13 @@ function tidePassForecasts({ beach, forecasts, tideSeries }: ConditionLimitOptio
     const source = rows[next - 1];
     const sourceTime = Date.parse(source.forecast_at);
     const nextTime = Date.parse(rows[next].forecast_at);
-    if (nextTime < pass.end || nextTime - sourceTime > 3 * 3_600_000 ||
-        pass.end > sourceTime + DISPLAY_WINDOW_MINUTES * 60_000 || ratings.has(source.forecast_at)) continue;
+    if (nextTime - sourceTime > 3 * 3_600_000 ||
+        pass.end - pass.start > DISPLAY_WINDOW_MINUTES * 60_000 || ratings.has(source.forecast_at)) continue;
     const start = Math.ceil(pass.start / DISPLAY_MARK_MS) * DISPLAY_MARK_MS;
-    const end = Math.floor(pass.end / DISPLAY_MARK_MS) * DISPLAY_MARK_MS;
+    const end = Math.floor(Math.min(pass.end, nextTime) / DISPLAY_MARK_MS) * DISPLAY_MARK_MS;
+    if (nextTime < pass.end) rate(rows[next], nextTime);
     if (end <= start) continue;
-    const rating = withCurrentTide([source], beach, tideSeries, new Date((start + end) / 2));
-    if (rating.band && !rating.skip) ratings.set(source.forecast_at, rating.forecasts[0]);
+    rate(source, (start + end) / 2, { start: new Date(start), rowEnd: new Date(nextTime) });
   }
   return ratings;
 }
@@ -391,11 +402,12 @@ export function liveWindowSelection(
   now: Date,
   options: ConditionLimitOptions & Pick<WindowSelectorOptions, 'peakSearchEnd'>,
 ): Pick<WindowSelectorOptions, 'rowLiveness' | 'refineDisplay' | 'peakSearchEnd' | 'prioritizeActiveWindow' | 'tidePassForecasts'> {
+  const passes = tidePassForecasts(options);
   return {
     rowLiveness: 'until-next-row',
     prioritizeActiveWindow: true,
-    tidePassForecasts: tidePassForecasts(options),
-    refineDisplay: refineRankedDisplay(display, now, options),
+    tidePassForecasts: passes,
+    refineDisplay: refineRankedDisplay(display, now, { ...options, tidePassForecasts: passes }),
     // A later row that cannot fit in this session competes as its own
     // candidate. Tide adjustments must not move this peak into that session.
     peakSearchEnd: (start) => {

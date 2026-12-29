@@ -14,6 +14,12 @@ import type { getUserSurfPreferences } from '@/lib/services/preference-learning-
 import type { BoardClass, RideabilityBand } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 
+export interface TidePassForecast {
+  rating: EnhancedForecastEntity;
+  /** Only for surf sampled before the tide enters range. */
+  support?: { start: Date; rowEnd: Date };
+}
+
 /**
  * Options for the window selector algorithm.
  */
@@ -21,8 +27,8 @@ export interface WindowSelectorOptions {
   onRejection?: (rejection: CandidateRejection) => void;
   forecasts: EnhancedForecastEntity[];
   tideSeries?: readonly TideSeriesSample[];
-  /** Ratings for a tide pass fully between adjacent wave rows, keyed by the supporting wave row. */
-  tidePassForecasts?: ReadonlyMap<string, EnhancedForecastEntity>;
+  /** Predicted in-range tide and the bounds of its supporting wave row. */
+  tidePassForecasts?: ReadonlyMap<string, TidePassForecast>;
   beach: Beach;
   userPrefs: Awaited<ReturnType<typeof getUserSurfPreferences>> | null;
   horizonHours?: number;

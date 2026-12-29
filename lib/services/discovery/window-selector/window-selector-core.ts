@@ -108,7 +108,7 @@ function prepareForecasts(
       // Interpret forecast_date + forecast_time as LOCAL time in the beach timezone.
       // This avoids UTC boundary bugs where forecast_time stores local hours.
       const forecastTime = resolveForecastTime(forecast, beachTz);
-      const ratingForecast = tidePassForecasts?.get(forecast.forecast_at);
+      const ratingForecast = tidePassForecasts?.get(forecast.forecast_at)?.rating;
       const confirmedBand = ratingForecast ? beachTideBand(beach) : null;
       const selectionScore = scoreWindowForSelection(
         ratingForecast ?? forecast,
@@ -928,6 +928,9 @@ export function selectBestWindows(
       endTime = tideBoundaries.end;
     } else {
       endTime = calculateWindowEnd(i, effectiveStartTime, effectiveThreshold, filteredForecasts, getLocalDateStrForBeach);
+      // A score drop on a later row must not erase the verified tide pass before that row.
+      const pass = normalizedOptions.tidePassForecasts?.get(forecast.forecast_at)?.support;
+      if (pass && pass.rowEnd > endTime) endTime = pass.rowEnd;
     }
 
     // Apply sunset cap

@@ -11,7 +11,7 @@ jest.mock('@/lib/recommendations/major-event-hold/config', () => ({ MAJOR_EVENT_
 
 import * as windowScorer from '@/lib/services/discovery/window-selector/window-scorer';
 import pontoSnapshot from '@/__tests__/fixtures/ponto-now-window-20260911.json';
-import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries, laterForecasts } from './__fixtures__/pipes-window';
+import { at as pipesAt, beach as pipes, noTidePreference, forecasts as pipesRows, tideSeries, laterTideSeries, laterForecasts, shiftedPipes } from './__fixtures__/pipes-window';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -1073,6 +1073,36 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       },
     });
     expect(Math.abs(Date.parse(current.report.currentConditionsEnd) - pipesAt('14:55').getTime())).toBeLessThan(1000);
+  });
+
+  it.each([
+    [120, '14:59', '15:30'], [135, '14:59', '15:45'],
+    [150, '15:59', '16:00'], [165, '16:00', '16:15'], [180, '16:29', '16:30'],
+  ] as const)('keeps daily and current calls on the supported late pass at +%i minutes', async (shift, time, end) => {
+    process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = 'false';
+    jest.setSystemTime(pipesAt(time));
+    mockBeach = { ...mockBeach, ...pipes, id };
+    const grid = shiftedPipes(shift, shift >= 150);
+    mockState.forecasts = grid.forecasts.map((row) => ({ ...row, beach_id: id }));
+    mockState.tides = grid.tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const url = `http://localhost/api/surf/call?beachId=${id}`;
+    const daily = await call(new Request(url));
+    const hour = pipesAt(`${time.slice(0, 2)}:00`).toISOString();
+    const scoped = await call(new Request(`${url}&forecastAt=${hour}&includeNow=1`));
+    expect([daily.status, scoped.status]).toEqual([200, 200]);
+    const until = pipesAt(end).toISOString();
+    expect((await daily.json()).data).toMatchObject({
+      report: { verdict: 'MAYBE', score: 41 },
+      forecastContext: { displayWindowEnd: until, displayEndReason: 'tide' },
+    });
+    expect((await scoped.json()).data).toMatchObject({
+      report: { verdict: 'MAYBE', score: 41 },
+      forecastContext: { currentConditionsEnd: until },
+      nowRecommendation: { score: 41, window: { currentConditionsEnd: until } },
+    });
   });
 
   it.each(['true', 'false'])('does not score missing tide data above the in-range prediction (tide swing %s)', async (flag) => {
