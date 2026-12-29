@@ -1759,6 +1759,8 @@ describe('computeSurfCallTiers', () => {
       waveHeight: '1.3 ft', windType: 'offshore', forecastConfidence: 88,
     });
     const tiers = computeSurfCallTiers(window, forecasts, beach, options);
+    expect(tiers.beginner.trail).toBe('SKIP THIS ONE');
+    expect(tiers.intermediate.trail).toBe('SKIP THIS ONE');
     for (const tier of Object.values(tiers)) {
       expect(tier).toMatchObject({ verdict: 'NO', bestWindowStart: null, bestWindowEnd: null });
     }

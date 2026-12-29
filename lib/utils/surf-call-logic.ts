@@ -1306,7 +1306,7 @@ export function computeSurfCall(
  * A per-skill verdict slice. Same shape repeated for beginner / intermediate /
  * advanced so the UI can render a 3-stamp ladder. The `trail` is the secondary
  * caption beneath the verdict word ("TRY AT 4:00 PM" / "BEST AT 8:00 AM" /
- * "WORTH A SURF" / "WAIT FOR SWELL" / "TOO BIG" / "TOO SMALL").
+ * "WORTH A SURF" / "SKIP THIS ONE" / "TOO BIG" / "TOO SMALL").
  */
 export interface TierVerdict {
   verdict: SurfCallVerdict;
@@ -1338,7 +1338,7 @@ function buildTrail(
   const t = formatWindowShort(windowStart, timeZone);
   if (verdict === 'YES') return t ? `BEST AT ${t}` : 'WORTH A SURF';
   if (verdict === 'MAYBE') return t ? `TRY AT ${t}` : 'KEEP WATCHING';
-  return 'WAIT FOR SWELL';
+  return 'SKIP THIS ONE';
 }
 
 /**
@@ -1396,8 +1396,6 @@ export function computeSurfCallTiers(
     beginnerTrailOverride = 'TOO BIG';
     beginnerStart = null;
     beginnerEnd = null;
-  } else if (baseline.verdict === 'NO' && maxWave != null && maxWave >= beginnerRange.ideal.max) {
-    beginnerTrailOverride = 'SKIP THIS ONE';
   } else if (
     maxWave != null &&
     maxWave >= beginnerRange.ideal.min &&
