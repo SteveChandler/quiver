@@ -6,6 +6,30 @@ Practical reference for maintaining visual consistency. Use semantic tokens (CSS
 
 ---
 
+## 0. Page Design Rules
+
+These rules come from Steven's review of the Huntington Beach page (2026-12-29) and his earlier reviews. They apply to every web page and state. If another section of this guide disagrees, these rules win. Check each rule before you open a PR for a visible change.
+
+| # | Rule | Fails when |
+|---|---|---|
+| 1 | **No boxes in boxes.** Separate content with space, type size, a rule line or a full-width band. Use a card only for an object that a user opens or moves. | A bordered, tinted or shadowed container holds another one. A section is a stack or grid of equal cards. |
+| 2 | **A visual leads.** Each page opens with a real photo, a live cam, a map or a drawing made from its own data. | The first screen has only text and boxes. |
+| 3 | **Draw the data.** Show size, time, direction and comparison as a picture. Keep the exact number beside it. | A table or a row of stat tiles shows values that a chart or drawing can compare. |
+| 4 | **One thing has priority.** Make one value large. Put the rest in a quiet line. | Three or more stats have the same size and box. |
+| 5 | **Say it once.** Show a rating, time or fact one time for each surface. | A pill, a tile and a sentence repeat the same rating. |
+| 6 | **Label alone.** Show GOOD, FAIR or MEH with no paired phrase and no label above it. | "Best Today" or "Worth planning" sits beside a rating. |
+| 7 | **Headings name the content.** Write "Water and tide", not a slogan. | A heading works on any page of any site ("Same beach, different surf"). |
+| 8 | **Less text.** Delete text that repeats the picture or explains the interface. Write as a surfer talks, with wave heights. Do not write "the call". | A section needs a paragraph to say what it is. Several items have near-identical descriptions. |
+| 9 | **Motion shows the data.** Give a key drawing slow, natural motion that comes from its values. Loop without a jump. Stop it off screen, add a pause control, and show a still picture for reduced motion. | A key drawing is static. Motion is fast, decorative or changes what a value means. |
+| 10 | **No blue on blue.** On the navy stage, use white or paper controls with ink text and an ink edge. | An input, chip or button is a second shade of blue. |
+| 11 | **Real photos only.** Check the place by eye and the licence at its source, and show the credit. | The page uses an AI picture, a diorama, a stock wave, or a Google Places photo. |
+| 12 | **Local time.** Show the time at the beach, in 12-hour form. | A user sees UTC. |
+| 13 | **One main action.** Give each screen one main button. Do not put an ad for the app between the parts of a forecast. | Two sections ask the user to do the same thing. |
+
+A low-poly drawing that code makes from forecast values is a data graphic. Rule 11 permits it.
+
+---
+
 ## 1. Status Colors
 
 Four semantic status colors are defined as CSS custom properties and extended into Tailwind.
@@ -223,7 +247,7 @@ Props: `icon` (Lucide), `title`, `description`, `action?`, `secondaryAction?`, `
 
 ### Surf calls
 
-A rating never appears without its call, in the same words as native. Build it with `getCanonicalVerdictCall()`, or `getSurfCallVerdictCall()` for a surf report's `YES` / `MAYBE` / `NO` (`components/forecast/score-band-call.ts`); never render the internal verdicts as copy. Colour call type with `SCORE_LABEL_INK` and wash its panel with `SCORE_LABEL_PAPER_WASH` from the same file. A call that is the point of the page takes native's call-caption treatment: sticker corners, a 2.5 px ink outline and a hard ink drop, never tilted.
+New work shows the rating label alone (section 0, rule 6). The paired calls below stay only on surfaces that already have them, until web and native change those surfaces together. On those surfaces, build the call with `getCanonicalVerdictCall()`, or `getSurfCallVerdictCall()` for a surf report's `YES` / `MAYBE` / `NO` (`components/forecast/score-band-call.ts`); never render the internal verdicts as copy. Colour call type with `SCORE_LABEL_INK` and wash its panel with `SCORE_LABEL_PAPER_WASH` from the same file. A call that is the point of the page takes native's call-caption treatment: sticker corners, a 2.5 px ink outline and a hard ink drop, never tilted.
 
 | Tier | Call | Over media (dark band) | On paper |
 |---|---|---|---|
@@ -317,7 +341,7 @@ The landing page and authenticated app share the same visual language:
 - **Same font hierarchy:** Space Grotesk for headings, DM Sans for body, Space Mono for monospace
 - **Same primary color:** Charming Orange `#F78E42` (`ocean-blue` token) for all CTAs and action buttons
 - **Same twilight stage + cream paper content:** Deep Twilight `#252D6B` as the page stage (the colour every native screen sits on), cream paper (`#F4EBD8`) as the default content surface — shared by landing and app via the zine layer (`app/styles/zine.css`, `ZineSurface`). Chrome below the stage (the footer) uses `#0D1020` with a `#404C92` hairline, like the native tab bar.
-- **Gradients encouraged** in both contexts for visual depth against the twilight stage
+- **Gradients** only on the twilight stage, or over a photo for contrast. Never fill a content card with one
 - **Same shadow scale** (see Shadow Scale section)
 - **Same footer component** (`SiteFooter`) with optional brand section for landing
 - **Same wordmark:** "QUIVER" in Space Grotesk Bold caps, tracked, cream on the stage (ink on a cream bar), next to the app icon
@@ -493,6 +517,7 @@ Each class sets `position: relative; isolation: isolate` on the element and inje
 
 | Do | Don't |
 |----|-------|
+| A photo or data drawing first, then open space | Cards inside cards, equal stat tiles |
 | `<Button variant="destructive">` | `<button className="bg-red-500 ...">` |
 | `<Skeleton className="h-4 w-32" />` | `<div className="bg-gray-200 animate-pulse h-4 w-32" />` |
 | `<ZeroState icon={...} title="..." />` | Custom empty-state div with inline styles |
