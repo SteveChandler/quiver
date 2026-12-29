@@ -55,6 +55,8 @@ page.tsx
 
 The coast layout reads the best break’s hourly rows from the city report and shares the tide route’s representative beach and stored tide series. It uses the water route’s shared current reading. Break labels are server-rendered links in both views. CSS switches the projection at 820px. The canvas loads near the viewport, caches the land and pier offscreen, and draws the sea only while visible and playing. The chart shares the same motion control.
 
+San Diego uses the same coast layout with eight configured areas. The report reads the page’s full metro beach set in batches of six. Each area draws the first open break in report order and links to its directory group. The server renders every beach link, including breaks outside the configured groups under More breaks. Current closures stay in the directory and do not supply a peak, a best pick, or an alert.
+
 ## Hawaii Island Handling
 
 Cities in Hawaii (state slug `hi`) may have island-suffixed slugs like `waimea-big-island`. The `resolveDisplayCityName` and `resolveIslandDisplayName` utilities in `city-page-utils.ts` handle parsing these slugs and producing display names like "Waimea (Big Island)".
