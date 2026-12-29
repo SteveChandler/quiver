@@ -2,6 +2,7 @@ import {
   getCityTideDataExpanded,
   CityTideDataExpanded,
 } from "@/actions/forecast/intent-forecast-actions";
+import { getCityStoredTideView } from "@/lib/data/server/city-measurement-reads";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 // Mock Supabase client
@@ -255,6 +256,11 @@ describe("getCityTideDataExpanded", () => {
     expect(turns).toBeLessThanOrEqual(4 * 8);
     // The stored San Diego rows carry the California sea-level adjustment, so the page must say so.
     expect(data.view?.adjustmentFt).toBe(0.9);
+
+    mockSupa.from.mockClear();
+    const coastView = await getCityStoredTideView("Coronado", "CA");
+    expect(coastView).toEqual(data.view);
+    expect(mockSupa.from.mock.calls.map(([table]) => table)).toEqual(["beaches", "tide_forecasts"]);
   });
 
   it("sorts days correctly across year boundary (Dec 31 → Jan 1)", async () => {
