@@ -1212,6 +1212,9 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
           expect(call.report).toMatchObject(skill ? { verdict: 'NO', score: 35 } : { verdict: 'MAYBE', score: 49 });
           expect(call.nowRecommendation.score).toBe(call.report.score);
           expect(call.forecastContext.currentConditionsEnd).toBeUndefined();
+          const crossing = pipesAt('13:00').getTime() + shift * 60_000 +
+            Math.ceil(3_600_000 * (1.7979 - 0.75) / (1.7979 - 0.226378));
+          expect(call.report.currentConditionsEnd).toBe(skill ? undefined : new Date(crossing).toISOString());
         }
       }
     }

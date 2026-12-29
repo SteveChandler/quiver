@@ -94,6 +94,16 @@ describe("Pipes public spot report on December 24 PST", () => {
     expect(resolveMajorEventHolds).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the forecast bearing in the 1 PM row for the onshore explanation", async () => {
+    const grid = rows.map((row) => row.id === "13:00" ? { ...row, wind_direction_deg: 270 } : row);
+    expect(pipes.aspect_deg).toBe(248);
+    const result = await readAt("13:04", false, false, grid);
+    expect(result.report).toMatchObject({
+      verdict: "MAYBE", score: 57, windType: "onshore",
+      whySentence: "Small for this break — 1.2 ft with onshore wind.",
+    });
+  });
+
   it("does not promote a 4 ft row to guests when the same conditions rate a skip now", async () => {
     const larger = rows.map((row) => ({ ...row, wave_height: "4 ft" }));
     const result = await readAt("13:00", false, false, larger);
