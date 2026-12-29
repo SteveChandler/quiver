@@ -36,14 +36,13 @@ import { getLocalDateString, resolveBeachTimezone } from "@/lib/utils/timezone-u
 import { localDateTimeToUTC } from "@/lib/utils/forecast-time-resolver";
 import { withObservedCron } from "@/lib/cron/observability";
 import { withCronOutcome } from "@/lib/cron/outcome";
+import { getCronDeadlineMs, getSupabaseProjectRef } from "@/lib/cron/forecast-cron-budget";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const revalidate = 0;
 // Vercel cron functions have a 5 minute hard limit
 export const maxDuration = 300;
 
-const MAX_DURATION_SECONDS = 300;
-const DEFAULT_SAFETY_MARGIN_MS = 60_000;
 const MARINE_INPUT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 // One flaky beach (a single wind fetch or write) is retried by the next hourly run; only a wider
 // failure means the provider or database is down.
@@ -59,24 +58,6 @@ function usableWaveObservation(row: { ts: string; wave_height_m: unknown; wave_p
     && typeof row.wave_period_s === "number" && Number.isFinite(row.wave_period_s) && row.wave_period_s > 0;
 }
 
-function getCronDeadlineMs(): { deadlineMs: number; timeBudgetMs: number; safetyMarginMs: number } {
-  const hardLimitMs = MAX_DURATION_SECONDS * 1000;
-  const safetyMarginMs = Number(process.env.FORECAST_CRON_SAFETY_MARGIN_MS ?? DEFAULT_SAFETY_MARGIN_MS);
-  const overrideBudgetMsRaw = process.env.FORECAST_CRON_TIME_BUDGET_MS;
-  const overrideBudgetMs =
-    overrideBudgetMsRaw != null && overrideBudgetMsRaw.trim() !== ""
-      ? Number(overrideBudgetMsRaw)
-      : null;
-
-  const computedBudgetMs = hardLimitMs - safetyMarginMs;
-  const requestedBudgetMs =
-    overrideBudgetMs != null && Number.isFinite(overrideBudgetMs) ? overrideBudgetMs : computedBudgetMs;
-
-  // Never exceed the hard limit; also never go negative.
-  const timeBudgetMs = Math.max(0, Math.min(hardLimitMs, requestedBudgetMs));
-  return { deadlineMs: Date.now() + timeBudgetMs, timeBudgetMs, safetyMarginMs };
-}
-
 type BeachRow = { id: string; name: string; lat: number; lon: number; country?: string | null; timezone?: string | null };
 type TideStationMeta = { id: string; name: string; lat: number; lon: number };
 type TidePoint = {
@@ -87,24 +68,13 @@ type TidePoint = {
 };
 type TideGroupFailure = "no_predictions" | "upsert_failed" | "time_budget" | "reconcile_incomplete" | "error";
 
-function getSupabaseProjectRef(): string | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    const hostname = new URL(url).hostname;
-    return hostname.split(".")[0] ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function _GET(request: Request): Promise<Response> {
   try {
     if (!validateCronRequest(request)) {
       return createErrorResponse("Unauthorized", "Invalid cron authentication", 401);
     }
 
-    const { deadlineMs, timeBudgetMs, safetyMarginMs } = getCronDeadlineMs();
+    const { deadlineMs, timeBudgetMs, safetyMarginMs } = getCronDeadlineMs(maxDuration);
     const hasDeadline = typeof deadlineMs === "number" && Number.isFinite(deadlineMs);
     const msRemaining = () =>
       hasDeadline ? (deadlineMs as number) - Date.now() : Number.POSITIVE_INFINITY;

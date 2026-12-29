@@ -17,6 +17,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
 import { chunk } from "../lib/utils/chunk";
+import { asRecord } from "../lib/utils/guards";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -241,11 +242,6 @@ function isGateFailure(gate: FrictionGate, event: EventRow): boolean {
     return !value.every((item) => typeof item === "string" && values.includes(item));
   }
   return true;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, unknown>;
 }
 
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;

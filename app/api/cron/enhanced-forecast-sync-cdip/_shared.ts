@@ -17,49 +17,13 @@ import {
 import { forecastLogger } from "@/lib/monitoring/forecast-logger";
 import { updateCdipBeachForecasts } from "@/lib/utils/forecast-server-utils";
 import { withCronOutcome } from "@/lib/cron/outcome";
+import { getCronDeadlineMs, getSupabaseProjectRef } from "@/lib/cron/forecast-cron-budget";
 import {
   startCronCheckIn,
   completeCronCheckIn,
 } from "@/lib/monitoring/sentry-cron";
 
 const MAX_DURATION_SECONDS = 300;
-const DEFAULT_SAFETY_MARGIN_MS = 60_000;
-
-function getCronDeadlineMs(): {
-  deadlineMs: number;
-  timeBudgetMs: number;
-  safetyMarginMs: number;
-} {
-  const hardLimitMs = MAX_DURATION_SECONDS * 1000;
-  const safetyMarginMs = Number(
-    process.env.FORECAST_CRON_SAFETY_MARGIN_MS ?? DEFAULT_SAFETY_MARGIN_MS
-  );
-  const overrideBudgetMsRaw = process.env.FORECAST_CRON_TIME_BUDGET_MS;
-  const overrideBudgetMs =
-    overrideBudgetMsRaw != null && overrideBudgetMsRaw.trim() !== ""
-      ? Number(overrideBudgetMsRaw)
-      : null;
-
-  const computedBudgetMs = hardLimitMs - safetyMarginMs;
-  const requestedBudgetMs =
-    overrideBudgetMs != null && Number.isFinite(overrideBudgetMs)
-      ? overrideBudgetMs
-      : computedBudgetMs;
-
-  const timeBudgetMs = Math.max(0, Math.min(hardLimitMs, requestedBudgetMs));
-  return { deadlineMs: Date.now() + timeBudgetMs, timeBudgetMs, safetyMarginMs };
-}
-
-function getSupabaseProjectRef(): string | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    const hostname = new URL(url).hostname;
-    return hostname.split(".")[0] ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export async function runEnhancedForecastSyncCdip(
   request: NextRequest
@@ -107,7 +71,7 @@ export async function runEnhancedForecastSyncCdip(
     // should affect monitor status.
     checkInId = startCronCheckIn({ slug: monitorSlug, schedule: "50 * * * *" });
 
-    const { deadlineMs, timeBudgetMs, safetyMarginMs } = getCronDeadlineMs();
+    const { deadlineMs, timeBudgetMs, safetyMarginMs } = getCronDeadlineMs(MAX_DURATION_SECONDS);
     const result = await withCronOutcome(
       {
         job: "/api/cron/enhanced-forecast-sync-cdip",

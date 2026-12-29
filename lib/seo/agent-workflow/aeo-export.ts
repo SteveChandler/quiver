@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { isRecord } from "../../utils/guards";
+
 import type {
   AeoCitationBaselineSegment,
   AeoCitationDomainSnapshot,
@@ -44,13 +46,16 @@ export function extractAhrefsAeoSummary(raw: unknown): {
   engines: AeoCitationEngineSnapshot[];
   citationDomains: AeoCitationDomainSnapshot[];
 } {
-  const record = asRecord(raw);
-  const summary = asRecord(record?.summary);
-  const siteExplorer = asRecord(summary?.siteExplorer);
-  const aiCitations = asRecord(siteExplorer?.aiCitations);
+  const record = isRecord(raw) ? raw : null;
+  const rawSummary = record?.summary;
+  const summary = isRecord(rawSummary) ? rawSummary : null;
+  const rawSiteExplorer = summary?.siteExplorer;
+  const siteExplorer = isRecord(rawSiteExplorer) ? rawSiteExplorer : null;
+  const rawAiCitations = siteExplorer?.aiCitations;
+  const aiCitations = isRecord(rawAiCitations) ? rawAiCitations : null;
   const engines = aiCitations
     ? Object.entries(aiCitations).flatMap(([engine, value]) => {
-      const row = asRecord(value);
+      const row = isRecord(value) ? value : null;
       const citations = typeof row?.citations === "number" ? row.citations : undefined;
       const pages = typeof row?.pages === "number" ? row.pages : undefined;
       if (typeof citations !== "number" || typeof pages !== "number") return [];
@@ -420,12 +425,6 @@ export function discoverLatestAhrefsSnapshot(auditDir: string): string | null {
     : [];
 
   return candidates.at(-1) ?? null;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
 }
 
 function stringValue(value: unknown): string {
