@@ -1392,6 +1392,8 @@ export function computeSurfCallTiers(
     beginnerTrailOverride = 'TOO BIG';
     beginnerStart = null;
     beginnerEnd = null;
+  } else if (baseline.verdict === 'NO' && maxWave != null && maxWave >= beginnerRange.ideal.max) {
+    beginnerTrailOverride = 'SKIP THIS ONE';
   } else if (
     maxWave != null &&
     maxWave >= beginnerRange.ideal.min &&

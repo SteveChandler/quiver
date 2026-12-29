@@ -101,7 +101,7 @@ describe("Pipes public spot report on December 24 PST", () => {
     expect(result.report.score).toBeLessThan(40);
     // Four feet is the upper edge of the range. Only a larger wave trips the size gate.
     expect(result.report.whySentence).toBe("Not worth paddling out right now.");
-    expect(result.report.tiers?.beginner.trail).toBe("WAIT FOR SWELL");
+    expect(result.report.tiers?.beginner.trail).toBe("SKIP THIS ONE");
     expect(result.presentCall).toBeUndefined();
   });
 
