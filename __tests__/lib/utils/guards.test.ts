@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { finiteNumberOrNull, isFiniteNumber, isRecord } from "@/lib/utils/guards";
+import { asRecord, finiteNumberOrNull, isFiniteNumber, isRecord } from "@/lib/utils/guards";
 
 // The private copies that the shared guard replaced. Each return statement is
 // byte for byte; only the function names change. Each variant on main is here once.
@@ -205,5 +205,51 @@ describe("finite-number guards", () => {
     expect(Object.is(finiteNumberOrNull(-0), -0)).toBe(true);
     expect(finiteNumberOrNull("4.2")).toBeNull();
     expect(isFiniteNumber("4.2")).toBe(false);
+  });
+});
+
+function oldPreferenceRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function oldSignupRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return value as Record<string, unknown>;
+}
+
+function oldNullableRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+describe("asRecord", () => {
+  it.each([oldPreferenceRecord, oldSignupRecord])("matches %p for record identity", (oldRecord) => {
+    for (const input of INPUTS) {
+      const actual = asRecord(input);
+      const expected = oldRecord(input);
+      expect(actual === input).toBe(expected === input);
+    }
+  });
+
+  it.each([oldPreferenceRecord, oldSignupRecord])("matches %p for fallback objects", (oldRecord) => {
+    const rejected = INPUTS.filter((input) => oldRecord(input) !== input);
+    for (const input of rejected) {
+      const actual = asRecord(input);
+      const expected = oldRecord(input);
+      expect(Object.getPrototypeOf(actual)).toBe(Object.getPrototypeOf(expected));
+      expect(Reflect.ownKeys(actual).length).toBe(Reflect.ownKeys(expected).length);
+      expect(asRecord(input)).not.toBe(actual);
+    }
+  });
+
+  it("matches both old nullable guards by identity", () => {
+    for (const input of INPUTS) {
+      expect(isRecord(input) ? input : null).toBe(oldNullableRecord(input));
+    }
   });
 });

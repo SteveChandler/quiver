@@ -5,15 +5,9 @@ import {
   type SwellComponentInput,
 } from '@/lib/utils/wave-height-transformer';
 import type { Beach } from '@/types/database';
+import { parseNumber } from '@/lib/utils/number-parsing';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { useTerrainFactors as shouldUseTerrainFactors } from '@/types/terrain';
-
-function parseNumber(value: string | number | null | undefined): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 function component(
   height: string | null | undefined,

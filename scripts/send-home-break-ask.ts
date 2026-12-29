@@ -27,6 +27,7 @@ import {
   type LocationSnapshot,
 } from "@/lib/alerts/location-freshness";
 import { profileExclusionReason } from "@/lib/analytics/report-guards";
+import { errorMessage } from "../lib/utils/error-message";
 import type { EnqueueResult } from "@/lib/notifications/types";
 
 const HOME_BREAK_ASK_TYPE = "home_break_ask";
@@ -91,10 +92,6 @@ interface SelectionResult {
 function isRealUser(profile: AskCandidateProfile): boolean {
   return profileExclusionReason(profile, profile.id) === null
     && profile.analytics_exclusion_reason === null;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 async function mapWithLimit<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {

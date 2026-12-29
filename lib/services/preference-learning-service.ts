@@ -21,6 +21,7 @@
  */
 
 import { createSupabaseServiceRoleClient } from '@/lib/supabase/server';
+import { asRecord } from '@/lib/utils/guards';
 
 /**
  * User surf preferences (matches database schema)
@@ -284,14 +285,6 @@ export function normalizeTideStatus(value: unknown): string | null {
 
   const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return normalized || null;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-
-  return value as Record<string, unknown>;
 }
 
 function firstPresentValue(

@@ -47,6 +47,9 @@ describe("SEO workflow AEO export", () => {
       },
       rows: [
         { "referring domain": "grokipedia.com", spam: false, "dofollow links": 1, "links to target": 1, "domain rating": 77 },
+        null,
+        Object.assign([], { "referring domain": "array.example", "dofollow links": 5 }),
+        "string.example",
         { "referring domain": "spam.example", spam: true, "dofollow links": 10, "links to target": 10, "domain rating": 90 },
       ],
     });
