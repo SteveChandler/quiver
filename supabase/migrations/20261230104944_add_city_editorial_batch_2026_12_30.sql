@@ -54,8 +54,8 @@ WITH city_rows (
         'Summer changes where you can surf. While Beach Patrol guards are on duty, the city''s surfing beaches are Waverly Boulevard, Seventh Street, 16th Street, and those south of 36th Street where the lifeguard stands are three blocks apart. 1st Street is not on that list. Guards work from Memorial Day weekend to mid-September.'
       ]::text[],
       '[{"icon": "sun", "title": "Today", "summary": "A west-northwest wind cleans up the sandbars. Match it with mid tide at 7th Street."}, {"icon": "clock", "title": "Now", "summary": "In summer, look for the guard stands first. When guards are on, surf only at the city''s surfing beaches."}, {"icon": "calendar", "title": "Weekend", "summary": "7th Street packs out on any rideable swell. Waverly spreads people out more."}]'::jsonb,
-      '[{"label": "1st Street Jetty", "href": "/nj/ocean-city/1st-street-jetty-ocean-city-nj"}, {"label": "7th Street Beach", "href": "/nj/ocean-city/7th-street-beach-ocean-city-nj"}, {"label": "Waverly Beach", "href": "/nj/ocean-city/waverly-beach-ocean-city-nj"}, {"label": "7th Street tides", "href": "/nj/ocean-city/7th-street-beach-ocean-city-nj/tides"}, {"label": "7th Street water temperature", "href": "/nj/ocean-city/7th-street-beach-ocean-city-nj/water-temp"}, {"label": "New Jersey forecast", "href": "/forecast/new-jersey"}]'::jsonb,
-      ARRAY['tide', 'water-temp']::text[],
+      '[{"label": "1st Street Jetty", "href": "/nj/ocean-city/1st-street-jetty-ocean-city-nj"}, {"label": "7th Street Beach", "href": "/nj/ocean-city/7th-street-beach-ocean-city-nj"}, {"label": "Waverly Beach", "href": "/nj/ocean-city/waverly-beach-ocean-city-nj"}, {"label": "Ocean City tide chart", "href": "/tide/ocean-city-nj"}, {"label": "Ocean City water temperature", "href": "/water-temp/ocean-city-nj"}, {"label": "New Jersey forecast", "href": "/forecast/new-jersey"}]'::jsonb,
+      ARRAY[]::text[],
       ARRAY[
         'Buy a beach tag for anyone 12 or older between early June and Labor Day.',
         'Stay off the rocks at 1st Street. Rips form beside jetties even on days rated low risk.',
@@ -123,8 +123,8 @@ WITH city_rows (
         'Poʻipū has two lifeguard towers, Nukumoi and Poʻipū. Lāwaʻi Beach has none. Hawaiian monk seals haul out in the islands, and NOAA recommends a distance of at least 50 feet from them, wet or dry, and 150 feet from a mother with a pup.'
       ]::text[],
       '[{"icon": "sun", "title": "Today", "summary": "In the summer months, look for south swell and an east wind at Poʻipū."}, {"icon": "clock", "title": "Now", "summary": "Ask the guards at Nukumoi or Poʻipū tower about the current before you go in."}, {"icon": "calendar", "title": "Weekend", "summary": "If the south side is flat in winter, that is normal. Check the forecast before you cross the island."}]'::jsonb,
-      '[{"label": "Poʻipū Beach", "href": "/hi/koloa/poipu-beach-kauai"}, {"label": "Lāwaʻi Beach", "href": "/hi/koloa/lawai-beach-koloa-hi"}, {"label": "Poʻipū tides", "href": "/hi/koloa/poipu-beach-kauai/tides"}, {"label": "Poʻipū water temperature", "href": "/hi/koloa/poipu-beach-kauai/water-temp"}, {"label": "Hawaiʻi forecast", "href": "/forecast/hawaii"}]'::jsonb,
-      ARRAY['tide', 'water-temp']::text[],
+      '[{"label": "Poʻipū Beach", "href": "/hi/koloa/poipu-beach-kauai"}, {"label": "Lāwaʻi Beach", "href": "/hi/koloa/lawai-beach-koloa-hi"}, {"label": "Kōloa tide chart", "href": "/tide/koloa-hi"}, {"label": "Kōloa water temperature", "href": "/water-temp/koloa-hi"}, {"label": "Hawaiʻi forecast", "href": "/forecast/hawaii"}]'::jsonb,
+      ARRAY[]::text[],
       ARRAY[
         'Surf near a tower. Rip currents are Quiver''s main flag at Poʻipū.',
         'Give any seal on the sand a wide berth, and never get between a mother and her pup.',
@@ -144,7 +144,7 @@ WITH city_rows (
         'Long Sands faces southeast. It picks up northeast, east and southeast swell, and a northwest wind is offshore. Go on the incoming tide, from low to the middle. Quiver''s best months are September through April, so plan on cold water.',
         'The town lets you surf Long Sands in mixed-use zones marked by orange buoys. Lifeguards cover both beaches in summer. From April 15 to October 31, you pay to park from 8 a.m. until 10 p.m., every day.'
       ]::text[],
-      '[{"icon": "sun", "title": "Today", "summary": "Time Long Sands for a rising tide and a northwest wind."}, {"icon": "clock", "title": "Now", "summary": "Find the orange buoys before you wax up. They mark where boards are allowed."}, {"icon": "calendar", "title": "Weekend", "summary": "From mid-June to Labor Day the town counts thousands of beachgoers a day here. Fall brings space and more swell."}]'::jsonb,
+      '[{"icon": "sun", "title": "Today", "summary": "Time Long Sands for a rising tide and a northwest wind."}, {"icon": "clock", "title": "Now", "summary": "When the orange buoys are out, find them before you wax up. They mark where boards are allowed."}, {"icon": "calendar", "title": "Weekend", "summary": "From mid-June to Labor Day the town counts thousands of beachgoers a day here. Fall brings space and more swell."}]'::jsonb,
       '[{"label": "Long Sands Beach", "href": "/me/york/long-sands-beach-york-me"}, {"label": "Short Sands Beach", "href": "/me/york/short-sands-beach-york-me"}, {"label": "York tide chart", "href": "/tide/york"}, {"label": "York water temperature", "href": "/water-temp/york"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
@@ -155,7 +155,7 @@ WITH city_rows (
       ]::text[],
       '[{"url": "https://www.yorkparksandrec.org/beaches", "publisher": "York Parks and Recreation", "retrievedAt": "2026-12-30T10:45:10Z"}, {"url": "https://www.yorkparksandrec.org/york-ocean-rescue", "publisher": "York Parks and Recreation, York Ocean Rescue", "retrievedAt": "2026-12-30T10:46:23Z"}, {"url": "https://www.yorkmaine.org/398/Parking-Information", "publisher": "Town of York, Maine", "retrievedAt": "2026-12-30T10:45:22Z"}, {"url": "https://apps.web.maine.gov/online/healthy_beaches/public/beach.html?beach=Short+Sands+Beach", "publisher": "Maine DEP, Maine Healthy Beaches", "retrievedAt": "2026-12-30T10:46:12Z"}, {"url": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8419317.json", "publisher": "NOAA CO-OPS", "retrievedAt": "2026-12-30T10:45:26Z"}]'::jsonb,
       'York, Maine surf happens at Long Sands Beach, a mile-long stretch of shifting sandbars that likes fall and winter swell.',
-      'Surf Long Sands inside the zones marked by orange buoys. The town lists surfing as prohibited at Short Sands. Parking meters run April 15 to October 31.'
+      'Surf Long Sands inside the zones that the town marks with orange buoys. The town lists surfing as prohibited at Short Sands. Parking meters run April 15 to October 31.'
     ),
     (
       'hermosa-beach',
@@ -188,9 +188,9 @@ WITH city_rows (
       ARRAY[
         'St. Augustine''s surf is spread down Anastasia Island. A Street is the town beach at St. Augustine Beach, Crescent Beach is the long open stretch to the south, and Matanzas Inlet is the last stop, beside Fort Matanzas National Monument.',
         'All of it is Atlantic sandbar. The coast faces east, takes swell from north around to southeast, and cleans up on a west wind. No single tide wins here, because the bars move. August to March is the stretch Quiver rates best.',
-        'The National Park Service calls the ocean beach by the inlet a favorite of surfers and warns that the currents there are extremely strong as the tide goes in and out. Up at the county ocean pier, surfing is not allowed within 400 feet, and repairs have closed the pier and nearby access in 2026.'
+        'The National Park Service calls the ocean beach by the inlet a favorite of surfers and warns that the currents there are extremely strong as the tide goes in and out. Up at the county ocean pier, surfing is not allowed within 400 feet, and the county asked surfers to keep 500 feet away during its 2026 repairs.'
       ]::text[],
-      '[{"icon": "sun", "title": "Today", "summary": "Walk the beach and find the bar that is working. Look for a light west wind."}, {"icon": "clock", "title": "Now", "summary": "At Matanzas Inlet, check whether the tide is running before you paddle. Slack water is the calmer time."}, {"icon": "calendar", "title": "Weekend", "summary": "Beach drivers need a pass from March through September. The A Street ramp closes at 5 p.m. all year."}]'::jsonb,
+      '[{"icon": "sun", "title": "Today", "summary": "Walk the beach and find the bar that is working. Look for a light west wind."}, {"icon": "clock", "title": "Now", "summary": "At Matanzas Inlet, watch the current from the beach first. It is extremely strong as the tide moves in and out."}, {"icon": "calendar", "title": "Weekend", "summary": "Beach drivers need a pass from March through September. The A Street ramp closes at 5 p.m. all year."}]'::jsonb,
       '[{"label": "A Street", "href": "/fl/st-augustine/a-st-st-augustine-fl"}, {"label": "Crescent Beach", "href": "/fl/st-augustine/crescent-beach-st-augustine-fl"}, {"label": "Matanzas Inlet", "href": "/fl/st-augustine/matanzas-inlet-st-augustine-fl"}, {"label": "St. Augustine tide chart", "href": "/tide/st-augustine"}, {"label": "St. Augustine water temperature", "href": "/water-temp/st-augustine"}, {"label": "Florida forecast", "href": "/forecast/florida"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
@@ -199,9 +199,9 @@ WITH city_rows (
         'Expect limited parking at Fort Matanzas.',
         'County lifeguards cover summer only, Memorial Day weekend through Labor Day weekend, from 10 a.m. until 6 p.m.'
       ]::text[],
-      '[{"url": "https://www.nps.gov/places/000/beaches.htm", "publisher": "National Park Service, Fort Matanzas National Monument", "retrievedAt": "2026-12-30T10:46:46Z"}, {"url": "https://www.sjcfl.us/beach-services/beach-rules/", "publisher": "St. Johns County, Florida", "retrievedAt": "2026-12-30T10:45:20Z"}, {"url": "https://www.sjcfl.us/beach-safety/", "publisher": "St. Johns County Marine Rescue", "retrievedAt": "2026-12-30T10:46:05Z"}, {"url": "https://www.sjcfl.us/parks_trails/st-johns-county-ocean-pier-park/", "publisher": "St. Johns County, Florida", "retrievedAt": "2026-12-30T10:45:25Z"}, {"url": "https://www.nps.gov/foma/planyourvisit/hours.htm", "publisher": "National Park Service, Fort Matanzas National Monument", "retrievedAt": "2026-12-30T10:46:06Z"}]'::jsonb,
+      '[{"url": "https://www.nps.gov/places/000/beaches.htm", "publisher": "National Park Service, Fort Matanzas National Monument", "retrievedAt": "2026-12-30T10:46:46Z"}, {"url": "https://www.sjcfl.us/beach-services/beach-rules/", "publisher": "St. Johns County, Florida", "retrievedAt": "2026-12-30T10:45:20Z"}, {"url": "https://www.sjcfl.us/beach-safety/", "publisher": "St. Johns County Marine Rescue", "retrievedAt": "2026-12-30T10:46:05Z"}, {"url": "https://www.sjcfl.us/parks_trails/st-johns-county-ocean-pier-park/", "publisher": "St. Johns County, Florida", "retrievedAt": "2026-12-30T10:45:25Z"}, {"url": "https://www.sjcfl.us/sjc-ocean-and-fishing-pier-to-close-for-repairs-05-13-26/", "publisher": "St. Johns County, Florida", "retrievedAt": "2026-12-30T10:47:36Z"}, {"url": "https://www.nps.gov/foma/planyourvisit/hours.htm", "publisher": "National Park Service, Fort Matanzas National Monument", "retrievedAt": "2026-12-30T10:46:06Z"}]'::jsonb,
       'St. Augustine surf follows Anastasia Island from A Street to Crescent Beach and down to Matanzas Inlet.',
-      'Currents at Matanzas Inlet are extremely strong on a moving tide. Stay at least 400 feet from the county ocean pier, and get a pass before you drive on the beach between March and September.'
+      'Currents at Matanzas Inlet are extremely strong on a moving tide. Stay at least 400 feet from the county ocean pier, or 500 while repairs are on, and get a pass before you drive on the beach between March and September.'
     ),
     (
       'pompano-beach',
@@ -209,7 +209,7 @@ WITH city_rows (
       'Pompano Beach',
       'Broward County, Florida',
       ARRAY[
-        'Pompano Beach surf means the sandbars north and south of the Fisher Family Pier. Quiver tracks each side on its own page, because the bars are not the same on both.',
+        'Pompano Beach surf means the sandbars north and south of the Fisher Family Pier. Quiver tracks each side on its own page.',
         'The beach faces a touch south of east. Quiver''s data opens it to swell between north-northeast and south, with a west wind offshore and its best months from August to March. The useful tide depends on where the sand is, so check it in person.',
         'The city sets the rules. Surfing is allowed in designated areas only, a leash is mandatory, and no craft can go within 100 yards of the pier. Guards watch the swimming areas from 9 a.m. to 4:45 p.m. every day. In 2016 a county project placed about 650,000 cubic yards of sand along Pompano Beach and its neighbors to the south.'
       ]::text[],
@@ -217,7 +217,7 @@ WITH city_rows (
       '[{"label": "Pompano Pier north side", "href": "/fl/pompano-beach/pompano-pier-northside-pompano-beach-fl"}, {"label": "Pompano Pier south side", "href": "/fl/pompano-beach/pompano-pier-southside-pompano-beach-fl"}, {"label": "Pompano tide chart", "href": "/tide/pompano-beach"}, {"label": "Pompano water temperature", "href": "/water-temp/pompano-beach"}, {"label": "Florida forecast", "href": "/forecast/florida"}]'::jsonb,
       ARRAY['tide', 'water-temp']::text[],
       ARRAY[
-        'Ask a lifeguard where the surfing area is that day.',
+        'Ask a lifeguard where the surfing area is.',
         'Wear a leash. The city requires one.',
         'Keep 100 yards off the pier, and watch for fishing lines.',
         'Leave turtle nests alone. Broward''s nesting season is March 1 to October 31.'
