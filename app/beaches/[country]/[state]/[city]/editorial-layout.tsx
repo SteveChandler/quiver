@@ -33,7 +33,7 @@ import type { LocationStats, BeachWithMetrics } from "@/types/location";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
 import type { CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
 import { CityConditionsHero } from "@/components/city/city-conditions-hero";
-import { resolveIslandDisplayName, buildCanonicalCityPath } from "./city-page-utils";
+import { resolveIslandDisplayName, buildCanonicalCityPath, hasLightModerateCrowdBeaches } from "./city-page-utils";
 import type { LocationPageParams } from "./city-page-utils";
 import { SITE_ORIGIN } from "./city-page-utils";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
@@ -272,9 +272,12 @@ export function EditorialLayout({
         {/* About Accordion */}
         <AboutAccordion
           cityName={editorial.city_name}
-          citySlug={params.city}
+          citySlug={intentCitySlug ?? params.city}
           stateSlug={params.state}
           description={editorial.description}
+          hasLessCrowdedGuide={
+            isUsa && intentCitySlug !== null && hasLightModerateCrowdBeaches(beaches)
+          }
           topSpotSlug={topSpot?.slug || undefined}
           topSpotName={topSpot?.name || undefined}
         />
