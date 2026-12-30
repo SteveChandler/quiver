@@ -213,6 +213,23 @@ describe("editorial city hub less-crowded guide", () => {
       { props: { citySlug: "ocean-city-nj", hasLessCrowdedGuide } },
     ]);
   });
+
+  it.each([
+    ["a county hub, which links to the state guide", { country: "usa", state: "ca", city: "orange-county" }, true],
+    ["an island hub, which has no guide", { country: "usa", state: "hi", city: "waimea-kauai" }, false],
+  ])("handles %s", (_name, params, hasLessCrowdedGuide) => {
+    const tree = editorialTree({
+      params,
+      location: { country: "USA", state: params.state.toUpperCase(), city: params.city },
+      displayCityName: params.city,
+      beaches: usBeaches,
+      intentCitySlug: null,
+    });
+
+    expect(findElements(tree, AboutAccordion)).toMatchObject([
+      { props: { citySlug: params.city, hasLessCrowdedGuide } },
+    ]);
+  });
 });
 
 describe.each([
