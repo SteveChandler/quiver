@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 import LocationPage from "@/app/beaches/[country]/[state]/[city]/page";
 import { StandardLayout } from "@/app/beaches/[country]/[state]/[city]/standard-layout";
 import { EditorialLayout } from "@/app/beaches/[country]/[state]/[city]/editorial-layout";
+import { CityMapView } from "@/components/city/city-map-view";
 import { getCoastDetails } from "@/app/beaches/[country]/[state]/[city]/coast-details";
 import { getLocationPageData } from "@/actions/beach/beach-location-list-actions";
 import { getCityEditorialContent } from "@/actions/city/city-editorial-actions";
@@ -17,12 +18,16 @@ import { getBestTimeToSurfUrl } from "@/lib/utils/best-time-to-surf-utils";
 import { mockSanDiegoEditorial } from "@/__tests__/fixtures/city-editorial";
 
 jest.mock("@/components/app-store/content-page-app-handoff-cta", () => ({ ContentPageAppHandoffCta: () => null }));
-jest.mock("@/components/city/city-map-view", () => ({ CityMapView: () => null }));
+jest.mock("@/components/city/city-map-view", () => ({ CityMapView: jest.fn(() => null) }));
 jest.mock("@/app/beaches/[country]/[state]/[city]/location-map-client", () => ({ LocationMapClient: () => null }));
 jest.mock("@/components/city/coast/coast-graphic", () => {
   const actual = jest.requireActual("@/components/city/coast/coast-graphic");
   return { CoastGraphic: jest.fn(actual.CoastGraphic) };
 });
+// The accordion keeps closed answers out of the server markup.
+jest.mock("@/components/seo/faq-section", () => ({
+  FAQSection: ({ items }: { items: { answer: string }[] }) => <div data-faq>{items.map(({ answer }) => answer).join(" ")}</div>,
+}));
 jest.mock("canvas", () => ({}));
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -276,6 +281,83 @@ it.each(["standard", "editorial"])("renders the closed report in the %s layout w
   expect(doc.body.textContent).not.toContain("Alert for");
 });
 
+it.each([
+  ["only the closed beach is left out", ["3"], ["goldenwest", "hb-cliffs"]],
+  ["every beginner beach is closed", ["1", "2", "3"], []],
+])("keeps closed beaches out of the editorial guides, spot link and answers when %s", async (_case, closed, open) => {
+  const actual = jest.requireActual<typeof import("@/app/beaches/[country]/[state]/[city]/editorial-layout")>(
+    "@/app/beaches/[country]/[state]/[city]/editorial-layout",
+  );
+  jest.mocked(EditorialLayout).mockImplementationOnce(actual.EditorialLayout);
+  jest.mocked(getCityEditorialContent).mockResolvedValue(mockSanDiegoEditorial);
+  // Beach 3 ranks first, so every list would lead with it.
+  const ranked = ["3", "2", "1"].map((id) => ({ ...beaches[Number(id)], skill_level: "beginner", crowd_level: "light" }));
+  jest.mocked(getLocationPageData).mockResolvedValue({
+    success: true,
+    data: {
+      location: { city, state: "CA", country: "USA" },
+      stats: { totalBeaches: ranked.length, averageRating: 4.8, totalReviews: 1 },
+      beaches: ranked,
+    },
+  } as Awaited<ReturnType<typeof getLocationPageData>>);
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    ...report,
+    bestBeach: closed.includes("1") ? null : best,
+    beaches: ranked.map(({ id, slug }) => ({
+      ...best, beachId: id, beachSlug: slug, beachName: slug, isClosed: closed.includes(id),
+    })),
+  });
+
+  const doc = await renderCity("newport-beach");
+  const guides = [...doc.querySelectorAll("section")].find((el) => el.querySelector("h2")?.textContent === "Guides by Intent")!;
+  const lists = [...guides.querySelectorAll("ul")].map((ul) => [...ul.querySelectorAll("a")].map((a) => a.textContent));
+  expect(guides.querySelectorAll("h3")).toHaveLength(4);
+  expect(lists).toEqual(open.length > 0 ? [open, open, open, open] : []);
+
+  const answers = doc.querySelector("[data-faq]")!.textContent;
+  expect(answers).toContain("3 beginner-friendly spots");
+  for (const id of closed) expect(answers).not.toContain(beaches[Number(id)].slug);
+  for (const slug of open) expect(answers).toContain(slug);
+
+  const map = jest.mocked(CityMapView).mock.calls[0][0];
+  expect(map.closedBeachIds).toEqual(closed.length === 1 ? closed : ["3", "2", "1"]);
+  expect(map.spots.map(({ id }) => id)).toEqual(closed.length === 1 ? ["2", "1", "3"] : ["3", "2", "1"]);
+});
+
+it("does not name a closed top-ranked beach in the coast answers or the standard summary", async () => {
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    ...report, beaches: [...report.beaches, { ...best, beachId: "8", beachSlug: "extra", isClosed: true }],
+  });
+  const answers = [...(await renderCity()).querySelectorAll("details")].map((el) => el.textContent).join(" ");
+  expect(answers).toContain("The top-ranked open surf spots in Huntington Beach are: 1. huntington-state-beach");
+  expect(answers).not.toContain("Another break");
+
+  const actual = jest.requireActual<typeof import("@/app/beaches/[country]/[state]/[city]/standard-layout")>(
+    "@/app/beaches/[country]/[state]/[city]/standard-layout",
+  );
+  jest.mocked(StandardLayout).mockImplementationOnce(actual.StandardLayout);
+  expect((await renderCity("newport-beach")).body.textContent).toContain("The top-rated open spot is huntington-state-beach");
+});
+
+it.each([
+  ["today", false, { goldenwest: "tomorrow", "hb-cliffs": null }],
+  ["tomorrow", true, { goldenwest: "today", "hb-cliffs": "tomorrow" }],
+])("names the day of each coast height that a %s page would not make clear", async (_day, isTomorrow, days) => {
+  jest.mocked(getCitySurfReport).mockResolvedValue({
+    ...report, bestBeach: { ...best, isTomorrow },
+    beaches: [{ ...best, isTomorrow }, { ...report.beaches[1], isTomorrow: !isTomorrow }],
+  });
+  const doc = await renderCity();
+  for (const projection of doc.querySelectorAll('[aria-labelledby="coast-heading"] svg[role="group"]')) {
+    for (const [slug, day] of Object.entries(days)) {
+      const link = projection.querySelector(`a[href="${HREF}/${slug}"]`)!;
+      expect(link.textContent?.match(/today|tomorrow/)?.[0] ?? null).toBe(day);
+      expect(link.getAttribute("aria-label")?.match(/today|tomorrow/)?.[0] ?? null).toBe(day);
+    }
+    expect(projection.querySelector(`a[href="${HREF}/hb-cliffs"]`)?.textContent).toContain("3-4 ft");
+  }
+});
+
 
 // Slugs and cities from the approved metro data, independent of the page configuration.
 const SAN_DIEGO_BEACHES = [
@@ -415,6 +497,12 @@ it("keeps ungrouped links, draws no peak for an all-closed area, and omits today
   expect(doc.querySelector('a[href="#coast-area-scripps"]')?.getAttribute("aria-label")).toBe("Scripps, closed");
   expect(jest.mocked(CoastGraphic).mock.calls[0][0].heights[1]).toBeNull();
   expect(doc.body.textContent).not.toContain("The best break in each stretch today.");
+  expect(doc.querySelector('a[href="#coast-area-la-jolla"]')?.getAttribute("aria-label"))
+    .toBe("La Jolla, Windansea, 3-4 ft, tomorrow, MEH");
+  expect(doc.querySelector('#coast-directory')?.closest("section")
+    ?.querySelector('a[href="/ca/la-jolla/windansea"]')?.textContent).toBe("Windansea3-4 ft tomorrowMEH");
+  expect(doc.querySelector('#coast-directory')?.closest("section")
+    ?.querySelector('a[href="/ca/san-diego/north-torrey-pines"]')?.textContent).toBe("North Torrey Pines3-4 ftMEH");
 });
 
 it("preserves San Diego guide links, structured data and the gated lodging disclosure", async () => {
