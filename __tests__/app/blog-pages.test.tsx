@@ -82,6 +82,10 @@ describe("blog pages", () => {
     expect(
       container.querySelector('[data-zine-sticker="blog-clearer-call"]'),
     ).not.toBeNull();
+    expect(screen.getByRole("link", { name: /Luke Jones/i })).toHaveAttribute(
+      "href", expect.stringContaining("San_Onofre_Nuclear_Generating_Station"),
+    );
+    expect(screen.getByRole("link", { name: "CC BY 2.0" })).toBeInTheDocument();
   });
 
   it("emits Blog schema entries for every post", () => {

@@ -12,7 +12,7 @@ export const metadata: Metadata = buildPageMetadata({
   title: "Quiver Pro Plans | 14 Days Free on iPhone and Android",
   description: PLANS_DESCRIPTION,
   path: "/plans",
-  image: "/images/hero/quiver-landing-hero-social.jpg",
+  image: "/images/editorial/santa-cruz-barrel.webp",
   keywords: [
     "Quiver Pro",
     "Quiver free trial",

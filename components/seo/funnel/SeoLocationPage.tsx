@@ -1,3 +1,4 @@
+import { locationHeroPhoto } from "@/lib/seo/location-hero-photos";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
@@ -153,7 +154,7 @@ export async function SeoLocationPage({ page }: SeoLocationPageProps) {
           description={page.intro}
           primaryCta={isIntentRoute ? page.secondaryCta ?? MAP_LINK : heroCtas.primaryCta}
           secondaryCta={isIntentRoute ? undefined : heroCtas.secondaryCta}
-          image={page.heroImage}
+          image={locationHeroPhoto(page.path)}
         />
 
         {page.decision ? <SurfDecisionCard decision={page.decision} /> : null}

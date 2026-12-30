@@ -1,3 +1,5 @@
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 /**
  * Swell Quality Analyzer — /tools/swell-analyzer
@@ -34,7 +36,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
       title: `Swell Quality at ${capitalize(beachSlug)} | Swell Analyzer`,
       description: `Is the current swell in ${capitalize(beachSlug)}'s sweet spot? Check swell direction, period, and quality.`,
       path: `/tools/swell-analyzer?beach=${beachSlug}`,
-      image: "/images/tools/golden-tube.jpg",
+      image: TOOL_IMAGES["swell-analyzer"],
     });
   }
 
@@ -43,7 +45,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     description:
       "Understand how swell period and direction affect wave quality. Interactive tool shows groundswell vs windswell, and checks any beach's swell window. Free.",
     path: "/tools/swell-analyzer",
-    image: "/images/tools/golden-tube.jpg",
+    image: TOOL_IMAGES["swell-analyzer"],
     keywords: [
       "swell period good",
       "groundswell vs windswell",
@@ -127,7 +129,7 @@ export default async function SwellAnalyzerPage({ searchParams }: Props) {
             },
           }} />
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
-        <SwellAnalyzerClient initialData={initialData} isDemo={isDemo} />
+        <SwellAnalyzerClient heroPhoto={editorialPhoto(TOOL_IMAGES["swell-analyzer"])} initialData={initialData} isDemo={isDemo} />
 
         <div className="container mx-auto max-w-4xl px-4 pb-12">
           <section>

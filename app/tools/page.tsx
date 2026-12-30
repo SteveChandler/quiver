@@ -1,3 +1,5 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -28,7 +30,7 @@ export const metadata: Metadata = buildPageMetadata({
   description:
     "Essential tools every surfer needs: tide clock, wave height converter, offshore wind checker, dawn patrol calculator, surfboard size guide & more.",
   path: "/tools",
-  image: "/images/tools/aerial-coastline.jpg",
+  image: TOOL_IMAGES["tools-index"],
   keywords: [
     "surf tools",
     "tide clock",
@@ -51,8 +53,6 @@ const TOOLS = [
     icon: Waves,
     color: "text-blue-500",
     bg: "bg-blue-50",
-    image: TOOL_IMAGES["tide-clock"],
-    imageAlt: "Rocky tide pools exposed at low tide.",
   },
   {
     slug: "wave-converter",
@@ -62,8 +62,6 @@ const TOOLS = [
     icon: ArrowUpDown,
     color: "text-emerald-500",
     bg: "bg-emerald-50",
-    image: TOOL_IMAGES["wave-converter"],
-    imageAlt: "Wave height converter preview with surf size measurements.",
   },
   {
     slug: "wind-checker",
@@ -73,9 +71,6 @@ const TOOLS = [
     icon: Wind,
     color: "text-cyan-500",
     bg: "bg-cyan-50",
-    image: TOOL_IMAGES["wind-checker"],
-    imageAlt:
-      "Offshore wind checker preview showing wind direction at a surf break.",
   },
   {
     slug: "dawn-patrol",
@@ -85,8 +80,6 @@ const TOOLS = [
     icon: Sunrise,
     color: "text-amber-500",
     bg: "bg-amber-50",
-    image: TOOL_IMAGES["dawn-patrol"],
-    imageAlt: "Surfer walking along the beach near sunset.",
   },
   {
     slug: "board-calculator",
@@ -96,8 +89,6 @@ const TOOLS = [
     icon: Ruler,
     color: "text-violet-500",
     bg: "bg-violet-50",
-    image: TOOL_IMAGES["board-calculator"],
-    imageAlt: "Surfboard volume calculator preview with board size controls.",
   },
   {
     slug: "swell-analyzer",
@@ -107,8 +98,6 @@ const TOOLS = [
     icon: Gauge,
     color: "text-orange-500",
     bg: "bg-orange-50",
-    image: TOOL_IMAGES["swell-analyzer"],
-    imageAlt: "Clean hollow wave used for swell quality analysis.",
   },
   {
     slug: "water-quality",
@@ -118,11 +107,9 @@ const TOOLS = [
     icon: Droplets,
     color: "text-teal-500",
     bg: "bg-teal-50",
-    image: TOOL_IMAGES["water-quality"],
-    imageAlt: "Underwater kelp forest representing coastal water quality.",
   },
   {
-    slug: "/best-time-to-surf",
+    slug: "best-time-to-surf",
     name: "Best Month to Surf",
     description:
       "Month-by-month guide: wave heights, water temps, wetsuits, and crowd levels for every coast.",
@@ -130,10 +117,8 @@ const TOOLS = [
     color: "text-rose-500",
     bg: "bg-rose-50",
     external: true as const,
-    image: TOOL_IMAGES["best-time-to-surf"],
-    imageAlt: "Aerial coastline view for seasonal surf planning.",
   },
-];
+] as const;
 
 export default function ToolsIndexPage(): ReactElement {
   return (
@@ -159,7 +144,7 @@ export default function ToolsIndexPage(): ReactElement {
               "@type": "ListItem",
               position: index + 1,
               name: tool.name,
-              url: `${SITE_URL}${"external" in tool && tool.external ? tool.slug : `/tools/${tool.slug}`}`,
+              url: `${SITE_URL}${"external" in tool && tool.external ? `/${tool.slug}` : `/tools/${tool.slug}`}`,
             })),
           }} />
 
@@ -198,7 +183,7 @@ export default function ToolsIndexPage(): ReactElement {
                 <div className="photo" style={{ aspectRatio: "16 / 10" }}>
                   <Image
                     src={TOOL_IMAGES["tools-index"]}
-                    alt="Aerial view of a coastline with surf zones and sandy beach."
+                    alt={editorialPhoto(TOOL_IMAGES["tools-index"]).alt}
                     fill
                     className="object-cover object-center saturate-[0.9]"
                     sizes="(min-width: 1024px) 440px, 100vw"
@@ -211,7 +196,7 @@ export default function ToolsIndexPage(): ReactElement {
                     className="absolute -bottom-7 -right-5 w-28 rotate-6 drop-shadow-md"
                   />
                 </div>
-                <p className="cap">pick the right window</p>
+                <PhotoCredit photo={editorialPhoto(TOOL_IMAGES["tools-index"])} />
               </div>
             </ScrollReveal>
           </header>
@@ -338,7 +323,7 @@ export default function ToolsIndexPage(): ReactElement {
                   const Icon = tool.icon;
                   const href =
                     "external" in tool && tool.external
-                      ? tool.slug
+                      ? `/${tool.slug}`
                       : `/tools/${tool.slug}`;
 
                   return (
@@ -347,17 +332,14 @@ export default function ToolsIndexPage(): ReactElement {
                         href={href}
                         className="group block h-full border-2 border-[#11100D] bg-[#FBF6E8] p-3 shadow-[2px_3px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
                       >
-                        <div className="relative overflow-hidden border-2 border-[#11100D] bg-[#D9C49C]">
-                          <div className="relative aspect-[16/10]">
-                            <Image
-                              src={tool.image}
-                              alt={tool.imageAlt}
-                              fill
-                              className="object-cover object-center saturate-[0.82] transition-transform duration-300 group-hover:scale-[1.03]"
-                              sizes="(min-width: 1280px) 24vw, (min-width: 640px) 45vw, 100vw"
-                            />
-                            <div className="absolute inset-0 bg-[#F4EBD8]/10 mix-blend-screen" />
-                          </div>
+                        <div className="relative aspect-[16/10] overflow-hidden">
+                          <Image
+                            src={TOOL_IMAGES[tool.slug]}
+                            alt=""
+                            fill
+                            sizes="(min-width: 1024px) 27vw, (min-width: 640px) 50vw, 100vw"
+                            className="object-cover"
+                          />
                         </div>
                         <div className="mt-4 flex items-start gap-3">
                           <span className="circled shrink-0 bg-[#F78E42]/35">
