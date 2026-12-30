@@ -5,7 +5,7 @@ Every guide in `lib/data/learn-articles.ts` gets its own hero/thumbnail; the tes
 
 ## Sourced 2026-09-02 (Openverse → Flickr, Creative Commons)
 
-Ledger: `scripts/data/learn-approved-photos.json`. Each licence was checked on the
+Ledger: `lib/photos/learn-approved-photos.json`. Each licence was checked on the
 Flickr source page, not just Openverse's metadata. Files are stored at native
 resolution (1024px wide) as WebP q82 with no crop and no upscale — the repo's
 `photos:download:seo` normalizer force-crops to 4:3 and upscales, which is wrong
@@ -92,7 +92,7 @@ recorded provenance.
 
 ## Web photo audit (2026-12-29)
 
-The existing [photo ledger](../../../scripts/data/learn-approved-photos.json)
+The existing [photo ledger](../../../lib/photos/learn-approved-photos.json)
 also records the credited photos used by the tools, plans, blog, roadmap,
 free reports and location guides. Entries with a route in `slug` identify
 the page that uses the photo. The ledger links to the source and the licence

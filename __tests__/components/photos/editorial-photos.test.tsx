@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen, within } from "@testing-library/react";
@@ -11,7 +12,7 @@ import { learnArticles } from "@/lib/data/learn-articles";
 import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { SEO_FUNNEL_PAGES } from "@/lib/seo/funnel-pages";
 import { locationHeroPhoto } from "@/lib/seo/location-hero-photos";
-import ledger from "@/scripts/data/learn-approved-photos.json";
+import ledger from "@/lib/photos/learn-approved-photos.json";
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -96,4 +97,10 @@ describe("editorial photo credits", () => {
     rerender(<PhotoCredit photo={{ ...photo, modified: "WebP conversion" }} />);
     expect(container.querySelector("[data-photo-credit]")).not.toHaveTextContent(/WebP|cropped/);
   });
+});
+
+it("keeps the photo ledger out of scripts/, which .vercelignore drops from the deploy", () => {
+  const source = readFileSync(join(process.cwd(), "lib/photos/editorial-photos.ts"), "utf8");
+  expect(source).toContain('from "./learn-approved-photos.json"');
+  expect(source).not.toContain("scripts/");
 });

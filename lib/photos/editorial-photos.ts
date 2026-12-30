@@ -1,5 +1,5 @@
 import type { PhotoCreditDetails } from "@/components/photos/photo-credit";
-import ledger from "@/scripts/data/learn-approved-photos.json";
+import ledger from "./learn-approved-photos.json";
 
 export interface EditorialPhoto extends PhotoCreditDetails {
   src: string;
