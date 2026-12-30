@@ -288,6 +288,11 @@
   font: 700 14px var(--font-mono), monospace;
 }
 
+.breakDay {
+  fill: var(--paper);
+  font: 500 14px var(--font-sans), sans-serif;
+}
+
 .extraBreaks {
   list-style: none;
   display: flex;
@@ -363,6 +368,10 @@
 
 .group b {
   white-space: nowrap;
+}
+
+.directoryDay {
+  font-weight: 400;
 }
 
 .directoryRating {

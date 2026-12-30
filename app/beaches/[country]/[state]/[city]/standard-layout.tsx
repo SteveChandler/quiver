@@ -87,6 +87,7 @@ export function StandardLayout({
     stateSlug: params.state,
     stats,
     beaches,
+    closedBeachIds: closedIds,
   });
 
   // Hide least-crowded link if no beaches have light/moderate crowd levels

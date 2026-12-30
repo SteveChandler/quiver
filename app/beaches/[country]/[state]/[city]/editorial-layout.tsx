@@ -72,9 +72,11 @@ export function EditorialLayout({
   surfReport,
   editorialPhoto,
 }: EditorialLayoutProps) {
-  const surfSpots = transformBeachesToSurfSpots(beaches);
   const closedIds = new Set(surfReport?.beaches.filter(({ isClosed }) => isClosed).map(({ beachId }) => beachId));
-  const topSpot = beaches.find(({ id }) => !closedIds.has(id));
+  const openBeaches = beaches.filter(({ id }) => !closedIds.has(id));
+  const closedBeaches = beaches.filter(({ id }) => closedIds.has(id));
+  const topSpot = openBeaches[0];
+  const surfSpots = transformBeachesToSurfSpots([...openBeaches, ...closedBeaches]);
   const isUsa = params.country === "usa";
   const countryName = getCountryDisplayNameFromSlug(params.country);
   // Canada has no country or region pages, so its hubs must not link to them.
@@ -91,6 +93,7 @@ export function EditorialLayout({
     stateSlug: params.state,
     stats,
     beaches,
+    closedBeachIds: closedIds,
   });
 
   return (
@@ -257,6 +260,7 @@ export function EditorialLayout({
           citySlug={params.city}
           stateSlug={params.state}
           countrySlug={params.country}
+          closedBeachIds={closedBeaches.map(({ id }) => id)}
         />
 
         {/* Quick Actions Bar */}
@@ -282,7 +286,7 @@ export function EditorialLayout({
             citySlug={params.city}
             stateSlug={params.state}
             featuredIntents={editorial.featured_intents}
-            beaches={beaches.map(({ slug, name, skill_level, crowd_level }) => ({
+            beaches={openBeaches.map(({ slug, name, skill_level, crowd_level }) => ({
               slug,
               name,
               skill_level,
