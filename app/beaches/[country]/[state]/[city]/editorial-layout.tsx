@@ -33,7 +33,7 @@ import type { LocationStats, BeachWithMetrics } from "@/types/location";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
 import type { CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
 import { CityConditionsHero } from "@/components/city/city-conditions-hero";
-import { resolveIslandDisplayName, buildCanonicalCityPath } from "./city-page-utils";
+import { resolveIslandDisplayName, buildCanonicalCityPath, hasLightModerateCrowdBeaches } from "./city-page-utils";
 import type { LocationPageParams } from "./city-page-utils";
 import { SITE_ORIGIN } from "./city-page-utils";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
@@ -41,6 +41,7 @@ import { ReviewedCityEditorialSection } from "@/components/seo/reviewed-city-edi
 import type { CityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
 import { pluralize } from "@/lib/seo/content-helpers";
+import { getIntentSlug } from "@/lib/utils/slug-helpers";
 
 interface EditorialLayoutProps {
   params: LocationPageParams;
@@ -86,6 +87,10 @@ export function EditorialLayout({
     ? getUsStateDisplayNameFromSlug(params.state)
     : getInternationalRegionDisplayName(params.state);
   const stateUrl = `/beaches/${params.country}/${params.state}`;
+  // A county hub has no city guide, but AboutAccordion links it to the state guide.
+  const usesStateGuide = getIntentSlug(params.city, params.state) !== params.city;
+  const hasLessCrowdedGuide =
+    isUsa && (usesStateGuide || (intentCitySlug !== null && hasLightModerateCrowdBeaches(beaches)));
 
   const { faqs: cityFaqs } = generateCityRichContent({
     cityName: displayCityName,
@@ -272,9 +277,10 @@ export function EditorialLayout({
         {/* About Accordion */}
         <AboutAccordion
           cityName={editorial.city_name}
-          citySlug={params.city}
+          citySlug={intentCitySlug ?? params.city}
           stateSlug={params.state}
           description={editorial.description}
+          hasLessCrowdedGuide={hasLessCrowdedGuide}
           topSpotSlug={topSpot?.slug || undefined}
           topSpotName={topSpot?.name || undefined}
         />
