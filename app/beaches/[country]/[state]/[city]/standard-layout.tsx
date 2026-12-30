@@ -35,7 +35,7 @@ import { CityConditionsHero } from "@/components/city/city-conditions-hero";
 import type { LocationStats, BeachWithMetrics, LocationIdentifier } from "@/types/location";
 import { LocationMapClient } from "./location-map-client";
 import type { LocationPageParams } from "./city-page-utils";
-import { SITE_ORIGIN, buildCanonicalCityPath } from "./city-page-utils";
+import { SITE_ORIGIN, buildCanonicalCityPath, hasLightModerateCrowdBeaches } from "./city-page-utils";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { toMapBeach } from "@/lib/utils/map-client-props";
 import { pluralize } from "@/lib/seo/content-helpers";
@@ -90,11 +90,7 @@ export function StandardLayout({
     closedBeachIds: closedIds,
   });
 
-  // Hide least-crowded link if no beaches have light/moderate crowd levels
-  const hasLightModerateCrowdBeaches = beaches.some(
-    (b) => b.crowd_level && ["light", "moderate"].includes(b.crowd_level.toLowerCase())
-  );
-  const excludeIntents: IntentKey[] = hasLightModerateCrowdBeaches ? [] : ["least-crowded"];
+  const excludeIntents: IntentKey[] = hasLightModerateCrowdBeaches(beaches) ? [] : ["least-crowded"];
 
   const isUsa = params.country === "usa";
   const countryName = getCountryDisplayNameFromSlug(params.country);

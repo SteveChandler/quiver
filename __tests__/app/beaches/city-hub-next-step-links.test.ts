@@ -25,6 +25,7 @@ import { EditorialLayout } from "@/app/beaches/[country]/[state]/[city]/editoria
 import { StandardLayout } from "@/app/beaches/[country]/[state]/[city]/standard-layout";
 import { SeoFunnelNextSteps } from "@/components/seo/seo-funnel-next-steps";
 import { IntentGuidesGrid } from "@/components/shared/intent-guides-grid";
+import { AboutAccordion } from "@/components/city/about-accordion";
 import { GuidesByIntentGrid } from "@/components/city/guides-by-intent-grid";
 import { mockSanDiegoEditorial } from "@/__tests__/fixtures/city-editorial";
 import { resolveIntentCitySlug } from "@/app/beaches/[country]/[state]/[city]/city-page-utils";
@@ -140,6 +141,9 @@ describe("city hub links into US-only intent pages", () => {
     // linked /best-time-to-surf/camalu anyway.
     expect(nextStepHrefs(tree)).toEqual([]);
     expect(findElements(tree, GuidesByIntentGrid)).toHaveLength(0);
+    expect(findElements(tree, AboutAccordion)).toMatchObject([
+      { props: { hasLessCrowdedGuide: false } },
+    ]);
   });
 });
 
@@ -187,6 +191,46 @@ function editorialTree(options: HubOptions): ReactNode {
     bestTimeToSurfUrl: options.bestTimeToSurfUrl,
   });
 }
+
+describe("editorial city hub less-crowded guide", () => {
+  it.each([
+    ["light", true],
+    ["Moderate", true],
+    ["crowded", false],
+    [null, false],
+  ] as const)("uses the resolved city slug with crowd level %s", (crowdLevel, hasLessCrowdedGuide) => {
+    const params = { country: "usa", state: "nj", city: "ocean-city" };
+    const location = { country: "USA", state: "NJ", city: "Ocean City" };
+    const tree = editorialTree({
+      params,
+      location,
+      displayCityName: location.city,
+      beaches: [{ ...hubBeach(1, location.city, location.state, location.country), crowd_level: crowdLevel }],
+      intentCitySlug: resolveIntentCitySlug(params, location, null),
+    });
+
+    expect(findElements(tree, AboutAccordion)).toMatchObject([
+      { props: { citySlug: "ocean-city-nj", hasLessCrowdedGuide } },
+    ]);
+  });
+
+  it.each([
+    ["a county hub, which links to the state guide", { country: "usa", state: "ca", city: "orange-county" }, true],
+    ["an island hub, which has no guide", { country: "usa", state: "hi", city: "waimea-kauai" }, false],
+  ])("handles %s", (_name, params, hasLessCrowdedGuide) => {
+    const tree = editorialTree({
+      params,
+      location: { country: "USA", state: params.state.toUpperCase(), city: params.city },
+      displayCityName: params.city,
+      beaches: usBeaches,
+      intentCitySlug: null,
+    });
+
+    expect(findElements(tree, AboutAccordion)).toMatchObject([
+      { props: { citySlug: params.city, hasLessCrowdedGuide } },
+    ]);
+  });
+});
 
 describe.each([
   ["standard", standardTree],
