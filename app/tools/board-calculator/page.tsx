@@ -20,6 +20,7 @@ import { InlineSignupCta } from "@/components/seo/inline-signup-cta";
 import { SurfboardVolumeCalculator } from "@/components/tools/surfboard-volume-calculator";
 import { ToolHero } from "@/components/tools/tool-hero";
 import { SITE_URL } from "@/lib/constants/seo";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 
 export const revalidate = 86400;
@@ -29,7 +30,7 @@ export const metadata: Metadata = buildPageMetadata({
   description:
     "Find the right surfboard volume for your weight, skill level, and the waves you ride. Get board type suggestions and a size chart.",
   path: "/tools/board-calculator",
-  image: "/images/tools/board-calculator-screenshot.jpg",
+  image: TOOL_IMAGES["board-calculator"],
   keywords: [
     "surfboard volume calculator",
     "what size surfboard do I need",
@@ -102,8 +103,7 @@ export default function BoardCalculatorPage() {
 
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
         <ToolHero
-          imageSrc={TOOL_IMAGES["board-calculator"]}
-          imageAlt="Surfboard volume calculator preview with surfboard size controls."
+          photo={editorialPhoto(TOOL_IMAGES["board-calculator"])}
           title="Surfboard Volume Calculator"
           description="Find the right board size for your weight, skill level, and the waves you ride."
         />

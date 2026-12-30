@@ -1,9 +1,10 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
 import Image from "next/image";
 import type { ReactNode } from "react";
 
 interface ToolHeroProps {
-  imageSrc: string;
-  imageAlt: string;
+  photo: EditorialPhoto;
   title: string;
   description?: string;
   badge?: ReactNode;
@@ -18,8 +19,7 @@ interface ToolHeroProps {
  * Shorter than Learn heroes (40-50vh) since tool pages are functional.
  */
 export function ToolHero({
-  imageSrc,
-  imageAlt,
+  photo,
   title,
   description,
   badge,
@@ -33,8 +33,8 @@ export function ToolHero({
     <section className="relative flex min-h-[280px] flex-col justify-end overflow-hidden bg-[#0A0E27] sm:min-h-[340px] md:min-h-[400px]">
       {/* Layer 1: Blurred background */}
       <Image
-        src={imageSrc}
-        alt={`${imageAlt} background`}
+        src={photo.src}
+        alt=""
         fill
         className="object-cover blur-3xl opacity-40 scale-110"
         priority={priority}
@@ -44,8 +44,8 @@ export function ToolHero({
 
       {/* Layer 2: Sharp main image */}
       <Image
-        src={imageSrc}
-        alt={imageAlt}
+        src={photo.src}
+        alt={photo.alt}
         fill
         className="object-cover object-center contrast-[1.10] saturate-[1.2] brightness-[1.05]"
         priority={priority}
@@ -70,6 +70,7 @@ export function ToolHero({
           </p>
         )}
         {children && <div className="mt-6">{children}</div>}
+        <PhotoCredit photo={photo} className="mt-4 block text-xs text-white" />
       </div>
     </section>
   );

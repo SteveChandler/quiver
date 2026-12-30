@@ -1,3 +1,5 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
@@ -70,6 +72,7 @@ export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params;
   const post = getBlogPost(slug);
   if (!post) notFound();
+  const heroPhoto = editorialPhoto(post.heroImage);
 
   const breadcrumbs = [
     { name: "Home", url: SITE_URL },
@@ -172,17 +175,15 @@ export default async function BlogPostPage({ params }: Props) {
                 <figure className="polaroid rot-2">
                   <div className="photo halftone-photo">
                     <Image
-                      src={post.heroImage}
-                      alt={post.title}
+                      src={heroPhoto.src}
+                      alt={heroPhoto.alt}
                       fill
                       priority
                       sizes="(min-width: 1024px) 360px, 100vw"
                       className="object-cover"
                     />
                   </div>
-                  <figcaption className="cap">
-                    {post.readingTimeMin} min field note
-                  </figcaption>
+                  <figcaption><PhotoCredit photo={heroPhoto} /></figcaption>
                 </figure>
               </aside>
             </header>

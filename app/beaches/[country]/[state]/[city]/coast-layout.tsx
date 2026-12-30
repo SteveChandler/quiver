@@ -1,3 +1,4 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
 import Image from "next/image";
 import Link from "next/link";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
@@ -17,7 +18,7 @@ import { ItemListSchema } from "@/components/seo/item-list-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { Button } from "@/components/ui/button";
 import { buildCityHubUrl } from "@/lib/constants/intent-definitions";
-import type { CityCoastConfig, CoastPhoto } from "@/lib/data/city-coast-pages";
+import type { CityCoastConfig } from "@/lib/data/city-coast-pages";
 import { generateCityRichContent } from "@/lib/seo/city-content-generator";
 import { RichContentRenderer } from "@/lib/seo/rich-content";
 import { waterSentence } from "@/lib/services/discovery/week-scout-glance-water";
@@ -113,10 +114,6 @@ function CoastDirectory({ groups, closure }: {
       </div>
     </section>
   );
-}
-
-function PhotoCredit({ photo }: { photo: CoastPhoto }): React.JSX.Element {
-  return <a href={photo.source}>“{photo.title}” by {photo.author}, {photo.license}</a>;
 }
 
 function CoastLabels({ breaks, phone, pier }: {

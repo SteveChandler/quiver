@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import LearnArticlePage from "@/app/learn/[slug]/page";
+import { learnArticles } from "@/lib/data/learn-articles";
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -53,6 +54,25 @@ async function renderArticle(slug: string) {
 }
 
 describe("learn article app handoff", () => {
+  it("shows a real swell photo and a credit in the swell period guide", async () => {
+    const { container } = await renderArticle("swell-period-explained");
+
+    expect(screen.getByRole("img", { name: "Surfers beside a breaking wave in Pacifica" }))
+      .toHaveAttribute("src", "/images/editorial/pacifica-surfers.webp");
+    expect(screen.getByRole("link", { name: /Brocken Inaglory/i })).toHaveAttribute(
+      "href", expect.stringContaining("File:The_surfers_and_the_wave.jpg"),
+    );
+    expect(container.querySelector('[src*="diorama" i]')).toBeNull();
+  });
+
+  it("links the next guide thumbnail to the guide that credits it", async () => {
+    const [article, next] = learnArticles;
+    const { container } = await renderArticle(article.slug);
+    const card = container.querySelector(`a[href="/learn/${next.slug}"]:has(img)`);
+    expect(card?.querySelector("img")).toHaveAttribute("src", next.heroImage);
+    expect(card?.querySelector("[data-photo-credit]")).toBeNull();
+  });
+
   it("hands off to the app mid-article with per-article copy", async () => {
     await renderArticle("beginner-breaks-santa-cruz");
 
