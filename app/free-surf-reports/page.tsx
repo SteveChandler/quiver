@@ -32,6 +32,8 @@ const DATE_MODIFIED = "2026-06-21";
 
 const REPORTS_PHOTO = editorialPhoto("/images/editorial/free-reports-pier.webp");
 
+const LINEUP_PHOTO = editorialPhoto("/images/editorial/santa-cruz-wave-2.webp");
+
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surf Reports, Forecasts & Conditions",
   description:
@@ -335,7 +337,19 @@ export default function FreeSurfReportsPage(): ReactElement {
           </section>
 
           <ScrollReveal>
-            <section className="mt-14 max-w-4xl">
+            <section className="mt-14 grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+              <figure className="polaroid">
+                <div className="photo">
+                  <Image
+                    src={LINEUP_PHOTO.src}
+                    alt={LINEUP_PHOTO.alt}
+                    fill
+                    className="object-cover"
+                    sizes="(min-width: 1024px) 420px, 100vw"
+                  />
+                </div>
+                <figcaption><PhotoCredit photo={LINEUP_PHOTO} /></figcaption>
+              </figure>
               <div>
                 <p className="label-black mb-5">How it works</p>
                 <div className="space-y-4">

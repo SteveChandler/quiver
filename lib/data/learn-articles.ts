@@ -450,8 +450,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-26",
     dateModified: "2026-10-21",
-    heroImage: "/images/editorial/oregon-surfers.webp",
-    thumbnailImage: "/images/editorial/oregon-surfers.webp",
+    heroImage: "/images/editorial/waikiki-sand.webp",
+    thumbnailImage: "/images/editorial/waikiki-sand.webp",
     keywords: [
       "best surf conditions for beginners",
       "best tide to surf for beginners",
@@ -931,8 +931,8 @@ export const learnArticles: LearnArticle[] = [
       "Most beach breaks work best at mid-tide on an incoming (rising) tide. Low tide exposes sandbars and reefs, creating hollow fast waves. High tide floods the bottom contour, producing slower mushy waves. Every break has a preferred tidal window. NWS tide predictions are accurate to the minute.",
     readingTimeMin: 3,
     datePublished: "2026-03-30",
-    heroImage: "/images/editorial/la-jolla-tide-pool.webp",
-    thumbnailImage: "/images/editorial/la-jolla-tide-pool.webp",
+    heroImage: "/images/editorial/santa-cruz-pool.webp",
+    thumbnailImage: "/images/editorial/santa-cruz-pool.webp",
     keywords: [
       "best tide for surfing",
       "surf tide chart",
@@ -1347,8 +1347,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-30",
     dateModified: "2026-10-21",
-    heroImage: "/images/editorial/bondi-dawn.webp",
-    thumbnailImage: "/images/editorial/bondi-dawn.webp",
+    heroImage: "/images/editorial/santa-barbara-dawn.webp",
+    thumbnailImage: "/images/editorial/santa-barbara-dawn.webp",
     keywords: [
       "best time to surf",
       "best time of day to surf",
@@ -1469,8 +1469,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 2,
     datePublished: "2026-03-30",
     dateModified: "2026-09-02",
-    heroImage: "/images/editorial/dockweiler.webp",
-    thumbnailImage: "/images/editorial/dockweiler.webp",
+    heroImage: "/images/editorial/windansea-coast.webp",
+    thumbnailImage: "/images/editorial/windansea-coast.webp",
     keywords: [
       "surfing after rain",
       "is it safe to surf after rain",
@@ -1654,8 +1654,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/editorial/waikiki-longboard.webp",
-    thumbnailImage: "/images/editorial/waikiki-longboard.webp",
+    heroImage: "/images/editorial/waikiki-boards.webp",
+    thumbnailImage: "/images/editorial/waikiki-boards.webp",
     keywords: [
       "what size surfboard",
       "beginner surfboard size",
@@ -1774,8 +1774,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-30",
     dateModified: "2026-10-21",
-    heroImage: "/images/learn/learn-first-waves.webp",
-    thumbnailImage: "/images/learn/learn-first-waves.webp",
+    heroImage: "/images/editorial/shores-from-pier.webp",
+    thumbnailImage: "/images/editorial/shores-from-pier.webp",
     keywords: [
       "how long does it take to learn to surf",
       "how long to learn to surf",
@@ -2130,8 +2130,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/editorial/newquay.webp",
-    thumbnailImage: "/images/editorial/newquay.webp",
+    heroImage: "/images/editorial/legian-boards.webp",
+    thumbnailImage: "/images/editorial/legian-boards.webp",
     keywords: [
       "surfing equipment list",
       "what do i need to start surfing",
@@ -2391,8 +2391,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 2,
     datePublished: "2026-03-30",
     dateModified: "2026-10-13",
-    heroImage: "/images/editorial/kona-sunset.webp",
-    thumbnailImage: "/images/editorial/kona-sunset.webp",
+    heroImage: "/images/editorial/newport-pier-wave.webp",
+    thumbnailImage: "/images/editorial/newport-pier-wave.webp",
     keywords: [
       "how are waves formed",
       "ocean wave formation",
@@ -2707,8 +2707,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 5,
     datePublished: "2026-03-30",
     dateModified: "2026-09-02",
-    heroImage: "/images/learn/learn-santa-cruz-west-cliff.webp",
-    thumbnailImage: "/images/learn/learn-santa-cruz-west-cliff.webp",
+    heroImage: "/images/editorial/cowell-shore.webp",
+    thumbnailImage: "/images/editorial/cowell-shore.webp",
     keywords: [
       "beginner surf spots santa cruz",
       "learn to surf santa cruz",
@@ -2828,8 +2828,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-04-30",
     dateModified: "2026-07-06",
-    heroImage: "/images/editorial/swamis-lineup.webp",
-    thumbnailImage: "/images/editorial/swamis-lineup.webp",
+    heroImage: "/images/editorial/swamis-point.webp",
+    thumbnailImage: "/images/editorial/swamis-point.webp",
     keywords: [
       "swell refraction",
       "how swell wraps around a point",
@@ -3061,8 +3061,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-08-19",
     dateModified: "2026-10-21",
-    heroImage: "/images/learn/learn-wetsuit-walk.webp",
-    thumbnailImage: "/images/learn/learn-wetsuit-walk.webp",
+    heroImage: "/images/editorial/santa-cruz-wave.webp",
+    thumbnailImage: "/images/editorial/santa-cruz-wave.webp",
     keywords: [
       "how does water temperature affect surfing",
       "is 70 degree water cold",
@@ -3192,8 +3192,8 @@ export const learnArticles: LearnArticle[] = [
       "Compare beginner surf spots in Orange County, including Doheny, Bolsa Chica, Blackies, Old Man's, and Huntington Beach, plus conditions to check.",
     readingTimeMin: 7,
     datePublished: "2026-08-19",
-    heroImage: "/images/editorial/doheny.webp",
-    thumbnailImage: "/images/editorial/doheny.webp",
+    heroImage: "/images/editorial/doheny-birds.webp",
+    thumbnailImage: "/images/editorial/doheny-birds.webp",
     keywords: [
       "beginner surf spots orange county",
       "best beginner surf spots orange county",
@@ -3324,8 +3324,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-10-13",
     dateModified: "2026-10-13",
-    heroImage: "/images/learn/learn-carlsbad-state-beach-learner.webp",
-    thumbnailImage: "/images/learn/learn-carlsbad-state-beach-learner.webp",
+    heroImage: "/images/learn/learn-small-beach-break-peaks.webp",
+    thumbnailImage: "/images/learn/learn-small-beach-break-peaks.webp",
     keywords: [
       "beginner surf spots carlsbad",
       "surfing in carlsbad",
@@ -3352,11 +3352,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p><a href="/ca/carlsbad/tamarack">Tamarack</a>, at the foot of Tamarack Avenue near the Agua Hedionda Lagoon outlet, is where many Carlsbad surf schools set up. It has a parking lot right above the sand, a wide beach for practicing pop-ups, and inside whitewater that suits a soft-top on small days.</p><p>The jetties are the catch. They anchor sandbars that can produce faster peaks, and they pull experienced surfers and current toward them. Stay well away from the rocks, practice in the whitewater on the open beach, and leave the jetty peaks alone until you can turn and stop reliably. On days when sets break across the whole beach with no gaps, Tamarack is not a learning spot.</p>`,
         keyTakeaway:
           "Tamarack's open-beach whitewater suits first sessions on small days; keep clear of the jetties and the peaks they shape.",
-        image: {
-          src: "/images/learn/learn-small-beach-break-peaks.webp",
-          alt: "Two surfers riding small, peeling beach-break waves on a clear morning",
-          position: "right",
-        },
       },
       {
         id: "seawall",
@@ -3665,8 +3660,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 5,
     datePublished: "2026-10-27",
     dateModified: "2026-10-27",
-    heroImage: "/images/learn/learn-folly-beach-learners.webp",
-    thumbnailImage: "/images/learn/learn-folly-beach-learners.webp",
+    heroImage: "/images/editorial/folly-south.webp",
+    thumbnailImage: "/images/editorial/folly-south.webp",
     keywords: [
       "can you surf in south carolina",
       "surfing in south carolina",
@@ -3709,11 +3704,6 @@ export const learnArticles: LearnArticle[] = [
         heading: "Where people surf in South Carolina",
         content: `<p><a href="/sc/folly-beach">Folly Beach</a>, 20 minutes from downtown Charleston, is the center of it. The Washout on the east end picks up the most swell, and the pier sets up sandbars on both sides. It gets crowded on any good day.</p><p>North of Charleston, <a href="/sc/isle-of-palms">Isle of Palms</a> is a softer, wider beach. On the Grand Strand, <a href="/sc/north-myrtle-beach">North Myrtle Beach</a> and Pawleys Island break around piers and shifting bars. Most of the coast is sand, so there is no reef to hit, and the bars move after every storm.</p>`,
         keyTakeaway: "Folly's Washout gets the most swell; Isle of Palms is gentler.",
-        image: {
-          src: "/images/learn/learn-folly-beach-longboarders.webp",
-          alt: "Two surfers holding longboards in the shorebreak at Folly Beach, South Carolina, watching a set roll in",
-          position: "left",
-        },
       },
       {
         id: "wind-and-tide",
@@ -4421,11 +4411,6 @@ export const learnArticles: LearnArticle[] = [
         heading: "How big is too big to turtle roll?",
         content: `<p>Chest-high whitewater on a longboard or foam board is about the limit. Past that, the foam pulls a 9 ft board harder than your arms can hold, and each wave puts you back where you started.</p><p>That is not a technique problem. Come back on a 2 to 3 ft day, or paddle out through the channel, the darker strip where waves don't break. A channel can also pull you out, so read our <a href="/learn/what-is-a-rip-current">rip current guide</a> first.</p>`,
         keyTakeaway: "Three waves in a row push you back? Paddle in.",
-        image: {
-          src: "/images/learn/learn-turtle-roll-whitewater-set.webp",
-          alt: "A surfer wades out with a short board into lines of whitewater as a larger wave breaks behind them",
-          position: "left",
-        },
       },
       {
         id: "route",

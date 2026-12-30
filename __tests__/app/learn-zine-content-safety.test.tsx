@@ -2,6 +2,7 @@ import { render, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import LearnHubPage from "@/app/learn/page";
+import { learnArticles } from "@/lib/data/learn-articles";
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -23,6 +24,21 @@ jest.mock("@/components/ui/sticky-signup-bar", () => ({
 }));
 
 describe("learn zine content safety", () => {
+  it("links each guide photo to its own article and shows each photo once", () => {
+    const { container } = render(<LearnHubPage />);
+    for (const article of learnArticles) {
+      const card = container.querySelector(`a[href="/learn/${article.slug}"]:has(img)`);
+      expect(card?.querySelector("img")).toHaveAttribute("src", article.heroImage);
+      expect(card?.querySelector("[data-photo-credit]")).toBeNull();
+    }
+    const thumbnails = container.querySelectorAll(
+      'a[href^="/learn/"] img:is([src^="/images/editorial/"], [src^="/images/learn/"])',
+    );
+    const sources = Array.from(thumbnails, (image) => image.getAttribute("src"));
+    expect(sources).toHaveLength(learnArticles.length);
+    expect(new Set(sources).size).toBe(learnArticles.length);
+  });
+
   it.each([
     ["/learn/how-to-read-surf-conditions", "How to Read a Surf Report"],
     ["/learn/how-do-tides-work", "How Tides Work for Surfing"],

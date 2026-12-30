@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import LearnArticlePage from "@/app/learn/[slug]/page";
+import { learnArticles } from "@/lib/data/learn-articles";
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -62,6 +63,14 @@ describe("learn article app handoff", () => {
       "href", expect.stringContaining("File:The_surfers_and_the_wave.jpg"),
     );
     expect(container.querySelector('[src*="diorama" i]')).toBeNull();
+  });
+
+  it("links the next guide thumbnail to the guide that credits it", async () => {
+    const [article, next] = learnArticles;
+    const { container } = await renderArticle(article.slug);
+    const card = container.querySelector(`a[href="/learn/${next.slug}"]:has(img)`);
+    expect(card?.querySelector("img")).toHaveAttribute("src", next.heroImage);
+    expect(card?.querySelector("[data-photo-credit]")).toBeNull();
   });
 
   it("hands off to the app mid-article with per-article copy", async () => {

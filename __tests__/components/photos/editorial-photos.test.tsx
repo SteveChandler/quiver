@@ -87,4 +87,13 @@ describe("editorial photo credits", () => {
     render(<PhotoCredit photo={photo} />);
     expect(screen.getByRole("link", { name: /Photographer, CC BY 2.0/ })).toHaveAttribute("href", photo.source);
   });
+
+  it("shows a material change in the credit and omits conversion notes", () => {
+    const photo = editorialPhoto("/images/editorial/shores-north.webp");
+    const { container, rerender } = render(<PhotoCredit photo={photo} />);
+    expect(container.querySelector("[data-photo-credit]")).toHaveTextContent(/cropped$/);
+
+    rerender(<PhotoCredit photo={{ ...photo, modified: "WebP conversion" }} />);
+    expect(container.querySelector("[data-photo-credit]")).not.toHaveTextContent(/WebP|cropped/);
+  });
 });

@@ -109,7 +109,7 @@ const TOOLS = [
     bg: "bg-teal-50",
   },
   {
-    slug: "/best-time-to-surf",
+    slug: "best-time-to-surf",
     name: "Best Month to Surf",
     description:
       "Month-by-month guide: wave heights, water temps, wetsuits, and crowd levels for every coast.",
@@ -118,7 +118,7 @@ const TOOLS = [
     bg: "bg-rose-50",
     external: true as const,
   },
-];
+] as const;
 
 export default function ToolsIndexPage(): ReactElement {
   return (
@@ -144,7 +144,7 @@ export default function ToolsIndexPage(): ReactElement {
               "@type": "ListItem",
               position: index + 1,
               name: tool.name,
-              url: `${SITE_URL}${"external" in tool && tool.external ? tool.slug : `/tools/${tool.slug}`}`,
+              url: `${SITE_URL}${"external" in tool && tool.external ? `/${tool.slug}` : `/tools/${tool.slug}`}`,
             })),
           }} />
 
@@ -323,7 +323,7 @@ export default function ToolsIndexPage(): ReactElement {
                   const Icon = tool.icon;
                   const href =
                     "external" in tool && tool.external
-                      ? tool.slug
+                      ? `/${tool.slug}`
                       : `/tools/${tool.slug}`;
 
                   return (
@@ -332,6 +332,15 @@ export default function ToolsIndexPage(): ReactElement {
                         href={href}
                         className="group block h-full border-2 border-[#11100D] bg-[#FBF6E8] p-3 shadow-[2px_3px_0_rgba(17,16,13,0.22)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F78E42]"
                       >
+                        <div className="relative aspect-[16/10] overflow-hidden">
+                          <Image
+                            src={TOOL_IMAGES[tool.slug]}
+                            alt=""
+                            fill
+                            sizes="(min-width: 1024px) 27vw, (min-width: 640px) 50vw, 100vw"
+                            className="object-cover"
+                          />
+                        </div>
                         <div className="mt-4 flex items-start gap-3">
                           <span className="circled shrink-0 bg-[#F78E42]/35">
                             <Icon className="h-5 w-5" aria-hidden />

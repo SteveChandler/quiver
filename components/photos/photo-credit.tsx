@@ -22,13 +22,9 @@ export function PhotoCredit({ photo, className }: {
       <a href={photo.source} className="underline underline-offset-2">
         “{photo.title}” by {photo.author}
       </a>
-      {photo.licenseUrl && (
-        <>
-          {" · "}
-          <a href={photo.licenseUrl} className="underline underline-offset-2">{photo.license}</a>
-        </>
-      )}
-      {photo.modified && ` · ${photo.modified}`}
+      {" · "}
+      <a href={photo.licenseUrl} className="underline underline-offset-2">{photo.license}</a>
+      {(photo.modified === "cropped" || photo.modified === "edited") && ` · ${photo.modified}`}
     </small>
   );
 }

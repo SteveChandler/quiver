@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import ToolsIndexPage from "@/app/tools/page";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 
 jest.mock("next/image", () => ({
   __esModule: true,
@@ -42,9 +43,14 @@ describe("tools page zine layout", () => {
     ].map((name) => screen.getByRole("link", { name: new RegExp(name, "i") }));
 
     expect(toolCards).toHaveLength(8);
-    toolCards.forEach((card) => {
+    const sources = toolCards.map((card) => {
       expect(card.className).not.toMatch(/(?:^|\s)rot-(?:1|2|3|4|neg)(?:\s|$)/);
+      const slug = card.getAttribute("href")?.split("/").at(-1) as keyof typeof TOOL_IMAGES;
+      expect(card.querySelector("img")).toHaveAttribute("src", TOOL_IMAGES[slug]);
+      expect(card.querySelector("[data-photo-credit]")).toBeNull();
+      return card.querySelector("img")?.getAttribute("src");
     });
+    expect(new Set(sources).size).toBe(toolCards.length);
 
     const quickCheckPanel = screen
       .getByRole("heading", { name: /surf tools that connect/i })

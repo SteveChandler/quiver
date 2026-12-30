@@ -115,3 +115,13 @@ local filenames `4groms.jpg`, `beginnerWhiteWater.jpg`, `offShore.jpeg`,
 `point-break.webp`, `Winter-Swamis.webp`, `blacks.webp`, and
 `surfer-wave-sample.jpg` have no reliable creator or ownership record.
 Confirm ownership or find the source and licence before reusing them.
+
+### Follow-up review
+
+The guide and tool cards use their destination page's photo. The destination
+shows the credit. The existing ledger records updated sources after the review.
+The review removed photos with a child or recognizable private person as the
+subject. It also replaced the marked Doheny aerial, the watermarked Swami's
+photo, the vessel off Dockweiler, and the La Jolla Cove photo. The current
+Shores photo shows the beach looking north toward Scripps Pier. The free
+reports page includes a lineup off Santa Cruz.

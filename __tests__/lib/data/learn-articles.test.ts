@@ -199,6 +199,7 @@ describe("learn article imagery", () => {
   it("gives every guide its own thumbnail so the hub does not repeat images", () => {
     const seen = new Map<string, string>();
     for (const article of learnArticles) {
+      expect(article.thumbnailImage).toBe(article.heroImage);
       const prior = seen.get(article.thumbnailImage);
       expect(prior ? `${prior} and ${article.slug} share ${article.thumbnailImage}` : "").toBe("");
       seen.set(article.thumbnailImage, article.slug);

@@ -425,8 +425,17 @@ export default async function LearnArticlePage({ params }: Props) {
                 <p className="label-black mb-5">Up Next</p>
                 <Link
                   href={`/learn/${nextArticle.slug}`}
-                  className="group torn torn-tb block border-2 border-[#11100D] bg-[#F0E5CC] transition-transform hover:-translate-y-1"
+                  className="group torn torn-tb grid gap-5 border-2 border-[#11100D] bg-[#F0E5CC] transition-transform hover:-translate-y-1 sm:grid-cols-[8rem_1fr]"
                 >
+                  <div className="relative aspect-video overflow-hidden sm:aspect-square">
+                    <Image
+                      src={nextArticle.thumbnailImage}
+                      alt=""
+                      fill
+                      className="object-cover"
+                      sizes="(min-width: 640px) 128px, 100vw"
+                    />
+                  </div>
                   <div>
                     <h3 className="font-display text-xl font-black uppercase leading-tight text-[#11100D] transition-colors group-hover:text-[#B56A2B]">
                       {nextArticle.title}
