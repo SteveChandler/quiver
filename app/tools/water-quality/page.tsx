@@ -23,6 +23,7 @@ import { InlineSignupCta } from "@/components/seo/inline-signup-cta";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { ToolHero } from "@/components/tools/tool-hero";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 import { WaterQualitySearch } from "./water-quality-search";
 import { WaterQualityMapList } from "@/components/tools/water-quality-map-list";
@@ -40,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description:
       "Check bacteria levels before you paddle out. Real water quality data from EPA monitoring stations for California beaches.",
     path: "/tools/water-quality",
-    image: "/images/tools/kelp-forest.jpg",
+    image: TOOL_IMAGES["water-quality"],
     keywords: [
       "water quality beach",
       "is it safe to swim",
@@ -228,8 +229,7 @@ export default async function WaterQualityPage({ searchParams }: PageProps) {
           }} />
 
       <ToolHero
-        imageSrc={TOOL_IMAGES["water-quality"]}
-        imageAlt="Kelp forest underwater near a coastal surf zone."
+        photo={editorialPhoto(TOOL_IMAGES["water-quality"])}
         title="Water Quality Check"
         description="Check bacteria levels before you paddle out. Updated from EPA monitoring stations. Covers California for now."
       />

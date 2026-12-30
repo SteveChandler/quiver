@@ -1,3 +1,5 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,12 +30,14 @@ const PAGE_PATH = "/free-surf-reports";
 const PAGE_URL = `${SITE_URL}${PAGE_PATH}`;
 const DATE_MODIFIED = "2026-06-21";
 
+const REPORTS_PHOTO = editorialPhoto("/images/editorial/free-reports-pier.webp");
+
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surf Reports, Forecasts & Conditions",
   description:
     "Free surf reports for 570+ beaches with wave height, swell period, wind, tide, water temp, crowd intel, and best surf windows.",
   path: PAGE_PATH,
-  image: "/images/seo-scenes/la-jolla-scripps-clean.webp",
+  image: REPORTS_PHOTO.src,
   keywords: [
     "free surf reports",
     "free surf report",
@@ -249,8 +253,8 @@ export default function FreeSurfReportsPage(): ReactElement {
               <div className="polaroid rot-2">
                 <div className="photo" style={{ aspectRatio: "16 / 10" }}>
                   <Image
-                    src="/images/seo-scenes/la-jolla-scripps-clean.webp"
-                    alt="Clean waves breaking near Scripps Pier in La Jolla"
+                    src={REPORTS_PHOTO.src}
+                    alt={REPORTS_PHOTO.alt}
                     fill
                     className="object-cover object-center saturate-[0.9]"
                     sizes="(min-width: 1024px) 440px, 100vw"
@@ -262,7 +266,7 @@ export default function FreeSurfReportsPage(): ReactElement {
                     className="absolute -bottom-7 -right-5 w-28 rotate-6 drop-shadow-md"
                   />
                 </div>
-                <p className="cap">real surf, free report</p>
+                <PhotoCredit photo={REPORTS_PHOTO} />
               </div>
             </ScrollReveal>
           </header>
@@ -331,26 +335,7 @@ export default function FreeSurfReportsPage(): ReactElement {
           </section>
 
           <ScrollReveal>
-            <section className="mt-14 grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-              <div className="relative">
-                <QuiverSticker
-                  sticker="creamTape"
-                  className="absolute -top-6 left-8 z-10 w-28 -rotate-6 opacity-90"
-                />
-                <div className="polaroid rot-neg">
-                  <div className="photo">
-                    <Image
-                      src="/images/seo-scenes/san-onofre-clean.webp"
-                      alt="Clean waves breaking with surfers in the lineup"
-                      fill
-                      className="object-cover object-center saturate-[0.9]"
-                      sizes="(min-width: 1024px) 420px, 100vw"
-                    />
-                  </div>
-                  <p className="cap">check the lineup first</p>
-                </div>
-              </div>
-
+            <section className="mt-14 max-w-4xl">
               <div>
                 <p className="label-black mb-5">How it works</p>
                 <div className="space-y-4">

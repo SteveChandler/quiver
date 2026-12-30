@@ -7,7 +7,7 @@ import { TrendingUp, TrendingDown, ArrowRight, RefreshCw } from "lucide-react";
 import { ToolShareButton } from "@/components/tools/tool-share-button";
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import { ToolHero } from "@/components/tools/tool-hero";
-import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Beach } from "@/types/database";
 import { getBeachUrlSafe } from "@/lib/utils/beach-url-utils";
 import { TideChart } from "@/components/forecast/tide-chart-recharts";
@@ -350,7 +350,7 @@ function TideClock({
 // Main client component
 // ---------------------------------------------------------------------------
 
-export function TideClockClient() {
+export function TideClockClient({ heroPhoto }: { heroPhoto: EditorialPhoto }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [tideData, setTideData] = useState<TideData | null>(null);
@@ -448,8 +448,7 @@ export function TideClockClient() {
   return (
     <div className="min-h-screen" style={{ background: "#0F1535" }}>
       <ToolHero
-        imageSrc={TOOL_IMAGES["tide-clock"]}
-        imageAlt="Tide pools exposed at low tide along a rocky shoreline."
+        photo={heroPhoto}
         title="Tide Clock"
         description="Predicted tide heights for any beach."
         headingLevel="p"

@@ -16,7 +16,7 @@ import { degreesToCardinal } from "@/lib/utils/geo-utils";
 import type { Beach } from "@/types/database";
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import { ToolHero } from "@/components/tools/tool-hero";
-import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Recharts loads after hydration; the h-48 placeholder matches the chart box.
@@ -41,11 +41,13 @@ const POPULAR_BEACH_SLUGS = [
 ];
 
 interface WindCheckerClientProps {
+  heroPhoto: EditorialPhoto;
   initialData?: WindCheckerData;
   initialBeachSlug?: string;
 }
 
 export function WindCheckerClient({
+  heroPhoto,
   initialData,
   initialBeachSlug: _initialBeachSlug,
 }: WindCheckerClientProps) {
@@ -171,8 +173,7 @@ export function WindCheckerClient({
   return (
     <>
       <ToolHero
-        imageSrc={TOOL_IMAGES["wind-checker"]}
-        imageAlt="Offshore wind checker preview showing wind direction at a surf break."
+        photo={heroPhoto}
         title="Offshore Wind Checker"
         description="Is the wind offshore at your break? Check in one tap."
         badge={

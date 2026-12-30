@@ -19,6 +19,14 @@ jest.mock("@/components/ui/scroll-reveal", () => ({
 }));
 
 describe("tools page zine layout", () => {
+  it("links the tools hero photo to its creator and licence", () => {
+    const { container } = render(<ToolsIndexPage />);
+    const hero = container.querySelector("main header");
+    expect(hero?.querySelector("img")).toBeInTheDocument();
+    expect(hero?.querySelector("[data-photo-credit]")).toHaveTextContent("CC0 1.0");
+    expect(hero?.querySelector('[data-photo-credit] a[href^="https://commons.wikimedia.org/"]')).toHaveTextContent("Jeremy Gallman");
+  });
+
   it("renders every tool card without a rotation helper", () => {
     render(<ToolsIndexPage />);
 

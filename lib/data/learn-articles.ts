@@ -61,8 +61,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-07-23",
     dateModified: "2026-07-23",
-    heroImage: "/beginnerWhiteWater.jpg",
-    thumbnailImage: "/beginnerWhiteWater.jpg",
+    heroImage: "/images/editorial/busy-pacifica.webp",
+    thumbnailImage: "/images/editorial/busy-pacifica.webp",
     keywords: [
       "surf paddling for beginners",
       "how to paddle a surfboard",
@@ -226,7 +226,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>This is the beginner trap: the forecast says <strong>2-4 ft</strong>, but when you show up everyone else is on shortboards and your longboard suddenly feels wrong. Usually the missing variable is <strong>period</strong>. A small swell at <strong>7-9 seconds</strong> is often soft local windswell. A small swell at <strong>13-16 seconds</strong> has real push, stands up earlier, and throws steeper takeoffs.</p><p>Then layer in tide and direction. A long-period south swell hitting the right sandbar at mid tide can make a beach break feel punchy even when the headline number still looks modest. That is why experienced surfers seem to “just know” which board to bring. They are not reading one number. They are reading how the whole combo fits that spot.</p>`,
         keyTakeaway:
           "Two sessions with the same height can surf completely differently because period, tide, and direction change the wave's power and shape.",
-        image: { src: "/images/learn/learn-surfer-watching.jpg", alt: "Surfer watching waves from the beach before paddling out", position: "right" },
       },
       {
         id: "period-first",
@@ -234,11 +233,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p><strong>Period</strong> is the time between waves in seconds. It is the fastest way to separate weak surf from quality surf. Short period, like <strong>6-9 seconds</strong>, usually means local wind energy, closer-spaced waves, and less push. Longer period, like <strong>12-16 seconds</strong>, usually means distant storm energy with cleaner lines and more force behind every takeoff.</p><p>For beginners, period is often the answer to “why was I undergunned?” A longboard that feels great in weak <strong>3 ft @ 8s</strong> surf can feel sticky and late in <strong>3 ft @ 15s</strong> surf because the wave is standing up faster. Height tells you the rough scale. Period tells you whether that scale will actually matter.</p>`,
         keyTakeaway:
           "If you're confused by a session, check period first. It often explains more than the headline height.",
-        image: {
-          src: "/images/Winter-Swamis.webp",
-          alt: "Long-period swell creating steeper, more powerful waves",
-          position: "right",
-        },
       },
       {
         id: "direction-and-exposure",
@@ -260,11 +254,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p><strong>Tide</strong> changes water depth over the sandbar, reef, or point that is shaping the wave. Low tide can make a wave stand up fast and hollow out. High tide can slow the same wave down or swamp it completely. Mid tide is often the most forgiving at beach breaks, but not always. Some points want more water. Some reefs get sketchy below a certain tide.</p><p>This is also where beach shape matters. Two neighboring beaches can receive the same buoy swell, but one will focus energy into a punchy peak while the other spreads it into softer shoulders. That's why “what should I look for?” eventually becomes “what should I look for at <em>this</em> spot?”</p>`,
         keyTakeaway:
           "Tide does not just raise and lower the water. It changes how and where the wave breaks.",
-        image: {
-          src: "/images/learn/learn-tide-pools.jpg",
-          alt: "Low tide exposing the bottom contours that reshape incoming swell",
-          position: "left",
-        },
       },
       {
         id: "reading-order",
@@ -323,8 +312,8 @@ export const learnArticles: LearnArticle[] = [
     datePublished: "2026-03-26",
     dateModified: "2026-10-28",
     readingTimeMin: 4,
-    heroImage: "/images/seo-dioramas/surf-report/scripps-pier-today/scripps-clean-set-photo.webp",
-    thumbnailImage: "/images/seo-dioramas/surf-report/scripps-pier-today/scripps-clean-set-photo.webp",
+    heroImage: "/images/editorial/pacifica-surfers.webp",
+    thumbnailImage: "/images/editorial/pacifica-surfers.webp",
     keywords: [
       "swell period",
       "wave period",
@@ -351,7 +340,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Period is the gap between waves — count the seconds between crests passing a buoy. A <strong>6-second period</strong> means waves every 6 seconds. A <strong>14-second period</strong> means 14 seconds between waves. Unlike height or wavelength, period doesn't change with water depth. A 14-second swell stays 14 seconds from the deep ocean all the way to shore, making it the most reliable quality signal on any forecast.</p>`,
         keyTakeaway:
           "Swell period is the time in seconds between consecutive wave crests passing a point.",
-        image: { src: "/images/learn/learn-aerial-swell.jpg", alt: "Aerial view of organized swell lines approaching shore", position: "right" },
       },
       {
         id: "short-period",
@@ -366,11 +354,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Long-period swells come from storms thousands of miles away. A <strong>14-second swell</strong> travels roughly <strong>25 mph</strong> through deep water, crossing entire ocean basins over days. Short-period energy gets stripped away by friction along the way, leaving only organized, powerful energy behind. In the lineup, long-period waves stand up slower, peel longer, and maintain power through the break. You'll catch fewer waves but ride cleaner lines — that's why most surfers live for long-period days.</p>`,
         keyTakeaway:
           "Long-period swells (12+ sec) come from distant storms, travel thousands of miles, and create organized, peeling waves.",
-        image: {
-          src: "/images/activities/point-breaks.webp",
-          alt: "Long-period ground swell peeling along a point break",
-          position: "right",
-        },
       },
       {
         id: "why-period-matters",
@@ -378,11 +361,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Height tells you scale. Period tells you quality. A <strong>2-foot swell at 16 seconds</strong> will be more fun than a <strong>4-foot swell at 6 seconds</strong> — the first means clean, organized distant energy; the second means mushy chop that collapses fast. This is why a beach break at 3 feet and 14 seconds will have packed lineups while the same beach at 4 feet and 7 seconds sits empty. Locals know. Period is the invisible metric that separates a real session from a blown-out day.</p>`,
         keyTakeaway:
           "A smaller swell with longer period (12+ sec) produces better waves than a bigger swell with short period (6 sec) because it means organized distant energy.",
-        image: {
-          src: "/images/hero/hero-2-barrel-wave.webp",
-          alt: "Powerful wave from a long-period swell",
-          position: "left",
-        },
       },
       {
         id: "fetch-and-distance",
@@ -397,7 +375,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Forecasts show period as a single number — "4 feet at 14 seconds" — or split into primary and secondary components. Focus on the primary (dominant) period. Quick guide: <strong>below 9 seconds</strong> is short period (local wind, mushy). <strong>9-12 seconds</strong> is medium (decent, some local influence). <strong>Above 12 seconds</strong> is long period (quality, distant origin). If you see "3 feet at 14 sec + 2 feet at 7 sec," you've got ground swell mixed with local wind — the 14-second component is the one that'll peel.</p>`,
         keyTakeaway:
           "Check period on your forecast: 9-12 sec is medium quality, 12+ sec is good, below 9 sec means mushy local chop.",
-        image: { src: "/images/learn/learn-aerial-shore.jpg", alt: "Aerial view of swell lines hitting the coastline at an angle", position: "left" },
       },
       {
         id: "period-and-bathymetry",
@@ -473,8 +450,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-26",
     dateModified: "2026-10-21",
-    heroImage: "/4groms.jpg",
-    thumbnailImage: "/4groms.jpg",
+    heroImage: "/images/editorial/oregon-surfers.webp",
+    thumbnailImage: "/images/editorial/oregon-surfers.webp",
     keywords: [
       "best surf conditions for beginners",
       "best tide to surf for beginners",
@@ -488,18 +465,12 @@ export const learnArticles: LearnArticle[] = [
         heading: "The Short Answer",
         content: `<p>Look for waves 1 to 3 feet on the face, wind under 10 mph (or offshore), and a mid tide over a sandy bottom. Swell period of 10 seconds or more is a bonus. Miss on two of those and stay home.</p><p>Your beach hits this a couple of mornings a week. To see whether today is one, open the <a href="/beginner/san-diego">San Diego beginner page</a> or pick your own city from <a href="/beginner/orange-county">Orange County</a>, <a href="/beginner/santa-cruz">Santa Cruz</a> or <a href="/beginner/huntington-beach">Huntington Beach</a>. Each one gives a yes, maybe or no for learners right now.</p>`,
         keyTakeaway: "Face 1-3 ft, wind under 10 mph, mid tide. Two misses means skip it.",
-        image: { src: "/images/learn/learn-surfer-walks.jpg", alt: "Surfer walking toward gentle waves at a beginner-friendly beach", position: "right" },
       },
       {
         id: "wave-height",
         heading: "What wave height is good for beginners?",
         content: `<p>Face height of 1 to 3 feet, up to about waist to chest high on you. That's the size at Doheny on a small summer day, or Cowells on a lazy morning. You get 15 or 20 tries a session, and a wipeout is mostly just a swim.</p><p>A buoy number isn't a face number. 2 ft on a buoy at 12 seconds means faces around 2.5 ft, with sets near 4 ft. A Quiver beach forecast already shows the face. Walk down and look anyway.</p><p>If you can't duck-dive or push through whitewater yet, 4 ft is too big. Watch from the sand for 10 minutes. If you're not sure, don't paddle out.</p>`,
         keyTakeaway: "Under 3 ft face while learning; 4 ft needs a confident duck dive.",
-        image: {
-          src: "/images/activities/beginner-friendly.webp",
-          alt: "Beginner surfer riding small whitewater waves",
-          position: "right",
-        },
       },
       {
         id: "period",
@@ -512,7 +483,6 @@ export const learnArticles: LearnArticle[] = [
         heading: "How much wind is too much?",
         content: `<p>Under 10 mph is clean enough. Offshore wind, blowing from land to sea, holds the face up and gives you more time to stand. Glassy, with no wind at all, is just as good.</p><p>Onshore over 10 mph turns the face to chop. Most California beaches go onshore by late morning, so aim for the first two hours after sunrise. At Linda Mar, that's usually the difference between a lesson and a washing machine.</p>`,
         keyTakeaway: "Under 10 mph, or offshore. Be in the water by 7 AM.",
-        image: { src: "/images/learn/learn-dawn-patrol.jpg", alt: "Surfers heading out at golden hour — dawn patrol for calm offshore winds", position: "right" },
       },
       {
         id: "tide",
@@ -525,11 +495,6 @@ export const learnArticles: LearnArticle[] = [
         heading: "Where does this show up in California?",
         content: `<p>Sandy beach breaks with a wide, soft inside: Doheny and Bolsa Chica in Orange County, La Jolla Shores and Mission Beach in San Diego, Linda Mar south of San Francisco, Cowells in Santa Cruz. Our guides cover <a href="/learn/beginner-breaks-orange-county">Orange County</a> and <a href="/learn/beginner-breaks-santa-cruz">Santa Cruz</a> spot by spot.</p><p>Go on a weekday morning. Fewer people means more waves for each of you.</p>`,
         keyTakeaway: "Weekday mornings: fewer people, more waves per session.",
-        image: {
-          src: "/images/blacks.webp",
-          alt: "Crowded lineup at a popular surf break",
-          position: "left",
-        },
       },
     ],
     faqs: [
@@ -624,8 +589,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 4,
     datePublished: "2026-03-26",
     dateModified: "2026-09-02",
-    heroImage: "/offShore.jpeg",
-    thumbnailImage: "/offShore.jpeg",
+    heroImage: "/images/editorial/mavericks-lineup.webp",
+    thumbnailImage: "/images/editorial/mavericks-lineup.webp",
     keywords: [
       "groundswell vs wind swell",
       "ground swell vs wind swell",
@@ -660,11 +625,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Groundswell is born from <strong>distant storms</strong> with sustained wind blowing across hundreds or thousands of miles of <em>fetch</em>. The storm creates a messy field of waves at first, but as that energy travels across the basin, short-period chop fades and the longer lines outrun the noise. By the time a Southern Ocean storm reaches California five to seven days later, it can arrive as a clean <strong>16-second swell</strong>.</p><p>Wind swell is generated by <strong>local wind</strong> close to shore. It has not traveled far enough to organize, so it arrives as short, textured chop. When the wind dies, the wind-swell component usually fades fast. Groundswell persists because the energy is already moving across the ocean as organized lines.</p>`,
         keyTakeaway:
           "Groundswell = distant storm + long fetch = clean lines. Wind swell = local wind = chop.",
-        image: {
-          src: "/images/hero/hero-3-windansea.webp",
-          alt: "Clean ground swell lines at Windansea",
-          position: "right",
-        },
       },
       {
         id: "wind-swell-forms",
@@ -672,7 +632,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Wind swell forms when wind blows across the ocean near your coast. The energy is scattered across periods and directions because local wind is constantly shifting intensity and angle. That is why wind swell looks messy and close together in person. It can still be surfable, especially at punchy beach breaks, but it rarely has the clean set structure of a longer-period groundswell.</p>`,
         keyTakeaway:
           "Wind swell is short-period because local wind has not had enough distance to sort into clean lines.",
-        image: { src: "/images/learn/learn-choppy-sea.jpg", alt: "Choppy disorganized sea from local wind swell", position: "right" },
       },
       {
         id: "visual-differences",
@@ -687,11 +646,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Groundswell, almost always. Organized energy creates predictable, shapeable waves — you can set your line before the wave reaches your takeoff zone, and the ride lasts because the face is stable. Wind swell collapses fast with no clear peak, making waves harder to catch and shorter to ride. Even an 8-foot wind swell is usually inferior to a 2-foot groundswell. The swell type (period) determines rideability far more than height. That's why surfers obsess over tracking distant storms.</p>`,
         keyTakeaway:
           "Groundswell produces better waves than wind swell because organized distant energy creates predictable, shapeable rides.",
-        image: {
-          src: "/images/activities/reef-breaks.webp",
-          alt: "Well-organized ground swell hitting a reef break",
-          position: "left",
-        },
       },
       {
         id: "when-wind-swell-is-fun",
@@ -769,8 +723,8 @@ export const learnArticles: LearnArticle[] = [
     description: "From weather satellites to your phone: NOAA models, buoy networks, and ML corrections that power accurate wave predictions.",
     readingTimeMin: 5,
     datePublished: "2026-03-26",
-    heroImage: "/images/hero/hero-5-aerial-ocean.webp",
-    thumbnailImage: "/images/hero/hero-5-aerial-ocean.webp",
+    heroImage: "/images/editorial/manhattan-waves.webp",
+    thumbnailImage: "/images/editorial/manhattan-waves.webp",
     keywords: [
       "how do surf forecasts work",
       "surf forecast accuracy",
@@ -785,7 +739,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>A surf forecast is a pipeline: satellites measure ocean wind, global computers run that data through wave equations, buoys verify predictions in real-time, and machine learning corrects for local effects the models miss. This cycles every 6 hours, refining the next 10 days of predictions. No single model is perfect — WaveWatch III is accurate to about <strong>±1-2 feet</strong> for height and <strong>±2-3 seconds</strong> for period, 3-5 days out. Buoys ground-truth the model, and Quiver's ML layer fixes the systematic errors at your specific break.</p>`,
         keyTakeaway:
           "Surf forecasts combine NOAA weather models, satellite wind data, buoy observations, and ML corrections to predict waves 6-10 days out.",
-        image: { src: "/images/learn/learn-misty-lineup.jpg", alt: "Surfer in misty conditions — forecast models predict what you'll find", position: "right" },
       },
       {
         id: "global-models",
@@ -800,11 +753,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p><strong>NDBC</strong> maintains roughly 80 buoys along US coasts measuring wave height, period, direction, wind, and temperature every hour. <strong>CDIP</strong> runs denser networks near Southern California and Hawaii with directional wave sensors for finer detail. Buoys are the ground truth — if WaveWatch III predicts 4 feet at 12 seconds but the nearest buoy shows 2.5 feet at 10 seconds, the model is wrong at that location. Quiver shows both model predictions and buoy observations side-by-side so you can see how accurate the forecast is being at your break.</p>`,
         keyTakeaway:
           "NDBC and CDIP buoys measure real waves every hour across US coasts, providing ground-truth observations that verify and correct global models.",
-        image: {
-          src: "/images/learn/learn-aerial-swell.jpg",
-          alt: "Aerial view of organized swell lines, the kind ocean buoys measure",
-          position: "right",
-        },
       },
       {
         id: "nearshore-problem",
@@ -819,11 +767,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Quiver's ML trains on years of historical buoy observations alongside WaveWatch III predictions. It learns the patterns: when the model predicts 4 feet at your break, observations average 3.5 feet. During offshore wind, model accuracy improves. Certain swell directions interact with local bathymetry to amplify or reduce height. These corrections are unique per break — Rincon's underwater topography focuses swell differently than Malibu's reef. The result is a location-specific correction layer that makes Quiver's forecast more accurate than raw WaveWatch III at your spot.</p>`,
         keyTakeaway:
           "Quiver uses machine learning trained on historical buoy observations to correct WaveWatch III predictions for local bathymetry and coastal effects.",
-        image: {
-          src: "/surfer-wave-sample.jpg",
-          alt: "Surfer riding a wave with ML-corrected forecast conditions",
-          position: "left",
-        },
       },
       {
         id: "accuracy-timeline",
@@ -906,8 +849,8 @@ export const learnArticles: LearnArticle[] = [
       "Offshore vs onshore wind explained: which wind cleans up surf, how much is too much, and how to use wind direction before choosing a break.",
     readingTimeMin: 3,
     datePublished: "2026-03-30",
-    heroImage: "/images/activities/offshore-winds.webp",
-    thumbnailImage: "/images/activities/offshore-winds.webp",
+    heroImage: "/images/editorial/newport-barrel.webp",
+    thumbnailImage: "/images/editorial/newport-barrel.webp",
     keywords: [
       "offshore wind surfing",
       "onshore wind surfing",
@@ -930,11 +873,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Offshore wind pushes against the wave face as it steepens, slowing the break and holding the lip up longer. This creates <strong>cleaner, more hollow waves</strong> with defined shoulders — ideal for surfing. Even 5 knots of offshore can transform a mushy wave into a rideable one. At <strong>15-20 knots offshore</strong>, spray blows back over the crest (the classic "offshore mist" shot), but paddling out becomes difficult and drops are harder because the wind pushes you up the face.</p><p>Onshore wind does the opposite: it pushes the wave forward, collapsing the lip before it can form a clean face. Waves break inconsistently with no defined shoulder. The surface gets choppy, making it hard to paddle, hard to read the wave, and hard to generate speed. Even <strong>8-10 knots onshore</strong> can ruin an otherwise solid swell. Cross-shore wind (blowing parallel to the beach) is in between — not ideal but surfable.</p>`,
         keyTakeaway:
           "Offshore holds up wave lips for cleaner breaks; onshore collapses them. Even 5 knots offshore helps, while 8-10 knots onshore ruins a session.",
-        image: {
-          src: "/images/activities/offshore-winds.webp",
-          alt: "Offshore wind creating clean spray off wave lips",
-          position: "right",
-        },
       },
       {
         id: "practical",
@@ -993,8 +931,8 @@ export const learnArticles: LearnArticle[] = [
       "Most beach breaks work best at mid-tide on an incoming (rising) tide. Low tide exposes sandbars and reefs, creating hollow fast waves. High tide floods the bottom contour, producing slower mushy waves. Every break has a preferred tidal window. NWS tide predictions are accurate to the minute.",
     readingTimeMin: 3,
     datePublished: "2026-03-30",
-    heroImage: "/images/learn/learn-tide-pools.jpg",
-    thumbnailImage: "/images/learn/learn-tide-pools.jpg",
+    heroImage: "/images/editorial/la-jolla-tide-pool.webp",
+    thumbnailImage: "/images/editorial/la-jolla-tide-pool.webp",
     keywords: [
       "best tide for surfing",
       "surf tide chart",
@@ -1010,11 +948,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Most beach breaks work best at <strong>mid-tide on an incoming (rising) tide</strong>. Low tide exposes sandbars and reefs, creating hollow, fast, often dangerous waves. High tide floods the bottom contour, producing slower, mushier waves. Reef breaks like Pipeline often prefer higher tide for safety. Every break has a preferred tidal window — learn it by surfing different tides at your spot. NWS tide predictions (shown on Quiver's tide charts) are accurate to the minute.</p>`,
         keyTakeaway:
           "Mid-tide incoming is the safest bet for most beach breaks. Every spot has a preferred tidal window — learn yours.",
-        image: {
-          src: "/images/learn/learn-tide-pools.jpg",
-          alt: "Exposed reef and tide pools at low tide",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -1087,8 +1020,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-30",
     dateModified: "2026-09-02",
-    heroImage: "/images/hero/hero-2-barrel-wave.webp",
-    thumbnailImage: "/images/hero/hero-2-barrel-wave.webp",
+    heroImage: "/images/editorial/scripps-park-surf.webp",
+    thumbnailImage: "/images/editorial/scripps-park-surf.webp",
     keywords: [
       "wave height measurement",
       "significant wave height",
@@ -1104,11 +1037,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>A buoy or wave model gives you <strong>significant wave height (Hs)</strong>: the average of the highest third of the waves. A Quiver beach forecast shows an <strong>estimated face height</strong> built from it, so 3 ft of Hs at 14 seconds reads about <strong>4 ft</strong> on the face, with sets near <strong>6 ft</strong>.</p><p>Check your break on the <a href="/forecast">live forecast</a>, or read raw Hs on the <a href="/buoys">buoy pages</a>.</p>`,
         keyTakeaway:
           "Buoy number is Hs. Quiver's beach number is the face; sets run 1.5x.",
-        image: {
-          src: "/images/hero/hero-2-barrel-wave.webp",
-          alt: "Barrel wave showing face height compared with buoy height",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -1199,8 +1127,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-30",
     dateModified: "2026-07-06",
-    heroImage: "/images/learn/learn-aerial-shore.jpg",
-    thumbnailImage: "/images/learn/learn-aerial-shore.jpg",
+    heroImage: "/images/editorial/swamis-waves.webp",
+    thumbnailImage: "/images/editorial/swamis-waves.webp",
     keywords: [
       "swell direction surfing",
       "how swell direction affects waves",
@@ -1216,11 +1144,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Swell direction is the compass heading waves arrive from — <strong>300° means northwest</strong>, 180° means south. Every beach has a <strong>swell window</strong> determined by its coastline orientation. Malibu faces south and needs south swells (170-210°). Rincon faces southwest. Ocean Beach SF faces west and catches everything from 250-320°. A <strong>45° mismatch</strong> between swell direction and beach exposure loses 10-15% wave energy. A <strong>90° mismatch</strong> means 50-70% loss — and often no rideable waves.</p>`,
         keyTakeaway:
           "Your beach needs the swell to face it directly. Check your break's swell window and compare against the forecast direction before driving.",
-        image: {
-          src: "/images/learn/learn-aerial-shore.jpg",
-          alt: "Aerial view of swell lines approaching the coast at an angle",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -1295,8 +1218,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/learn/learn-misty-lineup.jpg",
-    thumbnailImage: "/images/learn/learn-misty-lineup.jpg",
+    heroImage: "/images/editorial/short-sands.webp",
+    thumbnailImage: "/images/editorial/short-sands.webp",
     keywords: [
       "surf forecast accuracy",
       "how accurate are surf forecasts",
@@ -1312,11 +1235,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Surf forecasts are useful estimates, not exact promises. Their reliability changes with <strong>lead time, swell source, coastline exposure, local wind, tide, and the quantity being predicted</strong>. A forecast issued for the next 12 hours has more observed data behind it than a map for day eight, but even the near-term call can miss a fast wind shift or the way one sandbar focuses a swell. Use a forecast to narrow the likely window, then verify it with current wind, buoy trends, cameras where available, and what you see from shore.</p><p>There is no honest universal accuracy percentage. Offshore significant wave height, breaking face height, arrival time, wind, and wave quality are different targets. Quiver has not completed a same-sample comparison against other surf forecasts and does not claim an accuracy ranking.</p>`,
         keyTakeaway:
           "Treat every forecast as a range of likely outcomes, and judge it by lead time, variable, location, and matching observations.",
-        image: {
-          src: "/images/learn/learn-misty-lineup.jpg",
-          alt: "Surfer in misty conditions — forecast vs reality",
-          position: "right",
-        },
       },
       {
         id: "lead-time",
@@ -1429,8 +1347,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 3,
     datePublished: "2026-03-30",
     dateModified: "2026-10-21",
-    heroImage: "/images/learn/learn-dawn-patrol.jpg",
-    thumbnailImage: "/images/learn/learn-dawn-patrol.jpg",
+    heroImage: "/images/editorial/bondi-dawn.webp",
+    thumbnailImage: "/images/editorial/bondi-dawn.webp",
     keywords: [
       "best time to surf",
       "best time of day to surf",
@@ -1448,11 +1366,6 @@ export const learnArticles: LearnArticle[] = [
         heading: "The Short Answer",
         content: `<p>Paddle out at first light and plan to be done by about 10 AM. On most California days the sea breeze builds late morning and is often blowing 10-15 mph by early afternoon, which turns a smooth face into bumps. Some evenings the wind drops again in the last hour or so before sunset and you get a second glassy window.</p><p>That's the pattern, not a promise. Open <a href="/best-time-to-surf/la-jolla">La Jolla's best time to surf</a> to see how the seasons play out at one beach, then check today's wind hour by hour before you set an alarm.</p>`,
         keyTakeaway: "Be in the water by 7 AM and out by 10 AM.",
-        image: {
-          src: "/images/learn/learn-dawn-patrol.jpg",
-          alt: "Surfers heading out at golden hour during dawn patrol",
-          position: "right",
-        },
       },
       {
         id: "thermal-cycle",
@@ -1556,8 +1469,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 2,
     datePublished: "2026-03-30",
     dateModified: "2026-09-02",
-    heroImage: "/images/learn/learn-choppy-sea.jpg",
-    thumbnailImage: "/images/learn/learn-choppy-sea.jpg",
+    heroImage: "/images/editorial/dockweiler.webp",
+    thumbnailImage: "/images/editorial/dockweiler.webp",
     keywords: [
       "surfing after rain",
       "is it safe to surf after rain",
@@ -1647,8 +1560,8 @@ export const learnArticles: LearnArticle[] = [
       "Match wetsuit thickness to water temperature. Above 72°F: boardshorts or rashguard. 65-72°F: 2mm spring suit. 60-65°F: 3/2mm full suit. 55-60°F: 4/3mm full suit with optional boots. Below 55°F: 5/4mm full suit with boots, gloves, and hood. Check real-time water temps on Quiver.",
     readingTimeMin: 2,
     datePublished: "2026-03-30",
-    heroImage: "/images/hero/hero-1-la-jolla.webp",
-    thumbnailImage: "/images/hero/hero-1-la-jolla.webp",
+    heroImage: "/images/editorial/seven-mile-surfer.webp",
+    thumbnailImage: "/images/editorial/seven-mile-surfer.webp",
     keywords: [
       "wetsuit thickness guide",
       "what wetsuit do i need",
@@ -1664,11 +1577,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Match wetsuit thickness to water temperature: <strong>Above 72°F</strong>: boardshorts or rashguard. <strong>65-72°F</strong>: 2mm spring suit or shorty. <strong>60-65°F</strong>: 3/2mm full suit (standard California suit). <strong>55-60°F</strong>: 4/3mm full suit with optional boots. <strong>Below 55°F</strong>: 5/4mm+ with boots, gloves, and hood. Check real-time water temperature on Quiver's beach pages — it varies significantly by region and season across NOAA monitoring stations.</p>`,
         keyTakeaway:
           "Wetsuit thickness maps directly to water temperature. A 3/2mm fits most of California year-round. Below 55°F, add boots, gloves, and hood.",
-        image: {
-          src: "/images/hero/hero-1-la-jolla.webp",
-          alt: "Surfers at La Jolla — water temperature determines wetsuit choice",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -1746,8 +1654,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/activities/longboarding.webp",
-    thumbnailImage: "/images/activities/longboarding.webp",
+    heroImage: "/images/editorial/waikiki-longboard.webp",
+    thumbnailImage: "/images/editorial/waikiki-longboard.webp",
     keywords: [
       "what size surfboard",
       "beginner surfboard size",
@@ -1763,11 +1671,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>For a first board, most adults should begin their search around an <strong>8-9 foot soft-top with roughly 60-90 liters</strong>, then adjust for body weight, paddle fitness, wave type, and storage. Length is only one dimension. Width, thickness, outline, and volume decide whether the board glides early and stays steady during a pop-up.</p><p>The correct first board is the one that lets you catch many manageable waves while maintaining control. A smaller board is not automatic progress. If you are missing waves, sinking the tail while paddling, or standing only after the wave has broken, add glide and stability before blaming technique. For the rest of the starter kit, use the <a href="/learn/what-equipment-to-start-surfing">beginner equipment checklist</a>.</p>`,
         keyTakeaway:
           "Start around 8-9 feet and 60-90 liters, then fit the board to your weight, wave type, control, and actual wave-catching rate.",
-        image: {
-          src: "/images/activities/longboarding.webp",
-          alt: "Longboarder riding a mellow wave — bigger boards catch more waves",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -1980,8 +1883,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/learn/learn-surfer-watching.jpg",
-    thumbnailImage: "/images/learn/learn-surfer-watching.jpg",
+    heroImage: "/images/editorial/surfers-on-beach.webp",
+    thumbnailImage: "/images/editorial/surfers-on-beach.webp",
     keywords: [
       "surf etiquette",
       "surfing rules",
@@ -2106,8 +2009,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/activities/reef-breaks.webp",
-    thumbnailImage: "/images/activities/reef-breaks.webp",
+    heroImage: "/images/editorial/teahupoo.webp",
+    thumbnailImage: "/images/editorial/teahupoo.webp",
     keywords: [
       "beach break vs reef break",
       "types of surf breaks",
@@ -2123,11 +2026,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>A <strong>beach break</strong> breaks over sand that can shift after storms and strong currents. A <strong>reef break</strong> breaks over relatively fixed rock or coral. A <strong>point break</strong> peels along a headland or other projecting feature, often over rock, reef, or sand. The labels describe bottom and coastline geometry; they do not assign skill level or safety.</p><p>Use the type to predict what may stay fixed: takeoff location, peeling direction, paddle channel, and tide sensitivity. Then check the actual swell, water depth, current, crowd, entry, and posted conditions. A small reef can be approachable with local guidance while a powerful beach break can be unsuitable for a beginner.</p>`,
         keyTakeaway:
           "Break type explains the bottom and wave geometry, not whether today's conditions suit your ability.",
-        image: {
-          src: "/images/activities/reef-breaks.webp",
-          alt: "Wave breaking over a shallow reef — consistent but dangerous",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -2232,8 +2130,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-03-30",
     dateModified: "2026-08-19",
-    heroImage: "/images/learn/learn-surfer-walks.jpg",
-    thumbnailImage: "/images/learn/learn-surfer-walks.jpg",
+    heroImage: "/images/editorial/newquay.webp",
+    thumbnailImage: "/images/editorial/newquay.webp",
     keywords: [
       "surfing equipment list",
       "what do i need to start surfing",
@@ -2370,11 +2268,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>A rip current is a channel of water flowing from the beach back out through the surf, and the National Weather Service says it can move as fast as 8 feet per second. That is faster than anyone can swim. If it grabs you, don't swim toward the sand. Swim parallel to the beach until the pull lets go, or float and wave for a lifeguard.</p><p>Before you go, check size and tide on the <a href="/surf-report/newport-beach-today">Newport Beach surf report</a> or your own beach. Bigger surf and lower tide are when rips pull hardest on sandbar beaches.</p>`,
         keyTakeaway:
           "Caught in a rip: swim parallel to shore, never straight in.",
-        image: {
-          src: "/images/learn/learn-aerial-shore.jpg",
-          alt: "Aerial view of coastline showing water channels where rip currents form",
-          position: "right",
-        },
       },
       {
         id: "spot-one",
@@ -2498,8 +2391,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 2,
     datePublished: "2026-03-30",
     dateModified: "2026-10-13",
-    heroImage: "/images/seo-dioramas/surf-cams/hawaii/hawaii-misty-lineup-photo.webp",
-    thumbnailImage: "/images/seo-dioramas/surf-cams/hawaii/hawaii-misty-lineup-photo.webp",
+    heroImage: "/images/editorial/kona-sunset.webp",
+    thumbnailImage: "/images/editorial/kona-sunset.webp",
     keywords: [
       "how are waves formed",
       "ocean wave formation",
@@ -2518,11 +2411,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p><strong>Most ocean waves are caused by wind</strong>, including every wave you surf. NOAA lists two other causes: the gravitational pull of the Moon and Sun makes tides, which are extremely long waves, and earthquakes, landslides, or volcanic eruptions can set off tsunamis. Neither is surf.</p><p>Wind transfers energy to the ocean surface through friction. Three factors determine wave size: <strong>wind speed</strong>, <strong>wind duration</strong> (how long it blows), and <strong>fetch</strong> (the uninterrupted distance wind blows over open water). Stronger wind + longer duration + greater fetch = bigger waves. Once formed, waves organize into <strong>swells</strong> that travel thousands of miles across ocean basins — a North Pacific storm can send swell to Hawaii in 2-3 days and California in 4-5 days. NOAA's WaveWatch III models this entire process globally every 6 hours.</p>`,
         keyTakeaway:
           "Wind causes the waves you surf; tides and tsunamis are waves too, from gravity and earthquakes. Wind speed, duration, and fetch set the size.",
-        image: {
-          src: "/images/hero/hero-5-aerial-ocean.webp",
-          alt: "Aerial view of open ocean swell lines traveling toward shore",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -2626,11 +2514,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Tides are the rise and fall of sea level caused by <strong>gravitational pull from the moon</strong> (primary force, ~2/3 of tidal effect) <strong>and the sun</strong> (secondary, ~1/3). Most US coastlines experience <strong>semidiurnal tides</strong> — two highs and two lows every <strong>24 hours 50 minutes</strong> (the extra 50 minutes is because the moon orbits Earth, shifting the cycle daily). <strong>Spring tides</strong> (new and full moon, when sun-moon-earth align) produce the largest tidal range. <strong>Neap tides</strong> (quarter moons) produce the smallest. NWS predictions are accurate to within minutes.</p>`,
         keyTakeaway:
           "Moon's gravity drives tides. Two highs and two lows per day. Spring tides (full/new moon) have the biggest range; neap tides the smallest.",
-        image: {
-          src: "/images/learn/learn-tide-pools.jpg",
-          alt: "Tide pools exposed at low tide showing the dramatic effect of tidal range",
-          position: "right",
-        },
       },
       {
         id: "detail",
@@ -2700,8 +2583,8 @@ export const learnArticles: LearnArticle[] = [
       "Find beginner surf spots in San Diego with forgiving waves, mellow beaches, surf-school zones, gear tips, and when to paddle out.",
     readingTimeMin: 5,
     datePublished: "2026-03-30",
-    heroImage: "/images/seo-dioramas/surf-cams/san-diego/san-diego-tourmaline-break-photo.webp",
-    thumbnailImage: "/images/seo-dioramas/surf-cams/san-diego/san-diego-tourmaline-break-photo.webp",
+    heroImage: "/images/editorial/la-jolla-shore.webp",
+    thumbnailImage: "/images/editorial/la-jolla-shore.webp",
     keywords: [
       "beginner surf spots san diego",
       "learn to surf san diego",
@@ -2945,8 +2828,8 @@ export const learnArticles: LearnArticle[] = [
     readingTimeMin: 7,
     datePublished: "2026-04-30",
     dateModified: "2026-07-06",
-    heroImage: "/point-break.webp",
-    thumbnailImage: "/point-break.webp",
+    heroImage: "/images/editorial/swamis-lineup.webp",
+    thumbnailImage: "/images/editorial/swamis-lineup.webp",
     keywords: [
       "swell refraction",
       "how swell wraps around a point",
@@ -2972,11 +2855,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Refraction is wave bending. When a swell line enters shallower water, the part of the wave touching the shallow side slows down. The part still in deep water keeps moving at full speed. The whole line pivots toward the slow side, like a marching band turning around a corner where the inside row takes shorter steps.</p><p>This isn't a metaphor. Wave speed in shallow water depends on depth — once depth drops below roughly half the wavelength, the bottom starts dragging on the wave. A 14-second swell has a wavelength of about 1,000 feet in deep water, so it starts feeling the bottom at around 500 feet of depth. A 7-second swell only has a wavelength of about 250 feet, so it doesn't start bending until it's much closer to shore. <strong>Longer-period swells refract more.</strong> That single fact controls almost everything about how a point fires.</p><p>At a headland — a chunk of land that sticks out into the ocean — the swell line hits the shallow shelf around the point first. That part slows. The rest of the line keeps charging. The result is a wave that bends inward and peels along the point's contour instead of just slamming straight into the cliff.</p>`,
         keyTakeaway:
           "Waves slow down in shallow water. The part of the swell line that hits shallow first lags, the line bends toward it, and longer-period swells bend more.",
-        image: {
-          src: "/images/activities/point-breaks.webp",
-          alt: "Long-period ground swell wrapping around a point and peeling toward shore",
-          position: "right",
-        },
       },
       {
         id: "how-points-filter",
@@ -2991,11 +2869,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>At a beach break, height and period dominate. At a point, <strong>direction comes first</strong>. A point that's blocked from a swell direction will turn a 6-foot day into a 1-foot day no matter how long the period is. Conversely, a point sitting wide open to a swell direction will magnify a 2-foot reading at the buoy into a chest-high wall on the right tide.</p><p>This is also why point breaks reward forecast literacy. The forecast might say "4 feet at 14 seconds." That's the open-coast reading. At your point, the actual wave depends on:</p><ul><li><strong>Whether the swell direction sits inside the point's window</strong> (otherwise no amount of energy reaches the lineup),</li><li><strong>Whether the period is long enough to refract</strong> around the headland (short-period swells stall out before they bend),</li><li><strong>Whether the seafloor in front of the point is shaped to focus or scatter</strong> the energy as it arrives.</li></ul><p>That's why surfers at Rincon will skip a 6-foot NW day and drive an hour for a 3-foot west day. The bigger swell can't get in. The smaller one can, and refraction does the rest.</p>`,
         keyTakeaway:
           "At a point, direction beats height. A small swell from the right direction outperforms a big swell from the wrong one because only the right direction can wrap.",
-        image: {
-          src: "/images/Winter-Swamis.webp",
-          alt: "Long-period swell wrapping into a point lineup",
-          position: "left",
-        },
       },
       {
         id: "reading-refraction",
@@ -3104,11 +2977,6 @@ export const learnArticles: LearnArticle[] = [
         content: `<p>Here's the data flow, in plain English:</p><p><strong>1. Save the forecast.</strong> Keep the raw model value and any adjusted value with the issue time, valid time, location, lead time, variable, and units.</p><p><strong>2. Pull the observation.</strong> Match the saved value to what a documented NDBC, CDIP, or IOOS buoy measured inside a fixed time window.</p><p><strong>3. Keep the definition straight.</strong> A buoy reports offshore significant wave height. Do not label that as observed breaking face height at the beach.</p><p><strong>4. Evaluate the adjustment.</strong> Compare the raw and adjusted offshore-height values on the same holdout sample. Keep the miss even when it is unfavorable.</p><p><strong>5. Report the limits.</strong> Publish the sample, date range, beaches, forecast horizon, missing data, and error formula before making a performance claim.</p><p>This is not magic. It is a testable loop: predict, observe, measure, and keep the result. A correction only earns trust when the saved evaluation shows that it helped on unseen data.</p>`,
         keyTakeaway:
           "Forecast in, real buoy reading in, learn the gap, apply the correction next time. Repeat per beach. That's the whole loop.",
-        image: {
-          src: "/images/learn/learn-aerial-swell.jpg",
-          alt: "Aerial view of organized swell lines approaching shore",
-          position: "right",
-        },
       },
       {
         id: "what-we-publish",
@@ -3324,8 +3192,8 @@ export const learnArticles: LearnArticle[] = [
       "Compare beginner surf spots in Orange County, including Doheny, Bolsa Chica, Blackies, Old Man's, and Huntington Beach, plus conditions to check.",
     readingTimeMin: 7,
     datePublished: "2026-08-19",
-    heroImage: "/images/seo-dioramas/beginner/socal/bolsa-chica-photo.webp",
-    thumbnailImage: "/images/seo-dioramas/beginner/socal/bolsa-chica-photo.webp",
+    heroImage: "/images/editorial/doheny.webp",
+    thumbnailImage: "/images/editorial/doheny.webp",
     keywords: [
       "beginner surf spots orange county",
       "best beginner surf spots orange county",

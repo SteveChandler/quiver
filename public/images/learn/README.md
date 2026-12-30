@@ -89,3 +89,29 @@ no crop, no upscale.
 
 The older `learn-*.jpg` files in this directory predate the ledger and have no
 recorded provenance.
+
+## Web photo audit (2026-12-29)
+
+The existing [photo ledger](../../../scripts/data/learn-approved-photos.json)
+also records the credited photos used by the tools, plans, blog, roadmap,
+free reports and location guides. Entries with a route in `slug` identify
+the page that uses the photo. The ledger links to the source and the licence
+shown on the page. The audit rechecked the source links and licences for all
+37 existing Learn entries and checked the new photos against the source pages
+and by eye. The new WebP files are at most 300 KB.
+
+| Former placement | Source and licence evidence | Result |
+| --- | --- | --- |
+| Tool heroes and tool index thumbnails | `48079e4b7` introduced the kit photos. Git history and file metadata give no creator, original source or reuse licence. The assets with “screenshot” in the name also depict scenes. | Replaced the heroes and removed the tool index thumbnails. |
+| Plans barrel and social photo | `369b6a75b` and `80a84d65f` added the assets. No original source or reuse licence in the asset history or metadata. | Replaced both placements with the credited Santa Cruz photo. |
+| Older Learn and blog photos | The JPGs listed above predate the ledger. The root photos, activity images and site hero images also lack a source and licence in the checked history and metadata. | Replaced the heroes. Removed the inline photos without source records and the duplicate Learn thumbnails. |
+| Reused Learn funnel photos | No verified source or licence was found for the old Scripps, Tourmaline or Hawaii photos. Bolsa Chica has a verified Commons source in the SoCal ledger. | Replaced the three unverified images. Kept the verified Bolsa Chica image on the Orange County location guide and used a distinct Doheny photo for the Learn article. |
+| Free reports pier and San Onofre scenes | `0c4207ee6` introduced the files with the surf diorama visuals. No verifiable source or reuse licence. | Replaced the pier hero and removed the second scene. |
+| Location guide and surf report images | Some seeds are dioramas. The Scripps and former La Jolla lead photos have no source and licence. The SoCal and Long Island approved ledgers verify selected photo seeds. | Serve credited, place-specific heroes. Verified files reused from the regional ledgers have a new path. Nearby links use text. |
+| Roadmap lead loops | The roadmap used four generated diorama videos. | Replaced the loops with one credited photo. |
+
+No photo in the audit scope has confirmed Steven or Quiver ownership. The
+local filenames `4groms.jpg`, `beginnerWhiteWater.jpg`, `offShore.jpeg`,
+`point-break.webp`, `Winter-Swamis.webp`, `blacks.webp`, and
+`surfer-wave-sample.jpg` have no reliable creator or ownership record.
+Confirm ownership or find the source and licence before reusing them.

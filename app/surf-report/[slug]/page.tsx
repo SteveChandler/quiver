@@ -1,3 +1,4 @@
+import { locationHeroPhoto } from "@/lib/seo/location-hero-photos";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -28,7 +29,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     title: page.title,
     description: page.metaDescription,
     path: page.path,
-    image: page.heroImage.src,
+    image: locationHeroPhoto(page.path)?.src,
   });
 }
 

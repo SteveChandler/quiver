@@ -14,7 +14,7 @@ describe("Free surf reports SEO metadata", () => {
     const openGraphImages = metadata.openGraph?.images;
     expect(Array.isArray(openGraphImages)).toBe(true);
     expect((openGraphImages as Array<{ url: string }>)[0]?.url).toContain(
-      "/images/seo-scenes/la-jolla-scripps-clean.webp",
+      "/images/editorial/free-reports-pier.webp",
     );
   });
 

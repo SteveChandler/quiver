@@ -53,6 +53,17 @@ async function renderArticle(slug: string) {
 }
 
 describe("learn article app handoff", () => {
+  it("shows a real swell photo and a credit in the swell period guide", async () => {
+    const { container } = await renderArticle("swell-period-explained");
+
+    expect(screen.getByRole("img", { name: "Surfers beside a breaking wave in Pacifica" }))
+      .toHaveAttribute("src", "/images/editorial/pacifica-surfers.webp");
+    expect(screen.getByRole("link", { name: /Brocken Inaglory/i })).toHaveAttribute(
+      "href", expect.stringContaining("File:The_surfers_and_the_wave.jpg"),
+    );
+    expect(container.querySelector('[src*="diorama" i]')).toBeNull();
+  });
+
   it("hands off to the app mid-article with per-article copy", async () => {
     await renderArticle("beginner-breaks-santa-cruz");
 
