@@ -132,6 +132,23 @@ describe("CityMapView Component", () => {
       expect(screen.getByText("3 spots")).toBeInTheDocument();
     });
 
+    it("marks a closed beach in both beach lists", () => {
+      render(
+        <CityMapView
+          spots={mockSpots.map((spot) => ({ ...spot, id: `id-${spot.slug}` }))}
+          cityName="San Diego"
+          citySlug="san-diego"
+          closedBeachIds={["id-blacks"]}
+        />
+      );
+
+      const links = screen.getAllByRole("link", { name: /Blacks Beach/ });
+      expect(links).toHaveLength(2);
+      links.forEach((link) => expect(link).toHaveTextContent("closed"));
+      screen.getAllByRole("link", { name: /La Jolla Shores|Tourmaline/ })
+        .forEach((link) => expect(link).not.toHaveTextContent("closed"));
+    });
+
     it("should render Featured Beaches header", () => {
       render(
         <CityMapView

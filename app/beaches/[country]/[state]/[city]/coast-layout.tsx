@@ -58,6 +58,8 @@ interface CoastBreak {
   isClosed: boolean;
   href: string;
   height: string | null;
+  /** The height's day, when the page heading does not already say it. */
+  day: "today" | "tomorrow" | null;
   rating: ScoreLabel | null;
 }
 
@@ -72,11 +74,13 @@ interface CoastDirectoryGroup {
   breaks: CoastBreak[];
 }
 
-function coastBreak(name: string, href: string, condition?: CityBeachCondition): CoastBreak {
+function coastBreak(name: string, href: string, condition?: CityBeachCondition, isTomorrowPage = false): CoastBreak {
   const isClosed = condition?.isClosed ?? false;
+  const height = isClosed ? null : condition?.waveHeight ?? null;
+  const day = condition?.isTomorrow ? "tomorrow" : isTomorrowPage ? "today" : null;
   return {
-    name, href, isClosed,
-    height: isClosed ? null : condition?.waveHeight ?? null,
+    name, href, isClosed, height,
+    day: height ? day : null,
     rating: isClosed ? null : condition?.callLabel ?? null,
   };
 }
@@ -99,11 +103,11 @@ function CoastDirectory({ groups, closure }: {
           <div key={id} id={id} className={styles.group}>
             <h3>{name}</h3>
             <ul>
-              {breaks.map(({ name, href, isClosed, height, rating }) => (
+              {breaks.map(({ name, href, isClosed, height, day, rating }) => (
                 <li key={href}>
                   <Link href={href}>
                     <span className={styles.directoryName}>{name}</span>
-                    <b>{isClosed ? "closed" : height ?? "—"}</b>
+                    <b>{isClosed ? "closed" : height ?? "—"}{day && <span className={styles.directoryDay}> {day}</span>}</b>
                     {rating && <span className={styles.directoryRating} style={{ color: SCORE_LABEL_INK[rating] }}>{rating}</span>}
                   </Link>
                 </li>
@@ -125,18 +129,22 @@ function CoastLabels({ breaks, phone, pier }: {
   return (
     <svg className={phone ? styles.overhead : styles.fromWater} viewBox={`0 ${top} ${width} ${height}`}
       role="group" aria-label={phone ? "Coast from above, north at the top" : "Coast from the water, north on the left"}>
-      {breaks.map(({ name, href, index, height, rating, isClosed, pickName }) => {
+      {breaks.map(({ name, href, index, height, day, rating, isClosed, pickName }) => {
         const [x, y] = coastLabelPosition(index, phone, pier);
         return (
-          <a key={href} href={href} aria-label={[name, pickName === name ? null : pickName, isClosed ? "closed" : height ?? "no data", height ? rating : null].filter(Boolean).join(", ")}>
+          <a key={href} href={href} aria-label={[name, pickName === name ? null : pickName, isClosed ? "closed" : height ?? "no data", day, height ? rating : null].filter(Boolean).join(", ")}>
             <rect x={phone ? 0 : x - 76} y={y - 24} width={phone ? 170 : 152} height={phone ? 54 : 86} fill="transparent" />
             <text x={x} y={y} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
             <text x={x} y={y + (phone ? 21 : 31)} textAnchor={phone ? "start" : "middle"} className={styles.breakHeight}>
               {isClosed ? "closed" : height ?? "no data"}
               {phone && height && rating && <tspan dx={8} className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</tspan>}
+              {phone && day && <tspan dx={8} className={styles.breakDay}>{day}</tspan>}
             </text>
-            {!phone && height && rating && (
-              <text x={x} y={y + 54} textAnchor="middle" className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</text>
+            {!phone && height && (rating || day) && (
+              <text x={x} y={y + 54} textAnchor="middle" className={styles.breakRating}>
+                {rating && <tspan fill={RATING_ON_DARK[rating]}>{rating}</tspan>}
+                {day && <tspan dx={rating ? 8 : 0} className={styles.breakDay}>{day}</tspan>}
+              </text>
             )}
           </a>
         );
@@ -151,6 +159,7 @@ export function CoastLayout({
 }: Props): React.JSX.Element {
   const { faqs } = generateCityRichContent({
     cityName: displayCityName, stateName: location.state, stateSlug: params.state, stats,
+    closedBeachIds: new Set(surfReport?.beaches.filter(({ isClosed }) => isClosed).map(({ beachId }) => beachId)),
     beaches: config.areas ? beaches : beaches.map((beach) => ({ ...beach, average_rating: null })),
   });
   const country = getCountryDisplayNameFromSlug(params.country);
@@ -168,7 +177,7 @@ export function CoastLayout({
 
   function entry(beach: BeachWithMetrics, name: string): CoastBreak | null {
     const href = getBeachHrefSafe(beach);
-    return href ? coastBreak(name, href, byId.get(beach.id)) : null;
+    return href ? coastBreak(name, href, byId.get(beach.id), best?.isTomorrow) : null;
   }
 
   const extras = beaches.filter(({ slug }) => !configuredSlugs.has(slug ?? ""))
@@ -184,7 +193,7 @@ export function CoastLayout({
     const isClosed = members.length > 0 && members.every(({ row }) => row.isClosed);
     const id = `coast-area-${area.id}`;
     const label: CoastLabel = {
-      ...coastBreak(area.name, `#${id}`, pick),
+      ...coastBreak(area.name, `#${id}`, pick, best?.isTomorrow),
       index, isClosed, pickName: pick?.beachName,
     };
     return { id, name: area.name, breaks: members.map(({ row }) => row).sort(closedLast), label, pick };
