@@ -5,6 +5,8 @@ import {
   type LocationAnchor,
   type LocationSnapshot,
 } from "@/lib/alerts/location-freshness";
+import { isChoppyWind } from "@/lib/alerts/choppy-wind";
+import { loadWaterAdvisory, WATER_ADVISORY_SENTENCES } from "@/lib/services/water-quality/beach-advisory";
 import { driveRadiusMiles } from "@/lib/profile/drive-range";
 import { persistableSessionDecision } from "@/lib/recommendations/canonical-decision/contract";
 import { buildCanonicalSessionDecision, type CanonicalSessionDecision } from "@/lib/recommendations/canonical-decision";
@@ -224,6 +226,8 @@ export interface DailyCallDeps {
     now: Date;
     span: { startsAt: string; endsAt: string };
   }) => Promise<FirstSightingHazard | null>;
+  /** The water advisory in effect at the winner beach; absent or failed, the push has no advisory sentence. */
+  loadWaterAdvisory?: (args: { beach: Beach; now: Date }) => Promise<keyof typeof WATER_ADVISORY_SENTENCES | null>;
   /** The surfer's boards, as Beach Detail's scored forecast reads them for its board pick. */
   loadBoardsForPicks?: (userId: string) => Promise<PersonalBoard[]>;
   /**
@@ -569,7 +573,7 @@ function evaluateForecast(
   timezone: string,
   now: Date,
 ): ForecastVerdict {
-  return evaluateForecastVerdict({
+  const evaluation = evaluateForecastVerdict({
     forecast,
     beach: pool.beach,
     experienceLevel: profile.experienceLevel,
@@ -578,6 +582,19 @@ function evaluateForecast(
     candidateIdPrefix: "daily-call",
     ...(profile.boardClasses ? { goChecks: { boardClasses: profile.boardClasses } } : {}),
   });
+  // A choppy hour backs no push, go or fair, whatever its score.
+  return isChoppyRow(forecast, pool.beach) ? { ...evaluation, verdict: "no" } : evaluation;
+}
+
+function isChoppyRow(row: EnhancedForecastEntity, beach: Beach): boolean {
+  return isChoppyWind({ speed: row.wind_speed, directionDeg: row.wind_direction_deg, direction: row.wind_direction }, beach);
+}
+
+/** Week Scout's window, judged by the wind at the hour it rated. */
+function isChoppyWindow(window: WeekScoutWindowResponse, pool: PoolBeach[]): boolean {
+  const beach = pool.find((entry) => entry.beach.id === window.beachId)?.beach;
+  return beach !== undefined
+    && isChoppyWind({ speed: window.forecast?.windSpeed, direction: window.forecast?.windDirection }, beach);
 }
 
 /**
@@ -995,19 +1012,25 @@ async function buildSharedCall(
     weekStartLocalDate: alertDate,
   });
   // The hold adapter widens scores; the personal and canonical go gates below still apply.
-  const day = response.days.find((value) => value.localDate === alertDate) as WeekScoutDayResponse | undefined;
-  if (!day) return { skip: "no_forecast" };
-  if (day.windows.length === 0) {
-    return { skip: day.exclusionReasons.includes("major_event_hold") ? "no_clear_window"
-      : day.exclusionReasons.includes("no_forecasts") ? "no_forecast" : "no_go_window" };
+  const rankedDay = response.days.find((value) => value.localDate === alertDate) as WeekScoutDayResponse | undefined;
+  if (!rankedDay) return { skip: "no_forecast" };
+  if (rankedDay.windows.length === 0) {
+    return { skip: rankedDay.exclusionReasons.includes("major_event_hold") ? "no_clear_window"
+      : rankedDay.exclusionReasons.includes("no_forecasts") ? "no_forecast" : "no_go_window" };
   }
+  // Choppy beaches leave the day before anything is picked, so no part of the push can name one.
+  const choppy = rankedDay.windows.filter((window) => isChoppyWindow(window, pool));
+  const day = choppy.length === 0 ? rankedDay
+    : { ...rankedDay, windows: rankedDay.windows.filter((window) => !choppy.includes(window)) };
+  const choppyGo = choppy.some((window) => window.personalVerdict === "go");
   const dayPick = selectDayCall(day, now, { closeBufferMs: WINDOW_CLOSE_BUFFER_MS });
   const dayPickIsGo = dayPick?.personalVerdict === "go";
   if (!dayPickIsGo && day.exclusionReasons.includes("major_event_hold")) return { skip: "no_clear_window" };
   // The holds, the cron-row checks and the source row below apply to the best go window as to any go pick.
-  const bestGo = !dayPickIsGo && mode.bestGoWindow ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
+  // When wind took a go window away, a cleaner go beach may still lead whatever the flag says.
+  const bestGo = !dayPickIsGo && (mode.bestGoWindow || choppyGo) ? selectBestOpenGoWindow(day, pool, profile.anchor ?? null, now) : null;
   const pick = dayPickIsGo ? dayPick : bestGo;
-  if (!pick) return { skip: "no_go_window", fairDay: day, fairPick: dayPick ?? null };
+  if (!pick) return { skip: choppyGo ? "choppy_wind" : "no_go_window", fairDay: day, fairPick: dayPick ?? null };
   const goPick = { day, dayPick: dayPick ?? null, pick, bestGoWindow: pick === bestGo, openCompanionsOnly: pick === bestGo };
   if (!mode.homeFirst || !profile.homeBeachId || pick.beachId === profile.homeBeachId) {
     return evaluateGoPick(args, deps, goPick);
@@ -1566,8 +1589,8 @@ async function writeFairPayload(args: {
     increment(summary, "fair_no_body");
     return null;
   }
-  const [hazard, stationTideTurns] = await Promise.all([
-    readHazard(candidate, windowTimezone, now, deps, summary),
+  const [alertSentences, stationTideTurns] = await Promise.all([
+    readAlertSentences(candidate, windowTimezone, now, deps, summary),
     readStationTurns(candidate, windowTimezone, now, deps, summary),
   ]);
   const bodyInput: DailyCallFairBodyInput = {
@@ -1582,7 +1605,7 @@ async function writeFairPayload(args: {
     timezone: windowTimezone,
     comparison: null,
     boardClass: null,
-    hazardSentence: hazard ? HAZARD_SENTENCES[hazard] : null,
+    hazardSentence: alertSentences,
     titleId: title.id,
     facts: fair.facts,
     recentFairParts: history.flatMap((entry) => entry.fairParts),
@@ -2017,6 +2040,7 @@ function defaultDeps(
     isBestGoWindowEnabled: isDailyCallBestGoWindowEnabled,
     isHomeFirstEnabled: isDailyCallHomeFirstEnabled,
     loadHazard: bodyV2Deps.loadHazard,
+    loadWaterAdvisory: ({ beach, now }) => loadWaterAdvisory(supabase, beach, now),
     loadBoardsForPicks: bodyV2Deps.loadBoardsForPicks,
     loadStationTideTurns: bodyV2Deps.loadStationTideTurns,
   };
@@ -2040,6 +2064,26 @@ function readHazard(
     console.warn(`[daily-call] Hazard read failed for ${candidate.pool.beach.id}:`, error);
     return null;
   });
+}
+
+/** The winner's hazard and water advisory sentences, or null when neither is in effect. */
+async function readAlertSentences(
+  candidate: PayloadCandidate,
+  windowTimezone: string,
+  now: Date,
+  deps: Pick<DailyCallDeps, "loadHazard" | "loadWaterAdvisory">,
+  summary: Pick<DailyCallRunSummary, "skippedCounts">,
+): Promise<string | null> {
+  const beach = candidate.pool.beach;
+  const [hazard, advisory] = await Promise.all([
+    readHazard(candidate, windowTimezone, now, deps, summary),
+    withinReadBudget(Promise.resolve(deps.loadWaterAdvisory?.({ beach, now }) ?? null)).catch((error: unknown): null => {
+      increment(summary, "water_advisory_load_failed");
+      console.warn(`[daily-call] Water advisory read failed for ${beach.id}:`, error);
+      return null;
+    }),
+  ]);
+  return [hazard && HAZARD_SENTENCES[hazard], advisory && WATER_ADVISORY_SENTENCES[advisory]].filter(Boolean).join(" ") || null;
 }
 
 /** The station table's turns within the read budget; a failed read costs only the turn time. */
@@ -2070,7 +2114,7 @@ export async function writeBodyV2(args: {
   comparison: string | null;
   smallHome?: DailyCallBodyInput["smallHome"];
   now: Date;
-  deps: Pick<DailyCallDeps, "loadHazard" | "loadBoardsForPicks" | "loadStationTideTurns">;
+  deps: Pick<DailyCallDeps, "loadHazard" | "loadWaterAdvisory" | "loadBoardsForPicks" | "loadStationTideTurns">;
   summary: Pick<DailyCallRunSummary, "skippedCounts">;
 }): Promise<{ body: string; namesSmallHome: boolean } | null> {
   const { winner, profile, windowTimezone, deps, summary } = args;
@@ -2094,8 +2138,8 @@ export async function writeBodyV2(args: {
   // A source row the body cannot describe sends the template, so no read is spent on it.
   if (!writeDailyCallBody(bodyInput)) return null;
   // The reads run at once; each failure costs only its own sentence or turn time.
-  const [hazard, boards, stationTideTurns] = await Promise.all([
-    readHazard(winner, windowTimezone, args.now, deps, summary),
+  const [alertSentences, boards, stationTideTurns] = await Promise.all([
+    readAlertSentences(winner, windowTimezone, args.now, deps, summary),
     withinReadBudget(Promise.resolve(deps.loadBoardsForPicks?.(profile.id) ?? [])).catch((error: unknown): PersonalBoard[] => {
       increment(summary, "board_load_failed");
       console.warn(`[daily-call] Board read failed for ${profile.id}:`, error);
@@ -2107,7 +2151,7 @@ export async function writeBodyV2(args: {
     ...bodyInput,
     stationTideTurns,
     boardClass: windowBoardClass(boards, details, winner.pool.beach, profile.experienceLevel),
-    hazardSentence: hazard ? HAZARD_SENTENCES[hazard] : null,
+    hazardSentence: alertSentences,
   });
   if (!written) return null;
   if (written.tideMissing) increment(summary, "tide_copy_missing");
