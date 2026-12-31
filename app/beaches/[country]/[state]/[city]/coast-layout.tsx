@@ -65,6 +65,7 @@ interface CoastBreak {
 
 interface CoastLabel extends CoastBreak {
   index: number;
+  /** The break an area's height belongs to, when the area has another name. */
   pickName?: string;
 }
 
@@ -131,10 +132,13 @@ function CoastLabels({ breaks, phone, pier }: {
       role="group" aria-label={phone ? "Coast from above, north at the top" : "Coast from the water, north on the left"}>
       {breaks.map(({ name, href, index, height, day, rating, isClosed, pickName }) => {
         const [x, y] = coastLabelPosition(index, phone, pier);
+        // The break name takes its own line above the height, which stays clear of the piers.
+        const areaY = pickName ? y - 20 : y;
         return (
-          <a key={href} href={href} aria-label={[name, pickName === name ? null : pickName, isClosed ? "closed" : height ?? "no data", day, height ? rating : null].filter(Boolean).join(", ")}>
-            <rect x={phone ? 0 : x - 76} y={y - 24} width={phone ? 170 : 152} height={phone ? 54 : 86} fill="transparent" />
-            <text x={x} y={y} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
+          <a key={href} href={href} aria-label={[name, pickName, isClosed ? "closed" : height ?? "no data", day, height ? rating : null].filter(Boolean).join(", ")}>
+            <rect x={phone ? 0 : x - 76} y={areaY - 24} width={phone ? 170 : 152} height={(phone ? 54 : 86) + (pickName ? 20 : 0)} fill="transparent" />
+            <text x={x} y={areaY} textAnchor={phone ? "start" : "middle"} className={styles.breakName}>{name}</text>
+            {pickName && <text x={x} y={areaY + 19} textAnchor={phone ? "start" : "middle"} className={styles.pickName}>{pickName}</text>}
             <text x={x} y={y + (phone ? 21 : 31)} textAnchor={phone ? "start" : "middle"} className={styles.breakHeight}>
               {isClosed ? "closed" : height ?? "no data"}
               {phone && height && rating && <tspan dx={8} className={styles.breakRating} fill={RATING_ON_DARK[rating]}>{rating}</tspan>}
@@ -186,15 +190,16 @@ export function CoastLayout({
     const members = area.breaks.flatMap(({ slug, name }) => {
       const beach = bySlug.get(slug);
       const row = beach && entry(beach, name);
-      return beach && row ? [{ id: beach.id, row }] : [];
+      return beach && row ? [{ id: beach.id, name, row }] : [];
     });
     const memberIds = new Set(members.map(({ id }) => id));
     const pick = conditions.find(({ beachId, isClosed }) => memberIds.has(beachId) && !isClosed);
+    const pickName = members.find(({ id }) => id === pick?.beachId)?.name;
     const isClosed = members.length > 0 && members.every(({ row }) => row.isClosed);
     const id = `coast-area-${area.id}`;
     const label: CoastLabel = {
       ...coastBreak(area.name, `#${id}`, pick, best?.isTomorrow),
-      index, isClosed, pickName: pick?.beachName,
+      index, isClosed, pickName: pickName === area.name ? undefined : pickName,
     };
     return { id, name: area.name, breaks: members.map(({ row }) => row).sort(closedLast), label, pick };
   });
