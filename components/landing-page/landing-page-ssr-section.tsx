@@ -16,6 +16,7 @@
 import { getFeaturedBeaches } from "@/lib/data/server/featured-beaches";
 import { PopularBeachesSection } from "./popular-beaches-section";
 import { QuiverFAQSchema } from "@/components/seo/faq-schema";
+import { getBeachHrefSafe } from "@/lib/utils/beach-url-utils";
 
 /**
  * Server-rendered landing page section for SEO
@@ -47,7 +48,8 @@ export async function LandingPageSSRSection() {
         <nav aria-label="Featured beaches">
           <ul>
             {beaches.slice(0, 8).map((beach) => {
-              const beachUrl = getBeachUrl(beach);
+              const beachUrl = getBeachHrefSafe(beach);
+              if (!beachUrl) return null;
               return (
                 <li key={beach.id}>
                   <a href={beachUrl}>{beach.name}</a>
@@ -74,53 +76,4 @@ export async function LandingPageSSRSection() {
       </div>
     </>
   );
-}
-
-/**
- * Generate beach URL following hierarchical pattern
- * Matches the logic in getBeachUrlSafe
- */
-function getBeachUrl(beach: {
-  id: string;
-  slug: string | null;
-  city: string | null;
-  state: string | null;
-}): string {
-  // State to URL slug mapping
-  const stateSlugMap: Record<string, string> = {
-    CA: "ca",
-    California: "ca",
-    FL: "fl",
-    Florida: "fl",
-    HI: "hi",
-    Hawaii: "hi",
-    OR: "or",
-    Oregon: "or",
-    WA: "wa",
-    Washington: "wa",
-    NC: "nc",
-    "North Carolina": "nc",
-    SC: "sc",
-    "South Carolina": "sc",
-    TX: "tx",
-    Texas: "tx",
-    NJ: "nj",
-    "New Jersey": "nj",
-    NY: "ny",
-    "New York": "ny",
-  };
-
-  if (beach.slug && beach.city && beach.state) {
-    const stateSlug =
-      stateSlugMap[beach.state] ||
-      beach.state.toLowerCase().replace(/\s+/g, "-");
-    const citySlug = beach.city.toLowerCase().replace(/\s+/g, "-");
-    return `/${stateSlug}/${citySlug}/${beach.slug}`;
-  }
-
-  if (beach.slug) {
-    return `/beach/${beach.slug}`;
-  }
-
-  return `/beach/${beach.id}`;
 }
