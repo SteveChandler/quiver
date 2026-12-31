@@ -8,7 +8,11 @@
 
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity, TideScheduleEntry } from '@/types/forecast';
-import { calculateTideWindow } from '@/lib/utils/tide-interpolation';
+import {
+  calculateTideWindow,
+  findTideThresholdCrossing,
+  interpolateTideHeightCosine,
+} from '@/lib/utils/tide-interpolation';
 
 /**
  * Extract tide schedule from forecasts.
@@ -76,4 +80,39 @@ export function calculateTideDrivenBoundaries(
   });
 
   return tideWindow;
+}
+
+/**
+ * When the tide next leaves the beach's preferred range, for a time already inside it.
+ * Null when the range or schedule is missing, the tide is outside the range or moving
+ * against the preferred direction at `time`, or it never leaves the range in the schedule.
+ */
+export function findTideRangeExit(
+  forecasts: EnhancedForecastEntity[],
+  beach: Beach,
+  time: Date
+): Date | null {
+  const minHeight = beach.preferred_tide_ft_min;
+  const maxHeight = beach.preferred_tide_ft_max;
+  if (minHeight == null || maxHeight == null) return null;
+
+  const tidePoints = extractTideSchedule(forecasts)?.map((t) => ({
+    time: t.time * 1000,
+    height: t.height,
+  }));
+  if (!tidePoints) return null;
+
+  const height = interpolateTideHeightCosine(tidePoints, time);
+  if (height == null || height < minHeight || height > maxHeight) return null;
+
+  const soon = interpolateTideHeightCosine(tidePoints, new Date(time.getTime() + 5 * 60_000));
+  const direction = soon != null && soon < height ? 'falling' : 'rising';
+  const preferred = beach.preferred_tide_direction;
+  if ((preferred === 'rising' || preferred === 'falling') && preferred !== direction) return null;
+
+  const exits = [
+    findTideThresholdCrossing(tidePoints, maxHeight, 'rising', time),
+    findTideThresholdCrossing(tidePoints, minHeight, 'falling', time),
+  ].filter((exit): exit is Date => exit !== null);
+  return exits.length > 0 ? new Date(Math.min(...exits.map((exit) => exit.getTime()))) : null;
 }
