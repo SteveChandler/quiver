@@ -16,6 +16,7 @@ export interface WindCheckerBeach {
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
   aspect_deg: number | null;
+  learned_conditions?: unknown;
 }
 
 export interface WindCheckerData {
@@ -32,7 +33,7 @@ async function getWindCheckerBeach(
   const { data, error } = await supabase
     .from("beaches")
     .select(
-      "id, name, slug, lat, lon, wind_offshore_deg, wind_offshore_tol_deg, aspect_deg"
+      "id, name, slug, lat, lon, wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions"
     )
     .eq("slug", slug)
     .eq("is_private", false)
@@ -57,6 +58,7 @@ async function getWindCheckerBeach(
       wind_offshore_deg: data.wind_offshore_deg ?? null,
       wind_offshore_tol_deg: data.wind_offshore_tol_deg ?? null,
       aspect_deg: data.aspect_deg ?? null,
+      learned_conditions: data.learned_conditions ?? null,
     },
   };
 }

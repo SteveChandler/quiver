@@ -60,6 +60,7 @@ interface BeginnerBeachRankingMeta {
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
   aspect_deg: number | null;
+  learned_conditions: unknown;
 }
 
 interface BeginnerForecastForRanking {
@@ -259,7 +260,7 @@ async function findTopBeginnerBeach(
   const { data, error } = await supabase
     .from("beaches")
     .select(
-      "id, name, slug, timezone, average_rating, break_type, skill_level, features, preference_model, preferred_tide_ft_min, preferred_tide_ft_max, wind_offshore_deg, wind_offshore_tol_deg, aspect_deg",
+      "id, name, slug, timezone, average_rating, break_type, skill_level, features, preference_model, preferred_tide_ft_min, preferred_tide_ft_max, wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions",
     )
     .or(
       `city.ilike.%${escapedCity}%,city.ilike.%${escapeLikePattern(citySlug)}%`,
@@ -675,7 +676,7 @@ export async function getBeginnerBeachesWithEditorial(
         id, name, slug, city, state, timezone, average_rating, review_count,
         skill_level, break_type, features, preference_model,
         preferred_tide_ft_min, preferred_tide_ft_max,
-        wind_offshore_deg, wind_offshore_tol_deg, aspect_deg,
+        wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions,
         beach_editorial_content!left ( content_type, content ),
         beach_photos!left ( image_url )
       `,

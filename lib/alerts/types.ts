@@ -76,6 +76,7 @@ export interface BeachAlertMeta {
   timezone: string;
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
+  learned_conditions?: unknown;
   aspect_deg: number | null;
   preferred_tide_ft_min: number | null;
   preferred_tide_ft_max: number | null;

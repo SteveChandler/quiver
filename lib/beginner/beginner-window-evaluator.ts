@@ -1,3 +1,4 @@
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 type BeginnerTideStage = "low" | "rising" | "mid" | "falling" | "high";
 
 export type BeginnerWindowRating = "ideal" | "acceptable" | "poor" | "unknown";
@@ -29,6 +30,7 @@ interface BeginnerBeachMetadata {
   features?: string[] | null;
   preference_model?: unknown;
   preferred_tide_ft_min?: number | null;
+  learned_conditions?: unknown;
   preferred_tide_ft_max?: number | null;
 }
 
@@ -99,12 +101,10 @@ export function getSandyBeginnerWindowProfile(
     preferredTideFt: {
       min:
         readNumber(beginnerWindow?.preferred_tide_ft_min) ??
-        beach.preferred_tide_ft_min ??
-        null,
+        preferredTideRangeFt(beach).minFt,
       max:
         readNumber(beginnerWindow?.preferred_tide_ft_max) ??
-        beach.preferred_tide_ft_max ??
-        null,
+        preferredTideRangeFt(beach).maxFt,
     },
     avoidHighTideUnderFt:
       readNumber(beginnerWindow?.avoid_high_tide_under_ft) ??

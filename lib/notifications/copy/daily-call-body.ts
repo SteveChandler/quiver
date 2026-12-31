@@ -1,3 +1,4 @@
+import { resolveOffshoreToleranceDeg } from "@/lib/domains/shared/wind-orientation";
 import { resolveWindDirection } from "@/lib/alerts/degree-utils";
 import { boardSizeSentence } from "@/lib/alerts/swell-outlook/first-sighting";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
@@ -51,6 +52,7 @@ export interface DailyCallBodyBeach extends DisplaySwellBeach {
   wind_offshore_deg: number | null;
   wind_offshore_tol_deg: number | null;
   aspect_deg: number | null;
+  learned_conditions?: unknown;
 }
 
 export interface DailyCallBodyInput {
@@ -119,7 +121,7 @@ function heightWord(range: string, heightFt: number): string {
 
 function isOffshore(row: DailyCallBodyRow, beach: DailyCallBodyBeach): boolean {
   if (row.wind_direction_deg == null) return false;
-  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, beach.wind_offshore_tol_deg, beach.aspect_deg)
+  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, resolveOffshoreToleranceDeg(beach), beach.aspect_deg)
     === "offshore";
 }
 
@@ -271,7 +273,7 @@ export function heightWordTopBand(heightFt: number): string {
 /** The beach's own reading of a row's wind, by the classification the body uses for "offshore". */
 export function rowWindSide(row: DailyCallBodyRow, beach: DailyCallBodyBeach): "offshore" | "onshore" | "cross-shore" | null {
   if (row.wind_direction_deg == null) return null;
-  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, beach.wind_offshore_tol_deg, beach.aspect_deg);
+  return resolveWindDirection(row.wind_direction_deg, beach.wind_offshore_deg, resolveOffshoreToleranceDeg(beach), beach.aspect_deg);
 }
 
 interface TideTurn {

@@ -20,6 +20,8 @@ import { classifyWindQuality } from '@/lib/utils/wind-quality';
 import { alignmentFactor } from '@/lib/utils/wave-height-transformer';
 import { getDirectionDegrees, parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
+import { learnedSwellPointsForRow, type LearnedSwellSource } from '@/lib/scoring/learned-swell-points';
+import { ratingTideRangeFt } from '@/lib/domains/shared/learned-conditions';
 import type { WindOrientationSource } from '@/lib/domains/shared/wind-orientation';
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
 import { isTideSwingEnabled } from '@/lib/flags/tide-swing';
@@ -46,6 +48,8 @@ interface NativeScoreInputs {
   onshoreWindPenalty?: number;
   /** 0-1 share of the light-offshore plus; absent when the caller has no beach orientation. */
   lightOffshoreShare?: number;
+  /** Points from what surfers taught us about this beach's swell; absent when nothing is learned. */
+  learnedSwellPoints?: number;
 }
 
 interface NativeTideTermInput {
@@ -79,13 +83,18 @@ export interface NativeConditionScoreBreakdown {
 type NativeForecastSlot = Pick<EnhancedForecastEntity,
   "forecast_at" | "data_source" | "wave_height" | "wind_speed" |
   "swell_1_period" | "wave_period" | "tide_height" | "tide_status">
-  & Partial<Pick<EnhancedForecastEntity, "wind_direction" | "wind_direction_deg">>;
+  & Partial<Pick<EnhancedForecastEntity,
+    "wind_direction" | "wind_direction_deg" | "wave_direction" | "wave_direction_om" |
+    "swell_1_height" | "swell_1_direction" | "swell_2_height" | "swell_2_period" | "swell_2_direction" |
+    "wind_wave_height" | "wind_wave_period" | "wind_wave_direction" |
+    "swell_height_om" | "swell_period_om" | "swell_direction_om">>;
 
 export interface NativeScoredForecast<Forecast = EnhancedForecastEntity> {
   forecast: Forecast;
   score: number;
 }
 
+const NATIVE_MAX_PERIOD_POINTS = 20;
 const NATIVE_MAX_WIND_POINTS = 25;
 // Reported for unknown wind so the `wind` component stays a number; the score
 // itself leaves unknown wind out and rescales, so it neither helps nor hurts.
@@ -165,16 +174,17 @@ function parseSignedNumber(value: string | number | null | undefined): number | 
 interface TideBandColumns {
   preferred_tide_ft_min?: number | null;
   preferred_tide_ft_max?: number | null;
+  learned_conditions?: unknown;
 }
 
 /**
- * The beach's curated tide band for the displayed tide term; same rule as the engine's
- * explicitRange. Null with NEXT_PUBLIC_TIDE_SWING_ENABLED off or a band not fully set, which keeps the
+ * The beach's tide band for the displayed tide term, learned or curated; same rule as the
+ * engine's explicitRange. Null with NEXT_PUBLIC_TIDE_SWING_ENABLED off or a band not fully set, which keeps the
  * fixed 1.5-4.5 ft table. Every displayed-score path reads the band through this.
  */
 export function displayTideBand(beach: TideBandColumns | null | undefined): TideBand | null {
   if (!isTideSwingEnabled() || !beach) return null;
-  const { preferred_tide_ft_min: minHeightFt, preferred_tide_ft_max: maxHeightFt } = beach;
+  const { minFt: minHeightFt, maxFt: maxHeightFt } = ratingTideRangeFt(beach);
   if (minHeightFt == null || maxHeightFt == null) return null;
   return resolveTideBand({ minHeightFt, maxHeightFt, explicitRange: true });
 }
@@ -182,21 +192,24 @@ export function displayTideBand(beach: TideBandColumns | null | undefined): Tide
 export function nativeScoreInputsFromForecast(
   forecast: NativeForecastSlot,
   tideBand?: TideBand | null,
-  windBeach?: WindOrientationSource | null,
+  beach?: (WindOrientationSource & LearnedSwellSource) | null,
 ): NativeScoreInputs {
   const windSpeedMph = parseWindSpeedOrNull(forecast.wind_speed);
   const windDirectionDeg = getDirectionDegrees(forecast.wind_direction_deg, forecast.wind_direction);
-  const onshoreWindPenalty = onshoreWindPenaltyPoints(windSpeedMph, windDirectionDeg, windBeach);
-  const offshoreShare = lightOffshoreShare(windSpeedMph, windDirectionDeg, windBeach);
+  const onshoreWindPenalty = onshoreWindPenaltyPoints(windSpeedMph, windDirectionDeg, beach);
+  const offshoreShare = lightOffshoreShare(windSpeedMph, windDirectionDeg, beach);
+  const periodSec = parseFirstNumber(forecast.swell_1_period ?? forecast.wave_period);
+  const swellPoints = learnedSwellPointsForRow(forecast, beach);
   return {
     waveHeightFt: parseMaxWaveHeightFt(forecast.wave_height),
     windSpeedMph,
-    periodSec: parseFirstNumber(forecast.swell_1_period ?? forecast.wave_period),
+    periodSec,
     tideHeightFt: parseSignedNumber(forecast.tide_height),
     tideStatus: forecast.tide_status ?? null,
     ...(tideBand ? { tideBand } : {}),
     ...(onshoreWindPenalty > 0 ? { onshoreWindPenalty } : {}),
     ...(offshoreShare > 0 ? { lightOffshoreShare: offshoreShare } : {}),
+    ...(swellPoints !== 0 ? { learnedSwellPoints: swellPoints } : {}),
   };
 }
 
@@ -353,18 +366,20 @@ function scoreNativeConditionBreakdownForBand(
         + NATIVE_LIGHT_OFFSHORE_BONUS_POINTS * Math.min(1, windSpeedMph / NATIVE_LIGHT_OFFSHORE_FULL_BONUS_MPH)
       );
   const windDirectionPoints = offshorePlus - onshorePenalty;
+  // Direction scoring reads the beach's own window, so what surfers corrected still counts on top.
+  const swellPoints = inputs.learnedSwellPoints ?? 0;
   const maxPoints = (direction ? NATIVE_DIRECTION_MAX_POINTS : NATIVE_BASE_MAX_POINTS)
     - (windKnown ? 0 : NATIVE_MAX_WIND_POINTS);
   const components = {
     waveFit: waveScore,
-    period: energyScore,
+    period: Math.max(0, Math.min(NATIVE_MAX_PERIOD_POINTS, energyScore + swellPoints)),
     wind: Math.max(0, Math.min(NATIVE_MAX_WIND_POINTS, windScore + windDirectionPoints)),
     tide: tideScore,
     ...(direction ? { windQuality, swellAlignment } : {}),
   };
 
   if (!isOutOfBand) {
-    const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints;
+    const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints + swellPoints;
     return {
       score: Math.max(0, Math.min(100, Math.round((rawScore * 100) / maxPoints))),
       components,
@@ -378,7 +393,7 @@ function scoreNativeConditionBreakdownForBand(
   const attenuation = Math.max(0, 1 - relativeDistance / 0.75);
   const nonWaveScore = Math.max(
     0,
-    energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints,
+    energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints + swellPoints,
   );
   const attenuatedScore = (nonWaveScore * attenuation * 100) / maxPoints;
 
@@ -443,7 +458,7 @@ export function scoreNativeForecastSlot(
 export function pickBestNativeForecastSlot<Forecast extends NativeForecastSlot>(
   forecasts: Forecast[],
   skillLevel?: SkillLevel | string | null,
-  options: { beachTz?: string; tideBand?: TideBand | null; windBeach?: WindOrientationSource | null } = {}
+  options: { beachTz?: string; tideBand?: TideBand | null; windBeach?: (WindOrientationSource & LearnedSwellSource) | null } = {}
 ): NativeScoredForecast<Forecast> | null {
   const { beachTz, tideBand, windBeach } = options;
   // A FALLBACK row's null wave height parses as 0 ft and would score as a
@@ -479,7 +494,7 @@ export function pickBestNativeForecastSlot<Forecast extends NativeForecastSlot>(
 export function scoreNativeForecastDay(
   forecasts: EnhancedForecastEntity[],
   skillLevel?: SkillLevel | string | null,
-  options: { tideBand?: TideBand | null; windBeach?: WindOrientationSource | null } = {}
+  options: { tideBand?: TideBand | null; windBeach?: (WindOrientationSource & LearnedSwellSource) | null } = {}
 ): number {
   return pickBestNativeForecastSlot(forecasts, skillLevel, options)?.score ?? 0;
 }
