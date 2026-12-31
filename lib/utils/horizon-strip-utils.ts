@@ -156,10 +156,11 @@ function findBestForecast(
   beachTz?: string,
   _userPreferences?: UserScoringPreferences,
   tideBand?: TideBand | null,
+  windBeach?: Beach,
 ): NativeScoredForecast | null {
   if (dayForecasts.length === 0) return null;
 
-  return pickBestNativeForecastSlot(dayForecasts, skillLevel, { beachTz, tideBand });
+  return pickBestNativeForecastSlot(dayForecasts, skillLevel, { beachTz, tideBand, windBeach });
 }
 
 /**
@@ -280,7 +281,7 @@ export function aggregateDayForecasts(
     const dayForecasts = forecastsByDate.get(dateStr) || [];
 
     // Find best forecast for scoring
-    const bestResult = findBestForecast(dayForecasts, options.skillLevel, timezone, userPreferences, tideBand);
+    const bestResult = findBestForecast(dayForecasts, options.skillLevel, timezone, userPreferences, tideBand, beach);
 
     if (!bestResult) continue;
 

@@ -2230,8 +2230,8 @@ describe('scoreWindowConditionScore', () => {
     const { scoreWindowConditionScore } = require('@/lib/services/discovery/window-selector');
     const score = scoreWindowConditionScore(forecast, missionBeach as Beach);
 
-    expect(score).toBeGreaterThanOrEqual(50);
-    expect(score).toBeLessThan(60);
+    expect(score).toBeGreaterThanOrEqual(40);
+    expect(score).toBeLessThan(55);
   });
 });
 
@@ -2245,7 +2245,7 @@ describe('selectBestWindow Mission Beach regression', () => {
     jest.useRealTimers();
   });
 
-  it('still selects the least-bad Mission Beach window while keeping its score fair', () => {
+  it('still selects the least-bad Mission Beach window while keeping its score rideable', () => {
     const missionBeach = {
       ...mockBeach,
       id: 'mission-beach',
@@ -2328,7 +2328,7 @@ describe('selectBestWindow Mission Beach regression', () => {
     });
 
     expect(result).not.toBeNull();
-    expect(result!.score).toBeGreaterThanOrEqual(50);
+    expect(result!.score).toBeGreaterThanOrEqual(40);
     expect(result!.score).toBeLessThan(60);
     expect(result!.sourceForecast?.id).toBe('mission-1400');
   });

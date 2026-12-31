@@ -144,13 +144,14 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
       .map((row) => scoreWindowConditionDetails(row, beachRow, 'intermediate'));
   }
 
-  // 5, 8, 11 AM, 2, 5 PM PDT. Prod's displayed scores for these rows, before this change.
+  // 5, 8, 11 AM, 2, 5 PM PDT. Displayed scores for these rows. The 10 mph onshore
+  // hours sit up to 10 points lower than they did before the onshore wind penalty.
   const today: Record<Slug, number[]> = {
-    'blackies': [33, 32, 32, 28, 32],
+    'blackies': [33, 32, 32, 18, 32],
     'lower-trestles': [52, 65, 59, 61, 55],
-    'pb-point': [47, 39, 37, 44, 36],
-    'tourmaline': [49, 41, 39, 42, 47],
-    'windansea': [67, 65, 59, 65, 65],
+    'pb-point': [47, 39, 37, 34, 26],
+    'tourmaline': [49, 41, 39, 32, 47],
+    'windansea': [67, 65, 59, 61, 65],
   };
 
   it('flag off reproduces today\'s displayed scores and the fixed tide term exactly', () => {
@@ -173,13 +174,13 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
     expect(shown('blackies').map((d) => d.score)).toEqual(today.blackies);
     expect(tide('blackies')).toEqual([10, 7, 7, 10, 4]);
     // 2-4 point: 5.7 ft at 8 AM loses points, 6.3 ft at 11 AM was already at the floor.
-    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 38, 37, 44, 36]);
+    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 38, 37, 34, 26]);
     expect(tide('pb-point')).toEqual([10, 5.65, 4, 10, 4]);
     // 2-5.5 beach: 5.7 ft is in tolerance, 6.3 ft is 0.55 ft past it.
-    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 44, 43, 42, 47]);
+    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 44, 43, 32, 47]);
     expect(tide('tourmaline')).toEqual([10, 10, 8.35, 10, 4]);
     // 0-6 reef: high water is in its band.
-    expect(shown('windansea').map((d) => d.score)).toEqual([67, 65, 65, 65, 65]);
+    expect(shown('windansea').map((d) => d.score)).toEqual([67, 65, 65, 61, 65]);
     expect(tide('windansea')).toEqual([10, 10, 10, 10, 8.35]);
     // 2-6 reef.
     expect(shown('lower-trestles').map((d) => d.score)).toEqual([52, 65, 62, 61, 55]);
@@ -237,9 +238,18 @@ describe('composite skip ceiling', () => {
     process.env = originalEnv;
   });
 
-  it('holds a blown-out onshore hour at MEH, with or without boards', () => {
+  it('keeps a blown-out onshore hour at MEH', () => {
     const blownOut = hour('22 mph', 299);
     expect(scoreWindowWithComposite(blownOut, obp()).skipReason).toBe('Blown out (22 mph onshore)');
+    for (const classes of [[], boards]) {
+      expect(scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, classes).score).toBeLessThan(40);
+    }
+  });
+
+  it('holds a blown-out offshore hour at MEH, with or without boards', () => {
+    // Offshore wind takes no onshore penalty, so only the ceiling holds this hour down.
+    const blownOut = hour('30 mph', 90);
+    expect(scoreWindowWithComposite(blownOut, obp()).skipReason).toBe('Blown out (30 mph offshore)');
 
     const noBoard = scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, []);
     const withBoards = scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, boards);
@@ -250,8 +260,8 @@ describe('composite skip ceiling', () => {
     expect(noBoard.appliedEffects).toContain('composite_skip');
   });
 
-  it('leaves a choppy hour below the blown-out tier to the condition score', () => {
-    const choppy = hour('20 mph', 283);
+  it('leaves a strong offshore hour below the blown-out tier to the condition score', () => {
+    const choppy = hour('20 mph', 90);
     expect(scoreWindowWithComposite(choppy, obp()).skipReason).toBeNull();
 
     const details = scoreWindowConditionDetails(choppy, obp(), 'advanced', null, []);

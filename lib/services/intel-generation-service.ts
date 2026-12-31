@@ -4,6 +4,8 @@
  * Used by both scheduled workflow and on-demand generation
  */
 
+import { getDirectionDegrees } from '@/lib/utils/number-parsing';
+import { onshoreWindPenaltyPoints } from '@/lib/scoring/onshore-wind-penalty';
 import { createClient } from "@supabase/supabase-js";
 import { currentWaterQuality } from "@/lib/services/water-quality/current-status";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
@@ -565,6 +567,14 @@ export class IntelGenerationService {
         tideHeightFt: intel.tide.height,
         tideStatus: intel.tide.direction ?? null,
         ...(tideBand ? { tideBand } : {}),
+        onshoreWindPenalty: onshoreWindPenaltyPoints(
+          hasWindSpeed ? intel.wind.speed : null,
+          hasWindDirection ? getDirectionDegrees(null, intel.wind.cardinal) : null,
+          {
+            wind_offshore_deg: intel.beachPreferences?.windOffshoreDeg,
+            wind_offshore_tol_deg: intel.beachPreferences?.windOffshoreTol,
+          },
+        ),
       });
     }
 
