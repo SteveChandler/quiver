@@ -279,6 +279,11 @@
   font: 500 18px var(--font-sans), sans-serif;
 }
 
+.pickName {
+  fill: var(--paper);
+  font: 500 14px var(--font-sans), sans-serif;
+}
+
 .breakHeight {
   fill: var(--paper);
   font: 700 27px var(--font-heading), sans-serif;
