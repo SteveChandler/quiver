@@ -56,6 +56,7 @@ export function buildOpenInQuiverUrl({
   shareId,
   inviteToken,
   emailAttribution,
+  returnIntent,
   webEntry,
 }: {
   slug: string;
@@ -63,6 +64,8 @@ export function buildOpenInQuiverUrl({
   shareId?: string | null;
   inviteToken?: string | null;
   emailAttribution?: EmailAttributionParams;
+  /** The welcome email's "board" opens the app's add-board form; any other value is dropped. */
+  returnIntent?: string | null;
   /** Keeps the go-host page in web-entry mode when the app does not open. */
   webEntry?: (BeachAppEntry & { handoffId?: string | null }) | null;
 }): string {
@@ -80,6 +83,7 @@ export function buildOpenInQuiverUrl({
     const value = emailAttribution?.[key]?.trim();
     if (value) search.set(key, value);
   }
+  if (returnIntent === "board") search.set("returnIntent", returnIntent);
   search.set("o", "1");
   return `${APP_HANDOFF_ORIGIN}/app/spot/${encodeURIComponent(slug)}?${search.toString()}`;
 }
