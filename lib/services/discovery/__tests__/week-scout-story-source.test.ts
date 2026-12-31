@@ -83,7 +83,8 @@ describe("regional story source snapshot", () => {
 
   it("lists each day's top four beaches with their facts", async () => {
     const spy = jest.mocked(buildStoryCandidates);
-    const six = ["5", "2", "4", "1", "3", "0"].map((id) => ({ ...beaches[0], id, name: `Beach ${id}`,
+    // ESE wind sits on the edge of this cone, so only its speed separates the beaches.
+    const six = ["5", "2", "4", "1", "3", "0"].map((id) => ({ ...beaches[0], id, name: `Beach ${id}`, wind_offshore_tol_deg: 22.5,
       wave_punchiness_ai: 0.3, wave_punchiness_ai_confidence: 0.7, persona: "exposed_beach_break" }));
     const regionalBeaches = six.map((beach) => ({ id: beach.id, name: beach.name, lat: beach.lat, lon: beach.lon,
       aspect_deg: beach.aspect_deg, wind_offshore_deg: beach.wind_offshore_deg, wind_offshore_tol_deg: 30,
@@ -97,7 +98,7 @@ describe("regional story source snapshot", () => {
     const winds: Record<string, [number, number]> = { "0": [20, 0], "1": [3, 3], "2": [8, 8], "3": [1, 20], "4": [14, 14], "5": [18, 18] };
     const rows = forecasts(six).flatMap((row) => {
       const id = String(row.beach_id);
-      const base = { ...row, wave_height: "3-4", wave_period: "13 s", wind_direction: "E" };
+      const base = { ...row, wave_height: "3-4", wave_period: "13 s", wind_direction: "ESE" };
       // The worst daylight beach wins at night; it must still stay out of the top four.
       if (String(row.id).endsWith("-12")) return [{ ...base, wave_height: id === "5" ? "3-4" : "20-25", wind_speed: id === "5" ? "0 mph" : "30 mph" }];
       return winds[id].map((mph, hour) => ({ ...base, id: `${row.id}-${hour}`,

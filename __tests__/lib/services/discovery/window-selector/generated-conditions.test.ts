@@ -142,7 +142,7 @@ describe('generated conditions', () => {
         expect(failures).toEqual([]);
       });
 
-      it('never rates onshore above offshore, or stronger onshore above lighter', () => {
+      it('rates onshore below offshore past a light breeze, and never above lighter onshore', () => {
         const failures: string[] = [];
         for (const day of DAYS.filter(({ turnHour, onshoreMph }) => turnHour === 10 && onshoreMph === 8)) {
           let lighter = Infinity;
@@ -150,7 +150,10 @@ describe('generated conditions', () => {
             const score = (deg: number): number =>
               scoreWindowConditionScore(forecastRow(9, day, { mph, deg }), beach, SKILL);
             const onshore = score(OFFSHORE_DEG + 180);
-            if (onshore > score(OFFSHORE_DEG) || onshore > lighter) failures.push(`${mph} mph: ${JSON.stringify(day)}`);
+            const offshore = score(OFFSHORE_DEG);
+            // Past a light breeze onshore has to cost something. A tide cap can hold both at the same score.
+            const ignored = !range && mph >= 7 && onshore === offshore && offshore > 0;
+            if (onshore > offshore || ignored || onshore > lighter) failures.push(`${mph} mph: ${JSON.stringify(day)}`);
             lighter = onshore;
           }
         }

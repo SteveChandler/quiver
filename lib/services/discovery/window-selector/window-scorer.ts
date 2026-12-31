@@ -168,7 +168,7 @@ export function scoreWindowConditionDetails(
   const appliedEffects = (score: number): string[] =>
     score > ceiling ? effectDetails.effects : [];
   const direction = directionInput(forecast, beach);
-  const inputs = nativeScoreInputsFromForecast(forecast, displayTideBand(beach));
+  const inputs = nativeScoreInputsFromForecast(forecast, displayTideBand(beach), beach);
   const baselineScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, null, direction);
 
   if (uniqueBoardClasses.length === 0) {
