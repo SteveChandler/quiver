@@ -43,7 +43,6 @@ export type SessionFormState = {
   forecastWaveHeightFt?: number;
   forecastTideStatus?: string;
   waveHeightEdited?: boolean;
-  tideStatusEdited?: boolean;
   // Tide fields for session conditions:
   tideHeight?: number; // User-reported tide height in feet
   tideStatus?: string; // User-reported tide status (rising, falling, high, low)
@@ -127,7 +126,6 @@ function getDefaultFormState(mode: SessionFormMode): SessionFormState {
     forecastWaveHeightFt: undefined,
     forecastTideStatus: undefined,
     waveHeightEdited: false,
-    tideStatusEdited: false,
     // Tide fields (initialize to undefined)
     tideHeight: undefined,
     tideStatus: undefined,

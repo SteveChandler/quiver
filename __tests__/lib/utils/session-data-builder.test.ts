@@ -198,7 +198,6 @@ describe("session-data-builder", () => {
           waveHeight: 3,
           tideStatus: "falling",
           waveHeightEdited: true,
-          tideStatusEdited: true,
         },
         userId
       );
@@ -210,7 +209,8 @@ describe("session-data-builder", () => {
       expect(payload.forecast_wave_height_ft).toBe(4);
       expect(payload.forecast_tide_status).toBe("rising");
       expect(payload.wave_height_correct).toBe(false);
-      expect(payload.tide_status_correct).toBe(false);
+      // The form no longer asks about tide, so it can't judge the forecast's.
+      expect(payload).not.toHaveProperty("tide_status_correct");
       expect(payload.recommendation_context).toEqual({
         recommendationId: "beach:beach-hb:2026-07-09T14:00:00.000Z",
         surface: "home_hero",
@@ -237,7 +237,6 @@ describe("session-data-builder", () => {
       );
 
       expect(payload.wave_height_correct).toBe(true);
-      expect(payload.tide_status_correct).toBe(true);
     });
 
     it("omits tide height for recommendation-attributed logs", () => {
@@ -254,7 +253,6 @@ describe("session-data-builder", () => {
 
       expect(payload.tide_height_ft).toBeUndefined();
       expect(payload.tide_status).toBe("rising");
-      expect(payload.tide_status_correct).toBe(true);
     });
 
     it("normalizes omitted observed rip current value to null", () => {

@@ -72,6 +72,7 @@ describe("ConditionsSection recommendation feedback", () => {
     );
 
     expect(screen.queryByLabelText("Tide Height (ft)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tide Status")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Wave Height (ft)"), {
       target: { value: "3" },

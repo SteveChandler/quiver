@@ -26,14 +26,6 @@ import { RIP_CURRENT_OBSERVED_OPTIONS, WIND_DIRECTIONS } from "./shared";
 import { formatWaterTemp } from "@/lib/formatters/surf-data";
 import { formatSessionTideSnapshot } from "@/lib/services/session-tide-snapshot";
 
-// Tide status options for the dropdown
-const tideStatusOptions = [
-  { value: "rising", label: "Rising" },
-  { value: "falling", label: "Falling" },
-  { value: "high", label: "High" },
-  { value: "low", label: "Low" },
-];
-
 interface ConditionsSectionProps {
   /** Reserved for future per-mode UI variants (currently unused — prefill lives in useSessionConditionsPrefill). */
   mode?: SessionFormMode;
@@ -53,7 +45,6 @@ export function ConditionsSection({
   const windSpeedInputId = useId();
   const windDirectionLabelId = useId();
   const tideHeightInputId = useId();
-  const tideStatusLabelId = useId();
   const isRecommendationLog = Boolean(formState.recommendationId);
 
   // Helper to convert number|undefined to string for input display
@@ -351,36 +342,6 @@ export function ConditionsSection({
                 )}
               </div>
             )}
-
-            {/* Tide Status */}
-            <div>
-              <span
-                id={tideStatusLabelId}
-                className="mb-2 block text-sm font-medium"
-              >
-                Tide Status
-              </span>
-              <Select
-                value={formState.tideStatus ?? ""}
-                onValueChange={(value) => {
-                  updateField("tideStatus", value);
-                  if (isRecommendationLog) {
-                    updateField("tideStatusEdited", true);
-                  }
-                }}
-              >
-                <SelectTrigger aria-labelledby={tideStatusLabelId}>
-                  <SelectValue placeholder="Select tide status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {tideStatusOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
 
             {/* Rip Current */}
             <div className="md:col-span-2">
