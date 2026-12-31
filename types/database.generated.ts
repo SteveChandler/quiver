@@ -2595,6 +2595,8 @@ export type Database = {
           beach_id: string
           best_swell_dir_deg_max: number | null
           best_swell_dir_deg_min: number | null
+          best_swell_period_s_max: number | null
+          best_swell_period_s_min: number | null
           best_tide_ft_max: number | null
           best_tide_ft_min: number | null
           best_wind_offshore_deg: number | null
@@ -2612,6 +2614,8 @@ export type Database = {
           beach_id: string
           best_swell_dir_deg_max?: number | null
           best_swell_dir_deg_min?: number | null
+          best_swell_period_s_max?: number | null
+          best_swell_period_s_min?: number | null
           best_tide_ft_max?: number | null
           best_tide_ft_min?: number | null
           best_wind_offshore_deg?: number | null
@@ -2629,6 +2633,8 @@ export type Database = {
           beach_id?: string
           best_swell_dir_deg_max?: number | null
           best_swell_dir_deg_min?: number | null
+          best_swell_period_s_max?: number | null
+          best_swell_period_s_min?: number | null
           best_tide_ft_max?: number | null
           best_tide_ft_min?: number | null
           best_wind_offshore_deg?: number | null
@@ -12489,9 +12495,11 @@ export type Database = {
           source: string | null
           status: string | null
           swell_direction_deg: number | null
+          swell_good: boolean | null
           swell_height_ft: number | null
           swell_period_s: number | null
           tide_data_source: string | null
+          tide_good: boolean | null
           tide_height_ft: number | null
           tide_rate_ft_per_hr: number | null
           tide_status: string | null
@@ -12511,6 +12519,7 @@ export type Database = {
           wave_size_vs_forecast: string | null
           wind_direction: string | null
           wind_direction_deg: number | null
+          wind_good: boolean | null
           wind_speed_mph: number | null
         }
         Insert: {
@@ -12570,9 +12579,11 @@ export type Database = {
           source?: string | null
           status?: string | null
           swell_direction_deg?: number | null
+          swell_good?: boolean | null
           swell_height_ft?: number | null
           swell_period_s?: number | null
           tide_data_source?: string | null
+          tide_good?: boolean | null
           tide_height_ft?: number | null
           tide_rate_ft_per_hr?: number | null
           tide_status?: string | null
@@ -12592,6 +12603,7 @@ export type Database = {
           wave_size_vs_forecast?: string | null
           wind_direction?: string | null
           wind_direction_deg?: number | null
+          wind_good?: boolean | null
           wind_speed_mph?: number | null
         }
         Update: {
@@ -12651,9 +12663,11 @@ export type Database = {
           source?: string | null
           status?: string | null
           swell_direction_deg?: number | null
+          swell_good?: boolean | null
           swell_height_ft?: number | null
           swell_period_s?: number | null
           tide_data_source?: string | null
+          tide_good?: boolean | null
           tide_height_ft?: number | null
           tide_rate_ft_per_hr?: number | null
           tide_status?: string | null
@@ -12673,6 +12687,7 @@ export type Database = {
           wave_size_vs_forecast?: string | null
           wind_direction?: string | null
           wind_direction_deg?: number | null
+          wind_good?: boolean | null
           wind_speed_mph?: number | null
         }
         Relationships: [
@@ -20288,6 +20303,17 @@ export type Database = {
           matched: number
           processed: number
           sentinel_marked: number
+        }[]
+      }
+      beach_tide_levels: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          beach_id: string
+          high_ft: number
+          low_ft: number
+          max_ft: number
+          min_ft: number
+          samples: number
         }[]
       }
       begin_email_lifecycle: {
