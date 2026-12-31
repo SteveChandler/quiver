@@ -52,7 +52,8 @@ describe('Week Scout network budget (production dependencies)', () => {
         id: `forecast-${hour}`, beach_id: BEACH_ID,
         forecast_at: `2026-09-23T${hour}:00:00.000Z`,
         wave_height: '2.4 ft', wave_period: '10s', wave_direction: 'WNW',
-        wind_speed: '5 mph', wind_direction: 'E', wind_direction_deg: 90,
+        // Edge of the offshore cone, so direction adds and takes nothing.
+        wind_speed: '5 mph', wind_direction: 'SE', wind_direction_deg: 135,
         tide_height: '2.3', tide_status: 'Falling', confidence_score: 86,
         updated_at: NOW, created_at: NOW, data_source: 'NOAA_NWS',
       })),
@@ -115,7 +116,7 @@ describe('Week Scout network budget (production dependencies)', () => {
       p_user_id: 'user-scout', p_beach_ids: ids,
       p_slots: expect.arrayContaining([expect.objectContaining({
         beach_id: BEACH_ID, forecast_at: FORECAST_AT, wave_height: '2.4 ft',
-        wave_period: '10', wind_speed: '5 mph', wind_direction: '90', tide_height: '2.3',
+        wave_period: '10', wind_speed: '5 mph', wind_direction: '135', tide_height: '2.3',
       })]),
     }));
     expect(new Set((mockRpc.mock.calls[0][1].p_slots as Array<{ beach_id: string }>).map((slot) => slot.beach_id)).size).toBe(beachCount);

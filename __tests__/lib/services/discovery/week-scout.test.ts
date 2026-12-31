@@ -402,6 +402,7 @@ describe('generateWeekScoutForecast', () => {
         ...forecast(BEACH_A, time(value).toISOString()),
         wave_height: scores[index] === 0 ? '0' : String(1 + (scores[index] - 52) / 18),
         wave_period: '13s', wind_speed: '0', tide_height: null, tide_status: null,
+        wind_direction_deg: 120, // Edge of the offshore cone: direction adds and takes nothing.
       }));
       expect(rows.map((row) => scoreWindowForSelection(row, candidateBeach))).toEqual(scores);
       deps.fetchBeaches = jest.fn(async () => [candidateBeach]);
@@ -462,6 +463,7 @@ describe('generateWeekScoutForecast', () => {
           ...forecast(BEACH_A, time(value).toISOString()),
           wave_height: score === 0 ? '0' : String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
           wave_period: score >= 52 ? '13s' : '0s', wind_speed: score >= 52 ? '0' : '14',
+          wind_direction_deg: 120, // Edge of the offshore cone: direction adds and takes nothing.
           tide_height: null, tide_status: null,
         };
       });
@@ -561,6 +563,7 @@ describe('generateWeekScoutForecast', () => {
         ...forecast(BEACH_A, time(value).toISOString()),
         wave_height: String(1 + (score - (score >= 52 ? 52 : 7)) / 18),
         wave_period: score >= 52 ? '13s' : '0s', wind_speed: score >= 52 ? '0' : '14',
+          wind_direction_deg: 120, // Edge of the offshore cone: direction adds and takes nothing.
         tide_height: null, tide_status: null,
       };
     });

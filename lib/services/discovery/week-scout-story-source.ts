@@ -141,7 +141,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
     const peaking = events.filter((item) => localDate(new Date(item.peakAt), item.timezone) === date);
     const qualityScores = new Map(peaking.length === 0 ? [] : allBeaches.map((beach) => {
       const beachScores = regionalSamples.filter((row) => row.beach_id === beach.id)
-        .map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity), "intermediate"));
+        .map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach), "intermediate"));
       return [beach.id, beachScores.length ? Math.max(...beachScores) : null];
     }));
     const exposedBeaches = Object.fromEntries(peaking.map((event) => [storyEventKey(event), allBeaches.flatMap((beach) => {
@@ -179,7 +179,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
         .filter((item) => item.facts !== null)
         .sort((a, b) => (b.facts?.faceFt?.max ?? -1) - (a.facts?.faceFt?.max ?? -1))[0]?.event;
       const character = breakerCharacter(breakerEvent?.kind ?? "swell", breakerEvent?.periodS ?? medianPeriod);
-      const score = Math.max(...beachRows.map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity), "intermediate")));
+      const score = Math.max(...beachRows.map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach), "intermediate")));
       const faceFt = faceRangeFt(beachRows.map((row) => row.wave_height));
       const punchiness = resolveWavePunchiness({ override: null, ai: beach.wave_punchiness_ai,
         aiConfidence: beach.wave_punchiness_ai_confidence, persona: beach.persona, break_type: beach.break_type, skill_level: beach.skill_level });
