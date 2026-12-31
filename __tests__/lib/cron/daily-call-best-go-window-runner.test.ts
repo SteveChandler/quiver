@@ -233,6 +233,7 @@ function deps(day: WeekScoutDayResponse = silentMorningDay(), overrides: Deps = 
     selectTitle: jest.fn(selectTitle),
     enqueue: jest.fn(async () => ({ enqueued: true as const, eventId: "event-1" })),
     loadHazard: jest.fn(async () => null),
+    loadWaterAdvisory: jest.fn(async () => null),
     loadBoardsForPicks: jest.fn(async () => []),
     loadStationTideTurns: jest.fn(async () => [
       { at: "2026-12-06T19:30:00.000Z", type: "low" as const },
@@ -480,5 +481,49 @@ describe("best go window Daily Call", () => {
       expect(selectBestOpenGoWindow(scoutDay([fairMorning()]), pool, null, now)).toBeNull();
       expect(selectBestOpenGoWindow(scoutDay([goAfternoon()]), pool, null, new Date(Date.parse(END) - 10 * 60_000))).toBeNull();
     });
+  });
+});
+
+describe("choppy wind (Steven, 2026-12-31)", () => {
+  // 19 mph from the SSE is side-shore at a west-facing beach.
+  const choppy = { windSpeed: "19 mph", windDirection: "SSE" } as WeekScoutWindowResponse["forecast"];
+  const calm = { windSpeed: "3 mph", windDirection: "E" } as WeekScoutWindowResponse["forecast"];
+  const rowsWithWind = (windByBeach: Record<string, string>) => jest.fn(async ({ beach }: { beach: { id: string } }) => ({
+    forecasts: dayRows(beach.id).map((row) => ({
+      ...row, wind_speed: windByBeach[beach.id] ?? "3 mph", wind_direction: "SSE", wind_direction_deg: 158,
+    })),
+    tideSamples: null,
+  }));
+
+  it("stays silent, and says why in the summary, when the only go beach is choppy", async () => {
+    const { payloads, summary } = await run(deps(scoutDay([goAfternoon(shoresId, { forecast: choppy })])));
+    expect(payloads).toEqual([]);
+    expect(summary).toMatchObject({ sent: 0, silent: 1, errors: 0 });
+    expect(summary.skippedCounts).toMatchObject({ choppy_wind: 1, no_go_window: 0 });
+  });
+
+  it("names the cleaner go beach instead, with the best-go-window flag off", async () => {
+    const { payloads } = await run(deps(scoutDay([
+      goAfternoon(shoresId, { forecast: choppy }),
+      goAfternoon(ospreyId, { forecast: calm, conditionScore: 75, rankingScore: 75 }),
+    ]), { isBestGoWindowEnabled: () => false, loadBeachDay: rowsWithWind({ [shoresId]: "19 mph" }) as Deps["loadBeachDay"] }));
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toMatchObject({ beach_id: ospreyId });
+    expect(payloads[0]).not.toHaveProperty("options");
+  });
+
+  it("sends no fair push for a choppy beach", async () => {
+    mockVerdicts(62);
+    const { payloads, summary } = await run(deps(scoutDay([fairMorning(shoresId, { forecast: choppy })]), fairMorningInputs));
+    expect(payloads).toEqual([]);
+    expect(summary).toMatchObject({ sent: 0, silent: 1, errors: 0 });
+  });
+
+  it("stays silent when the stored rows are choppy and Week Scout's window is not", async () => {
+    const { payloads, summary } = await run(deps(scoutDay([goAfternoon(shoresId, { forecast: calm })]), {
+      loadBeachDay: rowsWithWind({ [shoresId]: "19 mph" }) as Deps["loadBeachDay"],
+    }));
+    expect(payloads).toEqual([]);
+    expect(summary).toMatchObject({ sent: 0, silent: 1, errors: 0 });
   });
 });

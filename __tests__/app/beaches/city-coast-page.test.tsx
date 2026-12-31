@@ -470,6 +470,10 @@ it("renders the San Diego metro groups as server links and draws one ranked open
     );
     expect(labels[1].getAttribute("aria-label")).toBe("Scripps, 6-7 ft, FAIR");
     expect(labels[7].getAttribute("aria-label")).toBe("Coronado, Hotel Del Coronado, 3-4 ft, MEH");
+    // The area height must not read as the height of a break with the area's name.
+    expect(labels[0].textContent).toContain("Torrey PinesNorth Torrey Pines3-4 ft");
+    expect(labels[1].textContent).toBe("Scripps6-7 ftFAIR");
+    expect(labels[6].getAttribute("aria-label")).toBe("Sunset Cliffs, New Break, 3-4 ft, MEH");
   }
   expect(jest.mocked(CoastGraphic).mock.calls[0][0].heights.map((value) => value?.toFixed(1)))
     .toEqual(["3.5", "6.5", "3.5", "3.5", "3.5", "3.5", "3.5", "3.5"]);

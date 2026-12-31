@@ -6,6 +6,8 @@
  */
 
 import { buildDatagetterUrl, fetchDatagetter, NOAA_USER_AGENT, NoaaTideRequestError } from "./datagetter";
+import { GEOGRAPHIC_STATIONS } from "./constants/geographic-regions";
+import { COOPS_STATIONS } from "./constants/station-mappings";
 import type { TideData, TideExtreme, StationInfo } from "./types";
 import { parseCOOPSTimestampToUnixSecondsUTC } from "./tide-analysis";
 
@@ -194,7 +196,16 @@ async function fetchTidePredictions(
     if (transient) {
       options?.logger?.warn(`Network error fetching tide predictions for station ${stationId}: ${message}`);
     } else {
-      options?.logger?.error(`Error fetching tide predictions for station ${stationId}:`, error);
+      // NOAA uses this same response for unknown stations and temporary system errors.
+      const knownStationSystemError = error instanceof NoaaTideRequestError &&
+        error.status === 400 &&
+        /"message"\s*:\s*"\s*The station is not a valid station or there is system error\.\s*"/.test(message) &&
+        (Object.values(COOPS_STATIONS).includes(stationId) ||
+          GEOGRAPHIC_STATIONS.some((region) => region.stationId === stationId));
+      options?.logger?.[knownStationSystemError ? "warn" : "error"](
+        `Error fetching tide predictions for station ${stationId}:`,
+        error
+      );
     }
     return [];
   }

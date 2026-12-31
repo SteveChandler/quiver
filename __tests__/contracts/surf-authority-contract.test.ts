@@ -68,8 +68,9 @@ function forecast(localHour: number, day = 10): EnhancedForecastEntity {
     swell_period_om: isCurrent ? 6.9 : null,
     swell_direction_om: isCurrent ? 209 : null,
     wind_speed: "4 mph",
-    wind_direction: "E",
-    wind_direction_deg: 90,
+    // Edge of the offshore cone, so direction adds and takes nothing.
+    wind_direction: "SE",
+    wind_direction_deg: 135,
     water_temp: "67",
     tide_height: "3.0 ft",
     tide_status: "Rising",

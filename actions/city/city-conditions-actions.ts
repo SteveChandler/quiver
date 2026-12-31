@@ -1,5 +1,6 @@
 "use server";
 
+import { resolveOffshoreToleranceDeg } from "@/lib/domains/shared/wind-orientation";
 import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { describeThrownError } from "@/lib/services/forecast/error-message";
@@ -241,7 +242,8 @@ async function resolveBeachPageHeadline(
       window: hasSourceWindow ? window : { start: null, end: null },
       orientation: {
         wind_offshore_deg: beach.wind_offshore_deg,
-        wind_offshore_tol_deg: beach.wind_offshore_tol_deg,
+        // The chart gets one width: the learned one when there is one (learned_conditions).
+        wind_offshore_tol_deg: resolveOffshoreToleranceDeg(beach),
         aspect_deg: beach.aspect_deg,
       },
     },

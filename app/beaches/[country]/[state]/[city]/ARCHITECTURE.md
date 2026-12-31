@@ -55,7 +55,7 @@ page.tsx
 
 The coast layout reads the best break’s hourly rows from the city report and shares the tide route’s representative beach and stored tide series. It uses the water route’s shared current reading. Break labels are server-rendered links in both views. CSS switches the projection at 820px. The canvas loads near the viewport, caches the land and pier offscreen, and draws the sea only while visible and playing. The chart shares the same motion control.
 
-San Diego uses the same coast layout with eight configured areas. The report reads the page’s full metro beach set in batches of six. Each area draws the first open break in report order and links to its directory group. The server renders every beach link, including breaks outside the configured groups under More breaks. Current closures stay in the directory and do not supply a peak, a best pick, or an alert. A height for another day than the page heading shows its day beside it.
+San Diego uses the same coast layout with eight configured areas. The report reads the page’s full metro beach set in batches of six. Each area draws the first open break in report order, names that break when the area has another name, and links to its directory group. The server renders every beach link, including breaks outside the configured groups under More breaks. Current closures stay in the directory and do not supply a peak, a best pick, or an alert. A height for another day than the page heading shows its day beside it.
 
 All three layouts take closures from the city report. A closed beach stays in the beach lists, marked "closed", and is not named in the editorial guides, the summary or the FAQ picks.
 

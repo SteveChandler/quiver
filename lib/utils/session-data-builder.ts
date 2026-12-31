@@ -53,7 +53,6 @@ export interface SessionPayloadInput {
   forecastWaveHeightFt?: number;
   forecastTideStatus?: string;
   waveHeightEdited?: boolean;
-  tideStatusEdited?: boolean;
   waveCharacteristics?: string[];
   waveTypes?: string[];
   ripCurrentObserved?: "none" | "light" | "strong" | string;
@@ -96,7 +95,6 @@ interface SessionPayload {
   forecast_wave_height_ft?: number;
   forecast_tide_status?: string;
   wave_height_correct?: boolean;
-  tide_status_correct?: boolean;
   wave_characteristics: string[] | null;
   rip_current_observed: string | null;
 
@@ -276,17 +274,6 @@ export function buildSessionPayload(
         input.recommendationId,
         input.forecastWaveHeightFt,
         input.waveHeightEdited
-      ),
-    }),
-    ...(shouldMarkCorrectForRecommendation(
-      input.recommendationId,
-      input.forecastTideStatus,
-      input.tideStatusEdited
-    ) !== undefined && {
-      tide_status_correct: shouldMarkCorrectForRecommendation(
-        input.recommendationId,
-        input.forecastTideStatus,
-        input.tideStatusEdited
       ),
     }),
     ...(input.recommendationId && {

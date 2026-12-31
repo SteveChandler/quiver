@@ -32,6 +32,7 @@ const BEACH_DETAIL_SELECT = `
   height_offset_min_sample_count,
   id,
   lat,
+  learned_conditions,
   local_etiquette,
   lon,
   max_wind_any_mph,

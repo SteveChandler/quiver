@@ -146,7 +146,6 @@ describe("session-utils", () => {
       forecastWaveHeightFt: 4,
       forecastTideStatus: "rising",
       waveHeightEdited: false,
-      tideStatusEdited: false,
       tideHeight: 2.4,
       tideStatus: "rising",
       ripCurrentObserved: undefined,
@@ -158,6 +157,6 @@ describe("session-utils", () => {
     expect((result as any).tide_height_ft).toBeUndefined();
     expect((result as any).tide_status).toBe("rising");
     expect((result as any).wave_height_correct).toBe(true);
-    expect((result as any).tide_status_correct).toBe(true);
+    expect(result).not.toHaveProperty("tide_status_correct");
   });
 });

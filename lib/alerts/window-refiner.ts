@@ -1,3 +1,4 @@
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import { isWithinArc, resolveWindDirection } from "@/lib/alerts/degree-utils";
 import { resolveOffshoreToleranceDeg } from "@/lib/domains/shared/wind-orientation";
 import { parseSwellDirectionToDegrees } from "@/lib/alerts/forecast-parsers";
@@ -195,7 +196,7 @@ function tideDriver(
     tideLabel(args, at, beforeHeight, afterHeight),
   );
   if (threshold == null || !isTideSwingEnabled()) return tide;
-  return { ...tide, bandEdge: threshold === args.beach.preferred_tide_ft_min ? "min" : "max" };
+  return { ...tide, bandEdge: threshold === preferredTideRangeFt(args.beach).minFt ? "min" : "max" };
 }
 
 function crossedTideThreshold(
@@ -204,8 +205,7 @@ function crossedTideThreshold(
   after: number | null,
 ): number | null {
   if (before == null || after == null) return null;
-  const min = beach.preferred_tide_ft_min;
-  const max = beach.preferred_tide_ft_max;
+  const { minFt: min, maxFt: max } = preferredTideRangeFt(beach);
   const beforeInRange = (min == null || before >= min) && (max == null || before <= max);
   const afterInRange = (min == null || after >= min) && (max == null || after <= max);
   if (beforeInRange === afterInRange) return null;
@@ -307,7 +307,7 @@ function windClass(
     : resolveWindDirection(
         forecast.wind_direction_deg,
         beach.wind_offshore_deg,
-        beach.wind_offshore_tol_deg,
+        resolveOffshoreToleranceDeg(beach),
         beach.aspect_deg,
       );
 }

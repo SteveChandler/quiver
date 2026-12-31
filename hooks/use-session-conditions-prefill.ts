@@ -133,9 +133,6 @@ export function useSessionConditionsPrefill(
       if (!formState.forecastTideStatus && tideStatus) {
         updateField("forecastTideStatus", tideStatus);
       }
-      if (!formState.tideStatus && tideStatus) {
-        updateField("tideStatus", tideStatus);
-      }
     }
   }, [
     forecastData,

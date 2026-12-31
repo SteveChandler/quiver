@@ -185,7 +185,7 @@ function rateBeach(
   const hours: ScoredHour[] = [...rows]
     .sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at))
     .map((row) => {
-      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity);
+      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach);
       const breakdown = scoreNativeConditionBreakdown(inputs, skill);
       const localDate = getLocalDateStr(new Date(row.forecast_at), timezone);
       return { row, localDate, inputs, breakdown, label: scoreLabel(breakdown.score) };

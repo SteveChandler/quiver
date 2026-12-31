@@ -4,6 +4,8 @@
  * Used by both scheduled workflow and on-demand generation
  */
 
+import { getDirectionDegrees } from '@/lib/utils/number-parsing';
+import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
 import { createClient } from "@supabase/supabase-js";
 import { currentWaterQuality } from "@/lib/services/water-quality/current-status";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
@@ -30,6 +32,8 @@ import {
   resolveOffshoreToleranceDeg,
   type WindOrientation,
 } from "@/lib/domains/shared/wind-orientation";
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
+import { learnedSwellPointsForRow } from "@/lib/scoring/learned-swell-points";
 import { displayTideBand, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
 import {
   getBatchSunTimes,
@@ -123,6 +127,8 @@ export class IntelGenerationService {
       : null;
 
     // 4. Analyze conditions
+    const morningTimes = new Set(forecasts.morningSlice.forecasts.map((forecast) => forecast.forecast_at));
+    const morningRows = forecasts.rows.filter((row) => morningTimes.has(row.forecast_at));
     const effectiveWq = wqData
       ? (await currentWaterQuality([{ ...wqData, beach_id: beachId }]))[0] : null;
     const intel = this.analyzeForecasts(
@@ -142,8 +148,13 @@ export class IntelGenerationService {
           }
         : null
     );
+    // The same morning hour the stored primary swell comes from.
+    const swellRow = morningRows.find((row) =>
+      this.parseNumericValue(row.swell_1_height) !== null
+      && this.parseNumericValue(row.swell_1_period) !== null
+      && this.parseDirection(row.swell_1_direction) !== null) ?? morningRows[0];
 
-    return intel;
+    return { ...intel, learnedSwellPoints: swellRow ? learnedSwellPointsForRow(swellRow, beach) : 0 };
   }
 
   /**
@@ -166,6 +177,7 @@ export class IntelGenerationService {
   }
 
   private toBeachPreferences(beach: Beach): BeachPreferences {
+    const tideRange = preferredTideRangeFt(beach);
     const aspectDeg: number | null = beach.aspect_deg ?? null;
     const expectedOffshoreDeg =
       aspectDeg == null ? null : (Number(aspectDeg) + 180) % 360;
@@ -196,8 +208,9 @@ export class IntelGenerationService {
       swellWindowMax: beach.swell_window_max_deg,
       windOffshoreDeg: windOffshoreDegUsed,
       windOffshoreTol: beach.wind_offshore_tol_deg,
-      tideMinFt: beach.preferred_tide_ft_min,
-      tideMaxFt: beach.preferred_tide_ft_max,
+      learnedConditions: beach.learned_conditions,
+      tideMinFt: tideRange.minFt,
+      tideMaxFt: tideRange.maxFt,
       hazards: beach.hazards,
       skillLevel: beach.skill_level,
       breakType: beach.break_type,
@@ -328,7 +341,10 @@ export class IntelGenerationService {
   private windOrientation(beachPrefs: BeachPreferences | null): WindOrientation {
     return {
       offshoreDeg: beachPrefs?.windOffshoreDeg ?? null,
-      toleranceDeg: resolveOffshoreToleranceDeg({ wind_offshore_tol_deg: beachPrefs?.windOffshoreTol }),
+      toleranceDeg: resolveOffshoreToleranceDeg({
+        wind_offshore_tol_deg: beachPrefs?.windOffshoreTol,
+        learned_conditions: beachPrefs?.learnedConditions,
+      }),
     };
   }
 
@@ -557,7 +573,17 @@ export class IntelGenerationService {
       const tideBand = displayTideBand({
         preferred_tide_ft_min: intel.beachPreferences?.tideMinFt,
         preferred_tide_ft_max: intel.beachPreferences?.tideMaxFt,
+        learned_conditions: intel.beachPreferences?.learnedConditions,
       });
+      const windInputs: Parameters<typeof onshoreWindPenaltyPoints> = [
+        hasWindSpeed ? intel.wind.speed : null,
+        hasWindDirection ? getDirectionDegrees(null, intel.wind.cardinal) : null,
+        {
+          wind_offshore_deg: intel.beachPreferences?.windOffshoreDeg,
+          wind_offshore_tol_deg: intel.beachPreferences?.windOffshoreTol,
+          learned_conditions: intel.beachPreferences?.learnedConditions,
+        },
+      ];
       unifiedScore = scoreNativeConditionInputs({
         waveHeightFt: waveHeight,
         windSpeedMph: hasWindSpeed ? intel.wind.speed : null,
@@ -565,6 +591,9 @@ export class IntelGenerationService {
         tideHeightFt: intel.tide.height,
         tideStatus: intel.tide.direction ?? null,
         ...(tideBand ? { tideBand } : {}),
+        onshoreWindPenalty: onshoreWindPenaltyPoints(...windInputs),
+        lightOffshoreShare: lightOffshoreShare(...windInputs),
+        learnedSwellPoints: intel.learnedSwellPoints ?? 0,
       });
     }
 

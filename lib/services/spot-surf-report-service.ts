@@ -279,6 +279,7 @@ function canonicalizeBeachForSurfCall(beach: Beach): Beach {
     cdip_eligible: b.cdip_eligible ?? null,
     wind_offshore_deg: b.wind_offshore_deg ?? null,
     wind_offshore_tol_deg: b.wind_offshore_tol_deg ?? null,
+    learned_conditions: b.learned_conditions ?? null,
     wind_cross_shore_ok_kt: b.wind_cross_shore_ok_kt ?? null,
     wind_onshore_bad_kt: b.wind_onshore_bad_kt ?? null,
     max_wind_onshore_mph: b.max_wind_onshore_mph ?? null,
