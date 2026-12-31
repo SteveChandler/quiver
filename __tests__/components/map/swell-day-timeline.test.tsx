@@ -168,6 +168,36 @@ describe("SwellDayTimeline", () => {
     expect(today).toHaveAttribute("title", "Today");
   });
 
+  it.each([
+    [480, "Today", 48, ""],
+    [280, "Today", 36, "10px"],
+    [200, "10", null, ""],
+  ])("keeps the next date clear of Today on a %ipx ten-day track", (width, text, labelWidth, nextPadding) => {
+    const bounds = jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+    // The report starts at 9 PM, so the first day's box is still a full day wide.
+    const lateTimestamps = Array.from({ length: 219 }, (_, index) =>
+      new Date(Date.UTC(2026, 6, 10, 21 + index)).toISOString(),
+    );
+    try {
+      render(<SwellDayTimeline {...createProps({
+        timestamps: lateTimestamps,
+        timezone: "UTC",
+        daySegments: Array.from({ length: 10 }, (_, day) => ({
+          key: `2026-07-${10 + day}`, label: `Day ${10 + day}`,
+          startIndex: day === 0 ? 0 : day * 24 - 21, endIndex: (day + 1) * 24 - 22,
+        })),
+      })} />);
+      const label = screen.getByTestId("timeline-day-Day-10-compact");
+      expect(label).toHaveTextContent(new RegExp(`^${text}$`));
+      expect(label.style.minWidth).toBe(labelWidth === null ? "" : `${labelWidth}px`);
+      const next = screen.getByTestId("timeline-day-Day-11");
+      expect(within(next).getByTestId("timeline-day-Day-11-compact")).toHaveTextContent("11");
+      expect(next.style.paddingLeft).toBe(nextPadding);
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
   it("counts elapsed hours from local midnight across the fall clock change", () => {
     render(<SwellDayTimeline {...createProps({
       timestamps: Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2026, 10, 2, 2 + index)).toISOString()),
