@@ -1,3 +1,5 @@
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { render, screen } from "@testing-library/react";
 import { WindCheckerClient } from "@/components/tools/wind-checker-client";
 import type { WindCheckerData } from "@/actions/tools/wind-checker-actions";
@@ -10,6 +12,8 @@ jest.mock("@/components/tools/tool-share-button", () => ({
   ToolShareButton: ({ shareText }: { shareText: string }) => <span data-testid="share">{shareText}</span>,
 }));
 jest.mock("@/components/tools/wind-forecast-chart", () => ({ WindForecastChart: () => null }));
+
+const heroPhoto = editorialPhoto(TOOL_IMAGES["wind-checker"]);
 
 const orientedBeach = {
   id: "beach-1",
@@ -35,7 +39,7 @@ function data(
 
 describe("WindCheckerClient missing wind", () => {
   it("labels a known wind against the beach", () => {
-    render(<WindCheckerClient initialData={data({ wind_speed_mph: 8, wind_direction_deg: 90 })} />);
+    render(<WindCheckerClient heroPhoto={heroPhoto} initialData={data({ wind_speed_mph: 8, wind_direction_deg: 90 })} />);
 
     expect(screen.getByText(/Wind quality/i)).toBeInTheDocument();
     expect(screen.getByTestId("share")).toHaveTextContent("Wind is offshore at Test Beach");
@@ -43,7 +47,7 @@ describe("WindCheckerClient missing wind", () => {
 
   it("shows only the speed when the hour has no direction", () => {
     const { container } = render(
-      <WindCheckerClient initialData={data({ wind_speed_mph: 12, wind_direction_deg: null })} />,
+      <WindCheckerClient heroPhoto={heroPhoto} initialData={data({ wind_speed_mph: 12, wind_direction_deg: null })} />,
     );
 
     expect(screen.queryByText(/Wind quality/i)).not.toBeInTheDocument();
@@ -57,7 +61,7 @@ describe("WindCheckerClient missing wind", () => {
 
   it("makes no wind claim when the hour has no speed", () => {
     const { container } = render(
-      <WindCheckerClient initialData={data({ wind_speed_mph: null, wind_direction_deg: 90 })} />,
+      <WindCheckerClient heroPhoto={heroPhoto} initialData={data({ wind_speed_mph: null, wind_direction_deg: 90 })} />,
     );
 
     expect(screen.queryByText(/Wind quality/i)).not.toBeInTheDocument();
@@ -68,6 +72,7 @@ describe("WindCheckerClient missing wind", () => {
   it("gives a plain reading without a relation when the beach has no orientation", () => {
     const { container } = render(
       <WindCheckerClient
+        heroPhoto={heroPhoto}
         initialData={data({ wind_speed_mph: 12, wind_direction_deg: 90 }, { wind_offshore_deg: null, aspect_deg: null })}
       />,
     );

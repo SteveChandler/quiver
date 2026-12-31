@@ -1,4 +1,5 @@
 import { zonedFormatter } from "@/lib/utils/zoned-formatter";
+import { addDays } from "@/lib/services/discovery/local-date";
 import { getLocalDateFormatter } from "@/lib/services/discovery/window-selector/time-slot-utils";
 /**
  * Pure local-day trusted-forecast decision engine (Phase 21, MFA-04 / MFA-05).
@@ -338,13 +339,6 @@ function groupSlotsByLocalDate(
     }));
 }
 
-function nextLocalDate(localDate: string): string {
-  const [year, month, day] = localDate.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + 1))
-    .toISOString()
-    .slice(0, 10);
-}
-
 function timeZoneOffsetMs(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -397,7 +391,7 @@ export function isLocalDateFullyCoveredByBuildWindow(args: {
 }): boolean {
   const dayStart = localMidnight(args.localDate, args.timeZone).getTime();
   const dayEnd = localMidnight(
-    nextLocalDate(args.localDate),
+    addDays(args.localDate, 1),
     args.timeZone,
   ).getTime();
   const windowEnd =

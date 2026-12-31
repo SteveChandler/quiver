@@ -216,6 +216,7 @@ Behavior changes require corresponding test review and, where needed, test updat
 
 The implementation source of truth is `app/styles/zine.css`, the established `components/zine/` primitives, and `docs/STYLE_GUIDE.md`.
 
+- Follow the page design rules in `docs/STYLE_GUIDE.md` section 0 when you design or change a page. In short: no boxes in boxes, a photo or data drawing leads, one value has priority, say it once, plain headings, less text.
 - Personality: **Chill, Reliable, Smart**. Quiet confidence, factual copy, and no corporate hype.
 - Visual tone: retro 80s-90s surf-zine culture.
 - Content surfaces: cream paper with dark ink, presented on a Deep Twilight stage.

@@ -21,6 +21,7 @@ import { WaveHeightConverter } from "@/components/tools/wave-height-converter";
 import { ToolHero } from "@/components/tools/tool-hero";
 import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
 import { SITE_URL } from "@/lib/constants/seo";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 
 export const revalidate = 86400;
@@ -30,7 +31,7 @@ export const metadata: Metadata = buildPageMetadata({
   description:
     "Convert wave heights between feet, meters, and Hawaiian scale instantly. Includes a reference table and explanation of how waves are measured.",
   path: "/tools/wave-converter",
-  image: "/images/tools/wave-converter-screenshot.jpg",
+  image: TOOL_IMAGES["wave-converter"],
   keywords: [
     "wave height converter",
     "hawaiian scale waves",
@@ -103,8 +104,7 @@ export default function WaveConverterPage() {
 
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
         <ToolHero
-          imageSrc={TOOL_IMAGES["wave-converter"]}
-          imageAlt="Wave height converter preview showing surf size conversions."
+          photo={editorialPhoto(TOOL_IMAGES["wave-converter"])}
           title="Wave Height Converter"
           description="Convert between feet, meters, and Hawaiian scale instantly."
         />

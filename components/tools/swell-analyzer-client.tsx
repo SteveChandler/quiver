@@ -25,7 +25,7 @@ import { analyzeSwellMatch, swellMatchShareText } from "@/lib/analyzers/swell-an
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import type { Beach } from "@/types/database";
 import { ToolHero } from "@/components/tools/tool-hero";
-import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 
 const CARDINAL_DIRECTIONS = [
@@ -40,11 +40,13 @@ const CARDINAL_DIRECTIONS = [
 ];
 
 interface SwellAnalyzerClientProps {
+  heroPhoto: EditorialPhoto;
   initialData?: SwellAnalyzerData;
   isDemo?: boolean;
 }
 
 export function SwellAnalyzerClient({
+  heroPhoto,
   initialData,
   isDemo = false,
 }: SwellAnalyzerClientProps) {
@@ -177,8 +179,7 @@ export function SwellAnalyzerClient({
   return (
     <>
       <ToolHero
-        imageSrc={TOOL_IMAGES["swell-analyzer"]}
-        imageAlt="Clean hollow wave used to visualize swell quality."
+        photo={heroPhoto}
         title="Swell Quality Analyzer"
         description="Understand how swell period and direction affect wave quality — then check if your break is in the sweet spot."
         badge={

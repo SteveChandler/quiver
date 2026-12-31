@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAllPages } from "@/lib/alerts/swell-events/paging";
 import { isSwellKind, type SwellKind } from "@/lib/notifications/copy/swell-card-headline";
+import { parseNumericOrNull as numeric } from "@/lib/utils/number-parsing";
 import type { Database } from "@/types/database.generated";
 
 import type { SwellFollowupStatus } from "./change-detection";
@@ -53,11 +54,6 @@ export interface SwellToldUpdate {
   kind: SwellKind;
   toldAt: string;
   status: SwellFollowupStatus;
-}
-
-function numeric(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function text(value: unknown): string | null {

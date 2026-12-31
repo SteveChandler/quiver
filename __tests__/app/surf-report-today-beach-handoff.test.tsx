@@ -9,13 +9,12 @@ jest.mock("@/lib/seo/resolve-handoff-beach", () => ({
 }));
 jest.mock("next/image", () => ({
   __esModule: true,
-  default: ({ alt = "" }: { alt?: string }) => <img alt={alt} />,
+  default: ({ alt = "", src }: { alt?: string; src: string }) => <img alt={alt} src={src} />,
 }));
 jest.mock("@/components/seo/funnel/SurfDecisionCard", () => ({ SurfDecisionCard: () => null }));
 jest.mock("@/components/seo/breadcrumb-schema", () => ({ BreadcrumbStructuredData: () => null }));
 jest.mock("@/components/seo/web-page-schema", () => ({ WebPageSchema: () => null }));
 jest.mock("@/components/seo/funnel/JsonLd", () => ({ JsonLd: () => null }));
-jest.mock("@/components/seo/funnel/NearbySpots", () => ({ NearbySpots: () => null }));
 jest.mock("@/components/seo/funnel/InternalLinkCluster", () => ({ InternalLinkCluster: () => null }));
 jest.mock("@/components/seo/funnel/SeoFaq", () => ({ SeoFaq: () => null }));
 jest.mock("@/components/app-store/sticky-install-ask", () => ({
@@ -56,6 +55,20 @@ function heroAndFooterPrimaryLinks(): HTMLAnchorElement[] {
 
 describe("/surf-report/[slug] beach handoff", () => {
   beforeEach(() => mockResolve.mockReset());
+
+  it("uses the verified Scripps Pier photo in the route hero", async () => {
+    mockResolve.mockResolvedValue({ slug: "scripps", name: "Scripps Pier" });
+    await renderToday("scripps-pier-today");
+
+    const hero = within(document.querySelector("main header")!);
+    expect(hero.getByRole("img", { name: /Scripps Pier with La Jolla Cove/i })).toHaveAttribute(
+      "src", "/images/editorial/scripps-pier.webp",
+    );
+    expect(hero.getByRole("link", { name: /Bruce D. Lightner/i })).toHaveAttribute(
+      "href", expect.stringContaining("File:Scripps_Pier_La_Jolla_California.jpg"),
+    );
+    expect(document.querySelector('main [src*="diorama" i]')).toBeNull();
+  });
 
   it.each([
     ["tourmaline-today", "tourmaline-surf-park", "Tourmaline Surf Park"],

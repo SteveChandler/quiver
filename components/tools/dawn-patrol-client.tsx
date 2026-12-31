@@ -7,7 +7,7 @@ import { ArrowRight, RefreshCw, Sun, Moon, Sunrise } from "lucide-react";
 import { ToolShareButton } from "@/components/tools/tool-share-button";
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import { ToolHero } from "@/components/tools/tool-hero";
-import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Beach } from "@/types/database";
 import { getBeachUrlSafe } from "@/lib/utils/beach-url-utils";
 
@@ -296,7 +296,7 @@ function DayTimeline({
 // Main client component
 // ---------------------------------------------------------------------------
 
-export function DawnPatrolClient() {
+export function DawnPatrolClient({ heroPhoto }: { heroPhoto: EditorialPhoto }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [data, setData] = useState<DawnPatrolData | null>(null);
@@ -366,8 +366,7 @@ export function DawnPatrolClient() {
   return (
     <div className="min-h-screen" style={{ background: "#0F1535" }}>
       <ToolHero
-        imageSrc={TOOL_IMAGES["dawn-patrol"]}
-        imageAlt="Surfer walking along the shoreline near sunset."
+        photo={heroPhoto}
         title="Dawn Patrol Calculator"
         description="Know exactly when to be in the water. First light, sunrise, golden hour — plus tide at dawn."
         headingLevel="p"

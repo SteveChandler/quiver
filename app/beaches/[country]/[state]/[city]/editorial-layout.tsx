@@ -33,7 +33,7 @@ import type { LocationStats, BeachWithMetrics } from "@/types/location";
 import type { TopCityInState } from "@/actions/beach/beach-location-actions";
 import type { CitySurfReportSummary } from "@/actions/city/city-conditions-actions";
 import { CityConditionsHero } from "@/components/city/city-conditions-hero";
-import { resolveIslandDisplayName, buildCanonicalCityPath } from "./city-page-utils";
+import { resolveIslandDisplayName, buildCanonicalCityPath, hasLightModerateCrowdBeaches } from "./city-page-utils";
 import type { LocationPageParams } from "./city-page-utils";
 import { SITE_ORIGIN } from "./city-page-utils";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
@@ -41,6 +41,7 @@ import { ReviewedCityEditorialSection } from "@/components/seo/reviewed-city-edi
 import type { CityEditorialPhoto } from "@/lib/data/server/city-editorial-photo";
 import { toCityMapSpot } from "@/lib/utils/map-client-props";
 import { pluralize } from "@/lib/seo/content-helpers";
+import { getIntentSlug } from "@/lib/utils/slug-helpers";
 
 interface EditorialLayoutProps {
   params: LocationPageParams;
@@ -72,8 +73,11 @@ export function EditorialLayout({
   surfReport,
   editorialPhoto,
 }: EditorialLayoutProps) {
-  const surfSpots = transformBeachesToSurfSpots(beaches);
-  const topSpot = beaches[0];
+  const closedIds = new Set(surfReport?.beaches.filter(({ isClosed }) => isClosed).map(({ beachId }) => beachId));
+  const openBeaches = beaches.filter(({ id }) => !closedIds.has(id));
+  const closedBeaches = beaches.filter(({ id }) => closedIds.has(id));
+  const topSpot = openBeaches[0];
+  const surfSpots = transformBeachesToSurfSpots([...openBeaches, ...closedBeaches]);
   const isUsa = params.country === "usa";
   const countryName = getCountryDisplayNameFromSlug(params.country);
   // Canada has no country or region pages, so its hubs must not link to them.
@@ -83,6 +87,10 @@ export function EditorialLayout({
     ? getUsStateDisplayNameFromSlug(params.state)
     : getInternationalRegionDisplayName(params.state);
   const stateUrl = `/beaches/${params.country}/${params.state}`;
+  // A county hub has no city guide, but AboutAccordion links it to the state guide.
+  const usesStateGuide = getIntentSlug(params.city, params.state) !== params.city;
+  const hasLessCrowdedGuide =
+    isUsa && (usesStateGuide || (intentCitySlug !== null && hasLightModerateCrowdBeaches(beaches)));
 
   const { faqs: cityFaqs } = generateCityRichContent({
     cityName: displayCityName,
@@ -90,6 +98,7 @@ export function EditorialLayout({
     stateSlug: params.state,
     stats,
     beaches,
+    closedBeachIds: closedIds,
   });
 
   return (
@@ -256,6 +265,7 @@ export function EditorialLayout({
           citySlug={params.city}
           stateSlug={params.state}
           countrySlug={params.country}
+          closedBeachIds={closedBeaches.map(({ id }) => id)}
         />
 
         {/* Quick Actions Bar */}
@@ -267,9 +277,10 @@ export function EditorialLayout({
         {/* About Accordion */}
         <AboutAccordion
           cityName={editorial.city_name}
-          citySlug={params.city}
+          citySlug={intentCitySlug ?? params.city}
           stateSlug={params.state}
           description={editorial.description}
+          hasLessCrowdedGuide={hasLessCrowdedGuide}
           topSpotSlug={topSpot?.slug || undefined}
           topSpotName={topSpot?.name || undefined}
         />
@@ -281,7 +292,7 @@ export function EditorialLayout({
             citySlug={params.city}
             stateSlug={params.state}
             featuredIntents={editorial.featured_intents}
-            beaches={beaches.map(({ slug, name, skill_level, crowd_level }) => ({
+            beaches={openBeaches.map(({ slug, name, skill_level, crowd_level }) => ({
               slug,
               name,
               skill_level,

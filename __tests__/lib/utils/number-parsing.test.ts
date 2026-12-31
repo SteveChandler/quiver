@@ -1,5 +1,5 @@
 // __tests__/lib/utils/number-parsing.test.ts
-import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod, parseFiniteNumberOrNull } from '@/lib/utils/number-parsing';
+import { parseFloatSafe, parseCoordinate, parseWaveHeightRange, parseWindSpeed, parseWavePeriod, parseFiniteNumberOrNull, parseNumber, parseNumericOrNull } from '@/lib/utils/number-parsing';
 
 describe('number-parsing', () => {
   describe('parseFloatSafe', () => {
@@ -99,5 +99,83 @@ describe('parseFiniteNumberOrNull', () => {
 
   it.each(inputs.map((value) => [String(value), value]))('equals the frozen copy for %s', (_label, value) => {
     expect(Object.is(parseFiniteNumberOrNull(value), frozenNumberOf(value))).toBe(true);
+  });
+});
+
+function oldDisplayAndConditionsParse(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function oldOverlayParse(value: string | number | null | undefined): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function oldTideParse(value: number | string | null | undefined): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== "string") return null;
+
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+describe("parseNumber", () => {
+  const inputs: Array<string | number | null | undefined> = [
+    "3 ft", "9s", " 12.46 seconds", "0.82", "-1.25", 14.26, 281, 0.9,
+    0, -0, "-0", "-0 ft", -0.82, "", " ", "bad", "NaN", "Infinity", "-Infinity",
+    ".5", "1e3", "0x10", "-1e-999", null, undefined, NaN, Infinity, -Infinity,
+    Number.MIN_VALUE, -Number.MIN_VALUE, Number.MAX_VALUE, "9007199254740993",
+  ];
+
+  it.each([
+    oldDisplayAndConditionsParse, oldOverlayParse, oldTideParse,
+  ])("matches %p for numbers, strings and missing values", (oldParse) => {
+    for (const input of inputs) {
+      expect(parseNumber(input)).toBe(oldParse(input));
+    }
+  });
+
+  it("preserves the sign of numeric and string zero", () => {
+    expect(parseNumber(-0)).toBe(-0);
+    expect(parseNumber("-0")).toBe(-0);
+    expect(parseNumber(0)).toBe(0);
+  });
+});
+
+describe('parseNumericOrNull', () => {
+  const frozen: Record<string, (value: unknown) => number | null> = {
+    snapshots(value) {
+      const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+    'swell-followup/state'(value) {
+      const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+    'swell-share'(value) {
+      const parsed =
+        typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+  };
+
+  const inputs: unknown[] = [
+    270, 13.5, '6.25', '0.12345678901234567', ' 1.25 ', '4.5 ft',
+    0, -0, '-0', '', ' \t\n', null, undefined, true, false, NaN, Infinity, -Infinity,
+    'NaN', 'Infinity', '-Infinity', '1e3', '1e309', '0x10',
+    Number.MAX_VALUE, Number.MIN_VALUE, {}, [7], { valueOf: () => 9 },
+  ];
+
+  describe.each(Object.entries(frozen))('%s', (_name, old) => {
+    it.each(inputs.map((value) => [value] as const))('matches the frozen copy for %p', (value) => {
+      expect(parseNumericOrNull(value)).toBe(old(value));
+    });
   });
 });

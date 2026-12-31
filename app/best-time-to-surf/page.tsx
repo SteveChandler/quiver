@@ -7,7 +7,11 @@
  * URL: /best-time-to-surf
  */
 
+import Image from "next/image";
 import Link from "next/link";
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import { ArrowRight, Waves } from "lucide-react";
 
@@ -29,6 +33,8 @@ export const revalidate = 86400;
 const SITE_ORIGIN = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.quiversurf.app"
 ).replace(/\/$/, "");
+
+const HERO_PHOTO = editorialPhoto(TOOL_IMAGES["best-time-to-surf"]);
 
 const currentYear = new Date().getFullYear();
 
@@ -92,26 +98,40 @@ export default async function BestTimeToSurfHubPage() {
         <main>
           {/* Hero Section */}
           <ScrollReveal>
-            <header className="relative">
-              <QuiverSticker
-                sticker="orangeMap"
-                className="absolute -top-6 right-4 hidden w-20 rotate-3 opacity-90 sm:block"
-              />
-              <p className="label-black mb-5">Surf season calendar</p>
-              <h1 className="zine-h1 font-heading font-black uppercase leading-[0.9] tracking-normal text-[#11100D]">
-                Best Time to Surf — Month-by-Month Guide for Every Coast
-              </h1>
-              <p className="mt-6 max-w-3xl text-lg leading-relaxed text-[#11100D]/75 sm:text-xl">
-                Find the perfect surf trip window. Monthly wave heights, water temps, wetsuit
-                recommendations, and crowd levels for 16 states.
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[#11100D]/65">
-                <span>16 states</span>
-                <span aria-hidden>/</span>
-                <span>12-month profiles</span>
-                <span aria-hidden>/</span>
-                <span>peak-window picks</span>
+            <header className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+              <div className="relative">
+                <QuiverSticker
+                  sticker="orangeMap"
+                  className="absolute -top-6 right-4 hidden w-20 rotate-3 opacity-90 sm:block"
+                />
+                <p className="label-black mb-5">Surf season calendar</p>
+                <h1 className="zine-h1 font-heading font-black uppercase leading-[0.9] tracking-normal text-[#11100D]">
+                  Best Time to Surf — Month-by-Month Guide for Every Coast
+                </h1>
+                <p className="mt-6 max-w-3xl text-lg leading-relaxed text-[#11100D]/75 sm:text-xl">
+                  Find the perfect surf trip window. Monthly wave heights, water temps, wetsuit
+                  recommendations, and crowd levels for 16 states.
+                </p>
+                <div className="mt-7 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[#11100D]/65">
+                  <span>16 states</span>
+                  <span aria-hidden>/</span>
+                  <span>12-month profiles</span>
+                  <span aria-hidden>/</span>
+                  <span>peak-window picks</span>
+                </div>
               </div>
+              <figure className="polaroid">
+                <div className="photo">
+                  <Image
+                    src={HERO_PHOTO.src}
+                    alt={HERO_PHOTO.alt}
+                    fill
+                    sizes="(min-width: 1024px) 480px, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+                <figcaption><PhotoCredit photo={HERO_PHOTO} /></figcaption>
+              </figure>
             </header>
           </ScrollReveal>
 

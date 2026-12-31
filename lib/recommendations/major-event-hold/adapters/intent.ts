@@ -3,10 +3,7 @@ import type {
   MajorEventHoldCandidateDecision,
   RecommendationAvailability,
 } from "../types";
-import {
-  resolveMajorEventHoldBoundary,
-  type MajorEventHoldBoundaryDecision,
-} from "./shared";
+import { resolveMajorEventHoldBoundary } from "./shared";
 import { isRecord } from "../../../utils/guards";
 
 const INTENT_WINDOW_HALF_WIDTH_MS = 30 * 60 * 1000;
@@ -203,13 +200,6 @@ function serviceCandidatesMatchExactly(
   return seenCandidateIds.size === expectedById.size;
 }
 
-function unavailableBoundary(
-  candidates: readonly unknown[],
-  decisions: readonly MajorEventHoldCandidateDecision[],
-): MajorEventHoldBoundaryDecision {
-  return resolveMajorEventHoldBoundary(candidates, [], decisions);
-}
-
 export function sanitizeIntentForecastForMajorEventHold<
   TTopPick extends IntentForecastTopPickIdentity,
 >(
@@ -228,7 +218,7 @@ export function sanitizeIntentForecastForMajorEventHold<
           validated.serializedCandidates,
           decisions,
         )
-      : unavailableBoundary(candidates, decisions);
+      : resolveMajorEventHoldBoundary(candidates, [], decisions);
   const holdStateUnavailable =
     boundary.recommendationAvailability.state === "none" &&
     boundary.recommendationAvailability.reasonCode === "hold_state_unavailable";

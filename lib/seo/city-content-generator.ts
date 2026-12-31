@@ -33,6 +33,8 @@ interface CityContentInput {
   stats: LocationStats;
   beaches: BeachWithMetrics[];
   editorialBeachData?: EditorialBeachSummary[];
+  /** Beaches closed for water quality now: still counted, never named as a pick. */
+  closedBeachIds?: ReadonlySet<string>;
 }
 
 /**
@@ -46,13 +48,14 @@ export function generateCityRichContent(input: CityContentInput): {
   summary: RichContent;
   faqs: RichFAQItem[];
 } {
-  const { cityName, stateName, stateSlug, stats, beaches, editorialBeachData } = input;
+  const { cityName, stateName, stateSlug, stats, beaches, editorialBeachData, closedBeachIds } = input;
+  const openBeaches = beaches.filter(({ id }) => !closedBeachIds?.has(id));
 
   const skillCounts = countValues(beaches.map((b) => b.skill_level));
   const regional = getRegionalData(stateSlug);
 
-  const plainSummary = buildSummary({ cityName, stateName, stats, beaches, skillCounts, regional });
-  const plainFaqs = buildFAQ({ cityName, stateSlug, stats, beaches, skillCounts, regional, editorialBeachData });
+  const plainSummary = buildSummary({ cityName, stateName, stats, beaches, openBeaches, skillCounts, regional });
+  const plainFaqs = buildFAQ({ cityName, stateSlug, stats, beaches, openBeaches, skillCounts, regional, editorialBeachData });
 
   // Build name -> href pairs for beaches that have valid URLs
   const beachLinks = beaches
@@ -81,6 +84,8 @@ interface BuildContext {
   cityName: string;
   stats: LocationStats;
   beaches: BeachWithMetrics[];
+  /** The beaches a sentence may recommend. */
+  openBeaches: BeachWithMetrics[];
   skillCounts: Record<string, number>;
   regional: ReturnType<typeof getRegionalData>;
   editorialBeachData?: EditorialBeachSummary[];
@@ -89,7 +94,7 @@ interface BuildContext {
 function buildSummary(
   ctx: BuildContext & { stateName: string }
 ): string {
-  const { cityName, stateName, stats, beaches, skillCounts, regional } = ctx;
+  const { cityName, stateName, stats, beaches, openBeaches, skillCounts, regional } = ctx;
   const sentences: string[] = [];
 
   // Sentence 1: Beach count + skill level distribution
@@ -127,14 +132,15 @@ function buildSummary(
   }
 
   // Sentence 4: Top beach name + rating
-  const topBeach = beaches[0];
+  const topBeach = openBeaches[0];
+  const open = openBeaches.length < beaches.length ? "open " : "";
   if (topBeach && topBeach.average_rating && topBeach.average_rating > 0) {
     sentences.push(
-      `The top-rated spot is ${topBeach.name}, rated ${topBeach.average_rating.toFixed(1)} out of 5 by the surf community.`
+      `The top-rated ${open}spot is ${topBeach.name}, rated ${topBeach.average_rating.toFixed(1)} out of 5 by the surf community.`
     );
   } else if (topBeach) {
     sentences.push(
-      `${topBeach.name} ranks as the top spot in ${cityName}.`
+      `${topBeach.name} ranks as the top ${open}spot in ${cityName}.`
     );
   }
 
@@ -144,7 +150,7 @@ function buildSummary(
 function buildFAQ(
   ctx: BuildContext & { stateSlug: string }
 ): FAQItem[] {
-  const { cityName, stats, beaches, skillCounts, regional, editorialBeachData } = ctx;
+  const { cityName, stats, beaches, openBeaches, skillCounts, regional, editorialBeachData } = ctx;
   const faqs: FAQItem[] = [];
 
   // FAQ 1: How many surf spots?
@@ -163,7 +169,8 @@ function buildFAQ(
   });
 
   // FAQ 2: Best surf spot
-  const top3 = beaches.slice(0, 3);
+  const top3 = openBeaches.slice(0, 3);
+  const open = openBeaches.length < beaches.length ? "open " : "";
   if (top3.length > 0) {
     const top3Descriptions = top3.map((b, i) => {
       const rating = b.average_rating && b.average_rating > 0
@@ -173,20 +180,24 @@ function buildFAQ(
     });
     faqs.push({
       question: `What is the best surf spot in ${cityName}?`,
-      answer: `The top-ranked surf spots in ${cityName} are: ${top3Descriptions.join(", ")}. Rankings are based on community ratings, reviews, and recent surf intel.`,
+      answer: `The top-ranked ${open}surf spots in ${cityName} are: ${top3Descriptions.join(", ")}. Rankings are based on community ratings, reviews, and recent surf intel.`,
     });
   }
 
   // FAQ 3: Good for beginners?
   const beginnerCount = skillCounts["beginner"] || 0;
   if (beginnerCount > 0) {
-    const beginnerNames = beaches
+    const beginnerNames = openBeaches
       .filter((b) => b.skill_level === "beginner")
       .slice(0, 3)
       .map((b) => b.name);
     faqs.push({
       question: `Is ${cityName} good for beginner surfers?`,
-      answer: `Yes, ${cityName} has ${beginnerCount} beginner-friendly ${pluralize("spot", beginnerCount)}, including ${joinList(beginnerNames)}. These spots offer gentler waves suitable for learning.`,
+      answer: `Yes, ${cityName} has ${beginnerCount} beginner-friendly ${pluralize("spot", beginnerCount)}${
+        beginnerNames.length > 0
+          ? `, including ${joinList(beginnerNames)}. These spots offer gentler waves suitable for learning.`
+          : ", but none is open right now because of water quality."
+      }`,
     });
   } else {
     faqs.push({
