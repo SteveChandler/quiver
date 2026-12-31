@@ -225,6 +225,7 @@ export default async function AppSpotHandoffPage({
     emailAttribution: Object.fromEntries(
       EMAIL_ATTRIBUTION_PARAMS.map((key) => [key, firstSearchValue(resolvedSearchParams[key])]),
     ),
+    returnIntent: firstSearchValue(resolvedSearchParams.returnIntent),
     webEntry: webEntry ? { ...webEntry, handoffId: webEntryHandoffId } : null,
   });
   const hasPositiveWindow = !shareMetadata.isFallback;
