@@ -1,10 +1,14 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import { createSupabaseServerClient, createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { RoadmapItem, RoadmapStatus } from "@/lib/roadmap/types";
 import { RoadmapSection } from "@/components/roadmap/RoadmapSection";
 import { RoadmapClientControls } from "@/components/roadmap/RoadmapClientControls";
 import { RoadmapFeaturedCard } from "@/components/roadmap/RoadmapFeaturedCard";
-import { RoadmapHeroVideo } from "@/components/roadmap/RoadmapHeroVideo";
+import Image from "next/image";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
+
+const ROADMAP_PHOTO = editorialPhoto("/images/editorial/rockaway-surfer.webp");
 
 export const dynamic = "force-dynamic";
 
@@ -133,13 +137,19 @@ export default async function RoadmapPage() {
             />
             <div className="polaroid rot-2">
               <div className="photo" style={{ aspectRatio: "16 / 10" }}>
-                <RoadmapHeroVideo startIndex={Math.floor(Math.random() * 4)} />
+                <Image
+                  src={ROADMAP_PHOTO.src}
+                  alt={ROADMAP_PHOTO.alt}
+                  fill
+                  className="object-cover"
+                  sizes="(min-width: 1024px) 480px, 100vw"
+                />
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 bg-[#F4EBD8]/10 mix-blend-screen"
                 />
               </div>
-              <p className="cap">field notes from the build queue</p>
+              <PhotoCredit photo={ROADMAP_PHOTO} />
             </div>
           </div>
         </header>

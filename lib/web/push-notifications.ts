@@ -80,15 +80,8 @@ export async function registerWebPushNotifications(): Promise<void> {
     }
 
     // Get Firebase messaging instance
-    const messaging = getFirebaseMessaging();
-    if (!messaging) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn(
-          "Push notifications: Firebase messaging not available (check configuration)"
-        );
-      }
-      return;
-    }
+    const messaging = await getFirebaseMessaging();
+    if (!messaging) return;
 
     // Register service worker for Firebase messaging
     await registerServiceWorker();
@@ -206,17 +199,15 @@ async function registerServiceWorker(): Promise<void> {
  * Set up push notification listeners
  * Call this once during app initialization
  */
-export function setupWebPushListeners(): void {
+export async function setupWebPushListeners(): Promise<void> {
   if (unsubscribeFromMessages) return;
 
   if (!isPushSupported()) {
     return;
   }
 
-  const messaging = getFirebaseMessaging();
-  if (!messaging) {
-    return;
-  }
+  const messaging = await getFirebaseMessaging();
+  if (!messaging || unsubscribeFromMessages) return;
 
   // Handle foreground messages (when app is open)
   unsubscribeFromMessages = onMessage(messaging, (payload) => {

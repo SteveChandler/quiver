@@ -102,6 +102,14 @@ describe("daily call push options", () => {
     expect(push.body).toBe(`${validPayload.reason} Also good: Scripps 9–11 AM.`);
   });
 
+  it("names a beach with a reason alone, and falls back to the plain list when the reason does not fit", () => {
+    const entries = [{ ...options[0], reason: "with longer 14s swell" }, options[1]];
+    const bodyFor = (reason: string): string =>
+      def.buildPushPayload!(def.validatePayload!({ ...validPayload, reason, options: entries })).body;
+    expect(bodyFor("Chest high.")).toBe("Chest high. Also good: Scripps 9–11 AM (3–4 ft), with longer 14s swell.");
+    expect(bodyFor("r".repeat(203))).toBe(`${"r".repeat(203)} Also good: Scripps 9–11 AM (3–4 ft).`);
+  });
+
   it.each([undefined, []].map((entries) => ({ entries })))("keeps the original body and omits empty push options %#", ({ entries }) => {
     const payload = def.validatePayload!({ ...validPayload, options: entries });
     const push = def.buildPushPayload!(payload);

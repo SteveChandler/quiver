@@ -1,8 +1,10 @@
 import {
+  AUTH_FAILURE_BASELINE,
   AUTH_FAILURE_OUT_OF_SCOPE,
   AUTH_MODAL_OUT_OF_SCOPE,
   classifyGateEvent,
   isDevBuildEvent,
+  matchesGateBaseline,
 } from "@/scripts/signup-intel-gate-scope";
 
 const authScreens = AUTH_MODAL_OUT_OF_SCOPE;
@@ -56,5 +58,24 @@ describe("signup intel gate scope", () => {
     expect(isDevBuildEvent(event({ is_emulator: false, expo_channel: "production" }))).toBe(false);
     expect(isDevBuildEvent(event({ platform: "web" }))).toBe(false);
     expect(isDevBuildEvent(event({ expo_channel: null }))).toBe(false);
+  });
+
+  it("counts social attempts alongside email submits without counting email provider selections twice", () => {
+    const rows = [
+      ...Array.from({ length: 8 }, () => ({ event_type: "login_form_submitted", metadata: {} })),
+      ...Array.from({ length: 2 }, () => ({ event_type: "signup_form_submitted", metadata: {} })),
+      ...Array.from({ length: 3 }, () => ({ event_type: "auth_provider_selected", metadata: { provider: "apple" } })),
+      ...Array.from({ length: 3 }, () => ({ event_type: "auth_provider_selected", metadata: { provider: "google" } })),
+      { event_type: "auth_provider_selected", metadata: { provider: "email" } },
+      { event_type: "auth_provider_selected", metadata: {} },
+      { event_type: "auth_provider_selected", metadata: { provider: "apple", is_emulator: true } },
+    ];
+    const baseline = rows.filter(
+      (row) => matchesGateBaseline(row, AUTH_FAILURE_BASELINE.baseEvents, AUTH_FAILURE_BASELINE.baseWhen) && classifyGateEvent(row) === "counted"
+    ).length;
+
+    expect(baseline).toBe(16);
+    expect(3 / 10).toBeGreaterThanOrEqual(0.25);
+    expect(3 / baseline).toBeLessThan(0.25);
   });
 });

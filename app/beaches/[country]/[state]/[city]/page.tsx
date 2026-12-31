@@ -7,8 +7,7 @@
  * - /beaches/usa/ca/newport-beach
  * - /beaches/mexico/baja-california/rosarito
  *
- * Delegates rendering to EditorialLayout (curated cities) or
- * StandardLayout (data-driven cities).
+ * Uses the coast layout for configured cities, then the editorial or standard layout.
  */
 
 import { notFound } from "next/navigation";
@@ -37,6 +36,8 @@ import type { LocationPageProps } from "./city-page-utils";
 import { StickyInstallAsk } from "@/components/app-store/sticky-install-ask";
 import { EditorialLayout } from "./editorial-layout";
 import { StandardLayout } from "./standard-layout";
+import { getCityCoastConfig } from "@/lib/data/city-coast-pages";
+import { CoastLayout } from "./coast-layout";
 
 // Re-export Next.js named exports from extracted modules
 export { generateMetadata } from "./city-page-metadata";
@@ -65,7 +66,8 @@ export default async function LocationPage(props: LocationPageProps) {
   const acceptedBeachIds = islandSlug
     ? beaches.map((beach) => beach.id)
     : undefined;
-  const editorialPhoto = await getCityEditorialPhoto(beaches.map((beach) => beach.id));
+  const coastConfig = getCityCoastConfig(params.country, params.state, params.city);
+  const editorialPhoto = coastConfig ? null : await getCityEditorialPhoto(beaches.map((beach) => beach.id));
 
   const displayCityName = resolveDisplayCityName(
     location.city,
@@ -77,7 +79,7 @@ export default async function LocationPage(props: LocationPageProps) {
   const intentCitySlug = resolveIntentCitySlug(params, location, metroConfig);
 
   // Fetch editorial content, best time to surf URL, sibling cities, and surf report
-  const [editorial, bestTimeToSurfUrl, siblingCities, surfReport] = await Promise.all([
+  const [editorial, bestTimeToSurfUrl, siblingCities, surfReport, coastDetails] = await Promise.all([
     getCityEditorialContent(params.city, params.state, params.country, null, !islandSlug),
     intentCitySlug
       ? getBestTimeToSurfUrl(intentCitySlug, location.city, location.state)
@@ -90,8 +92,14 @@ export default async function LocationPage(props: LocationPageProps) {
         )
       : Promise.resolve([]),
     params.country === "usa"
-      ? getCitySurfReport(location.city, params.state, acceptedBeachIds, islandSlug)
+      ? getCitySurfReport(location.city, params.state, acceptedBeachIds, islandSlug, {
+          pageBeachIds: beaches.map(({ id }) => id),
+          includeAllPageBeaches: Boolean(coastConfig && metroConfig),
+        })
       : Promise.resolve(null),
+    coastConfig
+      ? import("./coast-details").then(({ getCoastDetails }) => getCoastDetails(location.city, location.state, beaches, coastConfig))
+      : null,
   ]);
 
   // JSON-LD structured data for SEO
@@ -115,6 +123,30 @@ export default async function LocationPage(props: LocationPageProps) {
       }}
     />
   );
+
+  if (coastConfig && coastDetails) {
+    return (
+      <>
+        <CoastLayout
+          config={coastConfig}
+          params={params}
+          location={location}
+          stats={stats}
+          displayCityName={displayCityName}
+          intentCitySlug={intentCitySlug}
+          beaches={beaches}
+          editorial={editorial}
+          jsonLd={jsonLd}
+          itemListItems={itemListItems}
+          bestTimeToSurfUrl={bestTimeToSurfUrl}
+          siblingCities={siblingCities}
+          surfReport={surfReport}
+          details={coastDetails}
+        />
+        {installAsk}
+      </>
+    );
+  }
 
   if (editorial) {
     return (

@@ -1,3 +1,4 @@
+import { locationHeroPhoto } from "@/lib/seo/location-hero-photos";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 import Link from "next/link";
 import { ChevronLeft, MapPin } from "lucide-react";
@@ -285,7 +286,7 @@ export async function generateMetadata(props: IntentPageParams): Promise<Metadat
       title: seoFunnelPage.title,
       description: seoFunnelPage.metaDescription,
       path: seoFunnelPage.path,
-      image: seoFunnelPage.heroImage.src,
+      image: locationHeroPhoto(seoFunnelPage.path)?.src,
     });
   }
 

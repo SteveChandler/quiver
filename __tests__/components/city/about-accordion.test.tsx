@@ -27,6 +27,7 @@ describe("AboutAccordion Component", () => {
   const defaultProps = {
     cityName: "San Diego",
     citySlug: "san-diego",
+    hasLessCrowdedGuide: true,
     description: [
       "San Diego is home to some of California's most consistent surf.",
       "From the mellow waves of La Jolla to the powerful breaks at Blacks Beach.",
@@ -111,18 +112,24 @@ describe("AboutAccordion Component", () => {
       expect(screen.getByText(/the top spot/)).toBeInTheDocument();
     });
 
-    it("should render less-crowded guide link", () => {
+    it("should link to the less-crowded guide when it exists", () => {
       render(<AboutAccordion {...defaultProps} />);
 
-      const trigger = screen.getByText("About San Diego Surf");
-      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "About San Diego Surf" }));
 
-      const crowdedLink = screen.getByText("less-crowded guide");
-      expect(crowdedLink).toBeInTheDocument();
-      expect(crowdedLink.closest("a")).toHaveAttribute(
+      expect(screen.getByRole("link", { name: "less-crowded guide" })).toHaveAttribute(
         "href",
         "/least-crowded/san-diego"
       );
+    });
+
+    it("should end the sentence without a link when the guide does not exist", () => {
+      render(<AboutAccordion {...defaultProps} hasLessCrowdedGuide={false} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "About San Diego Surf" }));
+
+      expect(screen.queryByRole("link", { name: "less-crowded guide" })).not.toBeInTheDocument();
+      expect(screen.getByText(/secondary peak listed below\.$/)).toBeVisible();
     });
   });
 
@@ -150,6 +157,7 @@ describe("AboutAccordion Component", () => {
         <AboutAccordion
           cityName="Orange County"
           citySlug="orange-county"
+          hasLessCrowdedGuide
           description={["Orange County has world-class point breaks."]}
           topSpotSlug="trestles"
           topSpotName="Trestles"
@@ -165,6 +173,7 @@ describe("AboutAccordion Component", () => {
           cityName="Orange County"
           citySlug="orange-county"
           stateSlug="ca"
+          hasLessCrowdedGuide
           description={["Test description."]}
         />
       );
@@ -185,6 +194,7 @@ describe("AboutAccordion Component", () => {
         <AboutAccordion
           cityName="Orange County"
           citySlug="orange-county"
+          hasLessCrowdedGuide
           description={["Test description."]}
         />
       );
@@ -206,6 +216,7 @@ describe("AboutAccordion Component", () => {
           cityName="San Diego"
           citySlug="san-diego"
           stateSlug="ca"
+          hasLessCrowdedGuide
           description={["Test description."]}
         />
       );

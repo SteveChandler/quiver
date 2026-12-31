@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { MapPinned } from "lucide-react";
 
 import { getMapLinkRel } from "@/lib/seo/map-link-rel";
@@ -33,18 +32,8 @@ export function NearbySpots({
             key={`${spot.href}-${spot.label}`}
             href={spot.href}
             rel={getMapLinkRel(spot.href)}
-            className="group relative flex min-h-[150px] overflow-hidden rounded-lg border border-gray-200 bg-gray-900 p-4 shadow-sm transition hover:border-ocean-blue/40 hover:shadow-md"
+            className="group relative flex min-h-[105px] rounded-lg border border-gray-200 bg-gray-900 p-4 shadow-sm transition hover:border-ocean-blue/40 hover:shadow-md"
           >
-            {spot.imageSrc ? (
-              <Image
-                src={spot.imageSrc}
-                alt=""
-                fill
-                sizes="(max-width: 768px) 100vw, 33vw"
-                className="object-cover transition duration-300 group-hover:scale-105"
-              />
-            ) : null}
-            <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/10" />
             <span className="relative mt-auto block">
               <span className="font-heading text-lg font-bold leading-tight text-white drop-shadow-sm">
                 {spot.label}

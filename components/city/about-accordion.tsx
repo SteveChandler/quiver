@@ -14,6 +14,7 @@ interface AboutAccordionProps {
   citySlug: string;
   stateSlug?: string;
   description: string[];
+  hasLessCrowdedGuide: boolean;
   topSpotSlug?: string;
   topSpotName?: string;
 }
@@ -30,6 +31,7 @@ export function AboutAccordion({
   citySlug,
   stateSlug,
   description,
+  hasLessCrowdedGuide,
   topSpotSlug,
   topSpotName,
 }: AboutAccordionProps) {
@@ -71,14 +73,20 @@ export function AboutAccordion({
               <p>
                 Weekend outlook: pair the incoming tide push with a backup parking
                 plan. If the headline reef is shoulder-to-shoulder, slide to the
-                secondary peak listed below or jump into the{" "}
-                <Link
-                  href={`/least-crowded/${intentSlug}`}
-                  className="font-semibold text-sky-700 underline-offset-2 hover:underline"
-                >
-                  less-crowded guide
-                </Link>{" "}
-                for real-time alternates.
+                secondary peak listed below
+                {hasLessCrowdedGuide && (
+                  <>
+                    {" "}or jump into the{" "}
+                    <Link
+                      href={`/least-crowded/${intentSlug}`}
+                      className="font-semibold text-sky-700 underline-offset-2 hover:underline"
+                    >
+                      less-crowded guide
+                    </Link>{" "}
+                    for real-time alternates
+                  </>
+                )}
+                .
               </p>
             </div>
           </AccordionContent>

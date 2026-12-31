@@ -3,6 +3,8 @@
  * Kept apart from the script so the rules can be tested without a database.
  */
 
+import { asRecord } from "../lib/utils/guards";
+
 export type GateScopeRule = {
   /** Metadata key that names the surface, e.g. `source`. */
   key: string;
@@ -12,6 +14,17 @@ export type GateScopeRule = {
   label: string;
   /** One sentence in the report that says why these events are not failures. */
   note: string;
+};
+
+export type GateBaselineRule = {
+  eventType: string;
+  key: string;
+  values: string[];
+};
+
+export const AUTH_FAILURE_BASELINE = {
+  baseEvents: ["login_form_submitted", "signup_form_submitted", "auth_provider_selected"],
+  baseWhen: { eventType: "auth_provider_selected", key: "provider", values: ["apple", "google"] },
 };
 
 // /auth/sign-in, /auth/sign-up and the native welcome gate are screens the
@@ -38,9 +51,16 @@ export const AUTH_FAILURE_OUT_OF_SCOPE: GateScopeRule = {
 
 type GateEventScope = "counted" | "out-of-scope" | "dev-build";
 
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, unknown>;
+/** Apply a metadata rule only to its named baseline event. */
+export function matchesGateBaseline(
+  event: { event_type: string; metadata: unknown },
+  baseEvents: string[],
+  baseWhen?: GateBaselineRule
+): boolean {
+  if (!baseEvents.includes(event.event_type)) return false;
+  if (!baseWhen || event.event_type !== baseWhen.eventType) return true;
+  const value = asRecord(event.metadata)[baseWhen.key];
+  return typeof value === "string" && baseWhen.values.includes(value);
 }
 
 /** Emulator and development-channel builds are our own test traffic, not users. */

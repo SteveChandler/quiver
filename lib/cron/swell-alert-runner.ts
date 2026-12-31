@@ -137,6 +137,7 @@ import type { Beach, Database } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 
 const SEND_HOUR = 17;
+const PROFILE_CONCURRENCY = 4;
 const LOOKAHEAD_DAYS = 10;
 const HISTORY_DAYS = 30;
 const TITLE_HISTORY_DAYS = 120;
@@ -2159,37 +2160,37 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
   }
 
   const profiles = await deps.loadProfiles();
-  for (const profile of profiles) {
+  async function processProfile(profile: SwellAlertProfile): Promise<void> {
     summary.evaluated += 1;
-    if (profile.notifPushEnabled === false || profile.notifSwellAlerts === false) {
-      increment(summary, "disabled_preferences");
-      continue;
-    }
-    if (!deps.isUserAllowed(profile.id)) {
-      increment(summary, "not_allowed");
-      continue;
-    }
-    // Home-beach swells are for a place the surfer is not; say nothing rather than send them.
-    if (profile.awayFromHome) {
-      increment(summary, "away_from_home");
-      const pinnedStates = followupStates.get(profile.id);
-      if (pinnedStates) await closeExpiredFollowups(deps, summary, profile, pinnedStates, now);
-      continue;
-    }
-    if (isOutlookRecipient(deps, profile.id)) {
-      await runOutlookUser(deps, summary, profile, followupStates.get(profile.id) ?? [], now, followupEnabled);
-      continue;
-    }
-    const pinnedStates = followupStates.get(profile.id);
-    if (pinnedStates && deps.isFollowupUserAllowed(profile.id)) {
-      await sendFollowups(deps, summary, profile, pinnedStates, now);
-    }
-    if (getLocalHour(now, profile.timezone) !== SEND_HOUR) {
-      increment(summary, "not_send_hour");
-      continue;
-    }
-
     try {
+      if (profile.notifPushEnabled === false || profile.notifSwellAlerts === false) {
+        increment(summary, "disabled_preferences");
+        return;
+      }
+      if (!deps.isUserAllowed(profile.id)) {
+        increment(summary, "not_allowed");
+        return;
+      }
+      // Home-beach swells are for a place the surfer is not; say nothing rather than send them.
+      if (profile.awayFromHome) {
+        increment(summary, "away_from_home");
+        const pinnedStates = followupStates.get(profile.id);
+        if (pinnedStates) await closeExpiredFollowups(deps, summary, profile, pinnedStates, now);
+        return;
+      }
+      if (isOutlookRecipient(deps, profile.id)) {
+        await runOutlookUser(deps, summary, profile, followupStates.get(profile.id) ?? [], now, followupEnabled);
+        return;
+      }
+      const pinnedStates = followupStates.get(profile.id);
+      if (pinnedStates && deps.isFollowupUserAllowed(profile.id)) {
+        await sendFollowups(deps, summary, profile, pinnedStates, now);
+      }
+      if (getLocalHour(now, profile.timezone) !== SEND_HOUR) {
+        increment(summary, "not_send_hour");
+        return;
+      }
+
       const evaluation = await deps.evaluatePool(profile, now);
       summary.entitlementReadFailures += evaluation.entitlementReadFailures ?? 0;
       const candidates = await orderSwellCandidatesForTomorrow({
@@ -2210,12 +2211,12 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       const lead = clearCandidates[0];
       if (!lead) {
         increment(summary, "no_event_tomorrow");
-        continue;
+        return;
       }
       if (dailyCallOwnsToday(profile)
         && getLocalDateString(new Date(lead.event.peakAt), profile.timezone) === getLocalDateString(now, profile.timezone)) {
         increment(summary, "skipped_daily_call_owns_today");
-        continue;
+        return;
       }
 
       const rarity = assessRarity({
@@ -2226,7 +2227,7 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       });
       if (!rarity.rare || !rarity.kind || !rarity.rarityLine) {
         increment(summary, "not_rare");
-        continue;
+        return;
       }
 
       // The detector's resolved key, so Week Scout can focus this exact swell.
@@ -2234,16 +2235,16 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       const state = await deps.loadAlertState(profile.id, eventKey, now);
       if (state.eventExists) {
         increment(summary, "event_exists");
-        continue;
+        return;
       }
       const lastAlertAt = Date.parse(state.lastAlertAt ?? "");
       if (Number.isFinite(lastAlertAt) && now.getTime() - lastAlertAt < COOLDOWN_MS) {
         increment(summary, "cooldown_7d");
-        continue;
+        return;
       }
       // Before the alert row, verification record and pin: a swell that waits is not told.
       const alertDate = await freeSlotDate(deps, summary, profile, now);
-      if (!alertDate) continue;
+      if (!alertDate) return;
 
       const rankedBeaches = clearCandidates.slice(0, 3).map((candidate, index) => ({
         beach_id: candidate.beach.id,
@@ -2287,7 +2288,7 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       // A hazard line alone is not a swell alert; without the swell facts, send nothing.
       if (!selected.body) {
         increment(summary, "swell_no_copy");
-        continue;
+        return;
       }
       // The story body: the card's sentence, the personal call, then the rarity line; today's body past the character cap.
       const storyBody = story ? `${story.story} ${call} ${rarity.rarityLine}` : null;
@@ -2344,7 +2345,7 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       });
       if (!alert) {
         increment(summary, "event_exists");
-        continue;
+        return;
       }
       await recordAlertForecast(deps, summary, {
         eventKey,
@@ -2375,7 +2376,7 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
           increment(summary, "enqueue_failed");
           summary.errors += 1;
         }
-        continue;
+        return;
       }
 
       await deps.markAlertEnqueued(alert.id, enqueued.eventId);
@@ -2410,6 +2411,17 @@ async function runWithDeps(deps: RunnerDeps, now: Date): Promise<SwellAlertRunSu
       summary.errors += 1;
     }
   }
+
+  let nextIndex = 0;
+  async function worker(): Promise<void> {
+    while (nextIndex < profiles.length) {
+      const profile = profiles[nextIndex];
+      nextIndex += 1;
+      await processProfile(profile);
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(PROFILE_CONCURRENCY, profiles.length) }, worker));
 
   summary.durationMs = Date.now() - startedAt;
   return summary;

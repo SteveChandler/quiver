@@ -52,3 +52,14 @@ export const DAILY_CALL_BEST_GO_WINDOW_ENABLED_FLAG = "DAILY_CALL_BEST_GO_WINDOW
 export function isDailyCallBestGoWindowEnabled(): boolean {
   return process.env[DAILY_CALL_BEST_GO_WINDOW_ENABLED_FLAG] === "true";
 }
+
+/**
+ * Server env, off unless exactly "true": on a day with a go pick, a go window at the home break leads
+ * the push and the higher-rated beach goes second. When home has no go window and is small, the body
+ * says so first. It also needs DAILY_CALL_BODY_V2_ENABLED; with either off the run sends what it sends today.
+ */
+export const DAILY_CALL_HOME_FIRST_ENABLED_FLAG = "DAILY_CALL_HOME_FIRST_ENABLED";
+
+export function isDailyCallHomeFirstEnabled(): boolean {
+  return process.env[DAILY_CALL_HOME_FIRST_ENABLED_FLAG] === "true";
+}

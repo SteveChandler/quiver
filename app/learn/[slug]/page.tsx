@@ -1,3 +1,5 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -84,6 +86,7 @@ export default async function LearnArticlePage({ params }: Props) {
   if (!article) notFound();
 
   const nextArticle = getNextArticle(slug);
+  const heroPhoto = editorialPhoto(article.heroImage);
 
   const breadcrumbs = [
     { name: "Home", url: SITE_URL },
@@ -165,8 +168,8 @@ export default async function LearnArticlePage({ params }: Props) {
               <div className="polaroid polaroid-fill rot-2">
                 <div className="photo">
                   <Image
-                    src={article.heroImage}
-                    alt={article.title}
+                    src={heroPhoto.src}
+                    alt={heroPhoto.alt}
                     fill
                     className="object-cover saturate-[0.75]"
                     sizes="(min-width: 1024px) 440px, 100vw"
@@ -178,7 +181,7 @@ export default async function LearnArticlePage({ params }: Props) {
                     className="absolute -bottom-8 -right-6 w-28 rotate-6 drop-shadow-md"
                   />
                 </div>
-                <p className="cap">field note</p>
+                <PhotoCredit photo={heroPhoto} />
               </div>
             </ScrollReveal>
           </header>
@@ -254,7 +257,7 @@ export default async function LearnArticlePage({ params }: Props) {
                                 sizes="(min-width: 768px) 320px, 100vw"
                               />
                             </div>
-                            <p className="cap">{section.heading}</p>
+                            <PhotoCredit photo={editorialPhoto(section.image.src)} />
                           </div>
                         </div>
                       </div>
@@ -424,13 +427,13 @@ export default async function LearnArticlePage({ params }: Props) {
                   href={`/learn/${nextArticle.slug}`}
                   className="group torn torn-tb grid gap-5 border-2 border-[#11100D] bg-[#F0E5CC] transition-transform hover:-translate-y-1 sm:grid-cols-[8rem_1fr]"
                 >
-                  <div className="relative h-32 overflow-hidden border-2 border-[#11100D] bg-[#C8C2B0]">
+                  <div className="relative aspect-video overflow-hidden sm:aspect-square">
                     <Image
                       src={nextArticle.thumbnailImage}
-                      alt={nextArticle.title}
+                      alt=""
                       fill
-                      className="object-cover saturate-[0.78] transition-transform duration-300 group-hover:scale-105"
-                      sizes="128px"
+                      className="object-cover"
+                      sizes="(min-width: 640px) 128px, 100vw"
                     />
                   </div>
                   <div>

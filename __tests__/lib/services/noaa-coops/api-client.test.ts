@@ -123,6 +123,34 @@ describe("fetchAllStationData", () => {
     expect(result.tideData).toEqual([]);
     expect(result.stationInfo).toEqual({ name: "Test Station" });
   });
+
+  const stationError = " The station is not a valid station or there is system error.";
+
+  it.each([
+    ["warn", "9410230", stationError],
+    ["warn", "8638610", stationError], // Geographic resolver match only.
+    ["error", "1234567", stationError],
+    ["error", "9410230", "Invalid date range."],
+  ] as const)("logs a 400 as %s for station %s with message %s", async (level, stationId, message) => {
+    const logger = { debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        text: async () => JSON.stringify({ error: { message } }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ stations: [{ name: "Test Station" }] }) });
+
+    const result = await fetchAllStationData(stationId, 2, { logger });
+
+    expect(result.tideData).toEqual([]);
+    expect(logger[level]).toHaveBeenCalledWith(
+      expect.stringContaining(`station ${stationId}`),
+      expect.objectContaining({ status: 400, message: expect.stringContaining(message) })
+    );
+    expect(logger[level === "warn" ? "error" : "warn"]).not.toHaveBeenCalled();
+  });
 });
 
 describe("California sea-level offset", () => {

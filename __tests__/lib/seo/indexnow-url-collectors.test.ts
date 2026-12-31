@@ -84,6 +84,9 @@ describe("IndexNow URL collectors", () => {
         `${SITE_URL}/for-surf-schools`,
         `${SITE_URL}/forecast-accuracy`,
         `${SITE_URL}/vs/surfline`,
+        `${SITE_URL}/vs/surfline/free`,
+        `${SITE_URL}/es/mexico`,
+        `${SITE_URL}/us-open-of-surfing-forecast`,
       ]),
     );
   });

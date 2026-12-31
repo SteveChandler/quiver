@@ -212,6 +212,7 @@ describe('buildCandidatePool', () => {
       });
 
       expect(result.candidates).toEqual([]);
+      expect(result.nearbyBeachCount).toBeNull();
       expect(result.userSkillLevel).toBe('intermediate');
       expect(mockState.mockCalls.some((call) => call.table === 'rpc')).toBe(false);
       expect(mockState.mockCalls.some((call) => call.table === 'beaches')).toBe(false);
@@ -541,6 +542,7 @@ describe('buildCandidatePool', () => {
       });
 
       expect(result.candidates).toHaveLength(3);
+      expect(result.nearbyBeachCount).toBe(3);
       expect(result.userSkillLevel).toBe('intermediate');
     });
   });
@@ -553,11 +555,12 @@ describe('buildCandidatePool', () => {
       };
       mockState.nearbyRpcResponse = { data: [], error: null };
 
-      await buildCandidatePool(testUserId, {
+      const result = await buildCandidatePool(testUserId, {
         userLocation: defaultUserLocation,
         radiusMiles: 50,
       });
 
+      expect(result.nearbyBeachCount).toBe(0);
       const rpcCalls = mockState.mockCalls.filter(
         (call) => call.method === 'get_nearby_beaches'
       );
@@ -789,6 +792,7 @@ describe('buildCandidatePool', () => {
       });
 
       expect(result.candidates).toHaveLength(0);
+      expect(result.nearbyBeachCount).toBeNull();
     });
 
     it('should return empty candidates on beach fetch error', async () => {
@@ -810,6 +814,7 @@ describe('buildCandidatePool', () => {
       });
 
       expect(result.candidates).toHaveLength(0);
+      expect(result.nearbyBeachCount).toBeNull();
     });
 
     it('should handle profile fetch error gracefully', async () => {

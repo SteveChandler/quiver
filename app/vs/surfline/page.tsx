@@ -26,8 +26,10 @@ import {
   Zap,
 } from "lucide-react";
 
+import { SURFLINE_COMPARISON_UPDATED } from "@/lib/seo/review-dates";
 import { buildPageMetadata } from "@/lib/seo/meta";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
+import { WebPageSchema } from "@/components/seo/web-page-schema";
 import { FAQSchema } from "@/components/seo/faq-schema";
 import { QuiverSticker, ZineSurface } from "@/components/zine";
 import { PUBLIC_BREAK_COUNT_LABEL } from "@/lib/constants/coverage-areas";
@@ -247,13 +249,14 @@ const PROOF_ITEMS = [
 ];
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
   month: "long",
   day: "numeric",
   year: "numeric",
 });
 
 function getPageUpdatedDate(): string {
-  return DATE_FORMATTER.format(new Date());
+  return DATE_FORMATTER.format(new Date(SURFLINE_COMPARISON_UPDATED));
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +347,11 @@ export default function VsSurflinePage() {
           { name: "Quiver vs Surfline", url: `${SITE_ORIGIN}/vs/surfline` },
         ]}
       />
+      <WebPageSchema
+        name="Surfline Alternative: Quiver vs Surfline"
+        url={`${SITE_ORIGIN}/vs/surfline`}
+        dateModified={SURFLINE_COMPARISON_UPDATED}
+      />
       <FAQSchema items={FAQ_ITEMS} />
 
       <ZineSurface
@@ -380,7 +388,9 @@ export default function VsSurflinePage() {
         <div className="relative mx-auto grid max-w-7xl gap-7 lg:grid-cols-[minmax(0,1.02fr)_minmax(380px,0.98fr)] lg:items-end">
           <div className="space-y-5 md:space-y-7">
             <AnimatedStickerBadge>
-              <StickerBadge>Updated {pageUpdatedDate}</StickerBadge>
+              <StickerBadge>
+                Updated <time dateTime={SURFLINE_COMPARISON_UPDATED}>{pageUpdatedDate}</time>
+              </StickerBadge>
             </AnimatedStickerBadge>
 
             <div>

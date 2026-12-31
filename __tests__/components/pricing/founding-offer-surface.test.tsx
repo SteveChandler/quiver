@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import Link from "next/link";
 
 import { FoundingOfferSurface } from "@/components/pricing/founding-offer-surface";
 
@@ -20,7 +21,7 @@ jest.mock("@/components/pricing/android-waitlist-cta", () => ({
     placement: string;
     publicPlayHandoff?: boolean;
   }) => (
-    <a
+    <Link
       href="/app/handoff"
       data-testid="android-cta"
       data-source={source}
@@ -29,7 +30,7 @@ jest.mock("@/components/pricing/android-waitlist-cta", () => ({
       data-public-play={String(Boolean(publicPlayHandoff))}
     >
       Android store button
-    </a>
+    </Link>
   ),
 }));
 
@@ -157,9 +158,15 @@ describe("FoundingOfferSurface", () => {
     expect(screen.getAllByTestId("plans-pro-feature")).toHaveLength(6);
     expect(
       screen.getByRole("img", {
-        name: /surfer in a bright pink rash guard carving through the wall/i,
+        name: /surfer inside a barrel near Santa Cruz/i,
       }),
-    ).toHaveAttribute("src", expect.stringContaining("hero-2-barrel-wave"));
+    ).toHaveAttribute("src", expect.stringContaining("santa-cruz-barrel"));
+    expect(
+      screen.getByRole("link", { name: /Brocken Inaglory and Kallerna/i }),
+    ).toHaveAttribute("href", expect.stringContaining("California_surfer_inside_wave.jpg"));
+    expect(screen.getByRole("link", { name: "CC BY-SA 3.0" })).toHaveAttribute(
+      "href", "https://creativecommons.org/licenses/by-sa/3.0/",
+    );
 
     for (const sticker of [
       "halftone-circle",

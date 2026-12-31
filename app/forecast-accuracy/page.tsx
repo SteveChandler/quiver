@@ -10,6 +10,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { FORECAST_METHODOLOGY_UPDATED } from "@/lib/seo/review-dates";
 import { buildPageMetadata } from "@/lib/seo/meta";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { WebPageSchema } from "@/components/seo/web-page-schema";
@@ -58,6 +59,7 @@ export default function ForecastAccuracyPage() {
       />
       <WebPageSchema
         name="How Surf Forecast Accuracy Is Measured"
+        dateModified={FORECAST_METHODOLOGY_UPDATED}
         url={`${SITE_ORIGIN}/forecast-accuracy`}
         description="How Quiver evaluates wave-height forecasts against buoy observations, the limits of that ground truth, and the requirements for a fair comparison."
       />

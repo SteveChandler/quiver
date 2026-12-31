@@ -40,6 +40,14 @@ describe('shared beach search matcher (fixture cases for native and web)', () =>
     expect(ids[0]).toBe(catalog.find((beach) => beach.name === "Swami's")?.id);
   });
 
+  it.each(['Stone Steps', 'Stonesteps', 'Stonesteps Beach'])(
+    'finds the same Encinitas break for %s',
+    (query) => {
+      const spot = { id: 'stone-steps', name: 'Stone Steps (Stonesteps Beach)', city: 'Encinitas', state: 'CA' };
+      expect(matchBeaches(query, [...catalog, spot]).map((beach) => beach.id)).toContain(spot.id);
+    },
+  );
+
   it('ranks an exact name before a town of the same name', () => {
     const town = { id: 'town-row', name: 'Bolinas Point', city: 'Stinson Beach', state: 'CA' };
     expect(matchBeaches('Stinson Beach', [town, ...catalog]).map((beach) => beach.name))

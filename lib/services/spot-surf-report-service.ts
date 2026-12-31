@@ -37,6 +37,8 @@ export interface SpotSurfReportResult {
   /** Only produced by the cached spot report; `/api/surf/call` omits it. */
   hourlyForecasts?: PublicForecastHour[];
   hourlyForecastDay?: PublicForecastDay;
+  /** Tomorrow's rows, only when the headline moved to tomorrow while today's rows stay in `hourlyForecasts`. */
+  tomorrowHourlyForecasts?: PublicForecastHour[];
   /** Tomorrow's figures for the spot install asks; only set while the hero shows today. */
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
@@ -47,6 +49,7 @@ interface CachedSpotSurfReportResult {
   forecastContext: ForecastRecommendationContext | null;
   hourlyForecasts: PublicForecastHour[];
   hourlyForecastDay: PublicForecastDay;
+  tomorrowHourlyForecasts?: PublicForecastHour[];
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
 
@@ -497,6 +500,7 @@ async function buildRequestSurfReport(
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
         hourlyForecastDay,
+        ...(hasTodayForecasts && { tomorrowHourlyForecasts: tomorrowForecasts.map(toPublicForecastHour) }),
       };
     }
     return {
@@ -510,6 +514,7 @@ async function buildRequestSurfReport(
       }),
       hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
       hourlyForecastDay,
+      ...(hasTodayForecasts && { tomorrowHourlyForecasts: tomorrowForecasts.map(toPublicForecastHour) }),
     };
   }
 

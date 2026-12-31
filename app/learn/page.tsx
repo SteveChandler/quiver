@@ -1,3 +1,4 @@
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -197,30 +198,32 @@ export default function LearnHubPage() {
             </ScrollReveal>
 
             <ScrollReveal delay={80}>
-              <Link
-                href={`/learn/${featuredArticle.slug}`}
-                className="group polaroid rot-2 block"
-              >
-                <div className="photo">
-                  <Image
-                    src={featuredArticle.thumbnailImage}
-                    alt={featuredArticle.title}
-                    fill
-                    className="object-cover transition-transform duration-500 group-hover:scale-105"
-                    sizes="(min-width: 1024px) 480px, 100vw"
-                    priority
-                  />
-                  <div className="absolute inset-0 bg-[#252D6B]/20 mix-blend-multiply" />
-                  <QuiverSticker
-                    sticker="breakingWave"
-                    className="absolute -bottom-7 -right-5 w-32 rotate-6 drop-shadow-md"
-                  />
-                </div>
-                <p className="cap">{featuredArticle.title}</p>
-                <p className="mt-2 px-2 pb-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-[#11100D]/60">
-                  Featured guide / {featuredArticle.readingTimeMin} min read
-                </p>
-              </Link>
+              <figure className="polaroid rot-2">
+                <Link
+                  href={`/learn/${featuredArticle.slug}`}
+                  className="group block"
+                >
+                  <div className="photo">
+                    <Image
+                      src={featuredArticle.thumbnailImage}
+                      alt={editorialPhoto(featuredArticle.thumbnailImage).alt}
+                      fill
+                      className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      sizes="(min-width: 1024px) 480px, 100vw"
+                      priority
+                    />
+                    <div className="absolute inset-0 bg-[#252D6B]/20 mix-blend-multiply" />
+                    <QuiverSticker
+                      sticker="breakingWave"
+                      className="absolute -bottom-7 -right-5 w-32 rotate-6 drop-shadow-md"
+                    />
+                  </div>
+                  <p className="cap">{featuredArticle.title}</p>
+                  <p className="mt-2 px-2 pb-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-[#11100D]/60">
+                    Featured guide / {featuredArticle.readingTimeMin} min read
+                  </p>
+                </Link>
+              </figure>
             </ScrollReveal>
           </header>
 
@@ -278,15 +281,14 @@ export default function LearnHubPage() {
                       href={`/learn/${article.slug}`}
                       className="group torn flex min-h-[22rem] flex-col overflow-hidden border-2 border-[#11100D] bg-[#FBF6E8] transition-transform hover:-translate-y-1"
                     >
-                      <div className="relative mb-4 h-36 overflow-hidden border-2 border-[#11100D] bg-[#C8C2B0]">
+                      <div className="relative mb-4 h-36 overflow-hidden">
                         <Image
                           src={article.thumbnailImage}
-                          alt={article.title}
+                          alt=""
                           fill
-                          className="object-cover saturate-[0.75] transition-transform duration-500 group-hover:scale-105"
+                          className="object-cover"
                           sizes="(min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw"
                         />
-                        <div className="absolute inset-0 bg-[#F4EBD8]/10 mix-blend-screen" />
                       </div>
                       <div className="flex flex-1 flex-col">
                         <div className="mb-3 flex items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.12em] text-[#11100D]/55">

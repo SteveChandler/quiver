@@ -55,7 +55,7 @@ export const blogPosts: BlogPost[] = [
     readingTimeMin: 5,
     datePublished: "2026-05-24",
     dateModified: "2026-05-24",
-    heroImage: "/images/learn/learn-surfer-watching.jpg",
+    heroImage: "/images/editorial/onofre-bluffs.webp",
     sticker: "blogClearerCall",
     tags: ["Founder notes", "Clearer calls", "Product loop"],
     keywords: [
@@ -151,7 +151,7 @@ export const blogPosts: BlogPost[] = [
     readingTimeMin: 6,
     datePublished: "2026-05-23",
     dateModified: "2026-05-23",
-    heroImage: "/images/learn/learn-dawn-patrol.jpg",
+    heroImage: "/images/editorial/ocean-beach-sunset.webp",
     sticker: "blogDawnPatrol",
     tags: ["Dawn patrol", "Surf planning", "Forecast guide"],
     keywords: [
@@ -262,7 +262,7 @@ export const blogPosts: BlogPost[] = [
     readingTimeMin: 4,
     datePublished: "2026-05-21",
     dateModified: "2026-05-21",
-    heroImage: "/images/learn/learn-surfer-watching.jpg",
+    heroImage: "/images/editorial/dogpatch.webp",
     sticker: "blogSessionLog",
     tags: ["Founder notes", "Session logs", "Forecast transparency"],
     keywords: [

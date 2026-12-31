@@ -8,7 +8,32 @@ import type { WaveStationSource, WaveStationSourceAdapter } from "./types";
 
 export type SourceRun<T> =
   | { source: WaveStationSource; ok: true; result: T }
-  | { source: WaveStationSource; ok: false; error: string; timedOut?: true; upstreamServerError?: true };
+  | {
+      source: WaveStationSource;
+      ok: false;
+      error: string;
+      timedOut?: true;
+      upstreamServerError?: true;
+      upstreamNetworkError?: true;
+    };
+
+const NETWORK_ERROR_CODES = new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+]);
+
+function isFetchNetworkError(error: unknown): boolean {
+  if (!(error instanceof TypeError) || error.message !== "fetch failed") return false;
+
+  const cause: unknown = error.cause;
+  return typeof cause === "object" && cause !== null && "code" in cause
+    && typeof cause.code === "string" && NETWORK_ERROR_CODES.has(cause.code);
+}
 
 export async function runPerSource<T>(
   adapters: readonly WaveStationSourceAdapter[],
@@ -29,6 +54,10 @@ export async function runPerSource<T>(
           console.warn(`[WaveStations] ${adapter.source} upstream error:`, message);
           return { source: adapter.source, ok: false, error: message, upstreamServerError: true };
         }
+        if (isFetchNetworkError(error)) {
+          console.warn(`[WaveStations] ${adapter.source} upstream network error:`, message);
+          return { source: adapter.source, ok: false, error: message, upstreamNetworkError: true };
+        }
         console.error(`[WaveStations] ${adapter.source} failed:`, message);
         return { source: adapter.source, ok: false, error: message };
       }
@@ -41,10 +70,10 @@ export function sumOk<T>(runs: Array<SourceRun<T>>, pick: (result: T) => number)
   return runs.reduce((total, run) => total + (run.ok ? pick(run.result) : 0), 0);
 }
 
-/** Source failures excluding timeout and upstream HTTP 5xx warnings. */
+/** Source failures excluding timeout, upstream HTTP 5xx, and network warnings. */
 export function failedSources<T>(runs: Array<SourceRun<T>>): string | null {
   const failed = runs.filter((run): run is Extract<SourceRun<T>, { ok: false }> =>
-    !run.ok && !run.timedOut && !run.upstreamServerError,
+    !run.ok && !run.timedOut && !run.upstreamServerError && !run.upstreamNetworkError,
   );
   return failed.length > 0 ? failed.map((run) => `${run.source}: ${run.error}`).join("; ") : null;
 }

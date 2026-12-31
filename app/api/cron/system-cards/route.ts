@@ -25,6 +25,7 @@ import { fetchBeachTrafficWeights } from "@/lib/npc/traffic-weights";
 import { isSystemCardBlocked, type SystemCardDedupeRecord } from "@/lib/npc/post-quality";
 import { insertSystemFeedPost } from "@/lib/npc/system-feed-posts";
 import { resolveSystemIdentity } from "@/lib/system-identity";
+import { isRecord } from "@/lib/utils/guards";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
 export const revalidate = 0;
@@ -248,7 +249,8 @@ async function fetchSystemCardCandidates(
 
 function toSelectionRecord(row: SystemCardHistoryRow): SystemCardSelectionRecord[] {
   if (!row.beach_id) return [];
-  const metadata = asRecord(row.surf_conditions);
+  const surfConditions = row.surf_conditions;
+  const metadata = isRecord(surfConditions) ? surfConditions : null;
   const contentClass = metadata?.content_class;
   return [{
     beachId: row.beach_id,
@@ -259,7 +261,8 @@ function toSelectionRecord(row: SystemCardHistoryRow): SystemCardSelectionRecord
 
 function toDedupeRecord(row: SystemCardHistoryRow): SystemCardDedupeRecord[] {
   if (!row.beach_id) return [];
-  const metadata = asRecord(row.surf_conditions);
+  const surfConditions = row.surf_conditions;
+  const metadata = isRecord(surfConditions) ? surfConditions : null;
   return [{
     beachId: row.beach_id,
     title: row.title,
@@ -280,12 +283,6 @@ function hashSentence(value: string): string {
 
 function normalize(value: string | null): string {
   return (value ?? "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unknown";
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
 }
 
 function isSystemCardClass(value: unknown): value is SystemCardClass {

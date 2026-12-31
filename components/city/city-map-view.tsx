@@ -84,6 +84,8 @@ interface CityMapViewProps {
   /** Controls what data map markers display: 'wave-height' (default) or 'water-temp' */
   displayMode?: "wave-height" | "water-temp";
   forecastTopPicks?: IntentForecastSummary["topPicks"];
+  /** Beaches closed for water quality; both beach lists mark them. */
+  closedBeachIds?: string[];
 }
 
 /**
@@ -120,6 +122,7 @@ function BeachListItem({
   href,
   isSelected,
   isHovered,
+  isClosed,
   onHover,
   onSelect,
 }: {
@@ -127,6 +130,7 @@ function BeachListItem({
   href: string;
   isSelected: boolean;
   isHovered: boolean;
+  isClosed: boolean;
   onHover: (spot: CityMapSpot | null) => void;
   onSelect: (spot: CityMapSpot) => void;
 }) {
@@ -163,6 +167,7 @@ function BeachListItem({
           >
             {spot.skillLevel}
           </span>
+          {isClosed && <span className="ml-2 text-sm text-slate-900">closed</span>}
         </div>
         <ChevronRight className="h-5 w-5 text-slate-400 flex-shrink-0 mt-1 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:text-slate-600 motion-reduce:transition-none" />
       </div>
@@ -181,6 +186,7 @@ export function CityMapView({
   countrySlug = "usa",
   displayMode,
   forecastTopPicks = [],
+  closedBeachIds = [],
 }: CityMapViewProps) {
   const [selectedSpot, setSelectedSpot] = useState<CityMapSpot | null>(null);
   const [hoveredSpot, setHoveredSpot] = useState<CityMapSpot | null>(null);
@@ -325,6 +331,7 @@ export function CityMapView({
                 href={spotUrls[spot.slug]}
                 isSelected={selectedSpot?.slug === spot.slug}
                 isHovered={hoveredSpot?.slug === spot.slug}
+                isClosed={closedBeachIds.includes(spot.id ?? "")}
                 onHover={handleListHover}
                 onSelect={handleSpotSelect}
               />
@@ -419,6 +426,9 @@ export function CityMapView({
                 >
                   {spot.skillLevel}
                 </span>
+                {closedBeachIds.includes(spot.id ?? "") && (
+                  <span className="ml-2 text-sm text-slate-900">closed</span>
+                )}
                 <p className="text-sm text-slate-600 mt-2 line-clamp-2">
                   {spot.overview}
                 </p>

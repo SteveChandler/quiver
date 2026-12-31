@@ -719,8 +719,14 @@ export const NOTIFICATION_REGISTRY = {
     buildPushPayload: (p) => {
       let body = p.reason;
       const options = p.options ?? [];
-      for (let count = options.length; count > 0; count -= 1) {
-        const candidateBody = `${p.reason} ${alsoGoodSentence(options.slice(0, count))}`;
+      const plain = options.map(({ reason: _reason, ...option }) => option);
+      const lists = [
+        // A beach with a reason reads best alone; the plain list is the fallback when it does not fit.
+        ...(options[0]?.reason ? [options.slice(0, 1)] : []),
+        ...plain.map((_option, index) => plain.slice(0, plain.length - index)),
+      ];
+      for (const list of lists) {
+        const candidateBody = `${p.reason} ${alsoGoodSentence(list)}`;
         if (candidateBody.length > 240) continue;
         body = candidateBody;
         break;
@@ -1170,8 +1176,8 @@ export const NOTIFICATION_REGISTRY = {
     // No deeplink: native tries data.deeplink before the type switch, and the home_break_ask case
     // must run so Home drops the sign.
     buildPushPayload: (_payload) => ({
-      title: "Where do you surf?",
-      body: "Pick your home break and we'll tell you when it's on.",
+      title: "Which break is yours?",
+      body: "Set it once. We watch swell, wind and tide there and send you the best window.",
       data: { type: "home_break_ask" },
     }),
   } satisfies NotificationTypeDef<HomeBreakAskPayload>,
