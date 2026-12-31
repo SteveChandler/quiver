@@ -28,6 +28,7 @@ import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
 import { getDiscoveryScoringEngine } from "@/lib/domains/scoring";
 import { memoizedComposite } from "@/lib/domains/scoring/scoring-memo";
 import { isDirectionScoringEnabledForBeach } from "@/lib/flags/direction-scoring";
+import { classifyDirection, isChoppyOnshoreWind } from "@/lib/domains/scoring/scorers/wind-quality-scorer";
 import { windChopCeiling } from "@/lib/domains/scoring/wind-chop-ceiling";
 import { CLOSEOUT_SIZE_VERDICT_CEILING, closeoutSizeEffect } from "@/lib/domains/scoring/closeout-size";
 import type { NativeDirectionScoreInput } from "@/lib/scoring/native-condition-score";
@@ -288,6 +289,22 @@ export function scoreWindowWithComposite(
     window: null,
     preferences: null,
   }));
+}
+
+/**
+ * True when onshore or side-shore wind has chopped up the surf: the wind rule that caps the
+ * domain score, or any wind in the choppy tier. The displayed score can stay high in this
+ * wind, so a window needs this to know where the clean surf stops.
+ */
+export function isWindRuined(forecast: EnhancedForecastEntity, beach: Beach): boolean {
+  const profile = beachToSpotProfile(beach);
+  const snapshot = forecastToSnapshot(forecast);
+  const { speedMph, directionDeg } = snapshot.wind;
+  const { offshoreDeg, offshoreToleranceDeg } = profile.windThresholds;
+  if (speedMph == null || directionDeg == null || offshoreDeg == null) return false;
+  if (isChoppyOnshoreWind(speedMph, classifyDirection(directionDeg, offshoreDeg, offshoreToleranceDeg))) return true;
+  const { subscores } = scoreWindowWithComposite(forecast, beach);
+  return windChopCeiling({ profile, snapshot, window: null, preferences: null }, subscores) !== null;
 }
 
 function getRideabilitySelectionAdjustment(
