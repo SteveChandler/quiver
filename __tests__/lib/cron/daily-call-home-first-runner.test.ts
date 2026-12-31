@@ -242,6 +242,7 @@ function deps(day: WeekScoutDayResponse = bothGood(), overrides: Deps = {}): Dep
     selectTitle: jest.fn(selectTitle),
     enqueue: jest.fn(async () => ({ enqueued: true as const, eventId: "event-1" })),
     loadHazard: jest.fn(async () => null),
+    loadWaterAdvisory: jest.fn(async () => null),
     loadBoardsForPicks: jest.fn(async () => []),
     loadStationTideTurns: jest.fn(async () => [
       { at: "2026-12-06T19:30:00.000Z", type: "low" as const },
