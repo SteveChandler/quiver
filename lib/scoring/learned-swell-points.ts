@@ -1,3 +1,8 @@
+import {
+  beachDisplaySwellWindow,
+  resolveDisplaySwell,
+  type DisplaySwellRow,
+} from "@/lib/domains/conditions/display-swell";
 import { normalizeAngle } from "@/lib/domains/shared/angle-utils";
 import {
   finiteLearned,
@@ -45,4 +50,14 @@ export function learnedSwellPoints(
     }
   }
   return Math.max(-LEARNED_SWELL_POINTS, points);
+}
+
+/** The same, for the swell the app shows for a forecast row: the one surfers were asked about. */
+export function learnedSwellPointsForRow(
+  row: DisplaySwellRow,
+  beach: LearnedSwellSource | null | undefined,
+): number {
+  if (!beach || !readLearnedConditions(beach)) return 0;
+  const swell = resolveDisplaySwell(row, beachDisplaySwellWindow(beach));
+  return learnedSwellPoints(swell.directionDeg, swell.periodSeconds, beach);
 }

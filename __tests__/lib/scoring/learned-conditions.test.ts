@@ -78,6 +78,28 @@ describe("learned beach conditions", () => {
     expect(score(BEACH) - score(beach)).toBe(LEARNED_SWELL_POINTS);
   });
 
+  it("judges the swell the app shows, which is the one surfers were asked about", () => {
+    const beach = with_({ swell_period_max_s: 9 });
+    const mixed = row({
+      swell_1_height: "1", swell_1_period: "15", swell_2_height: "4", swell_2_period: "7", swell_2_direction: "270",
+    } as Partial<EnhancedForecastEntity>);
+    expect(score(beach, mixed)).toBe(score(BEACH, mixed));
+    const longSwell = row({ swell_1_height: "4", swell_1_period: "15" } as Partial<EnhancedForecastEntity>);
+    expect(score(beach, longSwell)).toBeLessThan(score(BEACH, longSwell));
+  });
+
+  it("still counts where direction scoring is on", () => {
+    const before = process.env.DIRECTION_SCORING_ENABLED;
+    process.env.DIRECTION_SCORING_ENABLED = "true";
+    try {
+      const factors = { slug: "learned-test", shoaling_factors: {} };
+      expect(score(with_({ swell_period_min_s: 13 }, factors))).toBeLessThan(score(with_(null, factors)));
+    } finally {
+      if (before === undefined) delete process.env.DIRECTION_SCORING_ENABLED;
+      else process.env.DIRECTION_SCORING_ENABLED = before;
+    }
+  });
+
   // A read that lists the beach's wind or tide settings by name but leaves this column out would
   // rate the same hour differently from every other screen, with no error.
   it("is read wherever the beach's wind tolerance is read by name", () => {

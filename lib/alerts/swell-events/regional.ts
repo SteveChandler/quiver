@@ -62,7 +62,7 @@ const MIN_REGION_BEACHES = 3;
 
 const BEACH_COLUMNS = "id, name, slug, lat, lon, swell_window_center_deg, swell_window_halfwidth_deg, swell_access_factors, terrain_enabled, shoaling_factors, deepwater_decay_factor, aspect_deg, wind_offshore_deg, wind_offshore_tol_deg, learned_conditions, wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type, skill_level";
 // The story's scoring select (week-scout-story-source.ts readChunk), less the columns nothing here reads.
-const FORECAST_COLUMNS = "beach_id, forecast_at, wave_height, wave_period, wind_speed, wind_direction, tide_height, tide_status, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, data_source";
+const FORECAST_COLUMNS = "beach_id, forecast_at, wave_height, wave_period, wind_speed, wind_direction, tide_height, tide_status, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, swell_period_om, swell_direction_om, wave_direction, wave_direction_om, data_source";
 
 type BeachRow = Pick<Database["public"]["Tables"]["beaches"]["Row"],
   "id" | "name" | "lat" | "lon" | "aspect_deg" | "wind_offshore_deg" | "wind_offshore_tol_deg" | "learned_conditions" | "wave_punchiness_ai" | "wave_punchiness_ai_confidence" | "persona" | "break_type" | "skill_level"> & Parameters<typeof toSwellEventBeach>[0];

@@ -87,7 +87,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
     let offset = 0;
     for (;;) {
       const { data, error } = await client.from("enhanced_forecasts")
-        .select("id, beach_id, forecast_at, wave_height, wave_period, wind_speed, tide_height, swell_direction_om, swell_period_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, data_source, wind_direction, tide_status, om_fetched_at, updated_at")
+        .select("id, beach_id, forecast_at, wave_height, wave_period, wind_speed, tide_height, swell_direction_om, swell_period_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, wave_direction, wave_direction_om, data_source, wind_direction, tide_status, om_fetched_at, updated_at")
         .in("beach_id", chunk).gte("forecast_at", from).lt("forecast_at", to)
         .order("forecast_at", { ascending: true }).order("beach_id", { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);

@@ -33,7 +33,7 @@ import {
   type WindOrientation,
 } from "@/lib/domains/shared/wind-orientation";
 import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
-import { learnedSwellPoints } from "@/lib/scoring/learned-swell-points";
+import { learnedSwellPointsForRow } from "@/lib/scoring/learned-swell-points";
 import { displayTideBand, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
 import {
   getBatchSunTimes,
@@ -127,6 +127,8 @@ export class IntelGenerationService {
       : null;
 
     // 4. Analyze conditions
+    const morningTimes = new Set(forecasts.morningSlice.forecasts.map((forecast) => forecast.forecast_at));
+    const morningRows = forecasts.rows.filter((row) => morningTimes.has(row.forecast_at));
     const effectiveWq = wqData
       ? (await currentWaterQuality([{ ...wqData, beach_id: beachId }]))[0] : null;
     const intel = this.analyzeForecasts(
@@ -146,8 +148,13 @@ export class IntelGenerationService {
           }
         : null
     );
+    // The same morning hour the stored primary swell comes from.
+    const swellRow = morningRows.find((row) =>
+      this.parseNumericValue(row.swell_1_height) !== null
+      && this.parseNumericValue(row.swell_1_period) !== null
+      && this.parseDirection(row.swell_1_direction) !== null) ?? morningRows[0];
 
-    return intel;
+    return { ...intel, learnedSwellPoints: swellRow ? learnedSwellPointsForRow(swellRow, beach) : 0 };
   }
 
   /**
@@ -202,8 +209,6 @@ export class IntelGenerationService {
       windOffshoreDeg: windOffshoreDegUsed,
       windOffshoreTol: beach.wind_offshore_tol_deg,
       learnedConditions: beach.learned_conditions,
-      swellWindowCenterDeg: beach.swell_window_center_deg,
-      swellWindowHalfwidthDeg: beach.swell_window_halfwidth_deg,
       tideMinFt: tideRange.minFt,
       tideMaxFt: tideRange.maxFt,
       hazards: beach.hazards,
@@ -588,15 +593,7 @@ export class IntelGenerationService {
         ...(tideBand ? { tideBand } : {}),
         onshoreWindPenalty: onshoreWindPenaltyPoints(...windInputs),
         lightOffshoreShare: lightOffshoreShare(...windInputs),
-        learnedSwellPoints: learnedSwellPoints(
-          intel.swells.primary?.direction ?? null,
-          wavePeriod,
-          {
-            swell_window_center_deg: intel.beachPreferences?.swellWindowCenterDeg,
-            swell_window_halfwidth_deg: intel.beachPreferences?.swellWindowHalfwidthDeg,
-            learned_conditions: intel.beachPreferences?.learnedConditions,
-          },
-        ),
+        learnedSwellPoints: intel.learnedSwellPoints ?? 0,
       });
     }
 

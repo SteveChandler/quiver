@@ -40,8 +40,6 @@ export interface BeachPreferences {
   name: string;
   swellWindowMin?: number | null;
   swellWindowMax?: number | null;
-  swellWindowCenterDeg?: number | null;
-  swellWindowHalfwidthDeg?: number | null;
   windOffshoreDeg?: number | null;
   windOffshoreTol?: number | null;
   /** What surfers taught us; see lib/domains/shared/learned-conditions.ts. */
@@ -144,6 +142,8 @@ export interface MorningIntelData {
   confidence: "Low" | "Medium" | "High";
   notes: string;
   beachPreferences?: BeachPreferences;
+  /** Rating points from what surfers said about this beach's swell. */
+  learnedSwellPoints?: number;
   conditions?: ConditionsAnalysis;
   payload: {
     kind: "morning_intel_v2";

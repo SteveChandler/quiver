@@ -112,6 +112,24 @@ describe("learnBeachConditions", () => {
       .toEqual({ minFt: 0, maxFt: 2.4, source: "surfers" });
   });
 
+  it("never prefers an option only because the others went badly", () => {
+    const gap = beach("a", { preferred_tide_ft_min: null, preferred_tide_ft_max: null });
+    expect(learn([gap], [...thumbs("a", 20, 1, false, "l"), ...thumbs("a", 20, 3, false, "m")])).toEqual([]);
+    const badSwell = (prefix: string, swellPeriodS: number) => Array.from({ length: 20 }, (_, i) =>
+      session(`${prefix}${i}`, "a", { swellHeightFt: 4, swellPeriodS, swellGood: false }));
+    expect(learn([beach("a")], [...badSwell("s", 7), ...badSwell("m", 11)])).toEqual([]);
+  });
+
+  it("keeps a narrow recorded stage in order when its moving edge would cross the fixed one", () => {
+    const narrow: TideLevels = { minFt: 1, lowFt: 1, highFt: 1.8, maxFt: 1.8 };
+    const high = beach("a", {
+      preferred_tide_ft_min: null, preferred_tide_ft_max: null,
+      preference_model: { tide_editorial_review: { preferred_stage: "high", confidence: "high" } },
+    });
+    const [learned] = learnBeachConditions([high], new Map([["a", narrow]]), thumbs("a", 40, 2, true));
+    expect(learned).toMatchObject({ tide: stageRangeFt("high", narrow)!, tideShiftFt: 0 });
+  });
+
   it("compares a rating with that surfer's usual, so generous raters teach nothing", () => {
     const rated = (high: number, low: number) => Array.from({ length: 60 }, (_, i) => [
       session(`u${i}`, "a", { rating: high, tideHeightFt: 5 }),

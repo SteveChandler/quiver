@@ -383,7 +383,10 @@ function clearBest<Option extends string>(
   // People mostly surf what they like, so praise for one option alone proves nothing:
   // another has to have gone badly.
   const lead = scores[0]!.score - scores[1]!.score;
-  return lead >= MIN_LEAD_FOR_NEW_RANGE && scores[scores.length - 1]!.score < 0 ? scores[0]!.option : null;
+  // An option nobody has praised can lead only because the others went badly, which proves nothing.
+  return lead >= MIN_LEAD_FOR_NEW_RANGE && scores[0]!.score > 0 && scores[scores.length - 1]!.score < 0
+    ? scores[0]!.option
+    : null;
 }
 
 function learnTide(
@@ -410,15 +413,12 @@ function learnTide(
   }
   if (range) {
     const edges = STAGE_EDGES[recordedTideStage(beach.preference_model)!]!;
-    return {
-      tide: {
-        // An outer edge already reaches the beach's extreme, so only inner edges move.
-        minFt: edges[0] === 0 ? range.minFt : round1(range.minFt + tideShiftFt),
-        maxFt: edges[1] === 1 ? range.maxFt : round1(range.maxFt + tideShiftFt),
-        source: "recorded_stage",
-      },
-      tideShiftFt,
-    };
+    // An outer edge already reaches the beach's extreme, so only inner edges move.
+    const minFt = edges[0] === 0 ? range.minFt : round1(range.minFt + tideShiftFt);
+    const maxFt = edges[1] === 1 ? range.maxFt : round1(range.maxFt + tideShiftFt);
+    // On a very narrow range the moving edge would cross the fixed one, so the range stays as it was.
+    if (minFt >= maxFt) return { tide: { ...range, source: "recorded_stage" }, tideShiftFt: 0 };
+    return { tide: { minFt, maxFt, source: "recorded_stage" }, tideShiftFt };
   }
 
   const stage = levels ? clearBest(own.stages, own.tideWeight, own.tideSurfers.size) : null;

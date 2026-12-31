@@ -20,7 +20,7 @@ import { classifyWindQuality } from '@/lib/utils/wind-quality';
 import { alignmentFactor } from '@/lib/utils/wave-height-transformer';
 import { getDirectionDegrees, parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
-import { learnedSwellPoints, type LearnedSwellSource } from '@/lib/scoring/learned-swell-points';
+import { learnedSwellPointsForRow, type LearnedSwellSource } from '@/lib/scoring/learned-swell-points';
 import { ratingTideRangeFt } from '@/lib/domains/shared/learned-conditions';
 import type { WindOrientationSource } from '@/lib/domains/shared/wind-orientation';
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
@@ -84,7 +84,10 @@ type NativeForecastSlot = Pick<EnhancedForecastEntity,
   "forecast_at" | "data_source" | "wave_height" | "wind_speed" |
   "swell_1_period" | "wave_period" | "tide_height" | "tide_status">
   & Partial<Pick<EnhancedForecastEntity,
-    "wind_direction" | "wind_direction_deg" | "swell_1_direction" | "wave_direction">>;
+    "wind_direction" | "wind_direction_deg" | "wave_direction" | "wave_direction_om" |
+    "swell_1_height" | "swell_1_direction" | "swell_2_height" | "swell_2_period" | "swell_2_direction" |
+    "wind_wave_height" | "wind_wave_period" | "wind_wave_direction" |
+    "swell_height_om" | "swell_period_om" | "swell_direction_om">>;
 
 export interface NativeScoredForecast<Forecast = EnhancedForecastEntity> {
   forecast: Forecast;
@@ -196,11 +199,7 @@ export function nativeScoreInputsFromForecast(
   const onshoreWindPenalty = onshoreWindPenaltyPoints(windSpeedMph, windDirectionDeg, beach);
   const offshoreShare = lightOffshoreShare(windSpeedMph, windDirectionDeg, beach);
   const periodSec = parseFirstNumber(forecast.swell_1_period ?? forecast.wave_period);
-  const swellPoints = learnedSwellPoints(
-    getDirectionDegrees(forecast.swell_1_direction ?? forecast.wave_direction, null),
-    periodSec,
-    beach,
-  );
+  const swellPoints = learnedSwellPointsForRow(forecast, beach);
   return {
     waveHeightFt: parseMaxWaveHeightFt(forecast.wave_height),
     windSpeedMph,
@@ -367,8 +366,8 @@ function scoreNativeConditionBreakdownForBand(
         + NATIVE_LIGHT_OFFSHORE_BONUS_POINTS * Math.min(1, windSpeedMph / NATIVE_LIGHT_OFFSHORE_FULL_BONUS_MPH)
       );
   const windDirectionPoints = offshorePlus - onshorePenalty;
-  // Direction scoring already judges the swell against the window, so the two never stack.
-  const swellPoints = direction ? 0 : inputs.learnedSwellPoints ?? 0;
+  // Direction scoring reads the beach's own window, so what surfers corrected still counts on top.
+  const swellPoints = inputs.learnedSwellPoints ?? 0;
   const maxPoints = (direction ? NATIVE_DIRECTION_MAX_POINTS : NATIVE_BASE_MAX_POINTS)
     - (windKnown ? 0 : NATIVE_MAX_WIND_POINTS);
   const components = {
