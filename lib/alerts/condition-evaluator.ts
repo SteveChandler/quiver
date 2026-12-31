@@ -1,3 +1,4 @@
+import { resolveOffshoreToleranceDeg } from "@/lib/domains/shared/wind-orientation";
 import type { AlertConditions, BeachAlertMeta, ForecastHour } from "./types";
 import { isWithinArc, resolveWindDirection } from "./degree-utils";
 import { normalizeTideStage } from "@/lib/beginner/beginner-window-evaluator";
@@ -44,7 +45,7 @@ export function evaluateConditions(
     const resolved = resolveWindDirection(
       forecast.wind_direction_deg,
       beach.wind_offshore_deg,
-      beach.wind_offshore_tol_deg,
+      resolveOffshoreToleranceDeg(beach),
       beach.aspect_deg,
     );
     if (resolved !== conditions.wind_direction) return false;

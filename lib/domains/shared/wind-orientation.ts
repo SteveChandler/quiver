@@ -7,6 +7,7 @@
  */
 
 import { normalizeAngle } from './angle-utils';
+import { readLearnedConditions } from './learned-conditions';
 
 /** Matches the `beaches.wind_offshore_tol_deg` column default and native. */
 export const DEFAULT_WIND_OFFSHORE_TOL_DEG = 30;
@@ -15,6 +16,7 @@ export interface WindOrientationSource {
   wind_offshore_deg?: number | null;
   wind_offshore_tol_deg?: number | null;
   aspect_deg?: number | null;
+  learned_conditions?: unknown;
 }
 
 export interface WindOrientation {
@@ -40,10 +42,11 @@ export function resolveOffshoreDeg(
   return null;
 }
 
+/** The width surfers taught us, else the stored one, else the default. */
 export function resolveOffshoreToleranceDeg(
   beach: WindOrientationSource | null | undefined,
 ): number {
-  const tol = beach?.wind_offshore_tol_deg;
+  const tol = readLearnedConditions(beach)?.wind_tolerance_deg ?? beach?.wind_offshore_tol_deg;
   return finite(tol) && tol >= 0 ? tol : DEFAULT_WIND_OFFSHORE_TOL_DEG;
 }
 

@@ -112,6 +112,7 @@ function getBeachDefaults(): Omit<
     // Wind analysis
     wind_offshore_deg: null,
     wind_offshore_tol_deg: null,
+    learned_conditions: null,
     wind_cross_shore_ok_kt: null,
     wind_onshore_bad_kt: null,
     wind_exposure_factors: null,

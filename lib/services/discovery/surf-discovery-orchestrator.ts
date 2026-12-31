@@ -1047,6 +1047,8 @@ export function buildCustomSpotBeach(
 
   return {
     ...nearestBeach,
+    // Surfers taught us about that beach, not this spot.
+    learned_conditions: null,
     ...terrain,
     name: spot.name,
     lat: spot.lat,

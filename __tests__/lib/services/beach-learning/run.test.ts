@@ -9,11 +9,14 @@ const BEACH = {
 const LEVEL = { beach_id: "beach-1", min_ft: "0", low_ft: "1", high_ft: "5", max_ft: "6", samples: 336 };
 
 function client(data: Record<string, unknown[]>, errors: Record<string, { message: string }> = {}) {
-  const calls: Record<string, jest.Mock> = { upsert: jest.fn(), delete: jest.fn(), eq: jest.fn(), lt: jest.fn() };
+  const calls: Record<string, jest.Mock> = { upsert: jest.fn(), update: jest.fn(), delete: jest.fn(), eq: jest.fn(), lt: jest.fn() };
   const query = (name: string) => {
     const chain: Record<string, unknown> = {};
     for (const method of ["select", "is", "not", "or", "order"]) chain[method] = () => chain;
     chain.eq = (...args: unknown[]) => { calls.eq!(name, ...args); return chain; };
+    chain.update = (values: unknown) => ({
+      eq: async (_column: string, id: string) => { calls.update!(name, id, values); return { error: errors.update ?? null }; },
+    });
     chain.range = async () => ({ data: data[name] ?? [], error: errors[name] ?? null });
     chain.upsert = async (...args: unknown[]) => { calls.upsert!(name, ...args); return { error: errors.upsert ?? null }; };
     chain.delete = () => { calls.delete!(name); return chain; };
@@ -24,9 +27,9 @@ function client(data: Record<string, unknown[]>, errors: Record<string, { messag
 }
 
 describe("runBeachLearning", () => {
-  it("keeps one silent row per beach and clears rows it no longer stands behind", async () => {
+  it("keeps one row per beach and clears rows it no longer stands behind", async () => {
     const { supabase, calls } = client({ beaches: [BEACH], beach_tide_levels: [LEVEL] });
-    await expect(runBeachLearning(supabase, NOW)).resolves.toEqual({ learned: 1, beaches: 1, sessions: 0 });
+    await expect(runBeachLearning(supabase, NOW)).resolves.toEqual({ learned: 1, beaches: 1, sessions: 0, changed: 1 });
     expect(calls.upsert).toHaveBeenCalledWith("beach_recommendation_calibration", [expect.objectContaining({
       id: "beach-1", beach_id: "beach-1", method: LEARNED_METHOD, best_tide_ft_min: 2.2, best_tide_ft_max: 3.8,
       metrics: { tide_source: "recorded_stage", tide_shift_ft: 0, wind_tolerance_shift_deg: 0, swell_min_edge_shift_deg: 0, swell_max_edge_shift_deg: 0 },
@@ -81,5 +84,55 @@ describe("runBeachLearning", () => {
       await expect(runBeachLearning(supabase, NOW)).rejects.toThrow("down");
       expect(calls.delete).not.toHaveBeenCalled();
     }
+  });
+
+  describe("what ratings read", () => {
+    const learned = { tide_min_ft: 2.2, tide_max_ft: 3.8, tide_rating_only: true };
+
+    it("marks a range from a tide stage as rating only", async () => {
+      const { supabase, calls } = client({ beaches: [BEACH], beach_tide_levels: [LEVEL] });
+      await runBeachLearning(supabase, NOW);
+      expect(calls.update!.mock.calls).toEqual([["beaches", "beach-1", { learned_conditions: learned }]]);
+    });
+
+    it("writes nothing when nothing changed", async () => {
+      const beaches = [{ ...BEACH, learned_conditions: learned }];
+      const { supabase, calls } = client({ beaches, beach_tide_levels: [LEVEL] });
+      await expect(runBeachLearning(supabase, NOW)).resolves.toMatchObject({ learned: 1, changed: 0 });
+      expect(calls.update).not.toHaveBeenCalled();
+    });
+
+    it("clears every beach when switched off", async () => {
+      process.env.BEACH_LEARNING_DISABLED = "true";
+      try {
+        const beaches = [{ ...BEACH, learned_conditions: learned }];
+        const { supabase, calls } = client({ beaches, beach_tide_levels: [LEVEL] });
+        await expect(runBeachLearning(supabase, NOW)).resolves.toMatchObject({ learned: 0, changed: 1 });
+        expect(calls.update!.mock.calls).toEqual([["beaches", "beach-1", { learned_conditions: null }]]);
+      } finally {
+        delete process.env.BEACH_LEARNING_DISABLED;
+      }
+    });
+
+    it("learns from the beach's own range, not from yesterday's result", async () => {
+      const own = { ...BEACH, preferred_tide_ft_min: 1, preferred_tide_ft_max: 3 };
+      const sessions = Array.from({ length: 40 }, (_, i) => ({
+        user_id: `u${i}`, beach_id: "beach-1", arrival_time: "2027-01-02T15:00:00Z", rating: null,
+        tide_height_ft: "3.5", tide_good: true,
+      }));
+      const run = async (learned_conditions: unknown) => {
+        const { supabase, calls } = client({ beaches: [{ ...own, learned_conditions }], beach_tide_levels: [LEVEL], sessions });
+        await runBeachLearning(supabase, NOW);
+        return calls.upsert!.mock.calls[0][1][0].best_tide_ft_min;
+      };
+      const first = await run(null);
+      expect(first).toBeGreaterThan(1);
+      await expect(run({ tide_min_ft: first, tide_max_ft: first + 2 })).resolves.toBe(first);
+    });
+
+    it("reports a beach it could not update", async () => {
+      const { supabase } = client({ beaches: [BEACH], beach_tide_levels: [LEVEL] }, { update: { message: "nope" } });
+      await expect(runBeachLearning(supabase, NOW)).rejects.toThrow("Failed to apply learned beach conditions: nope");
+    });
   });
 });

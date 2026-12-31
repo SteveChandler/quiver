@@ -17,6 +17,7 @@
  * @module lib/services/discovery/window-selector/window-selector-core
  */
 
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import {
@@ -564,8 +565,7 @@ function getPeakTimeTideAdjustment(
   }
 
   if (!Number.isNaN(tideHeight)) {
-    const minTide = beach.preferred_tide_ft_min;
-    const maxTide = beach.preferred_tide_ft_max;
+    const { minFt: minTide, maxFt: maxTide } = preferredTideRangeFt(beach);
 
     if (maxTide != null && tideHeight > maxTide) {
       adjustment -= Math.min(8, Math.round((tideHeight - maxTide) * 4));

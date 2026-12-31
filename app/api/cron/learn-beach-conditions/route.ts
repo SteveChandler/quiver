@@ -7,7 +7,7 @@ import {
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { withObservedCron } from "@/lib/cron/observability";
 import { withCronOutcome } from "@/lib/cron/outcome";
-import { runBeachLearning } from "@/lib/services/beach-learning/run";
+import { isBeachLearningDisabled, runBeachLearning } from "@/lib/services/beach-learning/run";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 export const revalidate = 0;
@@ -28,7 +28,9 @@ async function _GET(request: Request): Promise<Response> {
         getProduced: (value) => value.learned,
         legitimatelyZero: (value) =>
           value.learned === 0
-            ? { reason: "No beach had a recorded tide stage or enough session evidence" }
+            ? { reason: isBeachLearningDisabled()
+                ? "Beach learning is switched off"
+                : "No beach had a recorded tide stage or enough session evidence" }
             : undefined,
       },
       () => runBeachLearning(supabase),

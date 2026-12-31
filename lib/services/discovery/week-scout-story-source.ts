@@ -23,7 +23,7 @@ import { recordStage, timeStage } from "@/lib/observability/request-timing";
 type Client = SupabaseClient<Database>;
 type Row = { id: string; beach_id: string; forecast_at: string; wave_height: string | null; wave_period: string | null; wind_speed: string | null; tide_height: string | null; swell_direction_om: number | null; swell_period_om: number | null; wind_direction: string | null; tide_status: string | null; om_fetched_at: string | null; updated_at: string | null } & SwellEventForecastRow;
 type BeachRow = Pick<Database["public"]["Tables"]["beaches"]["Row"],
-  "id" | "name" | "lat" | "lon" | "aspect_deg" | "swell_window_center_deg" | "swell_window_halfwidth_deg" | "wind_offshore_deg" | "wind_offshore_tol_deg"
+  "id" | "name" | "lat" | "lon" | "aspect_deg" | "swell_window_center_deg" | "swell_window_halfwidth_deg" | "wind_offshore_deg" | "wind_offshore_tol_deg" | "learned_conditions"
   | "wave_punchiness_ai" | "wave_punchiness_ai_confidence" | "persona" | "break_type" | "skill_level">;
 // 9: events named by their open-ocean swell; near-beach copies of one swell joined.
 // 10: a swell that is not its day's biggest is sized from its own faces.
@@ -65,7 +65,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
   const allBeaches: BeachRow[] = [];
   for (;;) {
     const { data, error } = await client.from("beaches")
-      .select("id, name, lat, lon, aspect_deg, swell_window_center_deg, swell_window_halfwidth_deg, wind_offshore_deg, wind_offshore_tol_deg, wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type, skill_level").eq("region", region).is("deleted_at", null)
+      .select("id, name, lat, lon, aspect_deg, swell_window_center_deg, swell_window_halfwidth_deg, wind_offshore_deg, wind_offshore_tol_deg, learned_conditions, wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type, skill_level").eq("region", region).is("deleted_at", null)
       .order("id", { ascending: true }).range(allBeaches.length, allBeaches.length + PAGE_SIZE - 1);
     if (error) throw new StoryInputError("story_beaches_read_failed");
     if (!data?.length) break;

@@ -3427,6 +3427,7 @@ export type Database = {
           id: string
           is_private: boolean
           lat: number
+          learned_conditions: Json | null
           local_etiquette: string | null
           lon: number
           max_wind_any_mph: number | null
@@ -3518,6 +3519,7 @@ export type Database = {
           id?: string
           is_private?: boolean
           lat: number
+          learned_conditions?: Json | null
           local_etiquette?: string | null
           lon: number
           max_wind_any_mph?: number | null
@@ -3609,6 +3611,7 @@ export type Database = {
           id?: string
           is_private?: boolean
           lat?: number
+          learned_conditions?: Json | null
           local_etiquette?: string | null
           lon?: number
           max_wind_any_mph?: number | null

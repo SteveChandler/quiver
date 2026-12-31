@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { LearnedConditions } from "@/lib/domains/shared/learned-conditions";
 import { selectAllPages } from "@/lib/services/wave-stations/paging";
 import {
   learnBeachConditions,
@@ -8,12 +10,18 @@ import {
   type TideLevels,
 } from "./learn-conditions";
 
+/** Marks this job's rows in `beach_recommendation_calibration`, the record of how each result was reached. */
+export const LEARNED_METHOD = "learned_v1";
+
 /**
- * Written to `beach_recommendation_calibration` and read by nothing yet: the
- * learner runs silently until its ranges are shown to rank sessions better
- * than today's rating.
+ * The off switch: with BEACH_LEARNING_DISABLED=true the next run clears every beach's learned
+ * settings, so ratings go back to the beach's own. Ratings read only `beaches.learned_conditions`.
  */
-export const LEARNED_METHOD = "learned_v1_silent";
+export function isBeachLearningDisabled(): boolean {
+  return process.env.BEACH_LEARNING_DISABLED === "true";
+}
+
+const UPDATE_CONCURRENCY = 10;
 
 type LooseClient = SupabaseClient<any, any, any>;
 
@@ -101,16 +109,53 @@ function toRow(learned: LearnedBeachConditions, from: string, now: Date): Record
   };
 }
 
+/** What ratings and windows read. Null when the beach keeps its own settings. */
+function toLearnedConditions(learned: LearnedBeachConditions): LearnedConditions | null {
+  const { tide, wind, swellDirection, swellPeriod } = learned;
+  const conditions: LearnedConditions = {
+    ...(tide ? { tide_min_ft: tide.minFt, tide_max_ft: tide.maxFt } : {}),
+    ...(tide && tide.source !== "curated_nudged" ? { tide_rating_only: true } : {}),
+    ...(wind ? { wind_tolerance_deg: wind.toleranceDeg } : {}),
+    ...(swellDirection ? {
+      swell_min_edge_shift_deg: swellDirection.minShiftDeg,
+      swell_max_edge_shift_deg: swellDirection.maxShiftDeg,
+    } : {}),
+    ...(swellPeriod?.minS != null ? { swell_period_min_s: swellPeriod.minS } : {}),
+    ...(swellPeriod?.maxS != null ? { swell_period_max_s: swellPeriod.maxS } : {}),
+  };
+  return Object.keys(conditions).length > 0 ? conditions : null;
+}
+
+/** Writes only the beaches whose learned settings changed, clearing those with nothing left. */
+async function applyToBeaches(
+  supabase: LooseClient,
+  current: ReadonlyMap<string, unknown>,
+  next: ReadonlyMap<string, LearnedConditions | null>,
+): Promise<number> {
+  const changes = [...current]
+    .map(([id, before]) => ({ id, before, after: next.get(id) ?? null }))
+    .filter(({ before, after }) => !isDeepStrictEqual(before ?? null, after));
+  for (let index = 0; index < changes.length; index += UPDATE_CONCURRENCY) {
+    const results = await Promise.all(
+      changes.slice(index, index + UPDATE_CONCURRENCY).map(({ id, after }) =>
+        supabase.from("beaches").update({ learned_conditions: after }).eq("id", id)),
+    );
+    const failed = results.find(({ error }) => error);
+    if (failed?.error) throw new Error(`Failed to apply learned beach conditions: ${failed.error.message}`);
+  }
+  return changes.length;
+}
+
 export async function runBeachLearning(
   client: SupabaseClient,
   now: Date = new Date(),
-): Promise<{ learned: number; beaches: number; sessions: number }> {
+): Promise<{ learned: number; beaches: number; sessions: number; changed: number }> {
   const supabase = client as LooseClient;
-  const [beaches, sessionRows, levels] = await Promise.all([
-    selectAllPages<LearningBeach>((from, to) =>
+  const [beachRows, sessionRows, levels] = await Promise.all([
+    selectAllPages<LearningBeach & { learned_conditions: unknown }>((from, to) =>
       supabase
         .from("beaches")
-        .select("id,region,break_type,preferred_tide_ft_min,preferred_tide_ft_max,preference_model,wind_offshore_deg,wind_offshore_tol_deg,aspect_deg,swell_window_center_deg,swell_window_halfwidth_deg")
+        .select("id,region,break_type,preferred_tide_ft_min,preferred_tide_ft_max,preference_model,wind_offshore_deg,wind_offshore_tol_deg,aspect_deg,swell_window_center_deg,swell_window_halfwidth_deg,learned_conditions")
         .is("deleted_at", null)
         .order("id")
         .range(from, to)),
@@ -131,6 +176,10 @@ export async function runBeachLearning(
       supabase.rpc("beach_tide_levels").order("beach_id").range(from, to)),
   ]);
 
+  const current = new Map(beachRows.map((beach) => [beach.id, beach.learned_conditions]));
+  // Learning always starts from the beach's own settings, never from yesterday's result.
+  const beaches: LearningBeach[] = beachRows.map(({ learned_conditions: _previous, ...beach }) => beach);
+
   const levelsByBeach = new Map<string, TideLevels>(
     levels
       .filter((row) => row.samples >= MIN_TIDE_SAMPLES)
@@ -142,7 +191,7 @@ export async function runBeachLearning(
       }]),
   );
   const sessions = sessionRows.map(toSession);
-  const learned = learnBeachConditions(beaches, levelsByBeach, sessions);
+  const learned = isBeachLearningDisabled() ? [] : learnBeachConditions(beaches, levelsByBeach, sessions);
   const from = sessions.reduce(
     (earliest, { arrivalTime }) => (arrivalTime < earliest ? arrivalTime : earliest),
     now.toISOString(),
@@ -162,5 +211,11 @@ export async function runBeachLearning(
     .lt("updated_at", now.toISOString());
   if (staleError) throw new Error(`Failed to clear stale learned beach conditions: ${staleError.message}`);
 
-  return { learned: learned.length, beaches: beaches.length, sessions: sessions.length };
+  const changed = await applyToBeaches(
+    supabase,
+    current,
+    new Map(learned.map((item) => [item.beachId, toLearnedConditions(item)])),
+  );
+
+  return { learned: learned.length, beaches: beaches.length, sessions: sessions.length, changed };
 }

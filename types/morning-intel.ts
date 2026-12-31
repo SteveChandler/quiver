@@ -40,8 +40,12 @@ export interface BeachPreferences {
   name: string;
   swellWindowMin?: number | null;
   swellWindowMax?: number | null;
+  swellWindowCenterDeg?: number | null;
+  swellWindowHalfwidthDeg?: number | null;
   windOffshoreDeg?: number | null;
   windOffshoreTol?: number | null;
+  /** What surfers taught us; see lib/domains/shared/learned-conditions.ts. */
+  learnedConditions?: unknown;
   tideMinFt?: number | null;
   tideMaxFt?: number | null;
   hazards?: string[] | null;
