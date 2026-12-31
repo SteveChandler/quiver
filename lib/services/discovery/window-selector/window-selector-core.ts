@@ -7,7 +7,9 @@
  * 1. Score all forecasts upfront and filter past times
  * 2. For each valid forecast window start:
  *    - Skip if score is below MIN_SCORE_THRESHOLD
- *    - Extend window end until conditions degrade or MAX_WINDOW_HOURS is reached
+ *    - Wait for the preferred tide only while the surf stays about as good until it opens
+ *    - End when the score degrades, wind ruins the surf, the tide leaves the preferred
+ *      range, or MAX_WINDOW_HOURS is reached
  *    - Keep only windows whose interval overlaps usable local light
  * 3. Apply time-decay penalty for ranking
  * 4. Select highest adjusted score
@@ -48,6 +50,7 @@ import {
   MIN_SESSION_HOURS,
   MIN_SCORE_THRESHOLD,
   MIN_SCORE_THRESHOLD_MORNING,
+  MAX_TIDE_WAIT_SCORE_DROP,
   MAX_WINDOW_HOURS,
   FORECAST_WINDOW_DURATION_MINUTES,
   PAST_WINDOW_TOLERANCE_MINUTES,
@@ -65,10 +68,10 @@ import {
   capEndTimeToTimeSlot,
   getLocalHour,
 } from './time-slot-utils';
-import { calculateTideDrivenBoundaries } from './tide-boundary-calculator';
+import { calculateTideDrivenBoundaries, findTideRangeExit } from './tide-boundary-calculator';
 import { findPeakRowWithinWindow } from './peak-finder';
 import { applySubHourRefinement } from './window-refiner';
-import { scoreWindowConditionScore, scoreWindowForSelection } from './window-scorer';
+import { isWindRuined, scoreWindowConditionScore, scoreWindowForSelection } from './window-scorer';
 import { moreInformativeRejection } from './rejection-evidence';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 
@@ -259,16 +262,19 @@ function calculateAdjustedScore(
 }
 
 /**
- * Calculate window end time based on condition degradation or max hours.
+ * Calculate window end time: `latestEnd`, or sooner when the score drops below the
+ * threshold or a clean start turns into wind-ruined surf.
  */
 function calculateWindowEnd(
   startIdx: number,
-  effectiveStartTime: Date,
   effectiveThreshold: number,
   filteredForecasts: ScoredForecast[],
-  getLocalDateStrForBeach: (d: Date) => string
+  getLocalDateStrForBeach: (d: Date) => string,
+  latestEnd: Date,
+  isRuined: (row: ScoredForecast) => boolean,
 ): Date {
-  let endTime = new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 60 * 60 * 1000);
+  let endTime = latestEnd;
+  const startsClean = !isRuined(filteredForecasts[startIdx]);
 
   for (let j = startIdx; j < filteredForecasts.length - 1; j++) {
     const current = filteredForecasts[j];
@@ -299,15 +305,23 @@ function calculateWindowEnd(
       break;
     }
 
-    // Stop extending if we've gone past max window
-    const windowDuration = (next.forecastTime.getTime() - effectiveStartTime.getTime()) / (1000 * 60 * 60);
-    if (windowDuration >= MAX_WINDOW_HOURS) {
-      endTime = new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 60 * 60 * 1000);
+    // Stop extending if we've gone past the latest end
+    if (next.forecastTime >= latestEnd) break;
+
+    if (startsClean && isRuined(next)) {
+      endTime = next.forecastTime;
       break;
     }
   }
 
   return endTime;
+}
+
+/** The last row at or before `time`, never earlier than `fromIdx`. */
+function rowIndexAt(rows: readonly ScoredForecast[], time: Date, fromIdx: number): number {
+  let index = fromIdx;
+  while (index + 1 < rows.length && rows[index + 1].forecastTime <= time) index += 1;
+  return index;
 }
 
 /**
@@ -806,6 +820,15 @@ export function selectBestWindows(
     refinements.set(candidate, refined);
     return refined;
   };
+  const ruinedByRow = new Map<ScoredForecast, boolean>();
+  const isRuined = (row: ScoredForecast): boolean => {
+    let ruined = ruinedByRow.get(row);
+    if (ruined === undefined) {
+      ruined = isWindRuined(row.forecast, actualBeach);
+      ruinedByRow.set(row, ruined);
+    }
+    return ruined;
+  };
   let decisiveRejection: CandidateRejection | null = null;
   const reject = (rejection: CandidateRejection): void => {
     decisiveRejection = moreInformativeRejection(decisiveRejection, rejection);
@@ -849,8 +872,23 @@ export function selectBestWindows(
 
     let effectiveStartTime = startTime;
 
-    // Try tide-driven boundaries
-    const tideBoundaries = calculateTideDrivenBoundaries(forecasts, actualBeach, startTime);
+    // Stay on this row while its tide is already right for a usable session. Otherwise wait for
+    // the next tide window, but only if the surf is about as good when it opens: the wait
+    // must not put this row's score on hours with different wind.
+    const tideExit = findTideRangeExit(forecasts, actualBeach, startTime);
+    const inTideRange = tideExit !== null
+      && tideExit.getTime() - startTime.getTime() >= MIN_SESSION_HOURS * 3_600_000;
+    const nextTideWindow = inTideRange ? null : calculateTideDrivenBoundaries(forecasts, actualBeach, startTime);
+    const tideRowIdx = nextTideWindow ? rowIndexAt(filteredForecasts, nextTideWindow.start, i) : i;
+    // The tide opens partway through its row, so the row after it can be the first one in range.
+    const tideRows = nextTideWindow
+      ? filteredForecasts.slice(tideRowIdx, tideRowIdx + 2).filter(({ forecastTime }) => forecastTime < nextTideWindow.end)
+      : [];
+    const tideBoundaries = nextTideWindow
+      && startSelectionScore - Math.max(...tideRows.map(getSelectionScore)) <= MAX_TIDE_WAIT_SCORE_DROP
+      && (isRuined(filteredForecasts[i]) || !tideRows.some(isRuined))
+      ? nextTideWindow
+      : null;
     let useTideBoundaries = !!tideBoundaries;
     let skipThisForecast = false;
 
@@ -906,14 +944,17 @@ export function selectBestWindows(
       continue;
     }
 
-    let endTime: Date;
-
+    let latestEnd: Date;
     if (tideBoundaries && useTideBoundaries) {
       effectiveStartTime = tideBoundaries.start;
-      endTime = tideBoundaries.end;
+      latestEnd = tideBoundaries.end;
     } else {
-      endTime = calculateWindowEnd(i, effectiveStartTime, effectiveThreshold, filteredForecasts, getLocalDateStrForBeach);
+      latestEnd = new Date(startTime.getTime() + MAX_WINDOW_HOURS * 3_600_000);
+      if (inTideRange && tideExit < latestEnd) latestEnd = tideExit;
     }
+    let endTime = calculateWindowEnd(
+      useTideBoundaries ? tideRowIdx : i, effectiveThreshold, filteredForecasts, getLocalDateStrForBeach, latestEnd, isRuined,
+    );
 
     // Apply sunset cap
     endTime = applySunsetCap(endTime, effectiveStartTime, sunTimes, beachTz, getLocalDateStrForBeach);
@@ -992,6 +1033,7 @@ export function selectBestWindows(
       isMorning,
       getLocalDateStrForBeach,
       actualBeach.name, // Pass beach name for logging
+      isRuined,
       reject,
       rowLiveness,
       rowLiveness === 'until-next-row' ? clampWindow : undefined,
@@ -1065,13 +1107,14 @@ function selectFallbackWindow(
   beachTz: string,
   isMorning: boolean,
   getLocalDateStrForBeach: (d: Date) => string,
-  beachName?: string, // For debug logging
+  beachName: string,
+  isRuined: (row: ScoredForecast) => boolean,
   reject?: (rejection: CandidateRejection) => void,
   rowLiveness: RowLiveness = 'default',
   clampWindow?: (start: Date, end: Date) => ReturnType<typeof clampToUsableLight>,
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'],
 ): CandidateWindow | null {
-  const logPrefix = beachName ? `[selectFallbackWindow] ${beachName}` : '[selectFallbackWindow]';
+  const logPrefix = `[selectFallbackWindow] ${beachName}`;
   const daylightForecasts = filteredForecasts.filter(({ forecastTime }, index) => {
     // Time slot filter
     if (timeSlot && timeSlot !== 'any') {
@@ -1170,7 +1213,20 @@ function selectFallbackWindow(
   );
 
   let effectiveStartTime = best.forecastTime;
-  let endTime = new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 60 * 60 * 1000);
+  // This is the only window the beach has, so a low score never cuts it short. Wind that
+  // ruins a clean start still does, down to a usable session.
+  const conditionsEnd = calculateWindowEnd(
+    filteredForecasts.indexOf(best),
+    0,
+    filteredForecasts,
+    getLocalDateStrForBeach,
+    new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 3_600_000),
+    isRuined,
+  );
+  let endTime = new Date(Math.max(
+    conditionsEnd.getTime(),
+    effectiveStartTime.getTime() + MIN_SESSION_HOURS * 3_600_000,
+  ));
   endTime = applySunsetCap(endTime, effectiveStartTime, sunTimes, beachTz, getLocalDateStrForBeach);
 
   // Cap at time slot end
