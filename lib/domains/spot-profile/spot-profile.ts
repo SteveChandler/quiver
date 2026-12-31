@@ -13,6 +13,7 @@ import type {
   TidePreferences,
 } from './types';
 import { SPOT_PROFILE_DEFAULTS } from './types';
+import { preferredTideRangeFt } from '../shared/learned-conditions';
 import { resolveWindOrientation } from '../shared/wind-orientation';
 import {
   normalizeAngle,
@@ -150,12 +151,13 @@ function createWindThresholds(beach: Beach): WindThresholds {
  * Creates TidePreferences from beach tide configuration.
  */
 function createTidePreferences(beach: Beach): TidePreferences {
+  const { minFt, maxFt } = preferredTideRangeFt(beach);
   return {
     minHeightFt:
-      beach.preferred_tide_ft_min ??
+      minFt ??
       SPOT_PROFILE_DEFAULTS.tidePreferences.minHeightFt,
     maxHeightFt:
-      beach.preferred_tide_ft_max ??
+      maxFt ??
       SPOT_PROFILE_DEFAULTS.tidePreferences.maxHeightFt,
     preferredDirection: parseTideDirection(beach.preferred_tide_direction),
     directionSensitivity: parseTideDirectionSensitivity(
@@ -163,7 +165,7 @@ function createTidePreferences(beach: Beach): TidePreferences {
       beach.break_type
     ),
     explicitRange:
-      beach.preferred_tide_ft_min != null && beach.preferred_tide_ft_max != null,
+      minFt != null && maxFt != null,
   };
 }
 

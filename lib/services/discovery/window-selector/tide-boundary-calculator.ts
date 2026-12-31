@@ -6,6 +6,7 @@
  * @module lib/services/discovery/window-selector/tide-boundary-calculator
  */
 
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity, TideScheduleEntry } from '@/types/forecast';
 import {
@@ -46,14 +47,8 @@ export function calculateTideDrivenBoundaries(
   startTime: Date
 ): { start: Date; end: Date } | null {
   // Check if beach has tide thresholds
-  if (
-    beach.preferred_tide_ft_min === null ||
-    beach.preferred_tide_ft_min === undefined ||
-    beach.preferred_tide_ft_max === null ||
-    beach.preferred_tide_ft_max === undefined
-  ) {
-    return null;
-  }
+  const { minFt, maxFt } = preferredTideRangeFt(beach);
+  if (minFt === null || maxFt === null) return null;
 
   // Extract tide schedule from forecasts
   const tideSchedule = extractTideSchedule(forecasts);
@@ -73,8 +68,8 @@ export function calculateTideDrivenBoundaries(
   // Calculate tide window
   const tideWindow = calculateTideWindow({
     tideSchedule,
-    minHeight: beach.preferred_tide_ft_min,
-    maxHeight: beach.preferred_tide_ft_max,
+    minHeight: minFt,
+    maxHeight: maxFt,
     preferredDirection,
     afterTime: startTime,
   });
@@ -92,8 +87,7 @@ export function findTideRangeExit(
   beach: Beach,
   time: Date
 ): Date | null {
-  const minHeight = beach.preferred_tide_ft_min;
-  const maxHeight = beach.preferred_tide_ft_max;
+  const { minFt: minHeight, maxFt: maxHeight } = preferredTideRangeFt(beach);
   if (minHeight == null || maxHeight == null) return null;
 
   const tidePoints = extractTideSchedule(forecasts)?.map((t) => ({

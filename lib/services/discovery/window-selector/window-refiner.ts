@@ -6,6 +6,7 @@
  * @module lib/services/discovery/window-selector/window-refiner
  */
 
+import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { refineWindowBounds } from '@/lib/surf/scoring';
@@ -93,8 +94,8 @@ export function applySubHourRefinement(
       threshold: MIN_SCORE_THRESHOLD,
       getTideHeightAtTime: (t) =>
         tidePoints.length > 0 ? interpolateTideHeight(tidePoints, t) : null,
-      tideMin: beach.preferred_tide_ft_min ?? null,
-      tideMax: beach.preferred_tide_ft_max ?? null,
+      tideMin: preferredTideRangeFt(beach).minFt,
+      tideMax: preferredTideRangeFt(beach).maxFt,
       isLightOk,
     });
 

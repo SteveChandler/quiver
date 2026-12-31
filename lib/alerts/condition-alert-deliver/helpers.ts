@@ -47,6 +47,7 @@ export function toRevalidationBeachMeta(
     wind_offshore_deg: beach.wind_offshore_deg ?? null,
     wind_offshore_tol_deg: beach.wind_offshore_tol_deg ?? null,
     aspect_deg: beach.aspect_deg ?? null,
+    learned_conditions: beach.learned_conditions ?? null,
     preferred_tide_ft_min: beach.preferred_tide_ft_min ?? null,
     preferred_tide_ft_max: beach.preferred_tide_ft_max ?? null,
     preferred_tide_direction: beach.preferred_tide_direction ?? null,
