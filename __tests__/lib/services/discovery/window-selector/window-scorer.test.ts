@@ -145,12 +145,13 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
   }
 
   // 5, 8, 11 AM, 2, 5 PM PDT. Displayed scores for these rows. The 10 mph onshore
-  // hours sit up to 10 points lower than they did before the onshore wind penalty.
+  // hours sit up to 10 points lower than they did before wind direction counted, and
+  // the 5 mph offshore mornings up to 14 points higher.
   const today: Record<Slug, number[]> = {
-    'blackies': [33, 32, 32, 18, 32],
-    'lower-trestles': [52, 65, 59, 61, 55],
-    'pb-point': [47, 39, 37, 34, 26],
-    'tourmaline': [49, 41, 39, 32, 47],
+    'blackies': [43, 41, 32, 18, 32],
+    'lower-trestles': [59, 65, 59, 61, 55],
+    'pb-point': [47, 53, 37, 34, 26],
+    'tourmaline': [49, 50, 39, 32, 47],
     'windansea': [67, 65, 59, 61, 65],
   };
 
@@ -174,16 +175,16 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
     expect(shown('blackies').map((d) => d.score)).toEqual(today.blackies);
     expect(tide('blackies')).toEqual([10, 7, 7, 10, 4]);
     // 2-4 point: 5.7 ft at 8 AM loses points, 6.3 ft at 11 AM was already at the floor.
-    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 38, 37, 34, 26]);
+    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 52, 37, 34, 26]);
     expect(tide('pb-point')).toEqual([10, 5.65, 4, 10, 4]);
     // 2-5.5 beach: 5.7 ft is in tolerance, 6.3 ft is 0.55 ft past it.
-    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 44, 43, 32, 47]);
+    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 53, 43, 32, 47]);
     expect(tide('tourmaline')).toEqual([10, 10, 8.35, 10, 4]);
     // 0-6 reef: high water is in its band.
     expect(shown('windansea').map((d) => d.score)).toEqual([67, 65, 65, 61, 65]);
     expect(tide('windansea')).toEqual([10, 10, 10, 10, 8.35]);
     // 2-6 reef.
-    expect(shown('lower-trestles').map((d) => d.score)).toEqual([52, 65, 62, 61, 55]);
+    expect(shown('lower-trestles').map((d) => d.score)).toEqual([59, 65, 62, 61, 55]);
     expect(tide('lower-trestles')).toEqual([10, 10, 10, 10, 4]);
   });
 

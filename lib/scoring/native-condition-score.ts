@@ -19,7 +19,7 @@ import {
 import { classifyWindQuality } from '@/lib/utils/wind-quality';
 import { alignmentFactor } from '@/lib/utils/wave-height-transformer';
 import { getDirectionDegrees, parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
-import { onshoreWindPenaltyPoints } from '@/lib/scoring/onshore-wind-penalty';
+import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
 import type { WindOrientationSource } from '@/lib/domains/shared/wind-orientation';
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
 import { isTideSwingEnabled } from '@/lib/flags/tide-swing';
@@ -44,6 +44,8 @@ interface NativeScoreInputs {
   tideBand?: TideBand | null;
   /** Points lost to onshore wind; absent when the caller has no beach orientation. */
   onshoreWindPenalty?: number;
+  /** 0-1 share of the light-offshore plus; absent when the caller has no beach orientation. */
+  lightOffshoreShare?: number;
 }
 
 interface NativeTideTermInput {
@@ -88,6 +90,9 @@ const NATIVE_MAX_WIND_POINTS = 25;
 // Reported for unknown wind so the `wind` component stays a number; the score
 // itself leaves unknown wind out and rescales, so it neither helps nor hurts.
 const NATIVE_UNKNOWN_WIND_POINTS = NATIVE_MAX_WIND_POINTS / 2;
+/** What light offshore wind adds over no wind at all, reached by 4 mph. */
+const NATIVE_LIGHT_OFFSHORE_BONUS_POINTS = 5;
+const NATIVE_LIGHT_OFFSHORE_FULL_BONUS_MPH = 4;
 const NATIVE_BASE_MAX_POINTS = 100;
 const NATIVE_DIRECTION_MAX_POINTS = 115;
 
@@ -180,11 +185,9 @@ export function nativeScoreInputsFromForecast(
   windBeach?: WindOrientationSource | null,
 ): NativeScoreInputs {
   const windSpeedMph = parseWindSpeedOrNull(forecast.wind_speed);
-  const onshoreWindPenalty = onshoreWindPenaltyPoints(
-    windSpeedMph,
-    getDirectionDegrees(forecast.wind_direction_deg, forecast.wind_direction),
-    windBeach,
-  );
+  const windDirectionDeg = getDirectionDegrees(forecast.wind_direction_deg, forecast.wind_direction);
+  const onshoreWindPenalty = onshoreWindPenaltyPoints(windSpeedMph, windDirectionDeg, windBeach);
+  const offshoreShare = lightOffshoreShare(windSpeedMph, windDirectionDeg, windBeach);
   return {
     waveHeightFt: parseMaxWaveHeightFt(forecast.wave_height),
     windSpeedMph,
@@ -193,6 +196,7 @@ export function nativeScoreInputsFromForecast(
     tideStatus: forecast.tide_status ?? null,
     ...(tideBand ? { tideBand } : {}),
     ...(onshoreWindPenalty > 0 ? { onshoreWindPenalty } : {}),
+    ...(offshoreShare > 0 ? { lightOffshoreShare: offshoreShare } : {}),
   };
 }
 
@@ -340,20 +344,29 @@ function scoreNativeConditionBreakdownForBand(
   const effectiveWindScore = windKnown ? (windQuality ?? windScore) : 0;
   // Direction scoring already marks onshore wind down, so the two never stack.
   const onshorePenalty = direction ? 0 : inputs.onshoreWindPenalty ?? 0;
+  // Light offshore wind wins back what the speed-only wind term took, plus a small bonus, so
+  // it rates above no wind instead of below it.
+  const offshorePlus = direction || windSpeedMph === null
+    ? 0
+    : (inputs.lightOffshoreShare ?? 0) * (
+        NATIVE_MAX_WIND_POINTS - windScore
+        + NATIVE_LIGHT_OFFSHORE_BONUS_POINTS * Math.min(1, windSpeedMph / NATIVE_LIGHT_OFFSHORE_FULL_BONUS_MPH)
+      );
+  const windDirectionPoints = offshorePlus - onshorePenalty;
   const maxPoints = (direction ? NATIVE_DIRECTION_MAX_POINTS : NATIVE_BASE_MAX_POINTS)
     - (windKnown ? 0 : NATIVE_MAX_WIND_POINTS);
   const components = {
     waveFit: waveScore,
     period: energyScore,
-    wind: Math.max(0, windScore - onshorePenalty),
+    wind: Math.max(0, Math.min(NATIVE_MAX_WIND_POINTS, windScore + windDirectionPoints)),
     tide: tideScore,
     ...(direction ? { windQuality, swellAlignment } : {}),
   };
 
   if (!isOutOfBand) {
-    const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) - onshorePenalty;
+    const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints;
     return {
-      score: Math.max(0, Math.round((rawScore * 100) / maxPoints)),
+      score: Math.max(0, Math.min(100, Math.round((rawScore * 100) / maxPoints))),
       components,
       outOfBand: false,
     };
@@ -365,7 +378,7 @@ function scoreNativeConditionBreakdownForBand(
   const attenuation = Math.max(0, 1 - relativeDistance / 0.75);
   const nonWaveScore = Math.max(
     0,
-    energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) - onshorePenalty,
+    energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints,
   );
   const attenuatedScore = (nonWaveScore * attenuation * 100) / maxPoints;
 

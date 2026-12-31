@@ -1,4 +1,4 @@
-import { onshoreWindPenaltyPoints } from '@/lib/scoring/onshore-wind-penalty';
+import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
 import { nativeScoreInputsFromForecast, scoreNativeConditionBreakdown } from '@/lib/scoring/native-condition-score';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -34,6 +34,24 @@ describe('onshoreWindPenaltyPoints', () => {
   });
 });
 
+describe('lightOffshoreShare', () => {
+  it('is full near the ideal direction and gone at the edge of the cone', () => {
+    expect(lightOffshoreShare(6, OFFSHORE, WEST_FACING)).toBe(1);
+    expect(lightOffshoreShare(6, OFFSHORE + 22.5, WEST_FACING)).toBeCloseTo(0.5);
+    for (const deg of [OFFSHORE + 30, SIDESHORE, ONSHORE]) expect(lightOffshoreShare(6, deg, WEST_FACING)).toBe(0);
+  });
+
+  it('fades out as the wind gets strong', () => {
+    expect([10, 12.5, 15, 25].map((mph) => lightOffshoreShare(mph, OFFSHORE, WEST_FACING))).toEqual([1, 0.5, 0, 0]);
+  });
+
+  it('is zero when speed, direction or orientation is unknown', () => {
+    expect(lightOffshoreShare(null, OFFSHORE, WEST_FACING)).toBe(0);
+    expect(lightOffshoreShare(6, null, WEST_FACING)).toBe(0);
+    expect(lightOffshoreShare(6, OFFSHORE, {})).toBe(0);
+  });
+});
+
 describe('displayed score', () => {
   const row = (mph: number, deg: number, waveFt = 3): EnhancedForecastEntity => ({
     wave_height: `${waveFt} ft`, swell_1_period: '9s', wind_speed: `${mph} mph`, wind_direction_deg: deg,
@@ -43,11 +61,19 @@ describe('displayed score', () => {
     scoreNativeConditionBreakdown(nativeScoreInputsFromForecast(row(...args), null, WEST_FACING), 'intermediate');
 
   it('takes the penalty off onshore wind and shows it in the wind part', () => {
-    expect(score(10, OFFSHORE).score - score(10, ONSHORE).score).toBe(10);
+    expect(score(10, OFFSHORE + 30).score - score(10, ONSHORE).score).toBe(10);
     expect(score(10, ONSHORE).components.wind).toBeLessThan(score(10, OFFSHORE).components.wind);
   });
 
-  it('never goes below zero', () => {
+  it('rates light offshore above no wind, best in the ideal direction', () => {
+    const calm = score(0, OFFSHORE).score;
+    for (const mph of [4, 7, 10]) expect(score(mph, OFFSHORE).score).toBe(calm + 5);
+    expect(score(7, OFFSHORE + 25).score).toBeLessThan(score(7, OFFSHORE).score);
+    expect(score(16, OFFSHORE).score).toBeLessThan(calm);
+  });
+
+  it('stays between 0 and 100', () => {
+    for (const waveFt of [3, 4, 5, 6]) expect(score(5, OFFSHORE, waveFt).score).toBeLessThanOrEqual(100);
     for (const waveFt of [0.5, 3, 12]) expect(score(30, ONSHORE, waveFt).score).toBeGreaterThanOrEqual(0);
   });
 });

@@ -88,7 +88,8 @@ function rows(beach: Beach, height: number, wind = 5): EnhancedForecastEntity[] 
     wave_height: `${height} ft`, wave_period: '15s', wave_direction: 'SW',
     swell_1_height: `${height} ft`, swell_1_period: '15s', swell_1_direction: 'SW',
     swell_2_height: null, swell_2_period: null, swell_2_direction: null,
-    wind_speed: `${wind} mph`, wind_direction: 'E',
+    // Edge of the offshore cone, so direction adds and takes nothing.
+    wind_speed: `${wind} mph`, wind_direction: 'SE', wind_direction_deg: 135,
     tide_height: '3.5 ft', tide_status: 'Rising', water_temp: '68°F',
     confidence_score: 82, data_source: 'NOAA_NWS',
     created_at: NOW.toISOString(), updated_at: NOW.toISOString(),

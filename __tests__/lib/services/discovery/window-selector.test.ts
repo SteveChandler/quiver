@@ -488,6 +488,8 @@ describe('selectBestWindow', () => {
         wave_height: '3',
         wave_period: '10s',
         wind_speed: '12',
+        wind_direction: 'SW', // Onshore: 12 mph offshore would be the better surf
+        wind_direction_deg: 225,
         confidence_score: 70,
       }),
     ];
