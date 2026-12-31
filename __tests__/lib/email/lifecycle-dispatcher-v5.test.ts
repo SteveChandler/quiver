@@ -3,7 +3,7 @@
 process.env.TRIAL_FEEDBACK_ENABLED = "true";
 process.env.LIFECYCLE_V5_ENABLED = "true";
 const mockRpc = jest.fn(); const mockDb = jest.fn(); const mockSend = jest.fn(); const mockLoad = jest.fn(); const mockRender = jest.fn();
-jest.mock("@/lib/subscription/offer-automation", () => ({ refreshLifecycleEligibility: async () => ({ checked: 0, failed: 0 }), refreshLifecycleUserEligibility: async () => undefined }));
+jest.mock("@/lib/subscription/offer-automation", () => ({ refreshLifecycleEligibility: async () => ({ checked: 0, failed: 0 }), refreshLifecycleCohortEligibility: async () => ({ checked: 0, failed: 0 }), refreshLifecycleUserEligibility: async () => undefined }));
 jest.mock("@/lib/email/gmail-replies", () => ({ checkGmailRepliesBeforeSend: async () => ({ checked: 0, recorded: 0 }), gmailFailureCode: () => "x" }));
 jest.mock("@/lib/email/lifecycle", () => ({ ...jest.requireActual("@/lib/email/lifecycle"), lifecycleRpc: (...args: unknown[]) => mockRpc(...args) }));
 jest.mock("@/lib/email/welcome-context", () => ({ loadWelcomeContext: (...args: unknown[]) => mockLoad(...args) }));
