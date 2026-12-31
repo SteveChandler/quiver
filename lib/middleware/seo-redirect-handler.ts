@@ -105,6 +105,15 @@ const LEGACY_BEACH_PATH_ALIASES: Record<string, string> = {
   "/beach/el-porto": "/ca/manhattan-beach/el-porto-manhattan",
   "/ca/hermosa-beach/hermosa-beach-pier": "/ca/hermosa-beach/hermosa-beach-pier-hermosa-beach-ca",
   "/ca/manhattan-beach/manhattan-beach-pier": "/ca/manhattan-beach/manhattan-beach-pier-manhattan-beach-ca",
+  // Playa San Pedro was a duplicate of Playa Las Palmas (merged Dec 31 2026).
+  "/beach/playa-san-pedro":
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach",
+  "/mexico/baja-california-sur/todos-santos/playa-san-pedro":
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach",
+  "/mexico/baja-california-sur/todos-santos/playa-san-pedro/tides":
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach/tides",
+  "/mexico/baja-california-sur/todos-santos/playa-san-pedro/water-temp":
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach/water-temp",
 };
 
 // Valid intent slugs for legacy URL redirect handling

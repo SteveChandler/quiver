@@ -40,6 +40,22 @@ const ALIASES: Array<[string, string]> = [
     "/ca/manhattan-beach/manhattan-beach-pier",
     "/ca/manhattan-beach/manhattan-beach-pier-manhattan-beach-ca",
   ],
+  [
+    "/beach/playa-san-pedro",
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach",
+  ],
+  [
+    "/mexico/baja-california-sur/todos-santos/playa-san-pedro",
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach",
+  ],
+  [
+    "/mexico/baja-california-sur/todos-santos/playa-san-pedro/tides",
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach/tides",
+  ],
+  [
+    "/mexico/baja-california-sur/todos-santos/playa-san-pedro/water-temp",
+    "/mexico/baja-california-sur/el-pescadero/playa-las-palmas-palm-beach/water-temp",
+  ],
 ];
 
 const DESTINATIONS = Array.from(new Set(ALIASES.map(([, to]) => to)));
