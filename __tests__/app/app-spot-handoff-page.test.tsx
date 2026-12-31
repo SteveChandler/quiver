@@ -420,6 +420,26 @@ describe("/app/spot/[slug] handoff page", () => {
       expect(screen.getByRole('link', { name: /continue on web/i })).toHaveAttribute('href', '/beach/scripps');
     });
 
+    // Resend's click redirect lands the welcome email here, so the link must keep the add-board step.
+    it.each([
+      ["board", "board"],
+      ["photo", null],
+    ])("passes returnIntent=%s to the app as %s", async (returnIntent, expected) => {
+      requestAs(IPHONE_UA);
+      render(
+        await AppSpotHandoffPage({
+          params: Promise.resolve({ slug: "doheny-state-beach" }),
+          searchParams: Promise.resolve({ returnIntent, email_type: "welcome" }),
+        }),
+      );
+      const href = new URL(
+        screen.getByRole("link", { name: /open in quiver/i }).getAttribute("href") ?? "",
+      );
+      expect(href.origin + href.pathname).toBe("https://go.quiversurf.app/app/spot/doheny-state-beach");
+      expect(href.searchParams.get("returnIntent")).toBe(expected);
+      expect(href.searchParams.get("email_type")).toBe("welcome");
+    });
+
     it("drops a malformed share id from the Open in Quiver link", async () => {
       requestAs(IPHONE_UA);
 

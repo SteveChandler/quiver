@@ -10,26 +10,12 @@ import {
 } from "@/components/session-forms/SessionFitPicker";
 
 describe("SessionFitPicker", () => {
-  it("maps the waves chip to a versioned session_decomposition object", () => {
-    const onChange = jest.fn();
-    const onSelection = jest.fn();
+  it("asks only skill fit and board fit", () => {
+    render(<SessionFitPicker rating="4" value={null} onChange={jest.fn()} />);
 
-    render(
-      <SessionFitPicker
-        rating="4"
-        value={null}
-        onChange={onChange}
-        onSelection={onSelection}
-      />
-    );
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Waves" }));
-
-    expect(onChange).toHaveBeenCalledWith({ version: 1, waves: true });
-    expect(onSelection).toHaveBeenCalledWith({
-      kind: "decomposition",
-      tag: "waves",
-    } satisfies SessionFitSelection);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Dialed" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Right board" })).toBeInTheDocument();
   });
 
   it("maps skill fit to the categorical contract", () => {
