@@ -6,4 +6,10 @@ describe("forecast region titles", () => {
       "Santa Cruz Surf Report & 7-Day Forecast"
     );
   });
+
+  it("uses surf report in the Puerto Rico SEO title", () => {
+    expect(getForecastRegion("puerto-rico")?.title).toBe(
+      "Puerto Rico Surf Report & 7-Day Forecast"
+    );
+  });
 });
