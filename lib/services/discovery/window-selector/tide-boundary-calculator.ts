@@ -11,7 +11,7 @@ import type { EnhancedForecastEntity, TideScheduleEntry } from '@/types/forecast
 import {
   calculateTideWindow,
   findTideThresholdCrossing,
-  interpolateTideHeight,
+  interpolateTideHeightCosine,
 } from '@/lib/utils/tide-interpolation';
 
 /**
@@ -102,10 +102,10 @@ export function findTideRangeExit(
   }));
   if (!tidePoints) return null;
 
-  const height = interpolateTideHeight(tidePoints, time);
+  const height = interpolateTideHeightCosine(tidePoints, time);
   if (height == null || height < minHeight || height > maxHeight) return null;
 
-  const soon = interpolateTideHeight(tidePoints, new Date(time.getTime() + 5 * 60_000));
+  const soon = interpolateTideHeightCosine(tidePoints, new Date(time.getTime() + 5 * 60_000));
   const direction = soon != null && soon < height ? 'falling' : 'rising';
   const preferred = beach.preferred_tide_direction;
   if ((preferred === 'rising' || preferred === 'falling') && preferred !== direction) return null;

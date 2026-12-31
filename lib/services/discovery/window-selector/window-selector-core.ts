@@ -1208,53 +1208,59 @@ function selectFallbackWindow(
     return null;
   }
 
-  const best = inHorizonForecasts.reduce((prev, curr) =>
-    getAdjustedScore(curr) > getAdjustedScore(prev) ? curr : prev
-  );
+  const ranked = [...inHorizonForecasts].sort((a, b) => getAdjustedScore(b) - getAdjustedScore(a));
+  let firstRejection: CandidateRejection | null = null;
 
-  let effectiveStartTime = best.forecastTime;
-  // This is the only window the beach has, so a low score never cuts it short. Wind that
-  // ruins a clean start still does, down to a usable session.
-  const conditionsEnd = calculateWindowEnd(
-    filteredForecasts.indexOf(best),
-    0,
-    filteredForecasts,
-    getLocalDateStrForBeach,
-    new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 3_600_000),
-    isRuined,
-  );
-  let endTime = new Date(Math.max(
-    conditionsEnd.getTime(),
-    effectiveStartTime.getTime() + MIN_SESSION_HOURS * 3_600_000,
-  ));
-  endTime = applySunsetCap(endTime, effectiveStartTime, sunTimes, beachTz, getLocalDateStrForBeach);
+  for (const best of ranked) {
+    let effectiveStartTime = best.forecastTime;
+    // This is the only window the beach has, so a low score never cuts it short. Wind that
+    // ruins a clean start still does, down to a usable session.
+    const conditionsEnd = calculateWindowEnd(
+      filteredForecasts.indexOf(best),
+      0,
+      filteredForecasts,
+      getLocalDateStrForBeach,
+      new Date(effectiveStartTime.getTime() + MAX_WINDOW_HOURS * 3_600_000),
+      isRuined,
+    );
+    const cutByWind = !isRuined(best) && filteredForecasts.some(
+      (row) => row.forecastTime.getTime() === conditionsEnd.getTime() && isRuined(row),
+    );
+    let endTime = new Date(Math.max(
+      conditionsEnd.getTime(),
+      effectiveStartTime.getTime() + MIN_SESSION_HOURS * 3_600_000,
+    ));
+    endTime = applySunsetCap(endTime, effectiveStartTime, sunTimes, beachTz, getLocalDateStrForBeach);
 
-  // Cap at time slot end
-  endTime = capEndTimeToTimeSlot(effectiveStartTime, endTime, timeSlot, beachTz);
+    // Cap at time slot end
+    endTime = capEndTimeToTimeSlot(effectiveStartTime, endTime, timeSlot, beachTz);
 
-  const lit = clampToUsableLight(effectiveStartTime, endTime, beachTz, sunTimes);
-  if (!lit) {
-    reject?.({ gate: 'daylight', observed: { count: inHorizonForecasts.length } });
-    return null;
+    const lit = clampToUsableLight(effectiveStartTime, endTime, beachTz, sunTimes);
+    const durationHours = lit ? (lit.end.getTime() - lit.start.getTime()) / (1000 * 60 * 60) : 0;
+    if (!lit || durationHours < MIN_SESSION_HOURS) {
+      firstRejection ??= lit
+        ? { gate: 'session_duration', observed: { durationHours }, allowed: { minimumDurationHours: MIN_SESSION_HOURS } }
+        : { gate: 'daylight', observed: { count: inHorizonForecasts.length } };
+      log.debug(`${logPrefix}: Fallback session too short (${durationHours.toFixed(1)}h < ${MIN_SESSION_HOURS}h), start=${effectiveStartTime.toISOString()}, end=${endTime.toISOString()}`);
+      // Wind left too little of the best start, but a later one may still hold a full session.
+      if (cutByWind) continue;
+      break;
+    }
+    effectiveStartTime = lit.start;
+    endTime = lit.end;
+
+    log.debug(`${logPrefix}: Fallback selected window with score=${best.score}, selectionScore=${getSelectionScore(best)}, duration=${durationHours.toFixed(1)}h`);
+
+    return {
+      forecast: best.forecast,
+      start: effectiveStartTime,
+      end: endTime,
+      score: best.score,
+      selectionScore: getSelectionScore(best),
+      usedTideBoundaries: false,
+    };
   }
-  effectiveStartTime = lit.start;
-  endTime = lit.end;
 
-  const durationHours = (endTime.getTime() - effectiveStartTime.getTime()) / (1000 * 60 * 60);
-  if (durationHours < MIN_SESSION_HOURS) {
-    reject?.({ gate: 'session_duration', observed: { durationHours }, allowed: { minimumDurationHours: MIN_SESSION_HOURS } });
-    log.debug(`${logPrefix}: Fallback session too short (${durationHours.toFixed(1)}h < ${MIN_SESSION_HOURS}h), start=${effectiveStartTime.toISOString()}, end=${endTime.toISOString()}`);
-    return null;
-  }
-
-  log.debug(`${logPrefix}: Fallback selected window with score=${best.score}, selectionScore=${getSelectionScore(best)}, duration=${durationHours.toFixed(1)}h`);
-
-  return {
-    forecast: best.forecast,
-    start: effectiveStartTime,
-    end: endTime,
-    score: best.score,
-    selectionScore: getSelectionScore(best),
-    usedTideBoundaries: false,
-  };
+  if (firstRejection) reject?.(firstRejection);
+  return null;
 }

@@ -7,6 +7,7 @@ import {
   scoreWindowConditionScore,
   selectBestWindows,
 } from '@/lib/services/discovery/window-selector';
+import { findTideRangeExit } from '@/lib/services/discovery/window-selector/tide-boundary-calculator';
 import { isWindRuined } from '@/lib/services/discovery/window-selector/window-scorer';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
@@ -157,4 +158,34 @@ describe('generated conditions', () => {
       });
     },
   );
+
+  it('treats the tide as out of range once it has crossed the top of the range', () => {
+    const at = (hour: number): Date => new Date(MIDNIGHT + hour * HOUR_MS);
+    const row = forecastRow(5, { waveFt: 3, periodS: 9, highTideHour: 6 }, { mph: 4, deg: OFFSHORE_DEG });
+    row.raw_forecast = {
+      tide_schedule: [[0, 0], [6, 6], [12, 0]].map(([hour, height]) => ({
+        time: at(hour).getTime() / 1000, height, type: height ? 'high' : 'low',
+      })),
+    } as unknown as EnhancedForecastEntity['raw_forecast'];
+    const beach = beachWith([1, 5, 'rising']);
+    // The tide passes 5 ft at about 4:24; a straight line between the turns says 5:00.
+    expect(findTideRangeExit([row], beach, at(4.9))).toBeNull();
+    expect(findTideRangeExit([row], beach, at(4))?.getTime()).toBeCloseTo(at(4.392).getTime(), -5);
+  });
+
+  it('moves to a later clean start when wind leaves the best low-rated one too short', () => {
+    const calm = { mph: 3, deg: OFFSHORE_DEG };
+    const windy = { mph: 24, deg: OFFSHORE_DEG + 180 };
+    const rows = Array.from({ length: 11 }, (_, index) => index + 6).map((hour) => forecastRow(
+      hour,
+      { waveFt: 0.5, periodS: hour === 6 ? 14 : 6, highTideHour: 9 },
+      hour === 7 || hour === 8 ? windy : calm,
+    ));
+    const [window] = selectBestWindows({
+      forecasts: rows, beach: beachWith(null), userPrefs: null, userSkillLevel: SKILL,
+      now: new Date(MIDNIGHT + 5 * HOUR_MS), maxWindows: 1,
+      sunTimesCache: new Map([['generated-beach', { sunrises: [new Date(MIDNIGHT + 6.95 * HOUR_MS)], sunsets: [new Date(MIDNIGHT + 18.4 * HOUR_MS)] }]]),
+    });
+    expect(window?.start.getTime()).toBeGreaterThanOrEqual(MIDNIGHT + 9 * HOUR_MS);
+  });
 });
