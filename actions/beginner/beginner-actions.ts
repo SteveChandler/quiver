@@ -27,6 +27,7 @@ import type {
   MetricStatus,
   ConditionMetric,
   ConditionMetricWithIcon,
+  BeginnerVerdictRating,
 } from "@/types/beginner";
 import type { BeginnerNotesContent } from "@/types/editorial-content";
 import { getOptimizedImageUrl } from "@/lib/image-proxy";
@@ -34,7 +35,8 @@ import {
   CURRENT_CONDITIONS_TOLERANCE_MS,
   currentHourForecastRow,
 } from "@/lib/services/current-conditions/current-row";
-import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
+import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
+import { TIDE_OUTSIDE_BAND_EFFECT_CODE } from "@/lib/domains/scoring/tide-swing";
 import { RATING_BEACH_COLUMNS } from "@/lib/services/discovery/window-selector/window-scorer";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
@@ -365,9 +367,11 @@ function determineConditionStatus(
   forecast: EnhancedForecastEntity,
   beach: BeginnerBeachRankingMeta,
   beginnerWindow: BeginnerWindowEvaluation,
-): BeginnerConditionStatus | null {
-  if (isFallbackForecastRow(forecast) || parseWaveHeightMaxOrNull(forecast.wave_height) === null) return null;
-  const score = rateForecastHour(forecast, beach as unknown as Beach, "beginner");
+): { status: BeginnerConditionStatus | null; wrongTide: boolean } {
+  if (isFallbackForecastRow(forecast) || parseWaveHeightMaxOrNull(forecast.wave_height) === null) {
+    return { status: null, wrongTide: false };
+  }
+  const { score, appliedEffects } = rateForecastHourDetails(forecast, beach as unknown as Beach, "beginner");
   const rated: BeginnerConditionStatus =
     score >= SCORE_THRESHOLDS.GOOD ? "great" : score >= SCORE_THRESHOLDS.RIDEABLE ? "fair" : "challenging";
   const learner: BeginnerConditionStatus =
@@ -376,8 +380,18 @@ function determineConditionStatus(
       : beginnerWindow.rating === "acceptable" || beginnerWindow.rating === "unknown"
         ? "fair"
         : "great";
-  return STATUS_ORDER[Math.max(STATUS_ORDER.indexOf(rated), STATUS_ORDER.indexOf(learner))];
+  return {
+    status: STATUS_ORDER[Math.max(STATUS_ORDER.indexOf(rated), STATUS_ORDER.indexOf(learner))],
+    wrongTide: appliedEffects.includes(TIDE_OUTSIDE_BAND_EFFECT_CODE),
+  };
 }
+
+/** The page's yes, maybe or no says the same thing as its badge. */
+const STATUS_VERDICT: Record<BeginnerConditionStatus, BeginnerVerdictRating> = {
+  great: "ideal",
+  fair: "acceptable",
+  challenging: "poor",
+};
 
 function statusToLabel(status: BeginnerConditionStatus): string {
   switch (status) {
@@ -556,7 +570,7 @@ export async function getBeginnerConditionsData(
       forecastAt: forecast.forecast_at,
       timezone: beach.timezone,
     });
-    const status = determineConditionStatus(forecast, beach, beginnerWindow);
+    const { status, wrongTide } = determineConditionStatus(forecast, beach, beginnerWindow);
 
     const badge: BeginnerConditionsBadge | null = status && {
       status,
@@ -586,11 +600,15 @@ export async function getBeginnerConditionsData(
         )
       : rawWindMetric;
     const waterTempMetric = getWaterTempMetric(forecast.water_temp ?? null);
-    const tideMetric = getTideMetric(
+    const learnerTideMetric = getTideMetric(
       forecast.tide_status ?? null,
       forecast.tide_height ?? null,
       beginnerWindow,
     );
+    // The learner window reads the tide stage; the rating's tide limit is what made this hour a skip.
+    const tideMetric: ConditionMetric = wrongTide
+      ? { ...learnerTideMetric, label: "Outside this beach's tide range", status: "warning" }
+      : learnerTideMetric;
     const crowdEstimate = getCrowdEstimate();
     const crowdMetric: ConditionMetric = {
       value: crowdEstimate.value,
@@ -611,10 +629,9 @@ export async function getBeginnerConditionsData(
       },
       beginnerVerdict: {
         rating:
-          beginnerWindow.applies &&
-          beginnerWindow.rating !== "not_applicable"
-            ? beginnerWindow.rating
-            : "unknown",
+          status === null || (beginnerWindow.rating === "unknown" && status === "fair")
+            ? "unknown"
+            : STATUS_VERDICT[status],
         reasons: [
           {
             factor: "Wave size",
@@ -634,9 +651,7 @@ export async function getBeginnerConditionsData(
             : []),
           {
             factor: "Tide",
-            detail: beginnerWindow.applies
-              ? beginnerWindow.labels.tide
-              : tideMetric.label,
+            detail: tideMetric.label,
           },
           {
             factor: "Time window",

@@ -333,7 +333,7 @@ describe("beginner actions", () => {
       expect(result.badge?.status).toBe("fair");
       expect(result.badge?.wind).toBe("13 mph");
       expect(result.rightNow?.metrics.wind).toBeUndefined();
-      expect(result.rightNow?.beginnerVerdict.rating).toBe("ideal");
+      expect(result.rightNow?.beginnerVerdict.rating).toBe("acceptable");
       expect(result.rightNow?.beginnerVerdict.reasons.map((r) => r.factor)).not.toContain("Wind");
     });
 
@@ -345,7 +345,7 @@ describe("beginner actions", () => {
 
       expect(result.badge?.wind).toBe("13 mph");
       expect(result.rightNow?.metrics.wind).toBeUndefined();
-      expect(result.rightNow?.beginnerVerdict.rating).toBe("ideal");
+      expect(result.rightNow?.beginnerVerdict.rating).toBe("acceptable");
     });
 
     it("drops speed-only chop labels and verdicts outside the beginner model", async () => {
@@ -448,6 +448,20 @@ describe("beginner actions", () => {
         status: "challenging",
         statusLabel: "Not Ideal for Beginners Today",
       });
+    });
+
+    it("never says yes beside a badge that says no", async () => {
+      beaches.push(makeBeach({}));
+      // The learner window accepts a rising tide, but 5.4 ft is outside this beach's range.
+      forecasts.push(makeForecast({ tide_height: "5.4" }));
+      const { badge, rightNow } = await getBeginnerConditionsData("huntington-beach", "ca");
+      expect(badge?.status).toBe("challenging");
+      expect(rightNow?.beginnerVerdict.rating).toBe("poor");
+      expect(rightNow?.beginnerVerdict.reasons).toContainEqual({
+        factor: "Tide",
+        detail: "Outside this beach's tide range",
+      });
+      expect(rightNow?.metrics.tide.status).toBe("warning");
     });
 
     it("reads the current hour, not the last row of the day", async () => {
