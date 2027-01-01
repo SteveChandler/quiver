@@ -18,9 +18,9 @@ export function LandingV2({ platform }: { platform: FirstTouchPlatform }): React
   return (
     <div className="bg-[#FFFFFF] font-sans text-[#11100D]" data-testid="landing-v2">
       <LandingHero platform={platform} />
+      <LandingFilmBand />
       <LandingTomorrowCards />
       <LandingTour platform={platform} />
-      <LandingFilmBand />
       <LandingProof />
       <LandingQuotesCarousel />
       <LandingFinalCta platform={platform} />
