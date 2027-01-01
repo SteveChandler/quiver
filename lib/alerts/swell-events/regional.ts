@@ -55,7 +55,8 @@ const OPEN_OCEAN_CACHE_VERSION = "v1";
 // v9: events named by their open-ocean swell, with near-beach runs of one swell joined.
 // v10: each event's member faces, for a swell's own size when it is not the biggest of its day.
 // v11: the whole beach row and swell partitions, so a beach is rated by the shared rating.
-const REGION_CACHE_VERSION = "v11";
+// v12: a tide outside the range a beach needs is a skip.
+const REGION_CACHE_VERSION = "v12";
 const FEET_PER_METER = 3.281;
 // Small parallel chunks keep each paged read short without a burst on the DB.
 const BEACH_CHUNK_SIZE = 20;

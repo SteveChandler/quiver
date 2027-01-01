@@ -5,8 +5,6 @@
  */
 
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
-import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
-import { isStrongWind } from "@/lib/domains/scoring/strong-wind";
 import { createClient } from "@supabase/supabase-js";
 import { currentWaterQuality } from "@/lib/services/water-quality/current-status";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
@@ -34,8 +32,8 @@ import {
   type WindOrientation,
 } from "@/lib/domains/shared/wind-orientation";
 import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
-import { learnedSwellPointsForRow } from "@/lib/scoring/learned-swell-points";
-import { displayTideBand, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
+import { DEFAULT_SKILL_LEVEL } from "@/lib/domains/user-preferences/skill-level";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { beachTideBand } from "@/lib/services/discovery/window-selector/condition-limit";
 import { loadTideSeriesByBeach, type TideSeriesClient, type TideSeriesSample } from "@/lib/services/tide-series-loader";
 import {
@@ -136,6 +134,11 @@ export class IntelGenerationService {
     const morningRows = forecasts.rows.filter((row) => morningTimes.has(row.forecast_at));
     const effectiveWq = wqData
       ? (await currentWaterQuality([{ ...wqData, beach_id: beachId }]))[0] : null;
+    const ratedRow = this.rowNearest(morningRows, targetTime, effectiveTimezone);
+    // The shared rating at the report's hour, for a beginner like every rating without a surfer.
+    const conditionScore = beach && ratedRow
+      ? rateForecastHour(ratedRow, beach, DEFAULT_SKILL_LEVEL)
+      : null;
     const intel = this.analyzeForecasts(
       forecasts.morningSlice,
       forecasts.fullDayForecasts,
@@ -151,15 +154,10 @@ export class IntelGenerationService {
               ? null
               : effectiveWq.latest_sample_date,
           }
-        : null
+        : null,
+      conditionScore
     );
-    // The same morning hour the stored primary swell comes from.
-    const swellRow = morningRows.find((row) =>
-      this.parseNumericValue(row.swell_1_height) !== null
-      && this.parseNumericValue(row.swell_1_period) !== null
-      && this.parseDirection(row.swell_1_direction) !== null) ?? morningRows[0];
-
-    return { ...intel, learnedSwellPoints: swellRow ? learnedSwellPointsForRow(swellRow, beach) : 0 };
+    return { ...intel, conditionScore };
   }
 
   /**
@@ -355,6 +353,18 @@ export class IntelGenerationService {
     };
   }
 
+  /** The forecast row closest to a local "HH:mm". */
+  private rowNearest(rows: readonly EnhancedForecastEntity[], time: string, timezone: string): EnhancedForecastEntity | null {
+    const minutes = (value: string): number => {
+      const [hour, minute] = value.split(":").map(Number);
+      return hour * 60 + minute;
+    };
+    const distance = (row: EnhancedForecastEntity): number =>
+      Math.abs(minutes(formatInTimeZone(row.forecast_at, timezone, "HH:mm")) - minutes(time));
+    return rows.reduce<EnhancedForecastEntity | null>(
+      (best, row) => (best === null || distance(row) < distance(best) ? row : best), null);
+  }
+
   private windOrientation(beachPrefs: BeachPreferences | null): WindOrientation {
     return {
       offshoreDeg: beachPrefs?.windOffshoreDeg ?? null,
@@ -393,7 +403,8 @@ export class IntelGenerationService {
     timezone: string,
     generatedAt: Date,
     bestDayWindow: AuthoritativeWindow | null,
-    wqData?: { status: string; latest_sample_date: string | null } | null
+    wqData?: { status: string; latest_sample_date: string | null } | null,
+    conditionScore: number | null = null
   ): MorningIntelData {
     const date = formatInTimeZone(generatedAt, timezone, "yyyy-MM-dd");
 
@@ -429,7 +440,8 @@ export class IntelGenerationService {
       );
       recommendation = getConservativeRecommendation(
         conditions,
-        wqData ? { status: wqData.status } : undefined
+        wqData ? { status: wqData.status } : undefined,
+        conditionScore
       );
     }
 
@@ -581,40 +593,6 @@ export class IntelGenerationService {
     const hasWindSpeed = intel.wind.description !== "N/A";
     const hasWindDirection = intel.wind.cardinal !== "N/A";
 
-    // Compute the same 0-100 condition score shown on web/native forecast views.
-    let unifiedScore: number | null = null;
-    if (intel.surf && intel.wind && intel.tide) {
-      const waveHeight = (intel.surf.min + intel.surf.max) / 2;
-      const wavePeriod = intel.swells.primary?.period ?? 0;
-      // beachPreferences carries the beach row's preferred_tide_ft_min/max.
-      const tideBand = displayTideBand({
-        preferred_tide_ft_min: intel.beachPreferences?.tideMinFt,
-        preferred_tide_ft_max: intel.beachPreferences?.tideMaxFt,
-        learned_conditions: intel.beachPreferences?.learnedConditions,
-      });
-      const windInputs: Parameters<typeof onshoreWindPenaltyPoints> = [
-        hasWindSpeed ? intel.wind.speed : null,
-        hasWindDirection ? getDirectionDegrees(null, intel.wind.cardinal) : null,
-        {
-          wind_offshore_deg: intel.beachPreferences?.windOffshoreDeg,
-          wind_offshore_tol_deg: intel.beachPreferences?.windOffshoreTol,
-          learned_conditions: intel.beachPreferences?.learnedConditions,
-        },
-      ];
-      unifiedScore = scoreNativeConditionInputs({
-        waveHeightFt: waveHeight,
-        windSpeedMph: hasWindSpeed ? intel.wind.speed : null,
-        periodSec: wavePeriod,
-        tideHeightFt: intel.tide.height,
-        tideStatus: intel.tide.direction ?? null,
-        ...(tideBand ? { tideBand } : {}),
-        onshoreWindPenalty: onshoreWindPenaltyPoints(...windInputs),
-        lightOffshoreShare: lightOffshoreShare(...windInputs),
-        strongWind: isStrongWind(...windInputs),
-        learnedSwellPoints: intel.learnedSwellPoints ?? 0,
-      });
-    }
-
     const { error } = await this.supabase
       .from("beach_daily_intel")
       .upsert(
@@ -664,7 +642,7 @@ export class IntelGenerationService {
           // Analysis
           confidence: intel.confidence,
           recommendation: intel.notes,
-          conditions_score: unifiedScore ?? intel.conditions?.score ?? null,
+          conditions_score: intel.conditionScore ?? null,
 
           // Full data - cast to Json type for JSONB column storage
           raw_intel_data: intel as unknown as Json,

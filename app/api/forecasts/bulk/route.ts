@@ -28,6 +28,7 @@ import {
 import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-event-hold/service";
 import type { RecommendationAvailability } from "@/lib/recommendations/major-event-hold/types";
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector/window-scorer";
 import { getSkillLevelOrDefault, parseSkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import {
@@ -686,7 +687,7 @@ async function buildScoredHourlySwellTimeline(
       const displayRow = displayByTime.get(`${row.beach_id}:${row.forecast_at}`) ?? row;
       const beach = beaches.get(row.beach_id);
       const score = beach && displayRow.wave_height != null && !isFallbackForecastRow(displayRow)
-        ? scoreWindowConditionScore(displayRow, beach, ratingSkillLevel, null, context.boardClasses)
+        ? rateForecastHour(displayRow, beach, ratingSkillLevel, null, context.boardClasses)
         : null;
       scores.set(row, score != null && Number.isFinite(score) ? score : null);
     }

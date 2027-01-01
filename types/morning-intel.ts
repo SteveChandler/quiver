@@ -142,8 +142,8 @@ export interface MorningIntelData {
   confidence: "Low" | "Medium" | "High";
   notes: string;
   beachPreferences?: BeachPreferences;
-  /** Rating points from what surfers said about this beach's swell. */
-  learnedSwellPoints?: number;
+  /** The shared 0-100 rating at the report's hour; null without a forecast row or beach. */
+  conditionScore?: number | null;
   conditions?: ConditionsAnalysis;
   payload: {
     kind: "morning_intel_v2";

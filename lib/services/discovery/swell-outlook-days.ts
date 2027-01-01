@@ -5,7 +5,7 @@ import type { BoardClass } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 import { forecastRowIntervalEnd, isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
 import { getLocalDateStr } from '@/lib/services/discovery/window-selector/time-slot-utils';
-import { scoreWindowConditionScore } from '@/lib/services/discovery/window-selector/window-scorer';
+import { rateForecastHour } from '@/lib/services/discovery/window-selector/hour-rating';
 import { getDirectionDegrees, parseWaveHeightRange, parseWavePeriod } from '@/lib/utils/number-parsing';
 import { resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import type { Beach, Database } from '@/types/database';
@@ -91,7 +91,7 @@ export function buildOutlookDays(input: {
     const live = offset === 0 ? rows.filter(({ end }) => end > input.now) : rows;
     let best: { row: EnhancedForecastEntity; score: number } | null = null;
     for (const { row } of live.length > 0 ? live : rows) {
-      const score = scoreWindowConditionScore(row, input.beach, input.skillLevel, null, input.boardClasses ?? []);
+      const score = rateForecastHour(row, input.beach, input.skillLevel, null, input.boardClasses ?? []);
       if (!best || score > best.score) best = { row, score };
     }
     return {

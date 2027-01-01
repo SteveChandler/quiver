@@ -10,7 +10,8 @@ import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import { briefingInputHash, canonicalJson, sha256Hex } from "./swell-briefing-hash";
 import { addDays, localDate, zonedWallClockToUtc } from "./local-date";
-import { RATING_BEACH_COLUMNS, scoreWindowConditionScore } from "./window-selector/window-scorer";
+import { rateForecastHour } from "./window-selector/hour-rating";
+import { RATING_BEACH_COLUMNS } from "./window-selector/window-scorer";
 import { buildEarlyLookCandidates, buildEventCandidates, buildStoryCandidates, MAX_FACTS, storyEventKey, storyEventsFromRegion,
   type RegionalDaySignal } from "./week-scout-story-candidates";
 import { beachDayFactsFromBuild, beachFeel, breakerCharacter, eventFactsFromBuild, faceRangeFt, sizeWordsForHeights, windHoursFor } from "./week-scout-story-facts";
@@ -29,7 +30,8 @@ type BeachRow = Pick<Database["public"]["Tables"]["beaches"]["Row"],
 // 9: events named by their open-ocean swell; near-beach copies of one swell joined.
 // 10: a swell that is not its day's biggest is sized from its own faces.
 // 11: beaches are rated by the shared rating, with its close-out and wind limits.
-export const STORY_SAMPLE_VERSION = "regional-swell-events-11";
+// 12: a tide outside the range a beach needs is a skip.
+export const STORY_SAMPLE_VERSION = "regional-swell-events-12";
 const SOURCE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 const PAGE_SIZE = 500;
 
@@ -39,7 +41,7 @@ export class StoryInputError extends Error {
 
 /** The story speaks to a general reader, so it rates for an intermediate surfer. */
 function rateRow(row: Row, beach: BeachRow): number {
-  return scoreWindowConditionScore(row as EnhancedForecastEntity, beach as Beach, "intermediate");
+  return rateForecastHour(row as EnhancedForecastEntity, beach as Beach, "intermediate");
 }
 
 function validTimezone(value: string): boolean {

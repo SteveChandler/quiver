@@ -107,6 +107,7 @@ import {
   MIN_SESSION_HOURS,
   scoreWindowConditionScore,
 } from './window-selector';
+import { rateForecastHour } from './window-selector/hour-rating';
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
 import { beachTideBand } from './window-selector/condition-limit';
 import { withCurrentTide, type CurrentTideSkip } from './current-tide';
@@ -1341,7 +1342,7 @@ export function computeWindowSlotScores(
 
   return inWindow.map((f) => {
     try {
-      return scoreWindowConditionScore(
+      return rateForecastHour(
         f, rec.beach,
         boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
         null, boardClasses,

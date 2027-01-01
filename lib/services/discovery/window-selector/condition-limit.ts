@@ -10,7 +10,7 @@ import { firstWindLimit } from './wind-limit';
 
 const HOUR_MS = 3_600_000;
 
-export function beachTideBand(beach: Beach): ReturnType<typeof resolveTideBand> {
+export function beachTideBand(beach: Parameters<typeof preferredTideRangeFt>[0]): ReturnType<typeof resolveTideBand> {
   const { minFt: min, maxFt: max } = preferredTideRangeFt(beach);
   if (min == null || max == null || !(min < max)) return null;
   return resolveTideBand({ minHeightFt: min, maxHeightFt: max, explicitRange: true });

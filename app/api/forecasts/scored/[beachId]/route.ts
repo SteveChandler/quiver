@@ -19,7 +19,7 @@ import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-ev
 import { resolveMajorEventHoldBoundary } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import { calculateRideableWaves } from "@/lib/domains/wave-frequency/calculator";
 import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
-import { scoreWindowConditionDetails } from "@/lib/services/discovery/window-selector/window-scorer";
+import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
 import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
 import type { BoardClass } from "@/lib/domains/rideability";
 import { getConditionBoardPick, toForecastForScoring, type BoardForPick } from "@/lib/scoring";
@@ -226,7 +226,7 @@ export function scoreForecastSlots(
   mopSteps: readonly MopStepForShape[] | null = null,
 ): TimeSlot[] {
   return forecasts.map((forecast) => {
-    const scoreDetails = scoreWindowConditionDetails(
+    const scoreDetails = rateForecastHourDetails(
       forecast, beach,
       boardClasses.length > 0 ? skillLevel : resolveNativeSkillLevel(skillLevel),
       null, boardClasses,
@@ -234,7 +234,7 @@ export function scoreForecastSlots(
     // Additive board advice; scores and boardClass keep main's best-class meaning
     // so every surface reports the same score for the same hour.
     const recommendedBoard = recommendBoard(boardsForPicks, forecast, beach, skillLevel);
-    const generalScore = scoreWindowConditionDetails(
+    const generalScore = rateForecastHourDetails(
       forecast,
       beach,
       "beginner",
