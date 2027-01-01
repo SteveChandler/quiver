@@ -110,7 +110,7 @@ import {
 import { rateForecastHour } from './window-selector/hour-rating';
 import { scoreWindowConditionDetails } from './window-selector/window-scorer';
 import { beachTideBand } from './window-selector/condition-limit';
-import { withCurrentTide, type CurrentTideSkip } from './current-tide';
+import { requestedHourTideSkip, withCurrentTide, type CurrentTideSkip } from './current-tide';
 import type { TideBand } from '@/lib/domains/scoring/tide-swing';
 import {
   enrichWithPhotos,
@@ -2079,7 +2079,14 @@ async function discoverSurfSpotsInner(
     const scopedCurrent = scopedStart != null && scopedStart.getTime() === currentRowStart?.getTime();
     const immediateRows = (forecastAt ? scopedCurrent : discoveryMode === 'now')
       ? withCurrentTide(forecasts, beach, tideSeriesByBeach?.get(beach.id), now)
-      : { forecasts, skip: null, band: null, tideExitAt: null };
+      : {
+          forecasts,
+          skip: forecastAt && scopedForecast
+            ? requestedHourTideSkip(scopedForecast, beach, tideSeriesByBeach?.get(beach.id), Date.parse(forecastAt))
+            : null,
+          band: null,
+          tideExitAt: null,
+        };
     const lightInterval = scopedLightInterval(
       forecastAt,
       scopedForecast && scopedStart

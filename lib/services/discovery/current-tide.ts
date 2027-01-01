@@ -2,6 +2,7 @@ import { isTideOutsideBand } from '@/lib/domains/scoring/tide-swing';
 import type { ScoringDecisionEffect } from '@/lib/domains/scoring/types';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { TideSeriesSample } from '@/lib/services/tide-series-loader';
+import { parseFiniteNumberOrNull } from '@/lib/utils/number-parsing';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { beachTideBand, tideIntervals } from './window-selector/condition-limit';
@@ -10,6 +11,15 @@ import { TIDE_SKIP_SCORE_CEILING } from './window-selector/hour-rating';
 const HOUR_MS = 3_600_000;
 export const CURRENT_TIDE_SKIP = 'current_tide_outside_band';
 export type CurrentTideSkip = ScoringDecisionEffect & { verdictCeiling: number };
+
+function tideSkip(side: 'low' | 'high', when: 'right now' | 'at this hour'): CurrentTideSkip {
+  return {
+    code: CURRENT_TIDE_SKIP,
+    severity: 'material',
+    verdictCeiling: TIDE_SKIP_SCORE_CEILING,
+    message: `Tide is too ${side} for this spot ${when}.`,
+  };
+}
 
 type Point = { time: number; height: number };
 type PresentTide = {
@@ -83,11 +93,25 @@ export function withCurrentTide(
     forecasts: forecasts.map((forecast) => forecast === row ? current : forecast),
     band,
     tideExitAt: pass?.exits ? new Date(Math.ceil(pass.end)) : null,
-    skip: side ? {
-      code: CURRENT_TIDE_SKIP,
-      severity: 'material',
-      verdictCeiling: TIDE_SKIP_SCORE_CEILING,
-      message: `Tide is too ${side} for this spot right now.`,
-    } : null,
+    skip: side ? tideSkip(side, 'right now') : null,
   };
+}
+
+/**
+ * The tide skip of a requested later hour: the limit its hourly rating has (`rateForecastHour`).
+ * A request between rows, such as a surf window's refined peak, is judged on the tide at that
+ * instant, because its row can stand for a pass that starts after the row.
+ */
+export function requestedHourTideSkip(
+  row: EnhancedForecastEntity,
+  beach: Beach,
+  series: readonly TideSeriesSample[] | undefined,
+  requestedAt: number,
+): CurrentTideSkip | null {
+  const band = beachTideBand(beach);
+  if (!band) return null;
+  const between = Date.parse(row.forecast_at) !== requestedAt && series ? tideAt(series, requestedAt) : null;
+  const height = between?.height ?? parseFiniteNumberOrNull(row.tide_height);
+  if (height === null || !isTideOutsideBand(height, band)) return null;
+  return tideSkip(height < band.minFt ? 'low' : 'high', 'at this hour');
 }
