@@ -3,6 +3,11 @@ import "@testing-library/jest-dom";
 // Import whatwg-fetch for fetch polyfill
 import "whatwg-fetch";
 
+// next/jest loads the developer's .env, so a Mapbox token there sends tests to the real
+// geocoder. A test that needs the token sets it (see place-search.test.ts).
+delete process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
+delete process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+
 // Polyfill TextEncoder and TextDecoder
 if (typeof TextEncoder === "undefined") {
   global.TextEncoder = require("util").TextEncoder;

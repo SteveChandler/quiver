@@ -329,7 +329,7 @@ export function calculateDayScore(
   forecasts: EnhancedForecastEntity[],
   beach: Beach
 ): number {
-  return scoreNativeForecastDay(forecasts, undefined, { tideBand: displayTideBand(beach) });
+  return scoreNativeForecastDay(forecasts, undefined, { tideBand: displayTideBand(beach), windBeach: beach });
 }
 
 /**

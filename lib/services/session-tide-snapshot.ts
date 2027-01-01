@@ -1,3 +1,5 @@
+import { parseNumber } from "@/lib/utils/number-parsing";
+
 export type TideDataSource = "noaa" | "open-meteo" | "user";
 
 export type SessionTideStatus = "rising" | "falling" | "high" | "low";
@@ -36,16 +38,6 @@ const VALID_TIDE_STATUSES: Set<string> = new Set([
 ]);
 
 const VALID_TIDE_SOURCES: Set<string> = new Set(["noaa", "open-meteo", "user"]);
-
-function parseNumber(value: number | string | null | undefined): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value !== "string") return null;
-
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 function normalizeSnapshotRow(row: TideSnapshotRow): SessionTideSnapshot | null {
   const tideHeightFt = parseNumber(row.tide_height_ft);

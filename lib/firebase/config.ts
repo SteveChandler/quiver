@@ -5,7 +5,7 @@
  */
 
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getMessaging, type Messaging } from "firebase/messaging";
+import { getMessaging, isSupported, type Messaging } from "firebase/messaging";
 import { FIREBASE_WEB_CONFIG } from "@/lib/constants/public-services";
 
 const firebaseConfig = {
@@ -73,7 +73,7 @@ function getFirebaseApp(): FirebaseApp | null {
 // Get Firebase Messaging instance
 let messaging: Messaging | null = null;
 
-export function getFirebaseMessaging(): Messaging | null {
+export async function getFirebaseMessaging(): Promise<Messaging | null> {
   // Skip on server-side
   if (typeof window === "undefined") {
     return null;
@@ -98,8 +98,12 @@ export function getFirebaseMessaging(): Messaging | null {
       return messaging;
     }
 
-    // Create new messaging instance
-    messaging = getMessaging(firebaseApp);
+    // Firebase starts its own support check without awaiting it in getMessaging.
+    if (!(await isSupported())) {
+      return null;
+    }
+
+    messaging ??= getMessaging(firebaseApp);
     return messaging;
   } catch (error) {
     if (process.env.NODE_ENV === "development") {

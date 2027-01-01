@@ -3,6 +3,7 @@ import type { Database } from "@/types/database.generated";
 
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
+import { parseNumericOrNull as numeric } from "@/lib/utils/number-parsing";
 
 import type { SwellCrossing } from "./crossing";
 import type { BeachSwellEvent } from "./detector";
@@ -82,11 +83,6 @@ export interface SwellEventSnapshotRow {
   crossing_direction_deg: number | null;
   crossing_period_s: number | null;
   crossing_offshore_height_ft: number | null;
-}
-
-function numeric(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function instant(value: unknown): string | null {

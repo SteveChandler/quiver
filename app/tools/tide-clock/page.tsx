@@ -1,3 +1,5 @@
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 /**
  * Tide Clock Tool — /tools/tide-clock
@@ -26,7 +28,7 @@ export function generateMetadata(): Metadata {
     description:
       "Check current tide height, next high tide, and next low tide for any surf beach. Tide clock built on NOAA tide predictions.",
     path: "/tools/tide-clock",
-    image: "/images/tools/tide-pools.jpg",
+    image: TOOL_IMAGES["tide-clock"],
     keywords: [
       "tide clock",
       "current tide",
@@ -110,7 +112,7 @@ export default function TideClockPage() {
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
         <h1 className="sr-only">Tide Clock</h1>
         <Suspense>
-          <TideClockClient />
+          <TideClockClient heroPhoto={editorialPhoto(TOOL_IMAGES["tide-clock"])} />
         </Suspense>
 
         {/* Server-rendered educational content for SEO */}

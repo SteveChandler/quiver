@@ -13,8 +13,10 @@ export const beach = {
 } as Beach;
 
 // Pipes, Dec 24 PST. The local snapshot had no sun_times row for this day.
+// The 10:00 wind was E. It sits at the edge of the offshore cone here, where direction adds and takes
+// nothing, so these cases stay about tide and time. pipes-window.test.ts covers the real E wind.
 export const forecasts = [
-  ['10:00', '9s',  '1.2 ft', '9s',  '0.6 ft', '17s', '5 mph',  'E',  '7 ft',   'Falling'],
+  ['10:00', '9s',  '1.2 ft', '9s',  '0.6 ft', '17s', '5 mph',  'ESE', '7 ft',   'Falling'],
   ['13:00', '8s',  '1 ft',   '8s',  '0.7 ft', '17s', '5 mph',  'W',  '1.8 ft', 'Falling'],
   ['16:00', '16s', '1 ft',   '10s', '0.8 ft', '16s', '10 mph', 'NW', '-1 ft',  'Rising'],
   ['19:00', '15s', '0.9 ft', '15s', '0.9 ft', '10s', '5 mph',  'NW', '1.9 ft', 'Rising'],

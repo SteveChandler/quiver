@@ -149,12 +149,12 @@ export async function writeWeekendWindowBody(
     dayForecasts: forecasts,
     daylight: { sunrise: daylight.sunrise.toISOString(), sunset: daylight.sunset.toISOString() },
   };
-  const body = await writeBodyV2({
+  const written = await writeBodyV2({
     winner, profile: request.profile, windowTimezone: timezone, comparison: null, now, deps, summary,
   });
-  if (!body) return { status: "no_body" };
+  if (!written) return { status: "no_body" };
   return {
     status: "written",
-    copy: { title: weekendWindowTitle(beach, window, timezone), body: withMoreSpots(body, request.qualifyingCount) },
+    copy: { title: weekendWindowTitle(beach, window, timezone), body: withMoreSpots(written.body, request.qualifyingCount) },
   };
 }

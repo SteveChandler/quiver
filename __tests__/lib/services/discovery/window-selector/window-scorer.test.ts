@@ -144,13 +144,15 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
       .map((row) => scoreWindowConditionDetails(row, beachRow, 'intermediate'));
   }
 
-  // 5, 8, 11 AM, 2, 5 PM PDT. Prod's displayed scores for these rows, before this change.
+  // 5, 8, 11 AM, 2, 5 PM PDT. Displayed scores for these rows. The 10 mph onshore
+  // hours sit up to 10 points lower than they did before wind direction counted, and
+  // the 5 mph offshore mornings up to 14 points higher.
   const today: Record<Slug, number[]> = {
-    'blackies': [33, 32, 32, 28, 32],
-    'lower-trestles': [52, 65, 59, 61, 55],
-    'pb-point': [47, 39, 37, 44, 36],
-    'tourmaline': [49, 41, 39, 42, 47],
-    'windansea': [67, 65, 59, 65, 65],
+    'blackies': [43, 41, 32, 18, 32],
+    'lower-trestles': [59, 65, 59, 61, 55],
+    'pb-point': [47, 53, 37, 34, 26],
+    'tourmaline': [49, 50, 39, 32, 47],
+    'windansea': [67, 65, 59, 61, 65],
   };
 
   it('flag off reproduces today\'s displayed scores and the fixed tide term exactly', () => {
@@ -173,16 +175,16 @@ describe('band-aware tide term on tomorrow\'s rows (2026-10-27, intermediate, no
     expect(shown('blackies').map((d) => d.score)).toEqual(today.blackies);
     expect(tide('blackies')).toEqual([10, 7, 7, 10, 4]);
     // 2-4 point: 5.7 ft at 8 AM loses points, 6.3 ft at 11 AM was already at the floor.
-    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 38, 37, 44, 36]);
+    expect(shown('pb-point').map((d) => d.score)).toEqual([47, 52, 37, 34, 26]);
     expect(tide('pb-point')).toEqual([10, 5.65, 4, 10, 4]);
     // 2-5.5 beach: 5.7 ft is in tolerance, 6.3 ft is 0.55 ft past it.
-    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 44, 43, 42, 47]);
+    expect(shown('tourmaline').map((d) => d.score)).toEqual([49, 53, 43, 32, 47]);
     expect(tide('tourmaline')).toEqual([10, 10, 8.35, 10, 4]);
     // 0-6 reef: high water is in its band.
-    expect(shown('windansea').map((d) => d.score)).toEqual([67, 65, 65, 65, 65]);
+    expect(shown('windansea').map((d) => d.score)).toEqual([67, 65, 65, 61, 65]);
     expect(tide('windansea')).toEqual([10, 10, 10, 10, 8.35]);
     // 2-6 reef.
-    expect(shown('lower-trestles').map((d) => d.score)).toEqual([52, 65, 62, 61, 55]);
+    expect(shown('lower-trestles').map((d) => d.score)).toEqual([59, 65, 62, 61, 55]);
     expect(tide('lower-trestles')).toEqual([10, 10, 10, 10, 4]);
   });
 
@@ -237,9 +239,18 @@ describe('composite skip ceiling', () => {
     process.env = originalEnv;
   });
 
-  it('holds a blown-out onshore hour at MEH, with or without boards', () => {
+  it('keeps a blown-out onshore hour at MEH', () => {
     const blownOut = hour('22 mph', 299);
     expect(scoreWindowWithComposite(blownOut, obp()).skipReason).toBe('Blown out (22 mph onshore)');
+    for (const classes of [[], boards]) {
+      expect(scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, classes).score).toBeLessThan(40);
+    }
+  });
+
+  it('holds a blown-out offshore hour at MEH, with or without boards', () => {
+    // Offshore wind takes no onshore penalty, so only the ceiling holds this hour down.
+    const blownOut = hour('30 mph', 90);
+    expect(scoreWindowWithComposite(blownOut, obp()).skipReason).toBe('Blown out (30 mph offshore)');
 
     const noBoard = scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, []);
     const withBoards = scoreWindowConditionDetails(blownOut, obp(), 'advanced', null, boards);
@@ -250,8 +261,8 @@ describe('composite skip ceiling', () => {
     expect(noBoard.appliedEffects).toContain('composite_skip');
   });
 
-  it('leaves a choppy hour below the blown-out tier to the condition score', () => {
-    const choppy = hour('20 mph', 283);
+  it('leaves a strong offshore hour below the blown-out tier to the condition score', () => {
+    const choppy = hour('20 mph', 90);
     expect(scoreWindowWithComposite(choppy, obp()).skipReason).toBeNull();
 
     const details = scoreWindowConditionDetails(choppy, obp(), 'advanced', null, []);
@@ -287,5 +298,63 @@ describe('size cap on a partial beach row (bulk route columns)', () => {
     const result = scoreWindowConditionDetails(big('8.6 ft'), partial('beach-1'), 'advanced', null, []);
     expect(result.decisionCeiling).toBe(100);
     expect(result.score).toBeGreaterThan(39);
+  });
+});
+
+describe('saved boards that do not suit the waves', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, NEXT_PUBLIC_WAVE_FIT_PLATEAU_ENABLED: 'true' };
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  const cleanDay = (waveHeight: string | null) => forecast({
+    wave_height: waveHeight, wave_period: '11s', swell_1_period: '11s',
+    wind_speed: '4 mph', wind_direction: 'E', wind_direction_deg: 90,
+  } as Partial<EnhancedForecastEntity>);
+  const details = (height: string | null, skill: string, boards: BoardClass[]) =>
+    scoreWindowConditionDetails(cleanDay(height), beach(), skill, null, boards);
+
+  it('gives a shortboarder GOOD and a longboarder less on a clean 5 ft day', () => {
+    const shortboard = details('5 ft', 'intermediate', ['shortboard']);
+    const longboard = details('5 ft', 'intermediate', ['longboard']);
+
+    expect(shortboard.score).toBeGreaterThanOrEqual(70);
+    expect(longboard.score).toBeLessThan(40);
+    expect(longboard.boardClass).toBe('longboard');
+    expect(longboard.rideabilityBand).not.toBeNull();
+  });
+
+  it('gives a longboarder GOOD and a shortboarder less on a clean 2 ft day', () => {
+    expect(details('2 ft', 'intermediate', ['longboard']).score).toBeGreaterThanOrEqual(70);
+    const shortboard = details('2 ft', 'intermediate', ['shortboard']).score;
+    expect(shortboard).toBeLessThan(details('2 ft', 'intermediate', []).score);
+    expect(shortboard).toBeGreaterThanOrEqual(55);
+  });
+
+  it('holds a poor fit below GOOD even when the size is inside the board band', () => {
+    expect(details('5 ft', 'advanced', []).score).toBeGreaterThanOrEqual(70);
+    expect(details('5 ft', 'advanced', ['longboard']).score).toBeLessThan(70);
+  });
+
+  it.each(['3 ft', '4 ft'])('keeps a clean %s day GOOD for an advanced longboarder', (height) => {
+    expect(details(height, 'advanced', ['longboard']).score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('does not hold a small day below GOOD for a board that is only undersized for it', () => {
+    expect(details('2 ft', 'beginner', ['mid-length']).score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('keeps the no-board score when one saved board suits the waves', () => {
+    const none = details('5 ft', 'intermediate', []);
+    expect(details('5 ft', 'intermediate', ['longboard', 'shortboard']).score).toBeGreaterThanOrEqual(none.score);
+  });
+
+  it('does not judge fit without a wave height', () => {
+    expect(details(null, 'intermediate', ['longboard'])).toMatchObject({ score: 0, boardClass: null });
   });
 });

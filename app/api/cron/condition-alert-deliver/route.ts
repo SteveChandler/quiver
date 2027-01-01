@@ -203,7 +203,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
             alert_rules!inner(name, preset_type, notify_email, notify_push, conditions),
             beaches!inner(
               id, name, slug, timezone, lat, lon,
-              wind_offshore_deg, wind_offshore_tol_deg, aspect_deg,
+              wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions,
               preferred_tide_ft_min, preferred_tide_ft_max, preferred_tide_direction,
               swell_window_center_deg, swell_window_halfwidth_deg,
               break_type, skill_level

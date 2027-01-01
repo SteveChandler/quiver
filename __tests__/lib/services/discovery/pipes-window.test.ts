@@ -177,6 +177,29 @@ describe('Pipes with hourly NOAA predictions', () => {
   });
 });
 
+describe('Pipes with the wind and tide rules that ratings share', () => {
+  it('names the light offshore morning over the onshore afternoon', () => {
+    const grid = forecasts.map((row) => row.id === '10:00' ? { ...row, wind_direction: 'E' } : row);
+    const window = resolveTodayHeadline({ ...options('10:15'), forecasts: grid })?.window;
+    expect(window?.sourceForecast?.id).toBe('10:00');
+    expect(window!.displayWindowEnd!.getTime() - window!.displayWindowStart!.getTime()).toBeLessThanOrEqual(150 * 60_000);
+  });
+
+  it('closes the window on the tide range surfers taught, not on the catalog range', () => {
+    const learned = { ...beach, preferred_tide_ft_min: -2, preferred_tide_ft_max: 0, learned_conditions: { tide_min_ft: 1, tide_max_ft: 3 } };
+    expect(resolveTodayHeadline({ ...options('13:04'), beach: learned, tideSeries })?.window).toMatchObject({
+      displayWindowStart: at('12:15'), displayWindowEnd: at('13:30'), displayEndReason: 'tide',
+    });
+  });
+
+  it('never ends a window on a tide range that only moves the rating', () => {
+    const ratingOnly = { ...noTidePreference, learned_conditions: { tide_min_ft: 1, tide_max_ft: 3, tide_rating_only: true } };
+    const window = resolveTodayHeadline({ ...options('13:04'), beach: ratingOnly, tideSeries })?.window;
+    expect(window).toBeDefined();
+    expect(window?.displayEndReason).not.toBe('tide');
+  });
+});
+
 describe('Pipes clock control on the same grid without a tide limit', () => {
   const noWindLimit = {
     ...noTidePreference, max_wind_any_mph: null, max_wind_onshore_mph: null, wind_onshore_bad_kt: null,

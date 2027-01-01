@@ -57,6 +57,12 @@ const CASES: OutcomeWiringCase[] = [
     unit: "weights_refreshed",
     legitimatelyZero: true,
   },
+  {
+    name: "beach condition learning",
+    route: "learn-beach-conditions",
+    unit: "beaches_learned",
+    legitimatelyZero: true,
+  },
   { name: "rainfall runoff", route: "rainfall-runoff", unit: "rainfall_readings_written" },
   {
     name: "session conditions enrich",

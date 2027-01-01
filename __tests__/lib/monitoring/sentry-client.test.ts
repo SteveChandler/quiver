@@ -22,9 +22,20 @@ describe("browser Sentry startup", () => {
     expect(loadClientConfig()).toMatchObject({ enabled: true, environment: "vercel-production" });
   });
 
-  it("reports errors without browser traces", () => {
+  it("tags errors with the deployed release", () => {
+    const originalSha = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA;
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA = "0123456789abcdef";
+    try {
+      expect(loadClientConfig()).toMatchObject({ release: "0123456789abcdef", dist: "0123456789ab" });
+    } finally {
+      if (originalSha === undefined) delete process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA;
+      else process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA = originalSha;
+    }
+  });
+
+  it("reports errors without browser traces or sessions", () => {
     const config = loadClientConfig();
-    expect(config.integrations([{ name: "GlobalHandlers" }, { name: "BrowserTracing" }]))
+    expect(config.integrations([{ name: "GlobalHandlers" }, { name: "BrowserTracing" }, { name: "BrowserSession" }]))
       .toEqual([{ name: "GlobalHandlers" }]);
     expect(config).not.toHaveProperty("tracesSampler");
     expect(config).not.toHaveProperty("tracesSampleRate");

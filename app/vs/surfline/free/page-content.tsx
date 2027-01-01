@@ -55,7 +55,7 @@ const revalidate = 86400;
 export const metadata: Metadata = buildPageMetadata({
   title: "Free Surfline Alternative: Quiver",
   description:
-    `Quiver is a free Surfline alternative: check ${PUBLIC_BREAK_COUNT_LABEL} US, Hawaii, Puerto Rico and Baja breaks with forecasts, tides, and live cams at select breaks, no subscription required.`,
+    `Try Quiver, a free Surfline alternative. Check forecasts and tides at ${PUBLIC_BREAK_COUNT_LABEL} breaks, with live cams at select spots. No subscription required.`,
   path: "/vs/surfline/free",
   keywords: [
     "free surfline alternative",

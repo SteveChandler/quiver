@@ -12,6 +12,7 @@ import type { HealthStatus } from '@/lib/monitoring/forecast-monitoring-config';
 
 import { forecastLogger } from '@/lib/monitoring/forecast-logger';
 import { withObservedCron } from '@/lib/cron/observability';
+import { getSupabaseProjectRef } from '@/lib/cron/forecast-cron-budget';
 import {
   createErrorResponse,
   validateCronRequest,
@@ -36,17 +37,6 @@ function formatCoverage(coverage: number): string {
 
 function formatHours(hours: number): string {
   return `${hours.toFixed(2)}h`;
-}
-
-function getSupabaseProjectRef(): string | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    const hostname = new URL(url).hostname;
-    return hostname.split(".")[0] ?? null;
-  } catch {
-    return null;
-  }
 }
 
 async function _GET(request: Request): Promise<Response> {

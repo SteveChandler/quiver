@@ -1,3 +1,5 @@
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 /**
  * Offshore Wind Checker — /tools/wind-checker
@@ -30,7 +32,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
       title: `Offshore Wind at ${capitalize(beachSlug)} | Wind Checker`,
       description: `Is the wind offshore right now? Check current wind direction and speed for ${capitalize(beachSlug)}.`,
       path: `/tools/wind-checker?beach=${beachSlug}`,
-      image: "/images/tools/wind-checker-screenshot.jpg",
+      image: TOOL_IMAGES["wind-checker"],
     });
   }
 
@@ -39,7 +41,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     description:
       "Check if the wind is offshore at your surf spot. Visual compass showing wind direction vs shore orientation, updated hourly.",
     path: "/tools/wind-checker",
-    image: "/images/tools/wind-checker-screenshot.jpg",
+    image: TOOL_IMAGES["wind-checker"],
     keywords: [
       "offshore wind checker",
       "is the wind offshore",
@@ -114,6 +116,7 @@ export default async function WindCheckerPage({ searchParams }: Props) {
           }} />
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
         <WindCheckerClient
+          heroPhoto={editorialPhoto(TOOL_IMAGES["wind-checker"])}
           initialData={initialData}
           initialBeachSlug={beachSlug}
         />

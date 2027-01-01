@@ -121,6 +121,14 @@ export function buildCanonicalCityPath(params: LocationPageParams): string {
   return `/${params.country}/${params.state}/${params.city}`;
 }
 
+export function hasLightModerateCrowdBeaches(
+  beaches: readonly Pick<BeachWithMetrics, "crowd_level">[]
+): boolean {
+  return beaches.some((beach) =>
+    ["light", "moderate"].includes(beach.crowd_level?.toLowerCase() ?? "")
+  );
+}
+
 /**
  * Build ItemList items for JSON-LD structured data (carousel SERP feature).
  */

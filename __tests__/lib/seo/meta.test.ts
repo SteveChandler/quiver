@@ -5,7 +5,7 @@
  * Priority 2 test coverage for San Diego page redesign.
  */
 
-import { buildPageMetadata, buildDynamicBeachMetadata, buildDynamicTideMetadata, buildDynamicWaterTempMetadata, shortenBeachNameForSerpTitle, titleContainsQuiver } from "@/lib/seo/meta";
+import { MAX_TITLE_LENGTH_BEFORE_SUFFIX, buildPageMetadata, buildDynamicBeachMetadata, buildDynamicTideMetadata, buildDynamicWaterTempMetadata, isSurfCamTitleTestPath, shortenBeachNameForSerpTitle, titleContainsQuiver } from "@/lib/seo/meta";
 import { SEO_CONFIG } from "@/lib/constants/seo";
 
 // Type helper for test assertions - Metadata has union types that need narrowing
@@ -355,6 +355,34 @@ describe("SEO Meta Builder", () => {
       city: "San Diego",
       state: "CA",
     };
+
+    describe("surf cam title test", () => {
+      it.each([
+        ["Blacks Beach", "2-3 ft", "Blacks Beach Surf Cam, Report & Forecast: 2-3 ft"],
+        ["Tourmaline Beach", "1-2 ft", "Tourmaline Beach Surf Cam & Report: 1-2 ft"],
+        ["Sunset Cliffs – Garbage", "10-11 ft", "Sunset Cliffs – Garbage Surf Cam & Report: 10-11 ft"],
+        ["Pacific City (Cape Kiwanda)", "15-16 ft", "Pacific City Surf Cam, Report & Forecast: 15-16 ft"],
+      ])("leads with the cam for %s and fits", (name, wave_height, expected) => {
+        const { title } = buildDynamicBeachMetadata({
+          beach: { ...mockBeach, name },
+          forecast: { wave_height },
+          surfCamTitle: true,
+        });
+        expect(title).toBe(expected);
+        expect(title.length).toBeLessThanOrEqual(MAX_TITLE_LENGTH_BEFORE_SUFFIX);
+      });
+
+      it("keeps the cam title without a wave height", () => {
+        expect(
+          buildDynamicBeachMetadata({ beach: mockBeach, forecast: null, surfCamTitle: true }).title,
+        ).toBe("Ocean Beach Surf Cam, Report & Forecast");
+      });
+
+      it("keys the batch by full path", () => {
+        expect(isSurfCamTitleTestPath("/ca/san-diego/ocean-beach")).toBe(true);
+        expect(isSurfCamTitleTestPath("/ca/san-francisco/ocean-beach")).toBe(false);
+      });
+    });
 
     describe("with forecast data", () => {
       it("should include wave height in title when available", () => {

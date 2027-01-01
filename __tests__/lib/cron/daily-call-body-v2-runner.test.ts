@@ -150,6 +150,7 @@ function deps(overrides: Partial<DailyCallDeps & DailyCallRankingDeps> = {}): Pa
     selectTitle: jest.fn(() => ({ id: "d05", title: "Wind stays polite. Blacks 8 to 9:40", body: TEMPLATE_BODY, fallback: false })),
     enqueue: jest.fn(async () => ({ enqueued: true as const, eventId: "event-1" })),
     loadHazard: jest.fn(async () => null),
+    loadWaterAdvisory: jest.fn(async () => null),
     loadBoardsForPicks: jest.fn(async () => []),
     loadStationTideTurns: jest.fn(async () => null),
     ...overrides,
@@ -199,6 +200,22 @@ describe("Daily Call v2 body flag", () => {
       span: { startsAt: "2026-09-16T15:00:00.000Z", endsAt: "2026-09-16T16:40:00.000Z" },
     });
     expect(mocked.loadBoardsForPicks).toHaveBeenCalledWith(userId);
+  });
+
+it("adds the water advisory after the hazard, and still sends when its read fails", async () => {
+    const both = await run({
+      isBodyV2Enabled: () => true,
+      loadHazard: jest.fn(async () => "high_surf" as const),
+      loadWaterAdvisory: jest.fn(async () => "rain" as const),
+    });
+    expect(both.payload?.reason).toContain(
+      "NWS high surf advisory in effect. Rain advisory: expect runoff near creeks and storm drains.");
+
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const failed = await run({ isBodyV2Enabled: () => true, loadWaterAdvisory: jest.fn(async () => { throw new Error("down"); }) });
+    warn.mockRestore();
+    expect(failed.payload?.reason).not.toContain("advisory");
+    expect(failed.summary.skippedCounts.water_advisory_load_failed).toBe(1);
   });
 
   it("adds the hazard sentence the loader returns", async () => {

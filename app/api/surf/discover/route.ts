@@ -345,16 +345,22 @@ async function surfDiscoveryHandler(
     // Mirrors Week Scout (#1093): a range with no beach in it widens to the
     // maximum from the same origin; past that, name the nearest beach so the
     // client can offer to scout from it. Ranking keeps the surfer's own range.
-    if (widenEmpty && radius === undefined && mode !== 'my-spots' && userLocation && isEmptyScope(discovery)) {
+    if (widenEmpty && radius === undefined && mode !== 'my-spots' && userLocation && localScopeState(discovery) === 'empty') {
       const fromMiles = radiusMiles ?? MAX_DRIVE_RADIUS_MILES;
+      let widenedScopeState: ReturnType<typeof localScopeState> = 'empty';
       if (fromMiles < MAX_DRIVE_RADIUS_MILES) {
         const widened = await runDiscovery('discover-widened', MAX_DRIVE_RADIUS_MILES);
-        if (!isEmptyScope(widened)) {
+        widenedScopeState = localScopeState(widened);
+        if (hasExplicitMajorEventHold(widened)) {
+          // A real safety hold is authoritative even if geographic coverage
+          // is unknown; do not replace it with the earlier successful reply.
+          discovery = widened;
+        } else if (widenedScopeState === 'present') {
           discovery = widened;
           scope = { widenedFromMiles: fromMiles };
         }
       }
-      if (!scope) {
+      if (widenedScopeState === 'empty') {
         const nearestBeach = await time(
           'nearest',
           findNearestBeach({ supabase, userId: user.id, location: userLocation }),
@@ -362,7 +368,11 @@ async function surfDiscoveryHandler(
           console.warn('[surf/discover] Nearest beach lookup failed:', err);
           return null;
         });
-        if (nearestBeach) scope = { nearestBeach };
+        // A disagreement with the distance lookup is not proof that every
+        // recommendable beach is outside coverage (e.g. a capped nearby result).
+        if (nearestBeach && nearestBeach.distanceMiles > MAX_DRIVE_RADIUS_MILES) {
+          scope = { nearestBeach };
+        }
       }
     }
   } catch (error) {
@@ -517,11 +527,18 @@ async function surfDiscoveryHandler(
   return response;
 }
 
-/** The candidate pool itself was empty, as opposed to beaches without a window. */
-function isEmptyScope(discovery: SurfDiscoveryResponse): boolean {
+/** Geographic absence is not a missed window, saved-beach forecast or lookup failure. */
+function localScopeState(discovery: SurfDiscoveryResponse): 'empty' | 'present' | 'unknown' {
+  if (hasExplicitMajorEventHold(discovery)) return 'unknown';
+  const localCount = discovery.metadata.localCandidatesConsidered;
+  if (localCount === null) return 'unknown';
+  if (localCount !== undefined) return localCount === 0 ? 'empty' : 'present';
+
+  // Older orchestrator responses did not separate local and included beaches.
   return discovery.metadata.outcome === 'no_candidates'
     && discovery.metadata.totalBeachesConsidered === 0
-    && hasNoDiscoveryCandidates(discovery);
+    && hasNoDiscoveryCandidates(discovery)
+    ? 'empty' : 'present';
 }
 
 /**

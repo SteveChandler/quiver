@@ -2,7 +2,9 @@
  * @jest-environment node
  */
 
-import { writeDailyCallBody, type DailyCallBodyInput, type DailyCallBodyRow } from "@/lib/notifications/copy/daily-call-body";
+import {
+  isSmallBeside, overHomeReason, writeDailyCallBody, type DailyCallBodyInput, type DailyCallBodyRow,
+} from "@/lib/notifications/copy/daily-call-body";
 import { swellPhrase } from "@/lib/notifications/copy/daily-call-copy";
 import type { WindowDriver } from "@/lib/alerts/window-refiner";
 import { HAZARD_SENTENCES } from "@/lib/alerts/swell-outlook/first-sighting";
@@ -432,5 +434,58 @@ describe("the swell period the app shows", () => {
 
   it("prints the raw wave_period when the row has no swell_1 fields", () => {
     expect(body({ sourceForecast: row({ wave_height: "3.9", wave_period: "14", wave_direction: "W" }), beach })).toContain("3–4 ft at 14s");
+  });
+});
+
+describe("the small home break", () => {
+  const smallHome = { homeName: "Pipes", heightFt: 2.4, beachName: "Avalanche" };
+
+  it("opens with home, then names the beach the push is for", () => {
+    expect(body({ smallHome })).toMatch(/^Pipes is small today, 2–3 ft\. Avalanche is shoulder high, 4–5 ft, /);
+  });
+
+  it("says flat, not a 0 ft range", () => {
+    expect(body({ smallHome: { ...smallHome, heightFt: 0 } })).toMatch(/^Pipes is flat today\. Avalanche is /);
+  });
+
+  it("does not repeat the size difference as a comparison", () => {
+    expect(body({ comparison: "Bigger than Pipes today" })).toContain("Bigger than Pipes today.");
+    expect(body({ comparison: "Bigger than Pipes today", smallHome })).not.toContain("Bigger than");
+  });
+
+  it("stays inside 240 characters by dropping the tide before home", () => {
+    const text = body({ smallHome: { ...smallHome, homeName: "P".repeat(100), beachName: "A".repeat(60) } });
+    expect(text.length).toBeLessThanOrEqual(240);
+    expect(text).toContain("small today");
+    expect(text).not.toContain("tide");
+  });
+
+  it("writes the ordinary body when the home sentence cannot fit", () => {
+    const comparison = "Bigger than Pipes today";
+    const tooLong = { ...smallHome, homeName: "P".repeat(220) };
+    expect(writeDailyCallBody(input({ comparison, smallHome: tooLong }))).toEqual(writeDailyCallBody(input({ comparison })));
+    expect(writeDailyCallBody(input({ smallHome }))!.namesSmallHome).toBe(true);
+    expect(writeDailyCallBody(input({ smallHome: tooLong }))!.namesSmallHome).toBe(false);
+  });
+
+  it.each([
+    [2.4, 4.5, true], [2.4, 3.3, false], [3.6, 6, false], [0, 1, true],
+  ])("home %s ft beside %s ft: small is %s", (homeFt, otherFt, expected) => {
+    expect(isSmallBeside(homeFt, otherFt)).toBe(expected);
+  });
+});
+
+describe("overHomeReason", () => {
+  const side = (overrides: Partial<DailyCallBodyRow>) => ({ row: row({ wind_speed: "4", ...overrides }), beach: BEACH });
+
+  it.each([
+    ["bigger waves first", { wave_height: "5.6", wave_period: "17" }, {}, "with bigger waves"],
+    ["then the period the app shows", { wave_period: "14" }, { wave_period: "10" }, "with longer 14s swell"],
+    ["no period under 10 s", { wave_period: "9" }, { wave_period: "5" }, null],
+    ["then the wind", {}, { wind_speed: "9" }, "with less wind"],
+    ["nothing when all are close", {}, {}, null],
+    ["nothing when the wind is unknown", { wind_speed: null }, { wind_speed: "9" }, null],
+  ])("%s", (_label, other, home, expected) => {
+    expect(overHomeReason(side(other), side(home))).toBe(expected);
   });
 });

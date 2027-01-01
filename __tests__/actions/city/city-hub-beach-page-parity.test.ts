@@ -94,7 +94,10 @@ function thenable<T>(value: () => T) {
 }
 
 jest.mock("@/lib/supabase/server", () => ({
-  createPublicReadClient: jest.fn(() => thenable(() => mockDiscoveryRows())),
+  createPublicReadClient: jest.fn(() => ({
+    ...thenable(() => mockDiscoveryRows()),
+    from: (table: string) => table === "beach_water_quality" ? thenable(() => []) : thenable(() => mockDiscoveryRows()),
+  })),
   createSupabaseServiceRoleClient: jest.fn(() => {
     let beachId = "";
     const chain = thenable(() => mockForecastRows.get(beachId) ?? []);
@@ -109,6 +112,10 @@ jest.mock("@/lib/supabase/server", () => ({
 const mockGetBeachById = jest.fn(async (id: string) => ({
   success: true,
   data: id === BEACH_ID ? beachRow(BEACH_ID, "Pleasure Point") : beachRow(QUIET_ID, "The Hook"),
+}));
+jest.mock("@/lib/services/water-quality/current-status", () => ({
+  currentWaterQuality: async (rows: unknown[]) => rows,
+  unsampledWaterQualityRow: (beach_id: string) => ({ beach_id, status: "unknown", latest_sample_date: null }),
 }));
 jest.mock("@/lib/services/beach-query-service", () => ({
   getBeachByIdFromDb: (id: string) => mockGetBeachById(id),
@@ -285,6 +292,11 @@ describe("city hub heights equal the beach page headline", () => {
       expect(pageHeadline).toBe("6-7 ft");
       expect(hub?.bestBeach?.waveHeight).toBe(pageHeadline);
       expect(hub?.bestBeach?.isTomorrow).toBe(true);
+      // The chart must draw the day the headline names, not today's past hours.
+      expect(hub?.bestForecast?.hourlyForecastDay).toBe("tomorrow");
+      const days = hub!.bestForecast!.hourlyForecasts.map(({ forecast_at }) =>
+        new Date(forecast_at).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }));
+      expect(new Set(days)).toEqual(new Set(["2026-12-09"]));
       expect(hub?.bestBeach?.isNow).toBe(false);
       expect(hub?.bestBeach?.forecastTimeLabel).toBe("Tomorrow 1:00 AM");
     });
@@ -336,6 +348,40 @@ describe("city hub heights equal the beach page headline", () => {
       expect(hub?.beaches.map((beach) => beach.beachId)).toEqual([QUIET_ID, BEACH_ID]);
       expect(doc.querySelector("h3")?.textContent).toBe("The Hook");
       expect(doc.querySelector('[data-testid="city-hub-best-call"]')?.textContent?.trim()).toBe(hookWord);
+    });
+
+    it("carries hourly rows only for the best break, with no second forecast read", async () => {
+      const hookPage = await getSpotSurfReportPublic(beachRow(QUIET_ID, "The Hook"));
+      mockGetBeachById.mockClear();
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
+      expect(hub?.bestForecast?.hourlyForecasts).toEqual(hookPage?.hourlyForecasts);
+      expect(hub?.bestForecast?.hourlyForecasts.length).toBeGreaterThan(1);
+      expect(hub?.beaches.every((beach) => !("hourlyForecasts" in beach))).toBe(true);
+      expect(mockGetBeachById).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not forward held hourly rows even when the spot report still carries them", async () => {
+      const hold = ({ candidates }: { candidates: Array<{ candidateId: string }> }) =>
+        Promise.resolve(candidates.map(({ candidateId }) => ({
+          candidateId,
+          evaluation: { outcome: "explicit_none", reasonCode: "water_quality_hold", holdIds: [], holdEpoch: "test-hold" },
+          recommendationAvailability: { state: "none", holdEpoch: "test-hold" },
+        })));
+      mockEvaluateHolds.mockImplementationOnce(hold);
+      const heldPage = await getSpotSurfReportPublic(beachRow(BEACH_ID, "Pleasure Point"));
+      expect(heldPage?.forecastContext).toBeNull();
+      expect(heldPage?.hourlyForecasts?.length).toBeGreaterThan(1);
+
+      mockEvaluateHolds.mockImplementationOnce(hold);
+      const hub = await getCitySurfReport("Santa Cruz", "CA");
+      expect(hub?.bestBeach?.beachId).toBe(QUIET_ID);
+      expect(hub?.beaches.map(({ beachId }) => beachId)).toEqual([QUIET_ID]);
+      expect(hub?.bestForecast?.hourlyForecasts.every(({ wave_height }) => wave_height === "3 ft")).toBe(true);
+
+      mockEvaluateHolds.mockImplementationOnce(hold).mockImplementationOnce(hold);
+      expect(await getCitySurfReport("Santa Cruz", "CA")).toBeNull();
     });
 
     it("shows no rating the page does not show", async () => {

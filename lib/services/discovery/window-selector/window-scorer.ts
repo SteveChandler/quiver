@@ -24,11 +24,13 @@ import {
   type NativeConditionScoreBreakdown,
 } from "@/lib/scoring/native-condition-score";
 import { getRideabilityBand } from "@/lib/domains/rideability";
+import { savedBoardFit } from "@/lib/scoring/conditions-board-fit";
 import { getDirectionDegrees } from "./direction-utils";
 import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
 import { getDiscoveryScoringEngine } from "@/lib/domains/scoring";
 import { memoizedComposite } from "@/lib/domains/scoring/scoring-memo";
 import { isDirectionScoringEnabledForBeach } from "@/lib/flags/direction-scoring";
+import { classifyDirection, isChoppyOnshoreWind } from "@/lib/domains/scoring/scorers/wind-quality-scorer";
 import { windChopCeiling } from "@/lib/domains/scoring/wind-chop-ceiling";
 import { CLOSEOUT_SIZE_VERDICT_CEILING, closeoutSizeEffect } from "@/lib/domains/scoring/closeout-size";
 import type { NativeDirectionScoreInput } from "@/lib/scoring/native-condition-score";
@@ -38,6 +40,7 @@ const SELECTOR_ACCEPTABLE_RIDEABILITY_BONUS = 1;
 const SELECTOR_OUT_OF_BAND_PENALTY_PER_FOOT = 5;
 const SELECTOR_OUT_OF_BAND_PENALTY_CAP = 12;
 const COMPOSITE_SKIP_CEILING = 39; // top of MEH
+const OVERPOWERED_BOARD_CEILING = 69; // top of FAIR
 
 /** A hidden EPIC label must not extend a band over weaker conditions. */
 export function conditionScoreTier(score: number): number {
@@ -61,6 +64,7 @@ export function conditionScoreTier(score: number): number {
  */
 export interface WindowConditionScoreDetails {
   score: number;
+  /** The board the score is for; null when the no-board baseline set it. */
   boardClass: BoardClass | null;
   rideabilityBand: RideabilityBand | null;
   decisionCeiling: number;
@@ -151,8 +155,10 @@ function partialBeachEffectDetails(
 }
 
 /**
- * Scores the best saved board, but never below the no-board baseline. A null
- * boardClass means no saved board improved the displayed score.
+ * Scores the best saved board. While any saved board suits the waves the score never
+ * falls below the no-board baseline, and a null boardClass means no board improved it.
+ * When none suits them, the best board's own score stands instead and boardClass names that
+ * board; waves far too big for every board are also held below GOOD (Steven, 2026-12-23).
  */
 export function scoreWindowConditionDetails(
   forecast: EnhancedForecastEntity,
@@ -176,7 +182,7 @@ export function scoreWindowConditionDetails(
     score > ceiling ? effectDetails.effects : [];
   const direction = directionInput(forecast, beach);
   // A prediction from the hourly series uses the same explicit range as the tide cutoff.
-  const inputs = nativeScoreInputsFromForecast(forecast, confirmedTideBand ?? displayTideBand(beach));
+  const inputs = nativeScoreInputsFromForecast(forecast, confirmedTideBand ?? displayTideBand(beach), beach);
   const baselineScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, null, direction);
 
   if (uniqueBoardClasses.length === 0) {
@@ -201,7 +207,9 @@ export function scoreWindowConditionDetails(
     };
   }
 
-  let best: WindowConditionScoreDetails = {
+  const boardFit = savedBoardFit(forecast, beach, resolvedSkillLevel, uniqueBoardClasses);
+  const boardCeiling = boardFit === "overpowered" ? Math.min(ceiling, OVERPOWERED_BOARD_CEILING) : ceiling;
+  let best: WindowConditionScoreDetails | null = boardFit !== "fits" ? null : {
     score: applyCeiling(baselineScore),
     boardClass: null,
     rideabilityBand: null,
@@ -212,13 +220,13 @@ export function scoreWindowConditionDetails(
   for (const boardClass of uniqueBoardClasses) {
     const boardBand = getRideabilityBand(resolvedSkillLevel, boardClass);
     const rawScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, boardBand, direction);
-    const score = applyCeiling(rawScore);
-    if (score > best.score) {
+    const score = Math.min(rawScore, boardCeiling);
+    if (!best || score > best.score) {
       best = {
         score,
         boardClass,
         rideabilityBand: boardBand,
-        decisionCeiling: ceiling,
+        decisionCeiling: boardCeiling,
         components: scoreNativeConditionBreakdown(
           inputs,
           resolvedSkillLevel,
@@ -230,7 +238,7 @@ export function scoreWindowConditionDetails(
     }
   }
 
-  return best;
+  return best!;
 }
 
 export function scoreWindowConditionScore(
@@ -299,6 +307,22 @@ export function scoreWindowWithComposite(
     window: null,
     preferences: null,
   }));
+}
+
+/**
+ * True when onshore or side-shore wind has chopped up the surf: the wind rule that caps the
+ * domain score, or any wind in the choppy tier. The displayed score can stay high in this
+ * wind, so a window needs this to know where the clean surf stops.
+ */
+export function isWindRuined(forecast: EnhancedForecastEntity, beach: Beach): boolean {
+  const profile = beachToSpotProfile(beach);
+  const snapshot = forecastToSnapshot(forecast);
+  const { speedMph, directionDeg } = snapshot.wind;
+  const { offshoreDeg, offshoreToleranceDeg } = profile.windThresholds;
+  if (speedMph == null || directionDeg == null || offshoreDeg == null) return false;
+  if (isChoppyOnshoreWind(speedMph, classifyDirection(directionDeg, offshoreDeg, offshoreToleranceDeg))) return true;
+  const { subscores } = scoreWindowWithComposite(forecast, beach);
+  return windChopCeiling({ profile, snapshot, window: null, preferences: null }, subscores) !== null;
 }
 
 function getRideabilitySelectionAdjustment(

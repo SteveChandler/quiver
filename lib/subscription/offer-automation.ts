@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { lifecycleRpc } from "@/lib/email/lifecycle";
 import { fulfillProOffer, reconcileProOffers } from "./offer-fulfillment";
 import { readOfferSubscriber, hasActiveOfferAccess, OfferCustomerMissingError } from "./offer-provider";
+import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 export async function refreshLifecycleUserEligibility(userId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const secret = z.string().min(1).parse(process.env.REVENUECAT_SECRET_API_KEY);
@@ -30,16 +31,40 @@ export async function refreshLifecycleEligibility(fetchImpl: typeof fetch = fetc
   // up to 8 batches (~1,150 users per 6h); raise the cap or the validity if enrollment outgrows it.
   for (let batch = 0; batch < 8; batch++) {
     const users = z.array(z.uuid()).max(24).parse(await lifecycleRpc("lifecycle_entitlement_queue"));
-    for (let offset = 0; offset < users.length; offset += 3) {
-      const results = await Promise.allSettled(users.slice(offset, offset + 3).map(async userId => {
-        await refreshLifecycleUserEligibility(userId, fetchImpl);
-      }));
-      for (const result of results) if (result.status === "rejected") {
-        failed++;
-        Sentry.captureException(result.reason, { tags: { component: "email-entitlement-refresh" } });
-      } else checked++;
-    }
+    const result = await refreshUsers(users, fetchImpl);
+    checked += result.checked;
+    failed += result.failed;
     if (users.length < 24) break;
+  }
+  return { checked, failed };
+}
+
+// The queue above picks users by oldest attempt, not the run's cohort. After the 01:25-13:25Z gap in the
+// schedule every check has expired, so most of the 13:25Z cohort was held as entitlement_review_stale and
+// waited about a day for its next evaluation (32 of 50 a day on average, Dec 2026).
+export async function refreshLifecycleCohortEligibility(userIds: string[], fetchImpl: typeof fetch = fetch): Promise<{ checked: number; failed: number }> {
+  if (userIds.length === 0) return { checked: 0, failed: 0 };
+  const db = await createSupabaseServiceRoleClient();
+  const { data, error } = await db.from("email_contact_state").select("user_id,entitlement_verified_until").in("user_id", userIds);
+  if (error) throw new Error(`Lifecycle cohort entitlement read failed: ${error.message}`);
+  // The 15 minute margin matches lifecycle_entitlement_queue, so a check cannot expire during the run.
+  const refreshBefore = Date.now() + 15 * 60_000;
+  const stale = z.array(z.object({ user_id: z.uuid(), entitlement_verified_until: z.string().nullable() })).parse(data)
+    .filter(row => row.entitlement_verified_until === null || Date.parse(row.entitlement_verified_until) < refreshBefore)
+    .map(row => row.user_id);
+  return refreshUsers(stale, fetchImpl);
+}
+
+async function refreshUsers(users: string[], fetchImpl: typeof fetch): Promise<{ checked: number; failed: number }> {
+  let checked = 0, failed = 0;
+  for (let offset = 0; offset < users.length; offset += 3) {
+    const results = await Promise.allSettled(users.slice(offset, offset + 3).map(async userId => {
+      await refreshLifecycleUserEligibility(userId, fetchImpl);
+    }));
+    for (const result of results) if (result.status === "rejected") {
+      failed++;
+      Sentry.captureException(result.reason, { tags: { component: "email-entitlement-refresh" } });
+    } else checked++;
   }
   return { checked, failed };
 }

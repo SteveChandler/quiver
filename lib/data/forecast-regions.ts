@@ -117,7 +117,7 @@ export const FORECAST_REGIONS: Record<string, ForecastRegion> = {
   "puerto-rico": {
     slug: "puerto-rico",
     name: "Puerto Rico",
-    title: "Puerto Rico Surf Forecast — 7-Day Outlook",
+    title: "Puerto Rico Surf Report & 7-Day Forecast",
     metaDescription:
       "Puerto Rico surf forecast covering Rincon, Aguadilla, Isabela, and the west coast. 7-day swell outlook, NW groundswell tracking, and optimal windows for Caribbean surfing.",
     states: ["pr"],

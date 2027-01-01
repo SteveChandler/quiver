@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { currentWaterQuality, projectCurrentWaterQuality, unsampledWaterQualityRow } from "@/lib/services/water-quality/current-status";
+import { currentWaterQuality, projectCurrentWaterQuality, readLastKnownClosures, unsampledWaterQualityRow } from "@/lib/services/water-quality/current-status";
 import { resolveWaterQualityHolds, type WaterQualityHoldClient } from "@/lib/recommendations/major-event-hold/water-quality";
 import { processWaterQualityAlerts } from "@/lib/services/water-quality/water-quality-alerts-service";
 import { enqueueNotification } from "@/lib/notifications/enqueue";
@@ -383,5 +383,21 @@ describe("stale sampled status reads unknown at read time", () => {
       startsAt: now.toISOString(), endsAt: "2026-09-04T04:30:00Z" }], { client, now });
     expect(result.heldBeachIds).toEqual([]);
     expect(result.waterQualityEvidenceByBeachId?.[other]).toBeUndefined();
+  });
+});
+
+describe("last known county closures", () => {
+  const closure = { ...crystalPierNotice, advisory_type: "closure" };
+  const closed = { county_beach_advisory_runs: [{ ...run, closure_count: 1 }], county_beach_advisories: [closure] };
+  const hoursAfterRun = (hours: number): Date => new Date(Date.parse(run.fetched_at) + hours * 3600_000);
+
+  it("uses the normal matching rule on a run that is too old to be current", async () => {
+    await expect(readLastKnownClosures([crystalPier, pacificBeach, blacks, other], hoursAfterRun(20), clientFor(closed)))
+      .resolves.toEqual([crystalPier, pacificBeach]);
+  });
+
+  it("does not use a run that is a day old, or a failed read", async () => {
+    await expect(readLastKnownClosures([crystalPier], hoursAfterRun(24), clientFor(closed))).rejects.toThrow("over a day old");
+    await expect(readLastKnownClosures([crystalPier], hoursAfterRun(3), clientFor(closed, "county_beach_advisories"))).rejects.toEqual({ message: "Unavailable" });
   });
 });

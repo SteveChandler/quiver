@@ -103,13 +103,12 @@ export function HomeBeachStep() {
     suggestions: searchResults,
     place: searchPlace,
     spellingSuggestion,
-    loading: searchLoading,
+    pending: searchPending,
     error: searchError,
     retry: retrySearch,
     setQuery,
     clearSearch,
   } = useBeachAutocomplete({ maxResults: 20 });
-  const searchPending = searchLoading || debouncedQuery !== query;
   const searchOutcome = useBeachSearchOutcome({
     source: "onboarding_home_beach",
     query: debouncedQuery,

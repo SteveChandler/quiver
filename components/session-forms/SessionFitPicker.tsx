@@ -1,17 +1,15 @@
 "use client";
 
-import { CheckCircle2, Gauge, Users, Waves } from "lucide-react";
+import { Gauge } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   normalizeSessionDecomposition,
   type SessionBoardFitSignal,
   type SessionDecomposition,
-  type SessionMomentTag,
   type SessionSkillFit,
 } from "@/lib/session-fit";
 
 export type SessionFitSelection =
-  | { kind: "decomposition"; tag: SessionMomentTag }
   | { kind: "decomposition"; tag: "skill_fit"; value: SessionSkillFit }
   | { kind: "board_fit"; value: SessionBoardFitSignal };
 
@@ -21,16 +19,6 @@ interface SessionFitPickerProps {
   onChange: (next: SessionDecomposition | null) => void;
   onSelection?: (selection: SessionFitSelection) => void;
 }
-
-const MOMENT_OPTIONS: Array<{
-  key: SessionMomentTag;
-  label: string;
-  icon: typeof Waves;
-}> = [
-  { key: "waves", label: "Waves", icon: Waves },
-  { key: "crew", label: "Crew", icon: Users },
-  { key: "vibe", label: "Vibe", icon: CheckCircle2 },
-];
 
 const SKILL_FIT_OPTIONS: Array<{ value: SessionSkillFit; label: string }> = [
   { value: "under", label: "Under" },
@@ -58,18 +46,6 @@ export function SessionFitPicker({
   onSelection,
 }: SessionFitPickerProps) {
   if (!hasRating(rating)) return null;
-
-  const toggleMoment = (key: SessionMomentTag): void => {
-    const selected = value?.[key] === true;
-    const next = normalizeSessionDecomposition({
-      ...(value ?? {}),
-      [key]: !selected,
-    });
-    onChange(next);
-    if (!selected) {
-      onSelection?.({ kind: "decomposition", tag: key });
-    }
-  };
 
   const selectSkillFit = (skillFit: SessionSkillFit): void => {
     const nextValue = value?.skill_fit === skillFit ? undefined : skillFit;
@@ -108,36 +84,6 @@ export function SessionFitPicker({
         <p className="text-sm text-[#9AABC6]">
           How did the wave match your skill and board?
         </p>
-      </div>
-
-      <div className="space-y-2">
-        <span className="text-xs font-bold uppercase text-[#9AABC6]">
-          What shaped it?
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {MOMENT_OPTIONS.map(({ key, label, icon: Icon }) => {
-            const selected = value?.[key] === true;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="checkbox"
-                aria-checked={selected}
-                aria-label={label}
-                onClick={() => toggleMoment(key)}
-                className={cn(
-                  "flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors",
-                  selected
-                    ? "border-[#00D4AA] bg-[#00D4AA]/15 text-[#00D4AA]"
-                    : "border-[#404C92] bg-[#252D6B]/60 text-[#9AABC6] hover:text-[#F0F0F0]"
-                ) + " focus-ring"}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       <div className="space-y-2">

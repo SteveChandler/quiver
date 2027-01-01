@@ -818,6 +818,127 @@ describe("/api/surf/discover entitlement resolution", () => {
       expect(body.data).not.toHaveProperty("scope");
     });
 
+    const remoteIncludes = (localCandidatesConsidered: number | null = 0) => {
+      const result = makeDiscoveryResponse();
+      const remote = result.includedRecommendations[0];
+      return {
+        ...result,
+        recommendations: [],
+        includedRecommendations: Array.from({ length: 10 }, (_, index) => ({
+          ...remote,
+          beach: { ...remote.beach, id: `remote-${index}` },
+          distanceMiles: 1300 + index,
+        })),
+        metadata: {
+          ...result.metadata,
+          localCandidatesConsidered,
+          totalBeachesConsidered: 10,
+          successfulForecasts: 10,
+        },
+      };
+    };
+
+    it("names the nearest out-of-range beach in Now despite ten remote includes, without making a remote call", async () => {
+      mockDiscoverSurfSpots
+        .mockResolvedValueOnce(remoteIncludes())
+        .mockResolvedValueOnce(remoteIncludes());
+
+      const { response, body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+
+      expect(response.status).toBe(200);
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(2);
+      expect(mockDiscoverSurfSpots.mock.calls[0][1]).toMatchObject({ radiusMiles: 15, driveRadiusMiles: 15 });
+      expect(mockDiscoverSurfSpots.mock.calls[1][1]).toMatchObject({ radiusMiles: 100, driveRadiusMiles: 15 });
+      expect(body.data.scope).toEqual({ nearestBeach: NEAREST });
+      expect(body.data.recommendations).toEqual([]);
+      expect(body.data.includedRecommendations.map((rec: { beach: { id: string } }) => rec.beach.id)).toEqual(
+        Array.from({ length: 10 }, (_, index) => `remote-${index}`),
+      );
+      expect(body.data.metadata).toMatchObject({ localCandidatesConsidered: 0, totalBeachesConsidered: 10 });
+      expect(mockBuildCanonicalDecisionFromSurfDiscovery).toHaveBeenCalledWith(
+        expect.objectContaining({ recommendations: [] }),
+      );
+    });
+
+    it("does not re-run discovery when already at the 100-mile maximum with only remote includes", async () => {
+      mockDiscoverSurfSpots.mockResolvedValueOnce(remoteIncludes());
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 200 });
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(1);
+      expect(body.data.scope).toEqual({ nearestBeach: NEAREST });
+      expect(body.data.includedRecommendations).toHaveLength(10);
+    });
+
+    it("widens to the same existing 100-mile limit when the wider radius has a local candidate", async () => {
+      mockDiscoverSurfSpots
+        .mockResolvedValueOnce(remoteIncludes())
+        .mockResolvedValueOnce({
+          ...makeDiscoveryResponse(),
+          metadata: { ...makeDiscoveryResponse().metadata, localCandidatesConsidered: 1 },
+        });
+
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+
+      expect(body.data.scope).toEqual({ widenedFromMiles: 15 });
+      expect(body.data.recommendations).toHaveLength(1);
+      expect(mockFindNearestBeach).not.toHaveBeenCalled();
+    });
+
+    it("does not widen when a nearby beach exists but scores no rideable window, even with remote includes", async () => {
+      mockDiscoverSurfSpots.mockResolvedValueOnce(remoteIncludes(1));
+
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(1);
+      expect(mockFindNearestBeach).not.toHaveBeenCalled();
+      expect(body.data).not.toHaveProperty("scope");
+    });
+
+    it("does not claim geographic absence when the nearby lookup did not complete", async () => {
+      mockDiscoverSurfSpots.mockResolvedValueOnce(remoteIncludes(null));
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(1);
+      expect(mockFindNearestBeach).not.toHaveBeenCalled();
+      expect(body.data).not.toHaveProperty("scope");
+    });
+
+    it("retains the original saved forecasts without claiming a wider scope if its lookup is unknown", async () => {
+      mockDiscoverSurfSpots
+        .mockResolvedValueOnce(remoteIncludes())
+        .mockResolvedValueOnce(remoteIncludes(null));
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(2);
+      expect(mockFindNearestBeach).not.toHaveBeenCalled();
+      expect(body.data.includedRecommendations).toHaveLength(10);
+      expect(body.data).not.toHaveProperty("scope");
+    });
+
+    it("preserves an explicit safety hold from the widened lookup without recommending the nearest beach", async () => {
+      mockDiscoverSurfSpots
+        .mockResolvedValueOnce(remoteIncludes())
+        .mockResolvedValueOnce({
+          ...emptyScope(),
+          metadata: { ...emptyScope().metadata, localCandidatesConsidered: 0 },
+          recommendationAvailability: { state: "none", reasonCode: "major_event_hold", holdEpoch: "held-epoch" },
+        });
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+      expect(mockFindNearestBeach).not.toHaveBeenCalled();
+      expect(body.data).not.toHaveProperty("scope");
+      expect(body.data.recommendationAvailability).toEqual({
+        state: "none", reasonCode: "major_event_hold", holdEpoch: "held-epoch",
+      });
+      expect(body.data.recommendations).toEqual([]);
+    });
+
+    it("does not label the nearest beach out of range when the lookup finds one within 100 miles", async () => {
+      mockDiscoverSurfSpots.mockResolvedValue(remoteIncludes());
+      mockFindNearestBeach.mockResolvedValueOnce({ ...NEAREST, distanceMiles: 55 });
+      const { body } = await call("lat=39.95&lon=-75.16&mode=now&widenEmpty=1", { max_drive_minutes: 30 });
+      expect(mockDiscoverSurfSpots).toHaveBeenCalledTimes(2);
+      expect(mockFindNearestBeach).toHaveBeenCalledTimes(1);
+      expect(body.data).not.toHaveProperty("scope");
+      expect(body.data.recommendations).toEqual([]);
+    });
+
     it("returns a retryable error when the widened discovery fails", async () => {
       mockDiscoverSurfSpots
         .mockResolvedValueOnce(emptyScope())

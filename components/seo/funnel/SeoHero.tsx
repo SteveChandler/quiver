@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { SeoCta, SeoImage } from "@/lib/seo/funnel-pages";
+import type { EditorialPhoto } from "@/lib/photos/editorial-photos";
+import type { SeoCta } from "@/lib/seo/funnel-pages";
 import { SeoImageFrame } from "./SeoImageFrame";
 
 interface SeoHeroProps {
@@ -11,7 +12,7 @@ interface SeoHeroProps {
   description: string;
   primaryCta: SeoCta;
   secondaryCta?: SeoCta;
-  image?: SeoImage;
+  image?: EditorialPhoto;
 }
 
 export function SeoHero({
@@ -23,7 +24,7 @@ export function SeoHero({
   image,
 }: SeoHeroProps) {
   return (
-    <header className="grid gap-7 py-6 md:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(340px,460px)] lg:items-center">
+    <header className={`grid gap-7 py-6 md:py-8 ${image ? "lg:grid-cols-[minmax(0,1fr)_minmax(340px,460px)] lg:items-center" : ""}`}>
       <div>
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-ocean-blue/20 bg-ocean-blue/10 px-3 py-1 text-sm font-semibold text-ocean-blue">
           <MapPin className="h-4 w-4" aria-hidden />
@@ -58,7 +59,6 @@ export function SeoHero({
         <SeoImageFrame
           image={image}
           priority
-          showCaption={false}
           className="w-full max-w-md lg:justify-self-end"
           sizes="(max-width: 1024px) 100vw, 460px"
         />

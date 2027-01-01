@@ -1,3 +1,5 @@
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import type { Metadata } from "next";
 import Image from "next/image";
 
@@ -61,6 +63,7 @@ function getCardRotation(index: number): (typeof CARD_ROTATIONS)[number] {
 export default function BlogIndexPage() {
   const allPosts = getAllBlogPosts();
   const featuredPost = getFeaturedBlogPost();
+  const featuredPhoto = editorialPhoto("/images/editorial/santa-cruz-tube.webp");
   const breadcrumbs = [
     { name: "Home", url: SITE_URL },
     { name: "Blog", url: `${SITE_URL}/blog` },
@@ -174,8 +177,8 @@ export default function BlogIndexPage() {
                     <div className="relative min-h-[20rem] border-b-2 border-[#11100D] md:border-b-0 md:border-r-2">
                       <div className="halftone-photo !absolute inset-0">
                         <Image
-                          src={featuredPost.heroImage}
-                          alt={featuredPost.title}
+                          src={featuredPhoto.src}
+                          alt={featuredPhoto.alt}
                           fill
                           sizes="(min-width: 768px) 40vw, 100vw"
                           className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -214,6 +217,7 @@ export default function BlogIndexPage() {
                       </p>
                     </div>
                   </LaunchBlogLink>
+                  <PhotoCredit photo={featuredPhoto} />
                 </section>
               </ScrollReveal>
             )}

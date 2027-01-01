@@ -88,9 +88,10 @@ describe("useSessionConditionsPrefill", () => {
     await waitFor(() => {
       expect(updateField).toHaveBeenCalledWith("forecastWaveHeightFt", 3.5);
       expect(updateField).toHaveBeenCalledWith("forecastTideStatus", "rising");
-      expect(updateField).toHaveBeenCalledWith("tideStatus", "rising");
     });
 
+    // Sending the forecast's tide would mark it as the surfer's own answer.
+    expect(updateField).not.toHaveBeenCalledWith("tideStatus", expect.anything());
     expect(updateField).not.toHaveBeenCalledWith("tideHeight", expect.anything());
   });
 

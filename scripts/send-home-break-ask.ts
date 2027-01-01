@@ -10,10 +10,13 @@
  * `home_break_ask` tap route and EXPO_PUBLIC_HOME_BREAK_SIGN_ENABLED=true is live with good uptake;
  * before that, a tap opens the app where it was and shows no sign.
  *
+ * `--second-ask` also targets surfers whose only sent ask is 14 or more days old and who still have
+ * no home break and no pool. Nobody gets a third ask. Targets = `not_already_asked` + `second_ask`.
+ *
  * Reads process.env only (no .env.local), so it uses the database the shell points at. A host
  * that is not local needs HOME_BREAK_ASK_ALLOW_REMOTE=1.
  *
- *   SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_SERVICE_ROLE_KEY=... node --import tsx scripts/send-home-break-ask.ts
+ *   SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_SERVICE_ROLE_KEY=... node --import tsx scripts/send-home-break-ask.ts [--second-ask]
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -24,9 +27,12 @@ import {
   type LocationSnapshot,
 } from "@/lib/alerts/location-freshness";
 import { profileExclusionReason } from "@/lib/analytics/report-guards";
+import { errorMessage } from "../lib/utils/error-message";
 import type { EnqueueResult } from "@/lib/notifications/types";
 
 const HOME_BREAK_ASK_TYPE = "home_break_ask";
+const SECOND_ASK_MIN_AGE_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const PREVIEW_ID_COUNT = 5;
 const ID_CHUNK = 200;
 const PAGE_SIZE = 1000;
@@ -47,11 +53,25 @@ export interface AskCandidateProfile {
   max_drive_minutes: number | null;
 }
 
+export interface AskHistory {
+  /** An ask is still pending or processing. */
+  active: boolean;
+  /** Processed asks with a sent push. */
+  sentCount: number;
+  lastSentAt: string | null;
+}
+
 export interface SelectionDeps {
   loadProfiles: () => Promise<AskCandidateProfile[]>;
   loadUsersWithDevice: (userIds: string[]) => Promise<Set<string>>;
-  loadAlreadyAsked: (userIds: string[]) => Promise<Set<string>>;
+  /** Surfers with an active or sent ask only; a surfer with neither has no entry. */
+  loadAlreadyAsked: (userIds: string[]) => Promise<Map<string, AskHistory>>;
   hasRankablePool: (profile: AskCandidateProfile) => Promise<boolean>;
+}
+
+interface SelectionOptions {
+  secondAsk: boolean;
+  now: Date;
 }
 
 interface SelectionResult {
@@ -62,6 +82,7 @@ interface SelectionResult {
     pool_errors: number;
     no_pool: number;
     not_already_asked: number;
+    second_ask: number;
   };
   firstPoolError: string | null;
   targetIds: string[];
@@ -71,10 +92,6 @@ interface SelectionResult {
 function isRealUser(profile: AskCandidateProfile): boolean {
   return profileExclusionReason(profile, profile.id) === null
     && profile.analytics_exclusion_reason === null;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 async function mapWithLimit<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
@@ -90,7 +107,15 @@ async function mapWithLimit<T, R>(items: T[], limit: number, run: (item: T) => P
   return results;
 }
 
-export async function selectHomeBreakAskTargets(deps: SelectionDeps): Promise<SelectionResult> {
+function isDueSecondAsk({ active, sentCount, lastSentAt }: AskHistory, now: Date): boolean {
+  if (active || sentCount !== 1 || lastSentAt === null) return false;
+  return now.getTime() - Date.parse(lastSentAt) >= SECOND_ASK_MIN_AGE_DAYS * DAY_MS;
+}
+
+export async function selectHomeBreakAskTargets(
+  deps: SelectionDeps,
+  options: SelectionOptions = { secondAsk: false, now: new Date() },
+): Promise<SelectionResult> {
   const pushOnReal = (await deps.loadProfiles())
     .filter((profile) => profile.notif_push_enabled === true && isRealUser(profile));
   const withDevice = await deps.loadUsersWithDevice(pushOnReal.map((profile) => profile.id));
@@ -107,7 +132,12 @@ export async function selectHomeBreakAskTargets(deps: SelectionDeps): Promise<Se
   const poolErrors = poolChecks.filter((check) => check.error !== null);
   const noPool = poolChecks.filter((check) => check.error === null && !check.hasPool).map((check) => check.profile);
   const asked = await deps.loadAlreadyAsked(noPool.map((profile) => profile.id));
-  const targetIds = noPool.filter((profile) => !asked.has(profile.id)).map((profile) => profile.id).sort();
+  const firstAsks = noPool.filter((profile) => !asked.has(profile.id));
+  const secondAsks = noPool.filter((profile) => {
+    const history = asked.get(profile.id);
+    return options.secondAsk && history !== undefined && isDueSecondAsk(history, options.now);
+  });
+  const targetIds = [...firstAsks, ...secondAsks].map((profile) => profile.id).sort();
   return {
     stages: {
       push_on_real: pushOnReal.length,
@@ -115,13 +145,15 @@ export async function selectHomeBreakAskTargets(deps: SelectionDeps): Promise<Se
       no_home_break: noHomeBreak.length,
       pool_errors: poolErrors.length,
       no_pool: noPool.length,
-      not_already_asked: targetIds.length,
+      not_already_asked: firstAsks.length,
+      second_ask: secondAsks.length,
     },
     firstPoolError: poolErrors[0]?.error ?? null,
     targetIds,
   };
 }
 
+/** A second ask uses the same key: the dedupe index covers only active events, so a sent ask cannot block it. */
 export function homeBreakAskDedupeKey(userId: string): string {
   return `${HOME_BREAK_ASK_TYPE}:${userId}`;
 }
@@ -154,6 +186,10 @@ export async function sendHomeBreakAsks(
   }
   const ok = Object.entries(outcomes).every(([key, count]) => OK_OUTCOMES.has(key) || count === 0);
   return { outcomes, firstErrors, ok };
+}
+
+export function parseOptions(argv: string[]): { send: boolean; secondAsk: boolean } {
+  return { send: argv.includes("--send"), secondAsk: argv.includes("--second-ask") };
 }
 
 /** Why `--send` must not run, or null when it may. A dry run is never blocked. */
@@ -200,6 +236,11 @@ interface AskEventRow {
   status: string;
 }
 
+interface SentAttemptRow {
+  notification_event_id: string;
+  created_at: string;
+}
+
 export function supabaseDeps(
   supabase: SupabaseClient<Database>,
   now: Date,
@@ -230,18 +271,34 @@ export function supabaseDeps(
       const events = await selectAllForIds<AskEventRow>(userIds, "earlier asks",
         (chunk) => (from, to) => supabase.from("notification_events").select("id, recipient_user_id, status")
           .eq("type", HOME_BREAK_ASK_TYPE).in("recipient_user_id", chunk).order("id", { ascending: true }).range(from, to));
-      const asked = new Set(events
-        .filter((event) => event.status === "pending" || event.status === "processing")
-        .map((event) => event.recipient_user_id));
+      const asked = new Map<string, AskHistory>();
+      const historyFor = (userId: string): AskHistory => {
+        const history = asked.get(userId) ?? { active: false, sentCount: 0, lastSentAt: null };
+        asked.set(userId, history);
+        return history;
+      };
+      for (const event of events) {
+        if (event.status === "pending" || event.status === "processing") historyFor(event.recipient_user_id).active = true;
+      }
       const processed = events.filter((event) => event.status === "processed");
-      const sentEventIds = new Set((await selectAllForIds<{ notification_event_id: string }>(
+      const attempts = await selectAllForIds<SentAttemptRow>(
         processed.map((event) => event.id), "delivery attempts",
-        (chunk) => (from, to) => supabase.from("notification_delivery_attempts").select("notification_event_id")
+        (chunk) => (from, to) => supabase.from("notification_delivery_attempts").select("notification_event_id, created_at")
           .in("notification_event_id", chunk).eq("channel", "push").eq("status", "sent")
           .order("id", { ascending: true }).range(from, to),
-      )).map((row) => row.notification_event_id));
+      );
+      // One event can have several sent attempts; it is still one ask, dated by its latest push.
+      const sentAtByEvent = new Map<string, string>();
+      for (const { notification_event_id: eventId, created_at: sentAt } of attempts) {
+        const known = sentAtByEvent.get(eventId);
+        if (known === undefined || Date.parse(sentAt) > Date.parse(known)) sentAtByEvent.set(eventId, sentAt);
+      }
       for (const event of processed) {
-        if (sentEventIds.has(event.id)) asked.add(event.recipient_user_id);
+        const sentAt = sentAtByEvent.get(event.id);
+        if (sentAt === undefined) continue;
+        const history = historyFor(event.recipient_user_id);
+        history.sentCount += 1;
+        if (history.lastSentAt === null || Date.parse(sentAt) > Date.parse(history.lastSentAt)) history.lastSentAt = sentAt;
       }
       return asked;
     },
@@ -282,17 +339,21 @@ async function main(argv: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const send = argv.includes("--send");
+  const { send, secondAsk } = parseOptions(argv);
   const target = resolveTarget(process.env);
   console.log(`Supabase: ${new URL(target.url).host} (${target.local ? "local" : "REMOTE"})`);
-  console.log(`Mode: ${send ? "SEND" : "dry run"}`);
+  console.log(`Mode: ${send ? "SEND" : "dry run"}${secondAsk ? ", second ask on" : ""}`);
   const supabase = createClient<Database>(target.url, target.key, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
   allowServerOnlyImports();
   const userPool = await import("@/lib/alerts/user-pool");
   const { enqueueNotification } = await import("@/lib/notifications/enqueue");
-  const { stages, firstPoolError, targetIds } = await selectHomeBreakAskTargets(supabaseDeps(supabase, new Date(), userPool));
+  const now = new Date();
+  const { stages, firstPoolError, targetIds } = await selectHomeBreakAskTargets(
+    supabaseDeps(supabase, now, userPool),
+    { secondAsk, now },
+  );
   console.log("Stages:", JSON.stringify(stages));
   console.log(`Pool check errors: ${stages.pool_errors}${firstPoolError ? ` (first: ${firstPoolError})` : ""}`);
   console.log(`Targets: ${targetIds.length}; first ids: ${targetIds.slice(0, PREVIEW_ID_COUNT).join(", ") || "(none)"}`);

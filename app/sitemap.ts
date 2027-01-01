@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { COMPARISON_SOURCE_REVIEW } from "@/app/best-surf-forecast-app/comparison-sources";
+import { FORECAST_METHODOLOGY_UPDATED, SURFLINE_COMPARISON_UPDATED } from "@/lib/seo/review-dates";
 import { HUB_REGION_SLUGS } from "@/lib/data/hub-regions";
 import {
   FORECAST_REGIONS,
@@ -32,6 +34,11 @@ import {
 import { learnArticles } from "@/lib/data/learn-articles";
 import { getTideStationSitemapRoutes } from "@/lib/tide-stations/sitemap";
 import { INDEXABLE_SEO_FUNNEL_PAGES } from "@/lib/seo/funnel-pages";
+import {
+  getSpanishBeachPage,
+  SPANISH_MEXICO_HUB_PATH,
+  spanishBeachPath,
+} from "@/lib/seo/spanish-beach-pages";
 import { getReviewedCityEditorialContent } from "@/actions/city/city-editorial-actions";
 import { getSurfClimatology } from "@/lib/climatology/get-surf-climatology";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -122,6 +129,9 @@ function latestSitemapDate(
 }
 
 const SITEMAP_ACQUISITION_ROUTES = [
+  { path: "/vs/surfline", lastModified: SURFLINE_COMPARISON_UPDATED },
+  { path: "/forecast-accuracy", lastModified: FORECAST_METHODOLOGY_UPDATED },
+  { path: "/best-surf-forecast-app", lastModified: COMPARISON_SOURCE_REVIEW.lastVerified },
   { path: "/download", lastModified: "2026-07-15" },
   { path: "/guides", lastModified: "2026-06-25" },
   { path: "/support", lastModified: "2026-06-25" },
@@ -595,14 +605,12 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
     "/beaches",
     "/beaches/usa",
     "/beaches/mexico",
+    SPANISH_MEXICO_HUB_PATH,
     "/for-surf-schools",
     "/for-businesses",
     "/free-surf-reports",
-    "/best-surf-forecast-app",
     "/surf-session-log",
     "/personal-surf-forecast",
-    "/forecast-accuracy",
-    "/vs/surfline",
     "/vs/surfline/free",
     "/roadmap",
     "/whats-new",
@@ -688,6 +696,15 @@ export function buildBeachRoutes(
                 url: beachUrl,
                 lastModified: lastModifiedDate,
               },
+              // The Spanish version uses the same gate in its metadata.
+              ...(getSpanishBeachPage(beachPath)
+                ? [
+                    {
+                      url: `${baseUrl}${spanishBeachPath(beachPath)}`,
+                      lastModified: lastModifiedDate,
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...(hasDedicatedSubPages

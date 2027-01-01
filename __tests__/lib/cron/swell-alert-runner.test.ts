@@ -23,6 +23,7 @@ import type {
   WeekScoutWindowResponse,
 } from "@/lib/services/discovery/week-scout";
 import { beachSwellEvent } from "@/__tests__/helpers/swell-events";
+import { expectConsoleErrors } from "@/__tests__/setup/test-utils";
 
 jest.mock("@/lib/notifications/copy/select-title", () => {
   const actual = jest.requireActual("@/lib/notifications/copy/select-title");
@@ -116,6 +117,39 @@ function dependencies(
 }
 
 describe("runSwellAlertCron", () => {
+  it("overlaps up to four profile evaluations and keeps processing after a failure", async () => {
+    const eligible = Array.from({ length: 9 }, (_, index) => profile({ id: `eligible-${index}` }));
+    const disabled = profile({ id: "disabled", notifSwellAlerts: false });
+    const wrongHour = profile({ id: "wrong-hour", timezone: "Pacific/Honolulu" });
+    const failedUser = eligible[0].id;
+    let active = 0;
+    let peak = 0;
+    const evaluatePool = jest.fn(async ({ id }: SwellAlertProfile) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      active -= 1;
+      if (id === failedUser) throw new Error("pool read failed");
+      return evaluation();
+    });
+    const deps = dependencies({
+      loadProfiles: jest.fn(async () => [disabled, ...eligible, wrongHour]),
+      evaluatePool,
+    });
+
+    const result = await runSwellAlertCron({ now: NOW, deps });
+
+    expectConsoleErrors([/\[swell-alert\] Error processing eligible-0:.*pool read failed/]);
+    expect(peak).toBe(4);
+    expect(evaluatePool.mock.calls.map(([user]) => user.id)).toEqual(eligible.map(({ id }) => id));
+    expect(result).toMatchObject({
+      evaluated: 11, sent: 8, errors: 1,
+      skippedCounts: { disabled_preferences: 1, not_send_hour: 1 },
+    });
+    const recipients = jest.mocked(deps.enqueue).mock.calls.map(([args]) => args.recipientUserId);
+    expect(recipients.sort()).toEqual(eligible.slice(1).map(({ id }) => id));
+  });
+
   it("skips a swell event already recorded yesterday", async () => {
     const deps = dependencies({
       loadAlertState: jest.fn(async () => ({

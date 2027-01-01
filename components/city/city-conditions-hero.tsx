@@ -212,20 +212,26 @@ export function CityConditionsHero({
                           {beach.beachName}
                         </Link>
                       </td>
-                      <td className="py-2 pr-4 text-gray-700">
-                        {beach.waveHeight ?? "—"}
-                        {beach.forecastTimeLabel && (
-                          <span className="block text-xs text-gray-500">
-                            {beach.forecastTimeLabel}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 pr-4 text-gray-700">
-                        {beach.windDescription ?? "—"}
-                      </td>
-                      <td className="py-2">
-                        {beach.callLabel && <CallWord label={beach.callLabel} />}
-                      </td>
+                      {beach.isClosed ? (
+                        <td colSpan={3} className="py-2 pr-4 text-gray-700">closed</td>
+                      ) : (
+                        <>
+                          <td className="py-2 pr-4 text-gray-700">
+                            {beach.waveHeight ?? "—"}
+                            {beach.forecastTimeLabel && (
+                              <span className="block text-xs text-gray-500">
+                                {beach.forecastTimeLabel}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 pr-4 text-gray-700">
+                            {beach.windDescription ?? "—"}
+                          </td>
+                          <td className="py-2">
+                            {beach.callLabel && <CallWord label={beach.callLabel} />}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}

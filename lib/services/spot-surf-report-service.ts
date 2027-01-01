@@ -47,6 +47,8 @@ export interface SpotSurfReportResult {
   /** Only produced by the cached spot report; `/api/surf/call` omits it. */
   hourlyForecasts?: PublicForecastHour[];
   hourlyForecastDay?: PublicForecastDay;
+  /** Tomorrow's rows, only when the headline moved to tomorrow while today's rows stay in `hourlyForecasts`. */
+  tomorrowHourlyForecasts?: PublicForecastHour[];
   /** Tomorrow's figures for the spot install asks; only set while the hero shows today. */
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
@@ -61,6 +63,7 @@ interface CachedSpotSurfReportResult {
   hourlyForecasts: PublicForecastHour[];
   hourlyForecastDay: PublicForecastDay;
   presentCall?: PresentCallRead | null;
+  tomorrowHourlyForecasts?: PublicForecastHour[];
   tomorrowAsk?: SpotAskTomorrowInputs | null;
 }
 
@@ -353,6 +356,7 @@ function canonicalizeBeachForSurfCall(beach: Beach): Beach {
     wind_offshore_tol_deg: b.wind_offshore_tol_deg ?? null,
     // Absence identifies a partial beach in the window scorer. Preserve a full row's explicit null.
     ...(Object.hasOwn(b, 'aspect_deg') ? { aspect_deg: b.aspect_deg ?? null } : {}),
+    learned_conditions: b.learned_conditions ?? null,
     wind_cross_shore_ok_kt: b.wind_cross_shore_ok_kt ?? null,
     wind_onshore_bad_kt: b.wind_onshore_bad_kt ?? null,
     max_wind_onshore_mph: b.max_wind_onshore_mph ?? null,
@@ -607,6 +611,7 @@ async function buildRequestSurfReport(
         forecastContext,
         hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
         hourlyForecastDay,
+        ...(hasTodayForecasts && { tomorrowHourlyForecasts: tomorrowForecasts.map(toPublicForecastHour) }),
       };
     }
     return {
@@ -620,6 +625,7 @@ async function buildRequestSurfReport(
       }),
       hourlyForecasts: publicHourlyForecasts.map(toPublicForecastHour),
       hourlyForecastDay,
+      ...(hasTodayForecasts && { tomorrowHourlyForecasts: tomorrowForecasts.map(toPublicForecastHour) }),
     };
   }
 

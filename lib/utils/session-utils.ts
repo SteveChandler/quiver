@@ -247,7 +247,6 @@ export function transformSessionFormStateToDbSchema(
 
   if (formState.recommendationId && formState.forecastTideStatus) {
     dbData.forecast_tide_status = formState.forecastTideStatus;
-    dbData.tide_status_correct = formState.tideStatusEdited === true ? false : true;
   }
 
   // NEW FIELDS: Handle tide data

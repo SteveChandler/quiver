@@ -1,3 +1,5 @@
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
+import { TOOL_IMAGES } from "@/lib/constants/tool-images";
 import { JsonLd } from "@/components/seo/funnel/JsonLd";
 /**
  * Dawn Patrol Calculator — /tools/dawn-patrol
@@ -25,7 +27,7 @@ export function generateMetadata(): Metadata {
     description:
       "Find first light, sunrise, golden hour, and tide at dawn for any surf beach. 7-day dawn patrol forecast.",
     path: "/tools/dawn-patrol",
-    image: "/images/tools/walking-sunset.jpg",
+    image: TOOL_IMAGES["dawn-patrol"],
     keywords: [
       "dawn patrol surf",
       "sunrise surf",
@@ -112,7 +114,7 @@ export default function DawnPatrolPage() {
       <div className="min-h-screen" style={{ background: "#0F1535" }}>
         <h1 className="sr-only">Dawn Patrol Calculator</h1>
         <Suspense>
-          <DawnPatrolClient />
+          <DawnPatrolClient heroPhoto={editorialPhoto(TOOL_IMAGES["dawn-patrol"])} />
         </Suspense>
 
         {/* Server-rendered educational content for SEO */}

@@ -336,7 +336,7 @@ function buildRecommendation(
   const composite = scoreWindowWithComposite(row, group.beach);
   const score = clampScore(
     window.score ?? scoreNativeConditionInputs(
-      nativeScoreInputsFromForecast(row, displayTideBand(group.beach)),
+      nativeScoreInputsFromForecast(row, displayTideBand(group.beach), group.beach),
       options.userSkill,
     )
   );

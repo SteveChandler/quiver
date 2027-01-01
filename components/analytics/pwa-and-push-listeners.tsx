@@ -110,7 +110,7 @@ export default function PWAAndPushListeners() {
       import("@/lib/web/push-notifications")
         .then(({ setupWebPushListeners, registerWebPushNotifications }) => {
           // Set up listeners once
-          setupWebPushListeners();
+          const setup = setupWebPushListeners();
 
           // Register for push notifications (non-blocking)
           registerWebPushNotifications().catch(() => {
@@ -119,6 +119,7 @@ export default function PWAAndPushListeners() {
               console.warn("Push registration failed (non-blocking)");
             }
           });
+          return setup;
         })
         .catch(() => {
           // Silent fail - web push may not be available

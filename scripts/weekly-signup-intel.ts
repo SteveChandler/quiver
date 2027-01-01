@@ -17,12 +17,16 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./load-env.mjs";
 import { chunk } from "../lib/utils/chunk";
+import { asRecord } from "../lib/utils/guards";
 import fs from "node:fs";
 import path from "node:path";
 import {
   AUTH_FAILURE_OUT_OF_SCOPE,
+  AUTH_FAILURE_BASELINE,
   AUTH_MODAL_OUT_OF_SCOPE,
   classifyGateEvent,
+  matchesGateBaseline,
+  type GateBaselineRule,
   type GateScopeRule,
 } from "./signup-intel-gate-scope";
 
@@ -62,6 +66,7 @@ type FrictionGate = {
   label: string;
   failEvents: string[];
   baseEvents: string[];
+  baseWhen?: GateBaselineRule;
   mode: GateMode;
   threshold: number;
   minCount: number;
@@ -121,7 +126,8 @@ const FRICTION_GATES: FrictionGate[] = [
     id: "auth-failure",
     label: "Auth attempts that errored",
     failEvents: ["auth_failed"],
-    baseEvents: ["login_form_submitted", "signup_form_submitted"],
+    baseEvents: AUTH_FAILURE_BASELINE.baseEvents,
+    baseWhen: AUTH_FAILURE_BASELINE.baseWhen,
     mode: "ratio",
     threshold: 0.25,
     minCount: 3,
@@ -236,11 +242,6 @@ function isGateFailure(gate: FrictionGate, event: EventRow): boolean {
     return !value.every((item) => typeof item === "string" && values.includes(item));
   }
   return true;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, unknown>;
 }
 
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
@@ -444,7 +445,7 @@ async function main(): Promise<void> {
     }
 
     const fails = failRows.length;
-    const baseRows = events.filter((event) => gate.baseEvents.includes(event.event_type));
+    const baseRows = events.filter((event) => matchesGateBaseline(event, gate.baseEvents, gate.baseWhen));
     const base = baseRows.filter((event) => classifyGateEvent(event, gate.outOfScope) === "counted").length;
     const isOutOfScope = (event: EventRow): boolean =>
       classifyGateEvent(event, gate.outOfScope) === "out-of-scope";

@@ -11,6 +11,8 @@ import {
   Sparkles,
   Waves,
 } from "lucide-react";
+import { PhotoCredit } from "@/components/photos/photo-credit";
+import { editorialPhoto } from "@/lib/photos/editorial-photos";
 import Image from "next/image";
 import type { LucideIcon } from "lucide-react";
 
@@ -95,6 +97,7 @@ const PRO_FEATURES = [
 }>;
 
 export function FoundingOfferSurface() {
+  const planPhoto = editorialPhoto("/images/editorial/santa-cruz-barrel.webp");
   const barrelWaveFigure = (
     <figure
       data-testid="plans-barrel-wave"
@@ -102,14 +105,15 @@ export function FoundingOfferSurface() {
     >
       <div className="relative aspect-[16/9] w-full overflow-hidden">
         <Image
-          src="/images/hero/hero-2-barrel-wave.webp"
-          alt="A surfer in a bright pink rash guard carving through the wall of a turquoise barrel wave."
-          width={1920}
-          height={1080}
+          src={planPhoto.src}
+          alt={planPhoto.alt}
+          width={960}
+          height={713}
           sizes="(min-width: 1024px) 768px, calc(100vw - 2rem)"
           className="h-full w-full object-cover"
         />
       </div>
+      <figcaption><PhotoCredit photo={planPhoto} /></figcaption>
     </figure>
   );
 

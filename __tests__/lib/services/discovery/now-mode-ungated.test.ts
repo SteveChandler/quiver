@@ -1209,7 +1209,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
           const [lateDaily, lateScoped] = await readShiftedPass(shift, time, false);
           const call = (await lateScoped.json()).data;
           expect((await lateDaily.json()).data.report.score).toBeNull();
-          expect(call.report).toMatchObject(skill ? { verdict: 'NO', score: 35 } : { verdict: 'MAYBE', score: 49 });
+          expect(call.report).toMatchObject(skill ? { verdict: 'NO', score: 26 } : { verdict: 'MAYBE', score: 40 });
           expect(call.nowRecommendation.score).toBe(call.report.score);
           expect(call.forecastContext.currentConditionsEnd).toBeUndefined();
           const crossing = pipesAt('13:00').getTime() + shift * 60_000 +
@@ -1235,7 +1235,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       expect(best.forecastContext?.displayWindowEnd).toBe(end);
       expect(best.forecastContext?.displayEndReason).toBe(active ? 'forecast' : undefined);
       // The tide crosses 3.25 ft at 14:43:54. At 15:00 NOW switches to the weaker 16:00 surf.
-      const score = time < '14:44' ? 39 : time < '15:00' ? 41 : 35;
+      const score = time < '14:44' ? 39 : time < '15:00' ? 41 : 26;
       expect(current.report).toMatchObject({ verdict: score === 41 ? 'MAYBE' : 'NO', score });
       expect(current.nowRecommendation.score).toBe(score);
       expect(/tide.*high/i.test(current.report.whySentence)).toBe(time < '14:44');
@@ -1371,7 +1371,7 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
     const band = { displayWindowStart: pipesAt(start).toISOString(), displayWindowEnd: pipesAt(end).toISOString() };
 
     expect(bestCall.forecastContext).toMatchObject({ ...band, selectedRowTime: band.displayWindowStart });
-    const bestRating = start === '13:00' ? { verdict: 'MAYBE', score: 41 } : { verdict: 'NO', score: 29 };
+    const bestRating = start === '13:00' ? { verdict: 'MAYBE', score: 41 } : { verdict: 'NO', score: 20 };
     // At 11:57 the current reading is still on the weaker morning row.
     const currentRating = hour === '10:00' ? { verdict: 'NO', score: 36 } : bestRating;
     expect(bestCall.report).toMatchObject(bestRating);

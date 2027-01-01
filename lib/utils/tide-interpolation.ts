@@ -120,6 +120,32 @@ function inverseCosineInterpolation(
 }
 
 /**
+ * Tide height on the same cosine curve `findTideThresholdCrossing` inverts. Use this, not the
+ * linear `interpolateTideHeight`, when the height is compared with a crossing time.
+ * Clamps to the first or last event outside the schedule.
+ */
+export function interpolateTideHeightCosine(
+  tideSchedule: TideDataPoint[],
+  targetTime: Date | string | number
+): number | null {
+  const targetTs = normalizeTimestamp(targetTime);
+  const events = tideSchedule
+    .map((point) => ({ ts: normalizeTimestamp(point.time), height: point.height }))
+    .filter((p) => !isNaN(p.ts) && isFinite(p.height))
+    .sort((a, b) => a.ts - b.ts);
+  if (events.length === 0) return null;
+
+  const nextIdx = events.findIndex((event) => event.ts > targetTs);
+  if (nextIdx === 0) return events[0].height;
+  if (nextIdx === -1) return events[events.length - 1].height;
+
+  const start = events[nextIdx - 1];
+  const end = events[nextIdx];
+  const t = (targetTs - start.ts) / (end.ts - start.ts);
+  return start.height + ((end.height - start.height) * (1 - Math.cos(Math.PI * t))) / 2;
+}
+
+/**
  * Finds when tide crosses a specific height threshold.
  *
  * @param tideSchedule - Array of tide events (high/low points)

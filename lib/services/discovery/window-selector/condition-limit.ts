@@ -1,4 +1,5 @@
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT } from '@/lib/domains/scoring/tide-swing';
+import { preferredTideRangeFt } from '@/lib/domains/shared/learned-conditions';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 import { parseFiniteNumberOrNull, parseWindSpeedOrNull } from '@/lib/utils/number-parsing';
 import type { Beach } from '@/types/database';
@@ -10,8 +11,7 @@ import { firstWindLimit } from './wind-limit';
 const HOUR_MS = 3_600_000;
 
 export function beachTideBand(beach: Beach): ReturnType<typeof resolveTideBand> {
-  const min = beach.preferred_tide_ft_min;
-  const max = beach.preferred_tide_ft_max;
+  const { minFt: min, maxFt: max } = preferredTideRangeFt(beach);
   if (min == null || max == null || !(min < max)) return null;
   return resolveTideBand({ minHeightFt: min, maxHeightFt: max, explicitRange: true });
 }

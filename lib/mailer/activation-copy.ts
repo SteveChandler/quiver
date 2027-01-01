@@ -2,6 +2,7 @@ import type { ActivationCall } from "@/lib/email/activation-call";
 import { formatWindowLabel } from "@/lib/notifications/copy/daily-call-copy";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
 import { cardinalToDegrees } from "@/lib/services/forecast/forecast-transformer";
+import { addDays } from "@/lib/services/discovery/local-date";
 import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from "@/lib/utils/wind-relation";
 import { getLocalDateString } from "@/lib/utils/timezone-utils";
@@ -52,11 +53,6 @@ function rotationIndex(key: string, length: number): number {
   let hash = 2166136261;
   for (const byte of new TextEncoder().encode(key)) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
   return hash % length;
-}
-
-function addDays(localDate: string, days: number): string {
-  const [year, month, day] = localDate.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 function dayWords(windowStartIso: string, windowDate: string, today: string, timezone: string): { day: string; onDay: string; dayPart: string } {

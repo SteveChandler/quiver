@@ -1857,6 +1857,34 @@ describe('discoverSurfSpots - Favorites Merging', () => {
     expect(result.includedRecommendations?.map((rec) => rec.beach.id)).toEqual(['beach-4']);
   });
 
+  test('reports zero local candidates independently of a distant saved forecast', async () => {
+    const { buildCandidatePool } = require('@/lib/services/discovery/candidate-pool-builder');
+    buildCandidatePool.mockResolvedValueOnce({
+      candidates: [], nearbyBeachCount: 0, userSkillLevel: 'advanced',
+    });
+    mockState.includedBeachRows = [mockBeach4];
+    mockState.forecastBatchResponse = {
+      successful: [{ beach: mockBeach4, forecasts: [{ ...mockForecast, beach_id: 'beach-4' }] }],
+      failed: [],
+      staleCount: 0,
+    };
+
+    const result = await discoverSurfSpots(testUserId, {
+      userLocation: defaultUserLocation,
+      radiusMiles: 2,
+      maxResults: 1,
+      includeBeachIds: ['beach-4'],
+    });
+
+    expect(result.metadata).toMatchObject({
+      localCandidatesConsidered: 0,
+      totalBeachesConsidered: 1,
+      successfulForecasts: 1,
+    });
+    expect(result.recommendations).toHaveLength(0);
+    expect(result.includedRecommendations?.map((rec) => rec.beach.id)).toEqual(['beach-4']);
+  });
+
   test('keeps an explicitly included beach that lies outside the drive-range radius', async () => {
     mockState.candidatePoolResponse = {
       candidates: [mockBeach1] as Beach[],

@@ -69,6 +69,7 @@ Data (prod, read-only, 2026-11-09):
 - `DailyCallProfile` (`daily-call-runner.ts:~100`) gets `boardClasses`. `loadDailyCallProfiles` (`:851`) loads them for the profiles it returns, in one query for all users, not one per user.
 - The swell alert's profile loader does the same, and its `evaluateForecastVerdict` call (`swell-alert-runner.ts:601`) passes them.
 - Result: for a user with no boards, nothing changes. For a user with boards, the row score can only go up (the scorer keeps the best of the baseline and each board, `window-scorer.ts:153-203`). The vetoes are still applied after the score.
+  - **Changed 2026-12-23 (Steven):** a score can now go down when no saved board suits the waves. The no-board baseline no longer counts then; see `scoreWindowConditionDetails` and `savedBoardFit`.
 - **Boards count for every user, free or Pro (my call).** Week Scout already scores with boards for everyone, with no entitlement check. The swell alert also reads boards through `fetchUserBoardContext(..., tier === "premium")` (`swell-alert-runner.ts:653`) for the board pick it shows. That entitlement rule stays for the board pick, but the go check uses the shared, ungated loader.
 - **One score per row, everywhere it is read (my call).** In the swell alert, the same board-aware verdict also feeds `buildScoreHistory` (the "first good day after flat" logic) and `peakScore` ordering. That is intended: a user must not get a different score for the same row in two parts of one push.
 

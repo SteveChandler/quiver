@@ -523,6 +523,8 @@ export interface SurfDiscoveryResponse {
     outcome?: 'success' | 'no_candidates';
     /** Total beaches considered for ranking */
     totalBeachesConsidered: number;
+    /** In-radius eligible candidates before scoring; null when local lookup is unknown. Excludes remote saved includes. */
+    localCandidatesConsidered?: number | null;
     /** Beaches with successful forecast fetches */
     successfulForecasts: number;
     /** Whether some forecasts failed (partial success) */

@@ -350,7 +350,7 @@ describe('discoverSurfSpots — personal match evidence stays separate from phys
 
   it('uses the canonical personal verdict on ranked and explicitly included recommendations without reordering', async () => {
     jest.mocked(buildCandidatePool).mockResolvedValueOnce({
-      candidates: candidateBeaches as Beach[], userSkillLevel: 'advanced',
+      candidates: candidateBeaches as Beach[], nearbyBeachCount: candidateBeaches.length, userSkillLevel: 'advanced',
     });
     applySimilarityLayerMock.mockImplementation(async ({ recommendations }: { recommendations: SurfDiscoveryRecommendation[] }) => ({
       recommendations: recommendations.map((rec) => ({

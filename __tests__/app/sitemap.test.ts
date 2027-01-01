@@ -23,6 +23,7 @@ jest.mock("next/cache", () => ({
 
 jest.mock("@sentry/nextjs", () => ({ captureException: jest.fn() }));
 
+import { COMPARISON_SOURCE_REVIEW } from "@/app/best-surf-forecast-app/comparison-sources";
 import sitemap, {
   buildBeachRoutes,
   buildIntentRoutes,
@@ -383,6 +384,13 @@ describe("Sitemap Generation", () => {
       const route = result.find((r) => r.url === `${baseUrl}/forecast-accuracy`);
 
       expect(route).not.toBeUndefined();
+    });
+
+    it("uses the review dates for comparison and methodology pages", async () => {
+      const routes = new Map((await sitemap()).map(r => [r.url, r.lastModified]));
+      expect(routes.get(`${baseUrl}/vs/surfline`)).toBe("2026-12-03");
+      expect(routes.get(`${baseUrl}/forecast-accuracy`)).toBe("2026-08-05");
+      expect(routes.get(`${baseUrl}/best-surf-forecast-app`)).toBe(COMPARISON_SOURCE_REVIEW.lastVerified);
     });
 
     it("leaves /download out (it redirects to /)", async () => {
@@ -1666,6 +1674,23 @@ describe("Sitemap Generation", () => {
       );
 
       expect(beachRoute).not.toBeUndefined();
+    });
+
+    it("lists the Spanish page only for a Mexico beach that has one", async () => {
+      (getBeaches as jest.Mock).mockResolvedValue({
+        success: true,
+        data: [
+          { id: "beach-1", slug: "teresas", city: "Rosarito", state: "Baja California", country: "Mexico", ...reviewedBeach() },
+          { id: "beach-2", slug: "sayulita", city: "Sayulita", state: "Nayarit", country: "Mexico", ...reviewedBeach() },
+        ],
+      });
+
+      const urls = (await sitemap()).map((route) => route.url);
+
+      expect(urls.filter((url) => url.startsWith(`${baseUrl}/es/`))).toEqual([
+        `${baseUrl}/es/mexico`,
+        `${baseUrl}/es/mexico/nayarit/sayulita/sayulita`,
+      ]);
     });
 
     it("should include tides/water-temp subpages for eligible Mexico beaches", async () => {

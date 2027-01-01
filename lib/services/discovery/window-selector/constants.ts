@@ -42,6 +42,12 @@ export const MIN_SCORE_THRESHOLD = 50;
 /** Lower threshold for today when it's morning (0-100 scale, displays as 4/10) */
 export const MIN_SCORE_THRESHOLD_MORNING = 40;
 
+/**
+ * Most points a forecast may lose by waiting for the preferred tide. Past this, or once
+ * wind ruins the surf, the earlier hours are the better call.
+ */
+export const MAX_TIDE_WAIT_SCORE_DROP = 5;
+
 /** Maximum window even with perfect conditions */
 export const MAX_WINDOW_HOURS = 4;
 

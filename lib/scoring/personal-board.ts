@@ -6,7 +6,7 @@ import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { BoardClass } from '@/lib/domains/rideability';
 import { resolveNativeSkillLevel } from './native-condition-score';
-import { boardLengthIn, classFitScore, fitConditions, pickReasonText, resolvePickClass } from './conditions-board-fit';
+import { BOARD_FIT_FLOOR, boardLengthIn, classFitScore, fitConditions, pickReasonText, resolvePickClass } from './conditions-board-fit';
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
 import { parseWaveHeightMidpointFt } from '@/lib/alerts/forecast-parsers';
 import { breakTypesMatch } from './break-family';
@@ -129,7 +129,6 @@ export function conditionSimilarity(snapshot: Record<string, unknown>, forecast:
 const HISTORY_NUDGE_POINTS = 5;
 const EVIDENCE_SIMILARITY = 0.35;
 const FIT_SENTIMENT: Readonly<Record<string, number>> = { right: 1, wrong_type: -1, too_small: -0.75, too_much_board: -0.75, not_right: -0.75 };
-const PICK_FLOOR = 40;
 const GOOD_FIT = 60;
 // Points out of ~100: inside this, the order is decided by the ±5 history nudge, not the conditions.
 const RUNNER_UP_MARGIN = 3;
@@ -188,7 +187,7 @@ export function recommendBoard(
     return [{ board, boardClass, score: fit + boardHistoryNudge(board, forecast, beach) }];
   }).sort((a, b) => b.score - a.score || a.board.id.localeCompare(b.board.id));
   const [pick, ...rest] = ranked;
-  if (!pick || pick.score < PICK_FLOOR) return null;
+  if (!pick || pick.score < BOARD_FIT_FLOOR) return null;
   const toBoard = ({ board, boardClass, score }: (typeof ranked)[number]) => ({
     id: board.id, name: board.name, type: board.board_type, boardClass,
     reason: pickReasonText(conditions, skill, board.name, boardClass, score < GOOD_FIT),
@@ -200,5 +199,5 @@ export function recommendBoard(
     && !sameName(pick.board.name, second.board.name)
     ?{ id: second.board.id, name: second.board.name, type: second.board.board_type, boardClass: second.boardClass }
     : null;
-  return { ...toBoard(pick), alternates: rest.filter((entry) => entry.score >= PICK_FLOOR).slice(0, 2).map(toBoard), runnerUp };
+  return { ...toBoard(pick), alternates: rest.filter((entry) => entry.score >= BOARD_FIT_FLOOR).slice(0, 2).map(toBoard), runnerUp };
 }

@@ -11,8 +11,12 @@ import {
   shouldDropSentryEnvironment,
 } from "@/lib/monitoring/sentry-config";
 
-// Next.js inlines the public value when it builds the browser bundle.
-const clientRuntimeEnv = { VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV };
+// Next.js inlines public values only where they are named in full, so helpers
+// that read `process.env` as an object find nothing in the browser.
+const clientRuntimeEnv = {
+  VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
+  VERCEL_GIT_COMMIT_SHA: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
+};
 
 /**
  * Next.js will call this hook (when present) to instrument router
@@ -42,15 +46,16 @@ initPostHog();
 init({
   dsn: getSentryClientDsn(),
   environment: getSentryRuntimeEnvironment(clientRuntimeEnv),
-  release: getSentryRelease(),
-  dist: getSentryDist(),
+  release: getSentryRelease(clientRuntimeEnv),
+  dist: getSentryDist(clientRuntimeEnv),
   debug: false,
   enabled: isSentryRuntimeEnabled(clientRuntimeEnv),
 
   // Errors only. Browser traces would add an event for a share of every page
   // view, and their sampling decision would override the server's own rates.
+  // Session tracking would send a request on every page view.
   integrations: (defaults) =>
-    defaults.filter((integration) => integration.name !== "BrowserTracing"),
+    defaults.filter(({ name }) => name !== "BrowserTracing" && name !== "BrowserSession"),
 
   // Override environment based on actual hostname, not just NODE_ENV
   // This prevents localhost errors from polluting production error tracking

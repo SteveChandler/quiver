@@ -195,6 +195,23 @@ export function timelineDayLabelClasses(
   return { full: "inline truncate", compact: "hidden tabular-nums" };
 }
 
+const TODAY_LABEL_GAP_PX = 2;
+const DATE_NUMBER_PX = 18;
+
+/**
+ * "Today" is wider than one day on a phone, so it runs into the next day's box.
+ * Pick the largest form that still leaves that box room for its own date.
+ */
+export function todayLabelForm(
+  twoDayWidthPx: number | null,
+): { text: "today" | "date"; widthPx: number; fontSize?: string } {
+  const fits = (widthPx: number): boolean =>
+    twoDayWidthPx == null || twoDayWidthPx >= widthPx + TODAY_LABEL_GAP_PX + DATE_NUMBER_PX;
+  if (fits(48)) return { text: "today", widthPx: 48 };
+  if (fits(36)) return { text: "today", widthPx: 36, fontSize: "10px" };
+  return { text: "date", widthPx: 0 };
+}
+
 function TimelineStatus({
   error,
   isLoadingMore,
@@ -422,6 +439,12 @@ export function SwellDayTimeline({
     ? Math.max(0, (Date.parse(timestamps[0]) - fromZonedTime(`${daySegments[0].key}T00:00:00`, timezone).getTime()) / 3_600_000)
     : 0;
   const axisHours = elapsedTodayHours + timestamps.length;
+  const twoDayHours = daySegments[1]
+    ? elapsedTodayHours + clampIndex(daySegments[1].endIndex, timestamps.length) + 1
+    : null;
+  const todayForm = todayLabelForm(
+    trackWidth > 0 && twoDayHours !== null ? (trackWidth * twoDayHours) / axisHours : null,
+  );
   const progress = (elapsedTodayHours + visualIndex) / axisHours;
   const bubbleLeft = `${progress * 100}%`;
   const bubbleTransform = progress <= 0.15
@@ -555,6 +578,10 @@ export function SwellDayTimeline({
                 );
                 const segmentWidthPx = trackWidth > 0 ? (trackWidth * width) / 100 : null;
                 const labelClasses = timelineDayLabelClasses(segmentWidthPx);
+                const isToday = labels.full === "Today";
+                const showsTodayWord = isToday && todayForm.text === "today";
+                const leftPx = left * trackWidth / 100;
+                const firstIsToday = timelineSegmentLabels(daySegments[0], 0, timestamps, timezone).full === "Today";
 
                 return (
                   <div
@@ -565,9 +592,9 @@ export function SwellDayTimeline({
                     style={{
                       left: `${left}%`,
                       width: `${width}%`,
-                      ...(labels.full === "Today" ? { paddingInline: 0, justifyContent: "flex-start", zIndex: 1 } : {}),
-                      ...(segmentIndex === 1 && trackWidth > 0 && left * trackWidth / 100 < 48
-                        ? { paddingLeft: 50 - left * trackWidth / 100, justifyContent: "flex-start" }
+                      ...(showsTodayWord ? { paddingInline: 0, justifyContent: "flex-start", zIndex: 1 } : {}),
+                      ...(segmentIndex === 1 && firstIsToday && trackWidth > 0 && leftPx < todayForm.widthPx
+                        ? { paddingLeft: todayForm.widthPx + TODAY_LABEL_GAP_PX - leftPx, paddingRight: 0, justifyContent: "flex-start" }
                         : {}),
                       background: segmentIndex % 2 === 0
                         ? SWELL_MAP_TIMELINE.dayBand
@@ -580,9 +607,21 @@ export function SwellDayTimeline({
                     <span
                       data-testid={`${dayTestId(segment.label)}-compact`}
                       className={labelClasses.compact}
-                      style={labels.full === "Today" ? { minWidth: 48, flexShrink: 0, textAlign: "center" } : undefined}
+                      style={showsTodayWord ? {
+                        minWidth: todayForm.widthPx,
+                        flexShrink: 0,
+                        textAlign: "center",
+                        // Cover the box edge the word crosses, and draw it after the word instead.
+                        ...(segmentWidthPx !== null && segmentWidthPx < todayForm.widthPx ? {
+                          alignSelf: "stretch",
+                          alignContent: "center",
+                          background: SWELL_MAP_TIMELINE.dayBand,
+                          borderRight: "1px solid var(--swell-timeline-ink)",
+                        } : {}),
+                        ...(todayForm.fontSize ? { fontSize: todayForm.fontSize, letterSpacing: 0 } : {}),
+                      } : undefined}
                     >
-                      {labels.compact}
+                      {isToday && !showsTodayWord ? compactTimelineDayLabel(segment.label) : labels.compact}
                     </span>
                   </div>
                 );
