@@ -20,8 +20,10 @@ import {
 /** Band edges are approximate; ignore the first quarter foot outside them. */
 export const TIDE_BAND_TOLERANCE_FT = 0.25;
 
+export const TIDE_OUTSIDE_BAND_EFFECT_CODE = 'tide_outside_band';
+
 /** Effect codes a tide sets: the band ceiling (tide-fit scorer) and the rate effect (below). */
-export const TIDE_EFFECT_CODES: ReadonlySet<string> = new Set(['tide_outside_band', 'tide_swing']);
+export const TIDE_EFFECT_CODES: ReadonlySet<string> = new Set([TIDE_OUTSIDE_BAND_EFFECT_CODE, 'tide_swing']);
 
 /** No tide-only ceiling may push a call below FAIR. */
 export const TIDE_ONLY_CEILING_FLOOR = 55;
@@ -121,6 +123,11 @@ export function classifyTideRate(rateFtPerHour: number | null): TideRateClass {
   if (speed >= MODERATE_RATE_FT_PER_HOUR) return 'moderate';
   if (speed < SLACK_RATE_FT_PER_HOUR) return 'slack';
   return 'gentle';
+}
+
+/** More than a quarter foot outside the range the beach needs: an hour there is a skip. */
+export function isTideOutsideBand(heightFt: number, band: TideBand): boolean {
+  return heightFt < band.minFt - TIDE_BAND_TOLERANCE_FT || heightFt > band.maxFt + TIDE_BAND_TOLERANCE_FT;
 }
 
 /** One tier softer for a tide that is back in range within the hour; 79 is already the softest. */

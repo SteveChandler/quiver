@@ -13,7 +13,7 @@ import {
 } from "@/lib/data/server/featured-beaches";
 import { isValidLatitude, isValidLongitude } from "@/lib/coordinate-validation";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
-import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/window-scorer";
+import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import type { EnrichedBeach } from "@/lib/data/server/featured-beaches";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 

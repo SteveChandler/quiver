@@ -23,6 +23,7 @@ import type {
 
 import { analyzeSwellMatch } from "@/lib/analyzers/swell-analyzer";
 import { WATER_QUALITY_INFORMS_ONLY } from "@/lib/constants/water-quality";
+import { scoreLabel } from "@/lib/utils/score-color-utils";
 import { analyzeWindConditions } from "@/lib/analyzers/wind-analyzer";
 
 /**
@@ -174,7 +175,8 @@ function humanizeFactorName(factor: "swell" | "wind" | "tide"): string {
  */
 export function getConservativeRecommendation(
   conditions: ConditionsAnalysis,
-  waterQuality?: { status: string }
+  waterQuality?: { status: string },
+  conditionScore?: number | null
 ): MorningIntelRecommendationSummary {
   // Water quality is a notice beside the call, never the call (Steven, 2026-10-28).
   if (!WATER_QUALITY_INFORMS_ONLY && waterQuality?.status === 'closure') {
@@ -200,6 +202,18 @@ export function getConservativeRecommendation(
   const acceptable = statuses
     .filter((s) => s.status === "acceptable")
     .map((s) => humanizeFactorName(s.key));
+
+  // The shared rating makes the call; the factors only say why.
+  if (conditionScore != null) {
+    const label = scoreLabel(conditionScore);
+    if (label === "GOOD" || label === "EPIC") {
+      return { decision: "worth_it", label: "Worth it", reasons: ["conditions line up"] };
+    }
+    const reasons = poor.length > 0 ? poor : acceptable;
+    return label === "MEH"
+      ? { decision: "skip", label: "Skip", reasons }
+      : { decision: "maybe", label: "Maybe", reasons };
+  }
 
   if (poor.length > 0) {
     return {

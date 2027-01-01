@@ -26,10 +26,8 @@ import { GET } from "@/app/api/beaches/featured/route";
 import { rateEventBeaches } from "@/lib/alerts/swell-events/regional-rating";
 import type { InternalRegionEvent, RegionBuild } from "@/lib/alerts/swell-events/regional";
 import { SAND_BEACH_SIZE_CAPS_FT } from "@/lib/data/sand-beach-size-caps";
-import {
-  pickBestRatedHour,
-  scoreWindowConditionScore,
-} from "@/lib/services/discovery/window-selector/window-scorer";
+import { scoreForecastSlots } from "@/app/api/forecasts/scored/[beachId]/route";
+import { pickBestRatedHour, rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
 import { calculateDayScore } from "@/lib/utils/regional-forecast-utils";
 import { scoreLabel } from "@/lib/utils/score-color-utils";
@@ -73,7 +71,8 @@ const CASES: Array<[string, Partial<EnhancedForecastEntity>]> = [
   ["a day too big for the sandbar", { wave_height: `${CAP_FT + 0.5} ft`, swell_1_height: `${CAP_FT + 0.5} ft` }],
   ["strong side-shore wind", { wind_speed: "17 mph", wind_direction: "S" }],
   ["strong offshore wind", { wind_speed: "23 mph", wind_direction: "E" }],
-  ["a tide outside the beach's range", { tide_height: "7 ft" }],
+  ["a tide far outside the beach's range", { tide_height: "7 ft" }],
+  ["a tide just outside the beach's range", { tide_height: "5.3 ft" }],
 ];
 
 describe("one rating", () => {
@@ -82,8 +81,8 @@ describe("one rating", () => {
 
   it.each(CASES)("rates %s the same on every surface", async (_name, overrides) => {
     const rows = [row(overrides)];
-    const beginner = scoreWindowConditionScore(rows[0], beach, "beginner");
-    const intermediate = scoreWindowConditionScore(rows[0], beach, "intermediate");
+    const beginner = rateForecastHour(rows[0], beach, "beginner");
+    const intermediate = rateForecastHour(rows[0], beach, "intermediate");
 
     expect(calculateDayScore(rows, beach)).toBe(beginner);
     expect(aggregateDayForecasts(rows, beach, { skillLevel: "intermediate" })[0].score).toBe(intermediate);
@@ -95,6 +94,18 @@ describe("one rating", () => {
     expect(featured.data.beaches[0].score ?? 0).toBe(beginner);
 
     expect(eventRating(beach, rows, "intermediate")?.label).toBe(scoreLabel(intermediate));
+    expect(scoreForecastSlots(rows, beach, "intermediate")[0].compositeScore).toBe(intermediate);
+  });
+
+  it("makes an hour a skip once the tide is over a quarter foot outside the beach's range", () => {
+    const rate = (tide_height: string | null, rated = beach) => rateForecastHour(row({ tide_height }), rated, "intermediate");
+    expect(rate("3 ft")).toBeGreaterThanOrEqual(70);
+    expect(rate("5.2 ft")).toBeGreaterThanOrEqual(70);
+    expect(rate("5.3 ft")).toBe(39);
+    expect(rate("0.7 ft")).toBe(39);
+    expect(rate("-0.5 ft")).toBe(39);
+    expect(rate(null)).toBeGreaterThanOrEqual(70);
+    expect(rate("7 ft", { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null } as Beach)).toBeGreaterThanOrEqual(40);
   });
 });
 
@@ -109,6 +120,12 @@ describe("swell event reasons", () => {
 
   it("says strong offshore wind is blown out", () => {
     expect(eventRating(beach, [row({ wind_speed: "23 mph" })], "intermediate")).toMatchObject({ label: "MEH", reason: "blown out" });
+  });
+});
+
+describe("swell event tide reason", () => {
+  it("says the tide is wrong when the tide made the beach a skip", () => {
+    expect(eventRating(beach, [row({ tide_height: "7 ft" })], "intermediate")).toMatchObject({ label: "MEH", reason: "wrong tide" });
   });
 });
 

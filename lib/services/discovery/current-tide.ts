@@ -1,11 +1,11 @@
-import { TIDE_BAND_TOLERANCE_FT } from '@/lib/domains/scoring/tide-swing';
+import { isTideOutsideBand } from '@/lib/domains/scoring/tide-swing';
 import type { ScoringDecisionEffect } from '@/lib/domains/scoring/types';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import type { TideSeriesSample } from '@/lib/services/tide-series-loader';
-import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { beachTideBand, tideIntervals } from './window-selector/condition-limit';
+import { TIDE_SKIP_SCORE_CEILING } from './window-selector/hour-rating';
 
 const HOUR_MS = 3_600_000;
 export const CURRENT_TIDE_SKIP = 'current_tide_outside_band';
@@ -68,8 +68,7 @@ export function withCurrentTide(
 
   // Compare before rounding for display. A quarter foot beyond either edge still qualifies.
   const { height, rate } = tide;
-  const side = height < band.minFt - TIDE_BAND_TOLERANCE_FT ? 'low'
-    : height > band.maxFt + TIDE_BAND_TOLERANCE_FT ? 'high' : null;
+  const side = !isTideOutsideBand(height, band) ? null : height < band.minFt ? 'low' : 'high';
   const points = series.map<[number, number]>(({ ts, heightFt }) => [Date.parse(ts), heightFt])
     .filter(([at, ft]) => Number.isFinite(at) && Number.isFinite(ft) && at >= time - HOUR_MS)
     .sort(([a], [b]) => a - b);
@@ -87,7 +86,7 @@ export function withCurrentTide(
     skip: side ? {
       code: CURRENT_TIDE_SKIP,
       severity: 'material',
-      verdictCeiling: SCORE_THRESHOLDS.RIDEABLE - 1,
+      verdictCeiling: TIDE_SKIP_SCORE_CEILING,
       message: `Tide is too ${side} for this spot right now.`,
     } : null,
   };
