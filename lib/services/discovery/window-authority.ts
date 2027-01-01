@@ -1,7 +1,5 @@
 import { getLocalDateString, resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
-import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
-import { resolveRecommendationLabel } from './recommendation-label';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 import { localDateTimeToUTC, resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
@@ -346,8 +344,6 @@ function supportedWindow(
   const source = window.sourceForecast;
   if (!required || !source) return { start, end };
   const { forecasts, beach, tideSeries, userSkillLevel, rideabilityBand, boardClasses } = options;
-  const needsWorthIt = required >= SCORE_THRESHOLDS.GOOD &&
-    resolveRecommendationLabel({ beach, forecast: source, score: sourceScore }).label === 'Worth it';
   const supports = (instant: Date): boolean | null => {
     const row = currentHourForecastRow(forecasts, instant);
     if (!row || isFallbackForecastRow(row)) return null;
@@ -356,9 +352,7 @@ function supportedWindow(
     const tide = withCurrentTide([row], beach, tideSeries, instant);
     if (tide.skip) return false;
     const score = scoreWindowConditionScore(tide.forecasts[0], beach, userSkillLevel, rideabilityBand, boardClasses, tide.band);
-    if (score < required) return false;
-    return !needsWorthIt ||
-      resolveRecommendationLabel({ beach, forecast: tide.forecasts[0], score }).label === 'Worth it';
+    return score >= required;
   };
   // Trim a weak lead-in. Once the session opens, never bridge a gap.
   const hour = 3_600_000;

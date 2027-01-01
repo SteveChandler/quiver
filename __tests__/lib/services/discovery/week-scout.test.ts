@@ -2303,7 +2303,7 @@ describe('generateWeekScoutForecast', () => {
       ]));
     }
 
-    it("labels a beginner's clean 2.5 ft medium-mixed window Worth it only when allowlisted", async () => {
+    it("labels a clean 2.5 ft medium-mixed window that scores GOOD Worth it, allowlisted or not", async () => {
       const { off, on, offWindow, onWindow, offRecommendations, onRecommendations } = await runBoth();
 
       // precondition: both runs resolved the character (the label catch returns no character)
@@ -2314,7 +2314,7 @@ describe('generateWeekScoutForecast', () => {
         expect(recommendations.find((candidate) => candidate.recommendationId === window.id)?.character?.category)
           .toBe('medium-mixed');
       }
-      expect(offWindow).toMatchObject({ verdict: 'maybe', personalVerdict: 'maybe' });
+      expect(offWindow).toMatchObject({ verdict: 'worth_it', personalVerdict: 'go' });
       expect(onWindow).toMatchObject({ verdict: 'worth_it', personalVerdict: 'go' });
       expect(onWindow.id).not.toBe(offWindow.id);
       expect(on.scorerVersion).toMatch(/\+skill-aware-go-v1$/);
@@ -2393,7 +2393,7 @@ describe('generateWeekScoutForecast', () => {
       setFlag(false);
       const off = await generateWeekScoutRankingForDays(USER, request, deps);
       expect(deps.scoreWindowConditionDetails).not.toHaveBeenCalled();
-      expect(off.days[0].windows[0].verdict).toBe('maybe');
+      expect(off.days[0].windows[0].verdict).toBe('worth_it');
 
       setFlag(true);
       const on = await generateWeekScoutRankingForDays(USER, request, deps);

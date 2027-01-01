@@ -36,11 +36,9 @@ export type {
   ConditionCharacter,
   ConditionCharacterCategory,
   SkipCause,
-  SmallWeakReason,
 } from './condition-character';
 export {
   getConditionCharacter,
-  getConditionCharacterDetails,
   getSkipCause,
   getSkipCharacter,
 } from './condition-character';

@@ -576,9 +576,9 @@ describe("skillAware", () => {
     ).toBe("medium-mixed");
   });
 
-  it("labels a learner's 2.5 ft medium-mixed row at 72 Worth it only with skillAware", () => {
+  it("calls a 2.5 ft medium-mixed row at 72 a go, with or without skillAware", () => {
     const withBoards = { ...context, boardClasses: ["longboard"] } as BulkDecisionContext;
-    expect(bulkSessionDecision(withBoards, spot, mixed25, 72, NOW).verdict).toBe("maybe");
+    expect(bulkSessionDecision(withBoards, spot, mixed25, 72, NOW).verdict).toBe("go");
     expect(
       bulkSessionDecision({ ...withBoards, skillAware: true }, spot, mixed25, 72, NOW).verdict,
     ).toBe("go");

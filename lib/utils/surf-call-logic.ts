@@ -27,10 +27,7 @@ import {
   type ConditionCharacter,
   type SkipCause,
 } from '@/lib/domains/scoring';
-import {
-  getRecommendationLabel,
-  getRecommendationLabelGated,
-} from '@/lib/services/discovery/response-formatter';
+import { getRecommendationLabel } from '@/lib/services/discovery/response-formatter';
 import type { CompositeScore, ScorerInput } from '@/lib/domains/scoring';
 import { classifyWindRelation, WIND_SPEED_GLASSY_MPH } from '@/lib/utils/wind-relation';
 import { resolveOffshoreDeg } from '@/lib/domains/shared/wind-orientation';
@@ -726,11 +723,6 @@ export function narrowWindowAroundPeak(
  * Determine surf call verdict using the new domain engine's
  * `recommendationLabel` translated through `verdictFromRecommendationLabel`,
  * then apply the window-duration and confidence guards.
- *
- * Character-gated label (PR 4): when a `ConditionCharacter` is available,
- * `getRecommendationLabelGated` caps "Worth it" on positive characters
- * only. This is what closes the Horseshoe-screenshot regression where a
- * 75-ish score on `medium-mixed` was surfacing as YES / NOW FIRING.
  */
 function determineVerdict(
   score: number,
@@ -743,11 +735,10 @@ function determineVerdict(
     return 'NO';
   }
 
-  // Base verdict from the character-gated label mapping (PR 4)
-  const label = character
-    ? getRecommendationLabelGated(score, character.category)
-    : getRecommendationLabel(score);
-  let verdict = verdictFromRecommendationLabel(label);
+  let verdict = verdictFromRecommendationLabel(getRecommendationLabel(score));
+  // A window's score can come from another row than its peak. A peak row that is a skip, or has no
+  // size forecast, is never a YES.
+  if (verdict === 'YES' && (character?.category === 'skip' || character?.category === 'flat')) verdict = 'MAYBE';
 
   // Short window cap: downgrade YES to MAYBE for short windows
   if (windowMinutes < SHORT_WINDOW_THRESHOLD_MINUTES && verdict === 'YES') {
@@ -1181,9 +1172,8 @@ export function computeSurfCall(
     };
   }
 
-  // Determine verdict based on score, window duration, confidence, and
-  // character (PR 4 character-gate prevents high-score windy days from
-  // promoting to YES).
+  // Determine verdict based on score, window duration and confidence. The score
+  // already counts wind, tide and period, so "mixed" conditions never hold it back.
   let verdict = determineVerdict(verdictScore, windowMinutes, forecastConfidence, character);
 
   // Soft gate override: when waves are below the break's minimum but the score

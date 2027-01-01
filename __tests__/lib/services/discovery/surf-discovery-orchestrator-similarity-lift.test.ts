@@ -120,7 +120,6 @@ jest.mock('@/lib/services/discovery/response-formatter', () => ({
   enrichWithPhotos: jest.fn(async (recs: any[]) => recs),
   generateDiscoverySummary: jest.fn(() => 'Good conditions'),
   getRecommendationLabel: jest.fn(() => 'Worth it'),
-  getRecommendationLabelGated: jest.fn(() => 'Worth it'),
   buildDiscoveryMessage: jest.requireActual('@/lib/services/discovery/response-formatter').buildDiscoveryMessage,
 }));
 

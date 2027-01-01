@@ -108,7 +108,6 @@ import {
   scoreWindowConditionScore,
 } from './window-selector';
 import { rateForecastHour } from './window-selector/hour-rating';
-import { scoreWindowConditionDetails } from './window-selector/window-scorer';
 import { beachTideBand } from './window-selector/condition-limit';
 import { requestedHourTideSkip, withCurrentTide, type CurrentTideSkip } from './current-tide';
 import type { TideBand } from '@/lib/domains/scoring/tide-swing';
@@ -2399,16 +2398,6 @@ async function discoverSurfSpotsInner(
       beach,
       forecast: bestWindowForecast,
       score: detailedScore.total,
-      ...(skillAware
-        ? {
-            learner: {
-              skill: ratingSkill,
-              boardClass: scoreWindowConditionDetails(
-                bestWindowForecast, beach, ratingSkill, null, boardClasses,
-              ).boardClass,
-            },
-          }
-        : {}),
     });
     const tideCharacter = immediateRows.skip ? { category: 'skip', label: immediateRows.skip.message } : null;
     const baseRecommendation: SurfDiscoveryRecommendation = {
@@ -2526,16 +2515,6 @@ async function discoverSurfSpotsInner(
         beach: customBeach,
         forecast: customForecast,
         score: customDetailedScore.total,
-        ...(skillAware
-          ? {
-              learner: {
-                skill: ratingSkill,
-                boardClass: scoreWindowConditionDetails(
-                  customForecast, customBeach, ratingSkill, null, boardClasses,
-                ).boardClass,
-              },
-            }
-          : {}),
       });
       const customRecommendation: SurfDiscoveryRecommendation = {
         kind: 'custom_spot',
