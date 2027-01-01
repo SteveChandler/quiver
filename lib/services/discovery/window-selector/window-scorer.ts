@@ -205,7 +205,8 @@ export function scoreWindowConditionDetails(
     if (!likesSmallDays(boardClasses ?? [])) return details;
     const small = scoreNativeConditionBreakdownForBand(inputs, resolvedSkillLevel, SMALL_DAYS_BAND, direction);
     const score = applyCeiling(small.score);
-    return score <= details.score ? details : {
+    // Outside the band a size still earns leftover points, which must not lift bigger surf.
+    return small.outOfBand || score <= details.score ? details : {
       score,
       boardClass: null,
       rideabilityBand: SMALL_DAYS_BAND,

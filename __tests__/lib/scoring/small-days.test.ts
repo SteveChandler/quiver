@@ -60,10 +60,10 @@ describe("how small days rate for them", () => {
     expect(rate(row(), ["shortboard"]).score).toBeLessThan(40);
   });
 
-  it.each(["3.1 ft", "4 ft", "6 ft", "9 ft", "15 ft"])("changes nothing at %s", (wave_height) => {
+  it.each(["3.1 ft", "4 ft", "4.1 ft", "6 ft", "9 ft", "15 ft"])("changes nothing at %s", (wave_height) => {
     for (const level of ["beginner", "intermediate", "advanced", null]) {
-      for (const boards of [[], ["shortboard"], ["longboard"]] as SizeClass[][]) {
-        const size = row({ wave_height, swell_1_height: wave_height });
+      for (const boards of [[], ["shortboard"], ["longboard"], ["foamie"], ["gun"]] as SizeClass[][]) {
+        const size = row({ wave_height, swell_1_height: wave_height, swell_1_period: "13s", wave_period: "13s" });
         expect(rate(size, [...boards, "small-days"], level)).toEqual(rate(size, boards, level));
       }
     }
