@@ -69,6 +69,11 @@ describe("forecast authority benchmark", () => {
     });
   });
 
+  it.each(["BEST 11:15 AM–1:45 PM", "Now until 1:45 PM · 25 min left"])("finds the window line %s", (line) => {
+    expect(extractForecastAnswerContractFacts(`<dd>${line}</dd>`).bestWindow).toBe(true);
+    expect(extractForecastAnswerContractFacts("<dd>Now</dd>").bestWindow).toBe(false);
+  });
+
   it("calculates Answer Share, citations, and canonical selection from query evidence", () => {
     const queries = buildForecastBenchmarkQueries([spot()], 1);
     const evidence = queries.map((query, index) => ({

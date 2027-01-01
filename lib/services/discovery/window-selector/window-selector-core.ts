@@ -38,6 +38,7 @@ import {
   forecastRowIntervalEnd,
   forecastRowLiveEnds,
   isDaylightInterval,
+  sunTimesForForecasts,
   usableLightIntervalForDate,
 } from '../daylight-eligibility';
 
@@ -73,6 +74,7 @@ import { calculateTideDrivenBoundaries, findTideRangeExit } from './tide-boundar
 import { findPeakRowWithinWindow } from './peak-finder';
 import { applySubHourRefinement } from './window-refiner';
 import { isWindRuined, scoreWindowConditionScore, scoreWindowForSelection } from './window-scorer';
+import { beachTideBand } from './condition-limit';
 import { moreInformativeRejection } from './rejection-evidence';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 
@@ -100,6 +102,7 @@ function prepareForecasts(
   boardClasses: readonly BoardClass[],
   userSkillLevel: SkillLevel | string | null,
   rowLiveness: RowLiveness,
+  tidePassForecasts?: WindowSelectorOptions['tidePassForecasts'],
 ): ScoredForecast[] {
   const scoredForecasts = forecasts
     // FALLBACK rows carry no model wave data; a null height would score as a
@@ -109,20 +112,24 @@ function prepareForecasts(
       // Interpret forecast_date + forecast_time as LOCAL time in the beach timezone.
       // This avoids UTC boundary bugs where forecast_time stores local hours.
       const forecastTime = resolveForecastTime(forecast, beachTz);
+      const ratingForecast = tidePassForecasts?.get(forecast.forecast_at)?.rating;
+      const confirmedBand = ratingForecast ? beachTideBand(beach) : null;
       const selectionScore = scoreWindowForSelection(
-        forecast,
+        ratingForecast ?? forecast,
         beach,
         rideabilityBand,
         userSkillLevel,
         boardClasses,
+        confirmedBand,
       );
       const score = rideabilityBand || boardClasses.length > 0
         ? scoreWindowConditionScore(
-            forecast,
+            ratingForecast ?? forecast,
             beach,
             userSkillLevel,
             rideabilityBand,
             boardClasses,
+            confirmedBand,
           )
         : selectionScore;
 
@@ -139,6 +146,7 @@ function prepareForecasts(
 
       return {
         forecast,
+        ...(ratingForecast ? { ratingForecast } : {}),
         forecastTime,
         score,
         selectionScore,
@@ -205,9 +213,13 @@ function filterByTimeSlot(
   });
 }
 
-function isExtendedRow(start: Date, now: Date, rowLiveness: RowLiveness): boolean {
+function timingBonus(start: Date, now: Date, limitToDefaultLifetime: boolean): number {
   const defaultLifetimeMs = (FORECAST_WINDOW_DURATION_MINUTES + PAST_WINDOW_TOLERANCE_MINUTES) * 60_000;
-  return rowLiveness === 'until-next-row' && start.getTime() + defaultLifetimeMs < now.getTime();
+  const deltaMs = start.getTime() - now.getTime();
+  if (limitToDefaultLifetime && deltaMs < -defaultLifetimeMs) return 0;
+  if (deltaMs < 0) return SOON_BONUS_2HR + UNDERWAY_BONUS;
+  if (deltaMs <= 2 * 3_600_000) return SOON_BONUS_2HR;
+  return deltaMs <= 4 * 3_600_000 ? SOON_BONUS_4HR : 0;
 }
 
 /**
@@ -220,7 +232,7 @@ function calculateAdjustedScore(
   isToday: boolean,
   isMorning: boolean,
   beachTz: string,
-  rowLiveness: RowLiveness,
+  limitToDefaultLifetime: boolean,
 ): number {
   const rawHoursAhead = (startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
   const hoursAhead = Math.max(0, rawHoursAhead);
@@ -228,17 +240,6 @@ function calculateAdjustedScore(
   // Time decay
   const cappedHours = Math.min(hoursAhead, MAX_TIME_DECAY_HOURS);
   const timeDecay = cappedHours * TIME_DECAY_PER_HOUR;
-
-  // Start-soon bonus
-  let soonBonus = 0;
-  // Rows retained solely for coverage must not outrank a full upcoming session.
-  if (!isExtendedRow(startTime, now, rowLiveness)) {
-    if (hoursAhead <= 2) soonBonus = SOON_BONUS_2HR;
-    else if (hoursAhead <= 4) soonBonus = SOON_BONUS_4HR;
-  }
-
-  // Underway bonus
-  const underwayBonus = rawHoursAhead < 0 && !isExtendedRow(startTime, now, rowLiveness) ? UNDERWAY_BONUS : 0;
 
   // Morning priority
   const todayBonus = (isMorning && isToday) ? TODAY_BONUS_POINTS : 0;
@@ -259,7 +260,7 @@ function calculateAdjustedScore(
     }
   }
 
-  return startScore - timeDecay + todayBonus + morningTimeBonus + soonBonus + underwayBonus;
+  return startScore - timeDecay + todayBonus + morningTimeBonus + timingBonus(startTime, now, limitToDefaultLifetime);
 }
 
 /**
@@ -367,7 +368,7 @@ function buildResult(
     forecastTime: scoredForecast.forecastTime,
     score:
       getSelectionScore(scoredForecast) +
-      getPeakTimeTideAdjustment(scoredForecast.forecast, beach),
+      getPeakTimeTideAdjustment(scoredForecast.ratingForecast ?? scoredForecast.forecast, beach),
   }));
   const peakEnd = peakSearchEnd && bestWindow.start < peakSearchEnd && peakSearchEnd < bestWindow.end
     ? peakSearchEnd
@@ -410,7 +411,7 @@ function buildResult(
   return {
     start: bestWindow.start,
     end: bestWindow.end,
-    tide: peakForecast.forecast.tide_status || 'Unknown',
+    tide: (peakForecast.ratingForecast ?? peakForecast.forecast).tide_status || 'Unknown',
     wind: formatWindForWindow(peakForecast.forecast),
     waveHeight: peakForecast.forecast.wave_height || 'Unknown',
     wavePeriod: peakForecast.forecast.wave_period || 'Unknown',
@@ -420,11 +421,12 @@ function buildResult(
     usedTideBoundaries: bestWindow.usedTideBoundaries,
     score: peakForecast.score,
     peakTime,
-    sourceForecast: peakForecast.forecast,
+    sourceForecast: peakForecast.ratingForecast ?? peakForecast.forecast,
   };
 }
 
 interface NormalizedWindowSelectorOptions {
+  tidePassForecasts?: WindowSelectorOptions['tidePassForecasts'];
   onRejection?: (rejection: CandidateRejection) => void;
   forecasts: EnhancedForecastEntity[];
   beach: Beach;
@@ -435,6 +437,8 @@ interface NormalizedWindowSelectorOptions {
   now: Date;
   maxWindows: number;
   rowLiveness: RowLiveness;
+  refineDisplay?: WindowSelectorOptions['refineDisplay'];
+  prioritizeActiveWindow?: boolean;
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'];
   peakSearchEnd?: WindowSelectorOptions['peakSearchEnd'];
   disableBelowFloorFallback: boolean;
@@ -487,6 +491,7 @@ function normalizeWindowSelectorOptions(
 
   return {
     forecasts: optionsOrForecasts.forecasts,
+    tidePassForecasts: optionsOrForecasts.tidePassForecasts,
     onRejection: optionsOrForecasts.onRejection,
     beach: optionsOrForecasts.beach,
     userPrefs: optionsOrForecasts.userPrefs,
@@ -496,6 +501,8 @@ function normalizeWindowSelectorOptions(
     now: optionsOrForecasts.now ?? new Date(),
     maxWindows: optionsOrForecasts.maxWindows ?? DEFAULT_MAX_WINDOWS,
     rowLiveness: optionsOrForecasts.rowLiveness ?? 'default',
+    refineDisplay: optionsOrForecasts.refineDisplay,
+    prioritizeActiveWindow: optionsOrForecasts.prioritizeActiveWindow,
     acceptWindowStart: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.acceptWindowStart : undefined,
     peakSearchEnd: optionsOrForecasts.rowLiveness === 'until-next-row' ? optionsOrForecasts.peakSearchEnd : undefined,
     disableBelowFloorFallback: optionsOrForecasts.rowLiveness === 'until-next-row' && optionsOrForecasts.disableBelowFloorFallback === true,
@@ -711,6 +718,7 @@ export function selectBestWindows(
     now: actualNow,
     maxWindows: actualMaxWindows,
     rowLiveness,
+    refineDisplay,
     acceptWindowStart,
     peakSearchEnd,
     disableBelowFloorFallback,
@@ -773,6 +781,7 @@ export function selectBestWindows(
     actualBoardClasses,
     actualUserSkillLevel,
     rowLiveness,
+    normalizedOptions.tidePassForecasts,
   );
   forecastPreparationCache?.set(forecasts, scoredForecasts);
   if (scoredForecasts.length === 0) {
@@ -782,7 +791,10 @@ export function selectBestWindows(
   }
 
   // Get sun times
-  const sunTimes = actualSunTimesCache?.get(actualBeach.id);
+  const cachedSunTimes = actualSunTimesCache?.get(actualBeach.id);
+  const sunTimes = normalizedOptions.prioritizeActiveWindow
+    ? sunTimesForForecasts(actualBeach, forecasts, cachedSunTimes)
+    : cachedSunTimes;
   const sunsets = sunTimes?.sunsets || [];
   const sunrises = sunTimes?.sunrises || [];
   const clampWindow = (start: Date, end: Date): ReturnType<typeof clampToUsableLight> => (
@@ -807,6 +819,9 @@ export function selectBestWindows(
 
   log.debug(`[selectBestWindows] ${actualBeach.name}: ${filteredForecasts.length} forecasts to evaluate, isMorning=${isMorning}`);
 
+  // Coverage alone earns no timing bonus. An open display band keeps its
+  // priority until expiry, including when the next row has an equal score.
+  const limitToDefaultLifetime = rowLiveness === 'until-next-row' && !normalizedOptions.prioritizeActiveWindow;
   let candidateWindows: RankedCandidateWindow[] = [];
   const refinements = new Map<CandidateWindow, ReturnType<typeof applySubHourRefinement>>();
   const refineCandidate = (candidate: CandidateWindow): ReturnType<typeof applySubHourRefinement> => {
@@ -955,6 +970,9 @@ export function selectBestWindows(
     let endTime = calculateWindowEnd(
       useTideBoundaries ? tideRowIdx : i, effectiveThreshold, filteredForecasts, getLocalDateStrForBeach, latestEnd, isRuined,
     );
+    // A score drop on a later row must not erase the verified tide pass before that row.
+    const pass = useTideBoundaries ? undefined : normalizedOptions.tidePassForecasts?.get(forecast.forecast_at)?.support;
+    if (pass && pass.rowEnd > endTime) endTime = pass.rowEnd;
 
     // Apply sunset cap
     endTime = applySunsetCap(endTime, effectiveStartTime, sunTimes, beachTz, getLocalDateStrForBeach);
@@ -989,7 +1007,7 @@ export function selectBestWindows(
       isToday,
       isMorning,
       beachTz,
-      rowLiveness,
+      limitToDefaultLifetime,
     );
 
     candidateWindows.push({
@@ -1035,7 +1053,7 @@ export function selectBestWindows(
       actualBeach.name, // Pass beach name for logging
       isRuined,
       reject,
-      rowLiveness,
+      limitToDefaultLifetime,
       rowLiveness === 'until-next-row' ? clampWindow : undefined,
       acceptWindowStart,
     );
@@ -1069,8 +1087,13 @@ export function selectBestWindows(
         { ...candidateWindow, start: lit.start, end: lit.end },
         filteredForecasts, actualBeach, beachTz, actualNow, peakSearchEnd?.(lit.start) ?? null, rowLiveness,
       );
-      onWindowRanked?.(result, candidateWindow);
-      return [result];
+      const ranked = refineDisplay ? refineDisplay(result) : result;
+      if (!ranked) {
+        expiredForecasts.add(candidateWindow.forecast);
+        return [];
+      }
+      onWindowRanked?.(ranked, candidateWindow);
+      return [ranked];
     })
     .flat();
 
@@ -1110,7 +1133,7 @@ function selectFallbackWindow(
   beachName: string,
   isRuined: (row: ScoredForecast) => boolean,
   reject?: (rejection: CandidateRejection) => void,
-  rowLiveness: RowLiveness = 'default',
+  limitToDefaultLifetime = false,
   clampWindow?: (start: Date, end: Date) => ReturnType<typeof clampToUsableLight>,
   acceptWindowStart?: WindowSelectorOptions['acceptWindowStart'],
 ): CandidateWindow | null {
@@ -1161,17 +1184,6 @@ function selectFallbackWindow(
 
   // Calculate adjusted score for fallback selection
   const getAdjustedScore = (f: ScoredForecast) => {
-    const rawHoursAhead = (f.forecastTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-    const hoursAhead = Math.max(0, rawHoursAhead);
-
-    let soonBonus = 0;
-    if (!isExtendedRow(f.forecastTime, now, rowLiveness)) {
-      if (hoursAhead <= 2) soonBonus = SOON_BONUS_2HR;
-      else if (hoursAhead <= 4) soonBonus = SOON_BONUS_4HR;
-    }
-
-    const underwayBonus = rawHoursAhead < 0 && !isExtendedRow(f.forecastTime, now, rowLiveness) ? UNDERWAY_BONUS : 0;
-
     let bonus = 0;
     if (isMorning && f.isToday) {
       bonus += TODAY_BONUS_POINTS;
@@ -1188,7 +1200,7 @@ function selectFallbackWindow(
       }
     }
 
-    return getSelectionScore(f) + bonus + soonBonus + underwayBonus;
+    return getSelectionScore(f) + bonus + timingBonus(f.forecastTime, now, limitToDefaultLifetime);
   };
 
   // Constrain to the horizon BEFORE picking a winner. Selecting the globally

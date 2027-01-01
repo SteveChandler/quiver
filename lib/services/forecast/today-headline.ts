@@ -1,5 +1,5 @@
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
-import { createRankedWindowDisplay, type AuthoritativeWindow } from "@/lib/services/discovery/window-authority";
+import { createRankedWindowDisplay, liveWindowSelection, type AuthoritativeWindow } from "@/lib/services/discovery/window-authority";
 import {
   selectBestWindow,
   type WindowSelectorOptions,
@@ -89,8 +89,10 @@ export function resolveTodayHeadline(
   options: WindowSelectorOptions
 ): TodayHeadlineResult | null {
   const now = options.now ?? new Date();
+  const displayRanked = createRankedWindowDisplay({ ...options, now });
   const window = selectBestWindow({
     ...options,
+    ...liveWindowSelection(displayRanked, now, options),
     now,
     maxWindows: 1,
   });
@@ -108,7 +110,7 @@ export function resolveTodayHeadline(
     : displayForWindowFallback(window);
   if (!display) return null;
 
-  return { window: createRankedWindowDisplay({ ...options, now })(window), display };
+  return { window: displayRanked(window), display };
 }
 
 function displayFromNumericHeight(value: number): ParsedWaveHeightLabel | null {

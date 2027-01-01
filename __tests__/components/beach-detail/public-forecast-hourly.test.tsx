@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
@@ -122,15 +122,13 @@ describe("PublicForecastHourly", () => {
       user: { id: "user-1" },
       isLoading: false,
     } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(
-      new Response(
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(
         JSON.stringify({
           success: true,
           data: { report, forecastContext: context, isTomorrow: false },
         }),
         { status: 200 },
-      ),
-    );
+      ));
 
     renderHourly();
 
@@ -145,20 +143,36 @@ describe("PublicForecastHourly", () => {
     expect(rows[1]).toHaveClass("bg-[#F7E7BE]");
   });
 
+  it.each([
+    ["rates below the present hour", { verdict: "MAYBE", score: 58 }, { verdict: "YES", score: 78 }],
+    ["is a skip, as the present hour is", { verdict: "NO", score: 30 }, { verdict: "NO", score: 30 }],
+  ])("marks no row when the window %s, as the surf call card names none", async (_case, windowCall, presentCall) => {
+    mockUseAuth.mockReturnValue({ user: { id: "user-1" }, isLoading: false } as ReturnType<typeof useAuth>);
+    const windowReport = { ...report, ...windowCall };
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) => new Response(JSON.stringify({
+      data: url.includes("forecastAt")
+        ? { report: { ...report, ...presentCall } }
+        : { report: windowReport, forecastContext: context, isTomorrow: false },
+    }), { status: 200 }));
+    renderHourly();
+
+    await waitFor(() => expect(screen.queryByRole("link", { name: /sign in|reveal/i })).not.toBeInTheDocument());
+    await act(async () => {});
+    expect(screen.queryByText("Best window")).not.toBeInTheDocument();
+  });
+
   it("keeps today's rows separate from a tomorrow recommendation", async () => {
     mockUseAuth.mockReturnValue({
       user: { id: "user-1" },
       isLoading: false,
     } as ReturnType<typeof useAuth>);
-    (global.fetch as jest.Mock).mockResolvedValue(
-      new Response(
+    (global.fetch as jest.Mock).mockImplementation(async () => new Response(
         JSON.stringify({
           success: true,
           data: { report, forecastContext: context, isTomorrow: true },
         }),
         { status: 200 },
-      ),
-    );
+      ));
     renderHourly();
 
     expect(screen.getByText("Today by time")).toBeInTheDocument();

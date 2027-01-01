@@ -77,6 +77,8 @@ export interface SurfCallResult {
   peakTime: string | null;
   trendTags: TrendTag[];
   updatedAt: string;
+  /** Refresh the current rating at this predicted crossing. Independent of the displayed window. */
+  currentConditionsEnd?: string | null;
   /**
    * **Beach-level** calibration flag. `true` means this beach has an empirical
    * shoaling calibration (`beaches.shoaling_factors IS NOT NULL`) — the surf
@@ -1206,8 +1208,12 @@ export function computeSurfCall(
   }
 
   // Build explanation — override for small-wave MAYBE to explain the nuance
+  const cleanWind = wind.type === 'glassy' || wind.type === 'offshore';
+  const smallSize = waveHeight ? ` — ${waveHeight}` : '';
   const smallWaveOverride = (wavesBelowMin || windowWavesBelowMin) && verdict === 'MAYBE'
-    ? `Small for this break but conditions look fun${waveHeight ? ` — ${waveHeight}` : ''} with ${wind.type === 'glassy' || wind.type === 'offshore' ? 'clean winds' : 'manageable wind'}.`
+    ? cleanWind
+      ? `Small for this break but conditions look fun${smallSize} with clean winds.`
+      : `Small for this break${smallSize} with ${wind.type === 'onshore' ? 'onshore' : 'manageable'} wind.`
     : undefined;
   const setupRiskOverride = cautions.length > 0
     ? `${cautions[0]}.`
@@ -1300,7 +1306,7 @@ export function computeSurfCall(
  * A per-skill verdict slice. Same shape repeated for beginner / intermediate /
  * advanced so the UI can render a 3-stamp ladder. The `trail` is the secondary
  * caption beneath the verdict word ("TRY AT 4:00 PM" / "BEST AT 8:00 AM" /
- * "WORTH A SURF" / "WAIT FOR SWELL" / "TOO BIG" / "TOO SMALL").
+ * "WORTH A SURF" / "SKIP THIS ONE" / "TOO BIG" / "TOO SMALL").
  */
 export interface TierVerdict {
   verdict: SurfCallVerdict;
@@ -1332,7 +1338,7 @@ function buildTrail(
   const t = formatWindowShort(windowStart, timeZone);
   if (verdict === 'YES') return t ? `BEST AT ${t}` : 'WORTH A SURF';
   if (verdict === 'MAYBE') return t ? `TRY AT ${t}` : 'KEEP WATCHING';
-  return 'WAIT FOR SWELL';
+  return 'SKIP THIS ONE';
 }
 
 /**

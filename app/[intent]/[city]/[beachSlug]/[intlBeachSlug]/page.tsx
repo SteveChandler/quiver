@@ -31,6 +31,7 @@ import { sanitizeBeachEditorialContent } from "@/lib/seo/editorial-integrity";
 import {
   selectPublicForecastContextFacts,
   selectPublicForecastReportFacts,
+  selectPublicDecisionWindow,
   selectPublicGeneralCall,
   selectPublicHeadlineWaveHeight,
 } from "@/lib/utils/public-forecast-facts";
@@ -204,7 +205,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
     const publicForecastContext =
       selectPublicForecastContextFacts(forecastContext);
     // getSpotSurfReportPublic computes without a user: the general call.
-    const publicGeneralCall = selectPublicGeneralCall(surfCallReport);
+    const publicGeneralCall = selectPublicGeneralCall(surfCallReport, surfReportResult?.presentCall);
     const expiredWindow = getExpiredForecastWindow(
       (await props.searchParams) ?? {},
       publicBeach.timezone ?? beachTimezone ?? forecastContext?.timezone,
@@ -256,6 +257,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
                 context={publicForecastContext}
                 generalCall={publicGeneralCall}
                 isTomorrow={surfCallIsTomorrow}
+                publicDecisionWindow={selectPublicDecisionWindow(forecastContext, surfCallReport)}
                 headingLevel="h1"
                 returnTo={beachUrl}
               />
