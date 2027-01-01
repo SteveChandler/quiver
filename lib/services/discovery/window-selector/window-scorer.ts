@@ -12,18 +12,24 @@ import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { CompositeScore } from "@/lib/domains/scoring";
 import type { TideBand } from "@/lib/domains/scoring/tide-swing";
 import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
-import type { BoardClass, RideabilityBand } from "@/lib/domains/rideability";
+import type { BoardClass, RideabilityBand, SizeClass } from "@/lib/domains/rideability";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { beachToSpotProfile, forecastToSnapshot } from "@/lib/domains/scoring";
 import {
   resolveNativeSkillLevel,
   scoreNativeConditionBreakdown,
+  scoreNativeConditionBreakdownForBand,
   scoreNativeConditionInputs,
   nativeScoreInputsFromForecast,
   displayTideBand,
   type NativeConditionScoreBreakdown,
 } from "@/lib/scoring/native-condition-score";
-import { getRideabilityBand } from "@/lib/domains/rideability";
+import {
+  boardClassesOf,
+  getRideabilityBand,
+  likesSmallDays,
+  SMALL_DAYS_BAND,
+} from "@/lib/domains/rideability";
 import { savedBoardFit } from "@/lib/scoring/conditions-board-fit";
 import { getDirectionDegrees } from "./direction-utils";
 import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
@@ -160,20 +166,22 @@ function partialBeachEffectDetails(
  * falls below the no-board baseline, and a null boardClass means no board improved it.
  * When none suits them, the best board's own score stands instead and boardClass names that
  * board; waves far too big for every board are also held below GOOD (Steven, 2026-12-23).
+ * For a surfer whose sessions show they enjoy small days, small surf is also scored at that size
+ * and the better score stands; bigger surf is untouched (Steven, 2027-01-01).
  */
 export function scoreWindowConditionDetails(
   forecast: EnhancedForecastEntity,
   beach: BeachWithThresholds,
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
-  boardClasses?: readonly BoardClass[] | null,
+  boardClasses?: readonly SizeClass[] | null,
   confirmedTideBand?: TideBand | null,
 ): WindowConditionScoreDetails {
   const resolvedSkillLevel = resolveNativeSkillLevel(
     skillLevel,
     "intermediate",
   );
-  const uniqueBoardClasses = Array.from(new Set(boardClasses ?? []));
+  const uniqueBoardClasses = Array.from(new Set(boardClassesOf(boardClasses ?? [])));
   const effectDetails = isFullBeach(beach)
     ? decisionEffectDetails(forecast, beach)
     : partialBeachEffectDetails(forecast, beach);
@@ -193,6 +201,20 @@ export function scoreWindowConditionDetails(
     score > ceiling || (inputs.strongWind && score === STRONG_WIND_SCORE_CEILING) ? effects : [];
   const baselineScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, null, direction);
 
+  const withSmallDays = (details: WindowConditionScoreDetails): WindowConditionScoreDetails => {
+    if (!likesSmallDays(boardClasses ?? [])) return details;
+    const small = scoreNativeConditionBreakdownForBand(inputs, resolvedSkillLevel, SMALL_DAYS_BAND, direction);
+    const score = applyCeiling(small.score);
+    return score <= details.score ? details : {
+      score,
+      boardClass: null,
+      rideabilityBand: SMALL_DAYS_BAND,
+      decisionCeiling: ceiling,
+      components: small.components,
+      appliedEffects: appliedEffects(small.score),
+    };
+  };
+
   if (uniqueBoardClasses.length === 0) {
     const score = rideabilityBand
       ? Math.max(
@@ -205,14 +227,14 @@ export function scoreWindowConditionDetails(
           ),
         )
       : baselineScore;
-    return {
+    return withSmallDays({
       score: applyCeiling(score),
       boardClass: null,
       rideabilityBand: rideabilityBand ?? null,
       decisionCeiling: ceiling,
       components: scoreNativeConditionBreakdown(inputs, resolvedSkillLevel, null, direction).components,
       appliedEffects: appliedEffects(score),
-    };
+    });
   }
 
   const boardFit = savedBoardFit(forecast, beach, resolvedSkillLevel, uniqueBoardClasses);
@@ -246,7 +268,7 @@ export function scoreWindowConditionDetails(
     }
   }
 
-  return best!;
+  return withSmallDays(best!);
 }
 
 export function scoreWindowConditionScore(
@@ -254,7 +276,7 @@ export function scoreWindowConditionScore(
   beach: BeachWithThresholds,
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
-  boardClasses?: readonly BoardClass[] | null,
+  boardClasses?: readonly SizeClass[] | null,
   confirmedTideBand?: TideBand | null,
 ): number {
   return scoreWindowConditionDetails(
@@ -280,7 +302,7 @@ export function scoreWindowForSelection(
   beach: Beach,
   rideabilityBand: RideabilityBand | null = null,
   skillLevel?: SkillLevel | string | null,
-  boardClasses?: readonly BoardClass[] | null,
+  boardClasses?: readonly SizeClass[] | null,
   confirmedTideBand?: TideBand | null,
 ): number {
   const details = scoreWindowConditionDetails(

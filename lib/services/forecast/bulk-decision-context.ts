@@ -8,7 +8,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { resolveFeatureAccessFromRow } from "@/lib/alerts/entitlements";
-import { type BoardClass } from "@/lib/domains/rideability";
+import { type SizeClass } from "@/lib/domains/rideability";
 import {
   getSkillLevelOrDefault,
   parseSkillLevel,
@@ -36,12 +36,13 @@ import type { SimilarityRecommendation } from "@/types/personalization";
 import { resolveForecastTime } from "@/lib/utils/forecast-time-resolver";
 import { getTimezoneFromCoords } from "@/lib/utils/timezone-utils.server";
 import type { RecommendationLabel } from "@/lib/scoring";
+import { fetchSmallDaySurfers, withSmallDays } from "@/lib/profile/small-days";
 
 export interface BulkDecisionContext {
   beaches: Beach[];
   boards?: PersonalBoard[];
   skillLevel: ReturnType<typeof parseSkillLevel>;
-  boardClasses: BoardClass[];
+  boardClasses: SizeClass[];
   sunTimes: Map<string, { sunrises: Date[]; sunsets: Date[] }>;
   matches: Map<string, SimilarityRecommendation>;
   rowDurationsMs: Map<string, number>;
@@ -128,7 +129,10 @@ export async function fetchBulkDecisionContext(
     p_start: new Date(start.getTime() - 86_400_000).toISOString().slice(0, 10),
     p_end: new Date(end.getTime() + 86_400_000).toISOString().slice(0, 10),
   });
-  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  const [{ data, error }, smallDaySurfers] = await Promise.all([
+    signal ? query.abortSignal(signal) : query,
+    userId ? fetchSmallDaySurfers(createSupabaseServiceRoleClient(), [userId]) : new Set<string>(),
+  ]);
   signal?.throwIfAborted();
   if (error || !data)
     throw new Error(
@@ -186,7 +190,10 @@ export async function fetchBulkDecisionContext(
     beaches: data.beaches,
     boards: Array.isArray(data.personalization?.boards) ? data.personalization.boards : [],
     skillLevel: parseSkillLevel(data.profile?.experience_level),
-    boardClasses: skillAware ? orderBoardClasses(boardClasses) : boardClasses,
+    boardClasses: withSmallDays(
+      skillAware ? orderBoardClasses(boardClasses) : boardClasses,
+      userId !== null && smallDaySurfers.has(userId),
+    ),
     sunTimes,
     matches,
     rowDurationsMs,

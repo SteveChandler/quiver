@@ -64,7 +64,7 @@ import {
 } from '@/lib/domains/scoring';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 import { parseBeachSkillRequirement, getSkillLevelOrDefault, SKILL_WAVE_RANGES } from '@/lib/domains/user-preferences/skill-level';
-import { normalizeBoardClass, type BoardClass } from '@/lib/domains/rideability';
+import { normalizeBoardClass, type BoardClass, type SizeClass } from '@/lib/domains/rideability';
 import { formatWaveHeightRangeString } from '@/lib/utils/wave-formatters';
 import { getTimezoneFromCoords } from '@/lib/utils/timezone-utils.server';
 import { isFutureDayInTimezone } from '@/lib/utils/condition-tier-utils';
@@ -168,6 +168,8 @@ import {
   type ReasonCode,
   type ReasonList,
 } from '@/lib/domains/scoring/reason-sentences';
+import { fetchSmallDaySurfers, withSmallDays } from '@/lib/profile/small-days';
+import { boardClassesOf } from '@/lib/domains/rideability';
 
 const log = createContextLogger('SurfDiscoveryOrchestrator');
 
@@ -192,7 +194,7 @@ type UserBoardContextRow = BoardPickRow & {
 
 interface UserBoardContext {
   dominantBoardClass: BoardClass | null;
-  boardClasses: BoardClass[];
+  boardClasses: SizeClass[];
   // PersonalBoard, not BoardForPick: the pick reads each board's length and session history.
   boardsForPicks: PersonalBoard[];
 }
@@ -1249,7 +1251,7 @@ export async function fetchUserBoardContext(
     };
   }
 
-  const { data, error } = await supabase
+  const [{ data, error }, smallDaySurfers] = await Promise.all([supabase
     .from('boards')
     .select(PERSONAL_BOARD_SELECT)
     .eq('user_id', userId)
@@ -1260,13 +1262,16 @@ export async function fetchUserBoardContext(
     // Same 12-month window as the match scorer, capped so heavy loggers keep a bounded payload.
     .gte('sessions.arrival_time', new Date(Date.now() - BOARD_HISTORY_WINDOW_MS).toISOString())
     .order('arrival_time', { referencedTable: 'sessions', ascending: false })
-    .limit(BOARD_HISTORY_SESSION_CAP, { referencedTable: 'sessions' });
+    .limit(BOARD_HISTORY_SESSION_CAP, { referencedTable: 'sessions' }),
+    fetchSmallDaySurfers(supabase, [userId]),
+  ]);
+  const likesSmall = smallDaySurfers.has(userId);
 
   if (error) {
     log.warn(`Failed to fetch boards for discovery board context: ${error.message}`);
     return {
       dominantBoardClass: null,
-      boardClasses: [],
+      boardClasses: withSmallDays([], likesSmall),
       boardsForPicks: [],
     };
   }
@@ -1274,7 +1279,7 @@ export async function fetchUserBoardContext(
   if (!Array.isArray(data)) {
     return {
       dominantBoardClass: null,
-      boardClasses: [],
+      boardClasses: withSmallDays([], likesSmall),
       boardsForPicks: [],
     };
   }
@@ -1284,7 +1289,7 @@ export async function fetchUserBoardContext(
 
   return {
     dominantBoardClass: resolveDominantBoardClass(rows),
-    boardClasses: isSkillAwareGoChecksOn(userId) ? orderBoardClasses(boardClasses) : boardClasses,
+    boardClasses: withSmallDays(isSkillAwareGoChecksOn(userId) ? orderBoardClasses(boardClasses) : boardClasses, likesSmall),
     boardsForPicks: rows
       .map((row) => normalizeBoardForPick(row))
       .filter((board): board is PersonalBoard => board !== null),
@@ -1318,7 +1323,7 @@ export function computeWindowSlotScores(
   allHourly: EnhancedForecastEntity[],
   _scoringEngine: ScoringEngine,
   userSkillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
 ): number[] {
   const start = rec.window?.start;
   const end = rec.window?.end;
@@ -1344,7 +1349,7 @@ export function computeWindowSlotScores(
     try {
       return rateForecastHour(
         f, rec.beach,
-        boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
+        boardClassesOf(boardClasses).length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
         null, boardClasses,
       );
     } catch {
@@ -1410,12 +1415,12 @@ export function buildDiscoveryDisplayScore(args: {
   distancePenalty: number;
   personalizationBonus: number;
   boardStyleFitPoints: number;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
 }): DiscoveryDisplayScore {
   const displayConditionScore = scoreWindowConditionScore(
     args.forecast,
     args.beach,
-    args.boardClasses.length > 0 ? args.userSkillLevel : resolveNativeSkillLevel(args.userSkillLevel),
+    boardClassesOf(args.boardClasses).length > 0 ? args.userSkillLevel : resolveNativeSkillLevel(args.userSkillLevel),
     null,
     args.boardClasses,
     args.currentTideBand,
@@ -1459,7 +1464,7 @@ async function scoreBeachForDiscovery(args: {
   personalizationReasons?: string[];
   personalizationReasonCodes?: ReasonCode[];
   dominantBoardClass?: BoardClass | null;
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
   /** Skill for the gated score only; copy keeps userSkillLevel. */
   ratingSkillLevel?: SkillLevel | null;
 }): Promise<DetailedScore & { rankingTotal: number }> {
@@ -1608,7 +1613,7 @@ function selectImmediateWindow(
   sunTimesCache: Map<string, { sunrises: Date[]; sunsets: Date[] }>,
   now: Date,
   userSkillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
   rowRule: 'containing' | 'current-hour' = 'containing',
 ): ImmediateWindowSelection {
   const beachTz =
@@ -2125,7 +2130,7 @@ async function discoverSurfSpotsInner(
       (todayForecasts.length > 0 && !hasUsableTodayForecast);
 
     // Even a signed-in surfer can have no skill or boards. Match the current rating's default.
-    const rankingSkill = boardClasses.length ? scoringSkill : ratingSkill;
+    const rankingSkill = boardClassesOf(boardClasses).length ? scoringSkill : ratingSkill;
     const displayRanked = createRankedWindowDisplay({ beach, now, sunTimesCache });
     const rankedSelection = liveWindowSelection(displayRanked, now, {
       beach, forecasts, tideSeries: tideSeriesByBeach?.get(beach.id),

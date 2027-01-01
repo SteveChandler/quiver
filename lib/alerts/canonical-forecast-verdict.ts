@@ -2,7 +2,7 @@ import {
   buildCanonicalSessionDecision,
   type CanonicalSessionDecision,
 } from "@/lib/recommendations/canonical-decision";
-import type { BoardClass } from "@/lib/domains/rideability";
+import type { BoardClass, SizeClass } from "@/lib/domains/rideability";
 import { getSkillLevelOrDefault, parseSkillLevel } from "@/lib/domains/user-preferences";
 import type { RecommendationLabel } from "@/lib/scoring";
 import type { BeachWithThresholds } from "@/lib/scoring/types";
@@ -34,7 +34,7 @@ export interface ForecastVerdict {
 }
 
 interface ForecastGoCheckContext {
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
 }
 
 /** Rate a no-skill user as a beginner, score with their boards and gate the label for learners (D1, D1b, D3a, D3b). */

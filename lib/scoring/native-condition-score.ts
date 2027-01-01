@@ -274,7 +274,7 @@ export function scoreNativeConditionBreakdown(
   );
 }
 
-function scoreNativeConditionBreakdownForBand(
+export function scoreNativeConditionBreakdownForBand(
   inputs: NativeScoreInputs,
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,

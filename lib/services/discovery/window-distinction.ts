@@ -1,4 +1,4 @@
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
@@ -39,7 +39,7 @@ export function computeWindowDistinctionReason(
   beach: Beach,
   timezone: string,
   skillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
 ): string | null {
   const comparisonSet = buildComparisonSet(selected, dayWindows, timezone);
   if (comparisonSet.length < 2) {
@@ -142,7 +142,7 @@ function scoreWindowAxes(
   forecast: EnhancedForecastEntity,
   beach: Beach,
   skillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
 ): WindowAxisScores {
   const composite = scoreWindowWithComposite(forecast, beach);
 

@@ -22,7 +22,7 @@ import {
   parseWindSpeedToKt,
 } from '@/lib/alerts/forecast-parsers';
 import { angleDifference, normalizeAngle } from '@/lib/domains/shared/angle-utils';
-import { getRideabilityBand, type BoardClass } from '@/lib/domains/rideability';
+import { sizeBandsFor, type SizeClass } from '@/lib/domains/rideability';
 import { getSkillLevelOrDefault, type SkillLevel } from '@/lib/domains/user-preferences';
 import { createContextLogger } from '@/lib/logger';
 import type { MajorEventHoldWeekScoutDay } from '@/lib/recommendations/major-event-hold/adapters/week-scout';
@@ -118,7 +118,7 @@ export interface BuildWeekScoutSwellsInput {
   /** Last 30 days of snapshot history for these beaches; null when unavailable. */
   crossingHistory?: SwellCrossingHistory | null;
   userSkillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
   now: Date;
   timezone: string;
 }
@@ -144,11 +144,10 @@ const EXPOSURE_RANK: Record<WeekScoutSwellBeach['exposureLabel'], number> = { op
 /** The rideable bands Week Scout's `rideable` flag uses: any board's band counts. */
 export function weekScoutRideableBands(
   skillLevel: SkillLevel | null,
-  boardClasses: readonly BoardClass[],
+  boardClasses: readonly SizeClass[],
 ): RideableBand[] {
   const skill = getSkillLevelOrDefault(skillLevel);
-  if (boardClasses.length === 0) return [getRideabilityBand(skill, null).acceptable];
-  return boardClasses.map((boardClass) => getRideabilityBand(skill, boardClass).acceptable);
+  return sizeBandsFor(skill, boardClasses).map(({ band }) => band.acceptable);
 }
 
 /** A height string read by its first number, as Week Scout's `rideable` flag reads it. */
