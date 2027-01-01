@@ -1,13 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 
-import type { Database } from "@/types/database";
+import type { Beach, Database } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { RegionSwellEvent } from "@/types/region-swell-events";
 import { resolveWavePunchiness } from "@/lib/domains/spot-profile/wave-punchiness";
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { SWELL_TRACKING_RULES, groupEvents, type SwellGroup } from "@/lib/services/discovery/swell-tracking";
 import { getLocalDateStr, getLocalHour } from "@/lib/services/discovery/window-selector/time-slot-utils";
+import { RATING_BEACH_COLUMNS } from "@/lib/services/discovery/window-selector/window-scorer";
 import { degreeToCardinal, degreesToCardinal } from "@/lib/utils/geo-utils";
 
 import {
@@ -53,16 +54,17 @@ const OPEN_OCEAN_CACHE_VERSION = "v1";
 // v8: unrounded offshore heights and beach terrain, for early-look face estimates.
 // v9: events named by their open-ocean swell, with near-beach runs of one swell joined.
 // v10: each event's member faces, for a swell's own size when it is not the biggest of its day.
-const REGION_CACHE_VERSION = "v10";
+// v11: the whole beach row and swell partitions, so a beach is rated by the shared rating.
+const REGION_CACHE_VERSION = "v11";
 const FEET_PER_METER = 3.281;
 // Small parallel chunks keep each paged read short without a burst on the DB.
 const BEACH_CHUNK_SIZE = 20;
 // Below this a region has no "which beaches are working" to show, so no model buoy is fetched.
 const MIN_REGION_BEACHES = 3;
 
-const BEACH_COLUMNS = "id, name, slug, lat, lon, swell_window_center_deg, swell_window_halfwidth_deg, swell_access_factors, terrain_enabled, shoaling_factors, deepwater_decay_factor, aspect_deg, wind_offshore_deg, wind_offshore_tol_deg, learned_conditions, wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type, skill_level";
+const BEACH_COLUMNS = `${RATING_BEACH_COLUMNS}, swell_access_factors, terrain_enabled, deepwater_decay_factor, wave_punchiness_ai, wave_punchiness_ai_confidence, persona`;
 // The story's scoring select (week-scout-story-source.ts readChunk), less the columns nothing here reads.
-const FORECAST_COLUMNS = "beach_id, forecast_at, wave_height, wave_period, wind_speed, wind_direction, tide_height, tide_status, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, swell_period_om, swell_direction_om, wave_direction, wave_direction_om, data_source";
+const FORECAST_COLUMNS = "beach_id, forecast_at, wave_height, wave_period, wind_speed, wind_direction, tide_height, tide_status, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, swell_period_om, swell_direction_om, wave_direction, wave_direction_om, data_source, confidence_score";
 
 type BeachRow = Pick<Database["public"]["Tables"]["beaches"]["Row"],
   "id" | "name" | "lat" | "lon" | "aspect_deg" | "wind_offshore_deg" | "wind_offshore_tol_deg" | "learned_conditions" | "wave_punchiness_ai" | "wave_punchiness_ai_confidence" | "persona" | "break_type" | "skill_level"> & Parameters<typeof toSwellEventBeach>[0];
@@ -81,13 +83,21 @@ type ForecastRow = Pick<
   | "swell_2_height"
   | "swell_2_period"
   | "swell_2_direction"
+  | "wind_wave_height"
+  | "wind_wave_period"
+  | "wind_wave_direction"
+  | "confidence_score"
 > & { beach_id: string; data_source: string | null };
 
 /** The forecast columns rating reads, per daylight hour. */
 export type RatingRow = Pick<
   EnhancedForecastEntity,
   "forecast_at" | "wave_height" | "wave_period" | "tide_height" | "tide_status" | "swell_1_period"
-> & { wind_direction: string | null; wind_speed: string | null };
+> & Partial<Pick<
+  EnhancedForecastEntity,
+  | "swell_1_height" | "swell_1_direction" | "swell_2_height" | "swell_2_period" | "swell_2_direction"
+  | "wind_wave_height" | "wind_wave_period" | "wind_wave_direction" | "confidence_score"
+>> & { wind_direction: string | null; wind_speed: string | null };
 
 export interface RegionBeach {
   id: string;
@@ -103,6 +113,8 @@ export interface RegionBeach {
   swell_window_halfwidth_deg: number | null;
   /** Terrain for the early-look face transform; optional so hand-built test regions can leave it out. */
   terrain?: SwellEventBeach;
+  /** The beach row the shared rating reads; optional so hand-built test regions can leave it out. */
+  ratingBeach?: Beach;
 }
 
 export interface InternalRegionEvent {
@@ -532,7 +544,16 @@ async function loadRegionBase(input: { client: Client; region: string; now: Date
         wind_direction: row.wind_direction ?? null,
         tide_height: row.tide_height,
         tide_status: row.tide_status,
+        swell_1_height: row.swell_1_height,
         swell_1_period: row.swell_1_period,
+        swell_1_direction: row.swell_1_direction,
+        swell_2_height: row.swell_2_height,
+        swell_2_period: row.swell_2_period,
+        swell_2_direction: row.swell_2_direction,
+        wind_wave_height: row.wind_wave_height,
+        wind_wave_period: row.wind_wave_period,
+        wind_wave_direction: row.wind_wave_direction,
+        confidence_score: row.confidence_score,
       }];
     });
   }
@@ -553,6 +574,7 @@ async function loadRegionBase(input: { client: Client; region: string; now: Date
       swell_window_center_deg: beach.swell_window_center_deg ?? null,
       swell_window_halfwidth_deg: beach.swell_window_halfwidth_deg ?? null,
       terrain: toSwellEventBeach(beach),
+      ratingBeach: beach as unknown as Beach,
     })),
     events,
     rowsByBeach: ratingRows,

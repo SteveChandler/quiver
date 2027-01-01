@@ -12,6 +12,7 @@ const mockGetBatchFreshForecastsFromCache = jest.fn();
 
 jest.mock("@/lib/data/server/featured-beaches", () => ({
   getFeaturedBeaches: (...args: unknown[]) => mockGetFeaturedBeaches(...args),
+  getRatingBeaches: jest.fn(async () => new Map()),
   sortLandingFeaturedBeaches: (...args: unknown[]) =>
     mockSortLandingFeaturedBeaches(args[0]),
 }));
@@ -19,10 +20,6 @@ jest.mock("@/lib/data/server/featured-beaches", () => ({
 jest.mock("@/lib/utils/forecast-service-utils", () => ({
   getBatchFreshForecastsFromCache: (...args: unknown[]) =>
     mockGetBatchFreshForecastsFromCache(...args),
-}));
-
-jest.mock("@/lib/utils/regional-forecast-utils", () => ({
-  calculateDayScore: jest.fn(() => 0),
 }));
 
 jest.mock("@/lib/middleware/api-wrappers", () => {
