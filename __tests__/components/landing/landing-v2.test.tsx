@@ -165,7 +165,6 @@ describe("LandingV2 sections", () => {
     expect(heroQr).toHaveAttribute("data-placement", "hero");
     expect(heroQr).toHaveAttribute("data-email", "false");
     expect(heroQr).toHaveClass("[&_svg]:h-[92px]");
-    expect(heroQr).not.toHaveClass("[&_svg]:h-[92px]");
 
     const tourQr = within(screen.getByTestId("landing-v2-tour")).getByTestId("send-to-phone");
     expect(tourQr).toHaveAttribute("data-source", "landing_tour");
