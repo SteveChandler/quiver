@@ -41,7 +41,10 @@ jest.mock("@/lib/analyzers/wind-analyzer", () => ({
   })),
 }));
 
+import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector/window-scorer";
 import { IntelGenerationService } from "@/lib/services/intel-generation-service";
+import type { Beach } from "@/types/database";
+import type { EnhancedForecastEntity } from "@/types/forecast";
 
 interface MockQueryBuilder {
   select: jest.Mock<MockQueryBuilder, [string]>;
@@ -203,6 +206,25 @@ describe("IntelGenerationService", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it.each([
+    ["3 ft", "3 mph", "W"],
+    ["3 ft", "17 mph", "S"],
+  ])("saves the shared rating of the report's hour for %s with %s %s wind", async (wave, wind, direction) => {
+    const atSix = { ...forecastRow("six", "2026-06-20T13:00:00.000Z", wave), wind_speed: wind, wind_direction: direction };
+    forecastQuery.order.mockResolvedValueOnce({
+      data: [atSix, forecastRow("nine", "2026-06-20T16:00:00.000Z", "9 ft")], error: null,
+    });
+    mockSelectBeachDayWindows.mockReturnValue(authorityResult(null));
+    const service = new IntelGenerationService("https://example.supabase.co", "test-key");
+    const intel = await service.generateIntel("beach-1", "06:00", "America/Los_Angeles");
+    await service.saveIntel("beach-1", intel, "06:00", "America/Los_Angeles");
+
+    const shared = scoreWindowConditionScore(
+      atSix as unknown as EnhancedForecastEntity, beachRow as unknown as Beach, "beginner");
+    expect(intelQuery.upsert.mock.calls[0][0]).toMatchObject({ conditions_score: shared });
+    expect(intel.payload.recommendation.decision).toBe(shared >= 70 ? "worth_it" : shared >= 40 ? "maybe" : "skip");
   });
 
   it("names the selector's afternoon display window and saves its bounds", async () => {
