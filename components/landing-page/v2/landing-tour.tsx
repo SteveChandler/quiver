@@ -14,8 +14,10 @@ import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
 import { LandingStoreButtons, LandingStoreTextButtons } from "./store-badge";
 
 /*
- * Captures from the live Android app (Pixel 8 Pro, 2026-12-04), cropped below
- * the status bar. Layout does not depend on their pixel size.
+ * Captures from the app, cropped below the status bar. Week Scout and Your
+ * forecast: live Android app (Pixel 8 Pro, 2026-12-04). When to go: iOS
+ * Simulator on the local stack with staged forecast inputs (2026-12-31), so it
+ * shows a GOOD window with no advisory. Layout does not depend on pixel size.
  */
 const LANDING_TOUR_SCREENS = {
   whenToGo: "/images/landing-v2/when-to-go.webp",
