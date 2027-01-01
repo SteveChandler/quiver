@@ -50,6 +50,8 @@ function copy<T>(value: T): T {
 
 type QueryResult = { data: Row | null; error: { message: string } | null };
 interface FakeQueryBuilder {
+  in(): FakeQueryBuilder; not(): FakeQueryBuilder; gt(): FakeQueryBuilder; lte(): FakeQueryBuilder; gte(): FakeQueryBuilder;
+  order(): FakeQueryBuilder; range(): FakeQueryBuilder;
   select: () => FakeQueryBuilder;
   eq: (key: string, value: unknown) => FakeQueryBuilder;
   is: (key: string, value: null) => FakeQueryBuilder;
@@ -90,6 +92,8 @@ function fakeClient(tables: {
       const builder: FakeQueryBuilder = {
         select: (): FakeQueryBuilder => builder,
         eq: (key: string, value: unknown): FakeQueryBuilder => { filters[key] = value; return builder; },
+        in: () => builder, not: () => builder, gt: () => builder, lte: () => builder, gte: () => builder,
+        order: () => builder, range: () => builder,
         is: (key: string, value: null): FakeQueryBuilder => { filters[`is:${key}`] = value; return builder; },
         update: (row: Row): FakeQueryBuilder => { patch = copy(row); return builder; },
         maybeSingle: async (): Promise<QueryResult> => {
@@ -115,6 +119,7 @@ function fakeClient(tables: {
           return { error: null };
         },
         then: (resolve: (value: unknown) => unknown): unknown => {
+          if (table === "sessions") return resolve({ data: [], error: null });
           if (table === "boards" && tables.boardsThrow) throw new Error(tables.boardsThrow);
           const boards = (tables.boards ?? []).filter((board) => !("is:retired_at" in filters) || board.retired_at == null);
           return resolve({ data: boards, error: tables.boardsError ? { message: tables.boardsError } : null });

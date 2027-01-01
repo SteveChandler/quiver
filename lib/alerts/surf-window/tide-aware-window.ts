@@ -7,7 +7,7 @@ import { MIN_SESSION_HOURS } from '@/lib/services/discovery/window-selector/cons
 import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
 import { getLocalDateString } from '@/lib/utils/timezone-utils';
 import type { ForecastVerdict } from '@/lib/alerts/canonical-forecast-verdict';
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 
@@ -34,7 +34,7 @@ interface TideAwareWindowArgs {
   now: Date;
   verdictFor: (forecast: EnhancedForecastEntity) => ForecastVerdict;
   skillLevel: string | null;
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
   isTideReasonEligible?: (beach: Beach) => boolean;
 }
 

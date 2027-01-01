@@ -23,7 +23,7 @@ import { capNearbyPool, loadUserPool, type PoolBeach } from "@/lib/alerts/user-p
 import { resolveHeldPushBeaches, type ResolveHeldPushBeaches } from "@/lib/alerts/push-beach-holds";
 import { isSharedCallRankingEnabled, isSharedCallRankingUserAllowed } from "@/lib/flags/shared-call-ranking";
 import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-aware-go-checks";
-import { fetchBoardClassesByUser } from "@/lib/profile/board-classes";
+import { fetchSizeClassesByUser } from "@/lib/profile/board-classes";
 import { HAZARD_SENTENCES, type FirstSightingHazard } from "@/lib/alerts/swell-outlook/first-sighting";
 import { recommendBoard, type PersonalBoard } from "@/lib/scoring/personal-board";
 import { NATIVE_SKILL_THRESHOLDS, resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
@@ -43,7 +43,7 @@ import {
   isSmallBeside, overHomeReason, writeDailyCallBody, type DailyCallBodyInput,
 } from "@/lib/notifications/copy/daily-call-body";
 import { loadNwsSwellAdvisories } from "@/lib/recommendations/major-swell-awareness/official-advisory-adapter";
-import type { BoardClass } from "@/lib/domains/rideability";
+import type { BoardClass, SizeClass } from "@/lib/domains/rideability";
 import { isDayCallWindowOpen, selectDayCall } from "@/lib/recommendations/day-call";
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { parseSessionTime, type SessionTime } from "@/lib/scoring/session-time-preference";
@@ -172,7 +172,7 @@ export interface DailyCallProfile {
    * Present only when the user was on the skill-aware go-check path at load
    * time; `[]` means no boards.
    */
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
 }
 
 interface CandidateBuildResult {
@@ -1698,7 +1698,7 @@ async function loadProfiles(
   const locations = new Map((locationsResult.data ?? []).map((row) => [row.user_id, row]));
   const beaches = new Map(((beachesResult.data ?? []) as Beach[]).map((beach) => [beach.id, beach]));
   const goCheckIds = new Set(loadedUserIds.filter(isSkillAwareGoChecksOn));
-  const boards = goCheckIds.size > 0 ? await fetchBoardClassesByUser(supabase, [...goCheckIds]) : null;
+  const boards = goCheckIds.size > 0 ? await fetchSizeClassesByUser(supabase, [...goCheckIds]) : null;
   return rows.map((row) => ({
     id: row.id,
     homeBeachId: row.home_beach_id,

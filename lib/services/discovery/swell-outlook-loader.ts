@@ -16,7 +16,7 @@ import {
   type SwellOutlookUserState,
 } from '@/lib/alerts/swell-outlook/state';
 import { loadUserPool } from '@/lib/alerts/user-pool';
-import { normalizeBoardClass, type BoardClass } from '@/lib/domains/rideability';
+import { normalizeBoardClass, type BoardClass, type SizeClass } from '@/lib/domains/rideability';
 import { getSkillLevelOrDefault, parseSkillLevel } from '@/lib/domains/user-preferences';
 import { isSkillAwareGoChecksOn } from '@/lib/flags/skill-aware-go-checks';
 import { orderBoardClasses } from '@/lib/profile/board-classes';
@@ -27,6 +27,7 @@ import { getActiveStorms, type ActiveStorm } from './nhc-storms';
 import { buildOutlookDays, loadOutlookDayRows, outlookDayRowsWindow } from './swell-outlook-days';
 import { getBatchSunTimes } from './surf-discovery-orchestrator';
 import { SWELL_OUTLOOK_HORIZON_DAYS, buildSwellOutlook, resolveOutlookRunDate, type SwellOutlookResponse } from './swell-outlook';
+import { fetchSmallDaySurfers, withSmallDays } from '@/lib/profile/small-days';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_HISTORY_DAYS = 10;
@@ -166,7 +167,9 @@ export async function loadSwellOutlookForUser(args: {
   const [pulseSnapshots, notableSnapshots, boardClasses, storms] = await Promise.all([
     poolIds.length > 0 ? deps.loadSnapshots(client, poolIds, since, SWELL_OUTLOOK_PULSE_DETECTOR_VERSION) : [],
     poolIds.length > 0 ? deps.loadSnapshots(client, poolIds, since) : [],
-    loadBoardClasses(client, userId).then((classes) => (classes && skillAware ? orderBoardClasses(classes) : classes)),
+    Promise.all([loadBoardClasses(client, userId), fetchSmallDaySurfers(client, [userId], now)]).then(([classes, surfers]) => (
+      classes && withSmallDays(skillAware ? orderBoardClasses(classes) : classes, surfers.has(userId))
+    )),
     deps.getStorms().catch((): ActiveStorm[] => []),
   ]);
   const degraded = profileRead.failed || stateRead.failed || boardClasses === null;

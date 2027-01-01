@@ -6,6 +6,7 @@ import type { TideBand } from '@/lib/domains/scoring/tide-swing';
 import { conditionScoreTier } from './window-selector/window-scorer';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { getLocalDateStr, scoreWindowConditionScore, type WindowSelectorOptions } from './window-selector';
+import { boardClassesOf } from '@/lib/domains/rideability';
 
 // Immediate discovery anchors the reading to the bucket covering "right now".
 // Keep this separate from daypart window selection so "now" cannot drift into
@@ -26,7 +27,7 @@ function immediateConditionScorer(
   return (forecast, currentTideBand) => scoreWindowConditionScore(
     forecast,
     beach,
-    boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
+    boardClassesOf(boardClasses).length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
     null,
     boardClasses,
     currentTideBand,

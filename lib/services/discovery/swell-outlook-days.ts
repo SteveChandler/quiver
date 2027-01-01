@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { EXCLUDE_SYNTHETIC_ROWS_FILTER } from '@/lib/alerts/swell-events/forecast-rows';
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 import { forecastRowIntervalEnd, isDaylightInterval, type BeachSunTimes } from '@/lib/services/discovery/daylight-eligibility';
 import { getLocalDateStr } from '@/lib/services/discovery/window-selector/time-slot-utils';
@@ -66,7 +66,7 @@ export function buildOutlookDays(input: {
   horizonDays: number;
   /** Null when the surfer's preferences could not be read: days then carry no score. */
   skillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[] | null;
+  boardClasses: readonly SizeClass[] | null;
   sunTimes?: BeachSunTimes;
 }): OutlookDay[] | undefined {
   const timezone = resolveBeachTimezone(input.beach.timezone);

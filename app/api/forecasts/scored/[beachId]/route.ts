@@ -21,7 +21,7 @@ import { calculateRideableWaves } from "@/lib/domains/wave-frequency/calculator"
 import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
 import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
 import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
-import type { BoardClass } from "@/lib/domains/rideability";
+import type { BoardClass, SizeClass } from "@/lib/domains/rideability";
 import { getConditionBoardPick, toForecastForScoring, type BoardForPick } from "@/lib/scoring";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { getProfileExperienceLevel } from "@/lib/profile/skill-level";
@@ -56,6 +56,7 @@ import {
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { breakShapeForForecast, type BreakShape, type MopStepForShape } from "@/lib/domains/scoring/break-shape";
 import { fetchMopForecast, MopRequestError } from "@/lib/services/cdip-mop/mop-client";
+import { boardClassesOf } from '@/lib/domains/rideability';
 
 export const dynamic = "force-dynamic";
 
@@ -222,14 +223,14 @@ export function scoreForecastSlots(
   forecasts: EnhancedForecastEntity[],
   beach: Beach,
   skillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
   boardsForPicks: BoardForPick[] = [],
   mopSteps: readonly MopStepForShape[] | null = null,
 ): TimeSlot[] {
   return forecasts.map((forecast) => {
     const scoreDetails = rateForecastHourDetails(
       forecast, beach,
-      boardClasses.length > 0 ? skillLevel : resolveNativeSkillLevel(skillLevel),
+      boardClassesOf(boardClasses).length > 0 ? skillLevel : resolveNativeSkillLevel(skillLevel),
       null, boardClasses,
     );
     // Additive board advice; scores and boardClass keep main's best-class meaning

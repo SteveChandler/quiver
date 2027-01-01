@@ -10,7 +10,7 @@ import {
 } from '@/lib/alerts/swell-events';
 import type { PoolBeach, PoolRelation } from '@/lib/alerts/user-pool';
 import { tracksSwellComponent, tracksSwellSize } from '@/lib/alerts/swell-events/detector';
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import { angleDifference } from '@/lib/domains/shared/angle-utils';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 import { getLocalDateStr } from '@/lib/services/discovery/window-selector/time-slot-utils';
@@ -43,7 +43,7 @@ export interface BuildSwellOutlookInput {
   forecastsByBeach: ReadonlyMap<string, readonly SwellEventForecastRow[]>;
   previous: StoredOutlookList | null;
   skillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
   storms: readonly ActiveStorm[];
   now: Date;
 }

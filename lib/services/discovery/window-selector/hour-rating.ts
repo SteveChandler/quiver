@@ -1,5 +1,5 @@
 import { isTideOutsideBand, TIDE_OUTSIDE_BAND_EFFECT_CODE } from "@/lib/domains/scoring/tide-swing";
-import type { BoardClass, RideabilityBand } from "@/lib/domains/rideability";
+import type { SizeClass, RideabilityBand } from "@/lib/domains/rideability";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
 import type { BeachWithThresholds } from "@/lib/scoring/types";
@@ -28,7 +28,7 @@ export function rateForecastHourDetails(
   beach: BeachWithThresholds,
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
-  boardClasses?: readonly BoardClass[] | null,
+  boardClasses?: readonly SizeClass[] | null,
 ): WindowConditionScoreDetails {
   const details = scoreWindowConditionDetails(
     forecast, beach, skillLevel, rideabilityBand, boardClasses,

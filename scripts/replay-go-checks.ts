@@ -111,7 +111,7 @@ export function summarizeReplay(
 }
 
 /**
- * fetchBoardClassesByUser returns [] when its read fails, which prints like a user with no boards.
+ * fetchSizeClassesByUser returns [] when its read fails, which prints like a user with no boards.
  * The replay compares it with a checked read of the same rows and stops on a mismatch.
  */
 export function boardReadMismatch(
@@ -121,7 +121,7 @@ export function boardReadMismatch(
 ): string | null {
   if (expected.length === actual.length && expected.every((boardClass, index) => boardClass === actual[index])) return null;
   return `boards table has ${activeRows} active rows (${expected.join(", ") || "no known class"}), `
-    + `but fetchBoardClassesByUser returned ${actual.join(", ") || "none"}`;
+    + `but fetchSizeClassesByUser returned ${actual.join(", ") || "none"}`;
 }
 
 const REPLAY_SCORING_FLAGS = ["HOURLY_BRIDGE_ENABLED", "NEXT_PUBLIC_WAVE_FIT_PLATEAU_ENABLED", "NEXT_PUBLIC_TIDE_SWING_ENABLED"] as const;
@@ -232,8 +232,8 @@ async function main(): Promise<void> {
     const { loadDailyCallProfiles, groupGoForecasts } = await import("@/lib/cron/daily-call-runner");
     const { capNearbyPool, loadUserPool } = await import("@/lib/alerts/user-pool");
     const { evaluateForecastVerdict } = await import("@/lib/alerts/canonical-forecast-verdict");
-    const { fetchBoardClassesByUser, orderBoardClasses } = await import("@/lib/profile/board-classes");
-    const { normalizeBoardClass } = await import("@/lib/domains/rideability");
+    const { fetchSizeClassesByUser, orderBoardClasses } = await import("@/lib/profile/board-classes");
+    const { boardClassesOf, normalizeBoardClass } = await import("@/lib/domains/rideability");
     const { createSupabaseServiceRoleClient } = await import("@/lib/supabase/server");
     const { DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS, resolveLocationAnchor } = await import("@/lib/alerts/location-freshness");
     const { getLocalDateString, resolveBeachTimezone } = await import("@/lib/utils/timezone-utils");
@@ -302,7 +302,7 @@ async function main(): Promise<void> {
         console.log(`\nUser ${userId}: no active profile; skipped`);
         continue;
       }
-      const boardClasses = (await read(`fetchBoardClassesByUser for ${userId}`, () => fetchBoardClassesByUser(client, [userId])))
+      const boardClasses = (await read(`fetchSizeClassesByUser for ${userId}`, () => fetchSizeClassesByUser(client, [userId])))
         .get(userId) ?? [];
       const boardTypes: string[] = [];
       for (let from = 0; ; from += PAGE_SIZE) {
@@ -315,7 +315,7 @@ async function main(): Promise<void> {
       }
       const expectedClasses = orderBoardClasses(boardTypes.map((boardType) => normalizeBoardClass(boardType))
         .filter((boardClass): boardClass is BoardClass => boardClass !== null));
-      const mismatch = boardReadMismatch(boardTypes.length, expectedClasses, boardClasses);
+      const mismatch = boardReadMismatch(boardTypes.length, expectedClasses, boardClassesOf(boardClasses));
       if (mismatch) throw new Error(`Board read for ${userId} is not trusted: ${mismatch}`);
       const { anchor, source } = resolveLocationAnchor(profile.location, now, profile.homeBeach, DAILY_CALL_LOCATION_FIX_MAX_AGE_HOURS);
       const { pool } = capNearbyPool(await read(`loadUserPool for ${userId}`, () => loadUserPool({
