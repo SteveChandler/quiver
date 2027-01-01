@@ -888,6 +888,16 @@ describe('Ponto public response parity', () => {
     jest.mocked(windowScorer.scoreWindowConditionScore).mockImplementation(jest.requireActual('@/lib/services/discovery/window-selector/window-scorer').scoreWindowConditionScore);
     jest.useRealTimers();
   });
+  it('gives the wind as the reason for a windy skip, not what suits the surfer', async () => {
+    jest.mocked(windowScorer.scoreWindowConditionScore).mockImplementation(jest.requireActual('@/lib/services/discovery/window-selector/window-scorer').scoreWindowConditionScore);
+    mockState.forecasts = mockState.forecasts.map((row) => ({ ...row, wind_speed: '24 mph' }));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const response = await call(new Request(`http://localhost/api/surf/call?beachId=${id}&forecastAt=2026-09-23T15:00:00Z`));
+    const { report, sessionDecision } = (await response.json()).data;
+    expect(sessionDecision.selection.evidence.personalMatch).toMatchObject({ label: 'FAIR' });
+    expect(report.verdict).toBe('NO');
+    expect(report.whySentence).toMatch(/^Too much .*wind at 24 mph\.$/);
+  });
   it('returns go / GOOD / 94 (EPIC off) with the same FAIR match on surf/call, bulk and discover now', async () => {
     const { GET: call } = require('@/app/api/surf/call/route');
     const { GET: discover } = require('@/app/api/surf/discover/route');
