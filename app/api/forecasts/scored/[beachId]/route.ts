@@ -40,6 +40,7 @@ import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { Beach } from "@/types/database";
 import { resolveFeatureAccessFromRow } from "@/lib/alerts/entitlements";
 import { readEntitlementRow, UNKNOWN_PLAN_FEATURE_ACCESS } from "@/lib/subscription/read-entitlement-row";
+import { windWord, type WindWord } from "@/lib/domains/scoring/wind-word";
 import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
 import { bridgeForecastsHourly } from "@/lib/services/forecast/hourly-bridge";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
@@ -89,6 +90,8 @@ interface TimeSlot {
   windDirection: string;
   /** Null when the source gave no direction (e.g. calm); never a default. */
   windDirectionDeg: number | null;
+  /** What the wind does to the waves, from the limits the rating uses; null when it cannot be judged. */
+  windWord: WindWord | null;
   isOffshore: boolean;
   tideHeight: number;
   tideStatus: string;
@@ -302,6 +305,7 @@ export function scoreForecastSlots(
       windSpeed: windSpeedMph,
       windDirection: forecast.wind_direction ?? "",
       windDirectionDeg,
+      windWord: windWord(windSpeedMph, windDirectionDeg, beach),
       isOffshore,
       tideHeight,
       tideStatus,

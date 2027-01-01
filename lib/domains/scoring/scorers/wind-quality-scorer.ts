@@ -220,6 +220,12 @@ export function isChoppyWindTier(speedMph: number, direction: WindDirectionClass
   return tier === 'choppyPoor' || tier === 'blownOut';
 }
 
+/** True when the wind is light enough for its direction to cost the surf little or nothing. */
+export function isLightWindTier(speedMph: number, direction: WindDirectionClass): boolean {
+  const { tier } = resolveTier(speedMph, direction);
+  return tier === 'glassy' || tier === 'cleanOffshore' || tier === 'lightOnshoreCross';
+}
+
 /** True when onshore or side-shore wind sits in the choppy tier or worse, at any wave size. */
 export function isChoppyOnshoreWind(speedMph: number, direction: WindDirectionClass): boolean {
   return direction !== 'offshore' && isChoppyWindTier(speedMph, direction);

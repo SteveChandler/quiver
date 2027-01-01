@@ -258,6 +258,7 @@ describe("identifyGoldenWindows", () => {
       windSpeed: 5,
       windDirection: "E",
       windDirectionDeg: 90,
+      windWord: "clean" as const,
       isOffshore: true,
       tideHeight: 2.5,
       tideStatus: "Rising",
