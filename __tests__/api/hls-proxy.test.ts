@@ -959,9 +959,21 @@ describe('HDRelay Apple playlist compatibility', () => {
     expect(response.status).toBe(200);
     const text = await response.text();
     expect(text).toContain('#EXT-X-VERSION:6');
-    expect(text).toContain('#EXT-X-MAP:URI="init.mp4"');
+    expect(text).toContain('#EXT-X-MAP:URI="https://watch.hdrelay.io/live/cam/init.mp4"');
     expect(text).toContain('#EXT-X-MEDIA-SEQUENCE:10');
-    expect(text).toContain('#EXTINF:2.0,\nsegment.mp4');
+    expect(text).toContain('#EXTINF:2.0,\nhttps://watch.hdrelay.io/live/cam/segment.mp4');
     expect(text).not.toMatch(/EXT-X-(PART|PRELOAD-HINT|SERVER-CONTROL)/);
+  });
+  it('keeps variant playlists on the proxy', async () => {
+    mockUpstreamResponse('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo1_stream.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\nhttps://watch.hdrelay.io/live/cam/video2.m3u8\n');
+    const response = await GET(createRequest('/api/hls-proxy/watch.hdrelay.io/live/cam/index.m3u8'), createContext(['watch.hdrelay.io', 'live', 'cam', 'index.m3u8']));
+    const text = await response.text();
+    expect(text).toContain('\nvideo1_stream.m3u8');
+    expect(text).toContain('\n/api/hls-proxy/watch.hdrelay.io/live/cam/video2.m3u8');
+  });
+  it('leaves Surfline video files on the proxy', async () => {
+    mockUpstreamResponse('#EXTM3U\n#EXTINF:10,\nmedia_1.ts\n');
+    const response = await GET(createRequest('/api/hls-proxy/hls.cdn-surfline.com/cam/playlist.m3u8'), createContext(['hls.cdn-surfline.com', 'cam', 'playlist.m3u8']));
+    expect(await response.text()).toContain('#EXTINF:10,\nmedia_1.ts');
   });
 });

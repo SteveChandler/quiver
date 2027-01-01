@@ -54,6 +54,10 @@ function rewriteManifestUrls(manifest: string, source: string): string | null {
         url.protocol !== "https:" || url.username || url.password || url.port) {
       blocked = true;
     }
+    // HDRelay answers 403 when this server asks for video files, but serves them to viewers with CORS.
+    // The website's player already loads them directly. Playlists stay here for the AVPlayer changes.
+    if (url.hostname === "watch.hdrelay.io" && url.pathname.startsWith("/live/") &&
+        !/\.m3u8$/i.test(url.pathname)) return url.href;
     return /^(?:https?:)?[/\\]{2}/i.test(uri) && Object.hasOwn(HOST_HEADERS, url.hostname)
       ? `/api/hls-proxy/${url.hostname}${url.pathname}${url.search}`
       : uri;
