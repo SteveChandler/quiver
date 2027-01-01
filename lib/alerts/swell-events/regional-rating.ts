@@ -5,10 +5,9 @@ import { SKILL_WAVE_RANGES, type SkillLevel } from "@/lib/domains/user-preferenc
 import { formatWindowLabel } from "@/lib/notifications/copy/daily-call-copy";
 import {
   nativeScoreInputsFromForecast,
-  scoreNativeConditionBreakdown,
-  type NativeConditionScoreBreakdown,
 } from "@/lib/scoring/native-condition-score";
 import { getLocalDateStr, getLocalHour } from "@/lib/services/discovery/window-selector/time-slot-utils";
+import { scoreWindowConditionDetails, type WindowConditionScoreDetails } from "@/lib/services/discovery/window-selector/window-scorer";
 import { formatCompactWaveHeight } from "@/lib/surf-summary-display";
 import { scoreLabel } from "@/lib/utils/score-color-utils";
 
@@ -34,7 +33,7 @@ const LIKELY = "LIKELY";
 const EARLY_LOOK = "EARLY LOOK";
 /** Working labels, best first. EPIC only appears if the label is ever switched on. */
 const WORKING_RANK: Readonly<Record<string, number>> = { EPIC: 0, GOOD: 1, FAIR: 2, [LIKELY]: 3 };
-// Each component's ceiling in scoreNativeConditionBreakdown, so components compare as shares, not raw points.
+// Each component's ceiling in the condition score, so components compare as shares, not raw points.
 const COMPONENT_MAX = { waveFit: 45, period: 20, wind: 25, tide: 10 } as const;
 
 /** A not-working reason: the wind is the rating's weakest component. */
@@ -49,7 +48,7 @@ interface ScoredHour {
   row: RatingRow;
   localDate: string;
   inputs: ScoreInputs;
-  breakdown: NativeConditionScoreBreakdown;
+  breakdown: Pick<WindowConditionScoreDetails, "score" | "components">;
   label: string;
 }
 
@@ -185,8 +184,9 @@ function rateBeach(
   const hours: ScoredHour[] = [...rows]
     .sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at))
     .map((row) => {
-      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach);
-      const breakdown = scoreNativeConditionBreakdown(inputs, skill);
+      const ratingBeach = beach.ratingBeach ?? beach;
+      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, ratingBeach);
+      const breakdown = scoreWindowConditionDetails(row as EnhancedForecastEntity, ratingBeach, skill);
       const localDate = getLocalDateStr(new Date(row.forecast_at), timezone);
       return { row, localDate, inputs, breakdown, label: scoreLabel(breakdown.score) };
     });

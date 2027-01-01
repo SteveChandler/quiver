@@ -1,0 +1,117 @@
+/**
+ * @jest-environment node
+ *
+ * Every place that rates a beach gives the shared rating for the same hours.
+ */
+import { NextRequest } from "next/server";
+
+const mockGetFeaturedBeaches = jest.fn();
+const mockGetRatingBeaches = jest.fn();
+const mockForecasts = jest.fn();
+
+jest.mock("@/lib/data/server/featured-beaches", () => ({
+  getFeaturedBeaches: (...args: unknown[]) => mockGetFeaturedBeaches(...args),
+  getRatingBeaches: (...args: unknown[]) => mockGetRatingBeaches(...args),
+  sortLandingFeaturedBeaches: (beaches: unknown) => beaches,
+}));
+jest.mock("@/lib/utils/forecast-service-utils", () => ({
+  getBatchFreshForecastsFromCache: (...args: unknown[]) => mockForecasts(...args),
+}));
+jest.mock("@/lib/middleware/api-wrappers", () => ({
+  ...jest.requireActual("@/lib/middleware/api-wrappers"),
+  withRateLimit: (handler: unknown) => handler,
+}));
+
+import { GET } from "@/app/api/beaches/featured/route";
+import { rateEventBeaches } from "@/lib/alerts/swell-events/regional-rating";
+import type { InternalRegionEvent, RegionBuild } from "@/lib/alerts/swell-events/regional";
+import { SAND_BEACH_SIZE_CAPS_FT } from "@/lib/data/sand-beach-size-caps";
+import {
+  pickBestRatedHour,
+  scoreWindowConditionScore,
+} from "@/lib/services/discovery/window-selector/window-scorer";
+import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
+import { calculateDayScore } from "@/lib/utils/regional-forecast-utils";
+import { scoreLabel } from "@/lib/utils/score-color-utils";
+import type { Beach } from "@/types/database";
+import type { EnhancedForecastEntity } from "@/types/forecast";
+
+const [CAPPED_ID, CAP_FT] = Object.entries(SAND_BEACH_SIZE_CAPS_FT)[0];
+const NOW = new Date("2026-05-01T15:00:00Z");
+
+const beach = {
+  id: CAPPED_ID, name: "Sandbar", slug: "sandbar", lat: 32.8, lon: -117.2, timezone: "America/Los_Angeles",
+  break_type: "beach", skill_level: "intermediate", aspect_deg: 270, wind_offshore_deg: 90, wind_offshore_tol_deg: 45,
+  preferred_tide_ft_min: 1, preferred_tide_ft_max: 5,
+} as unknown as Beach;
+
+function row(overrides: Partial<EnhancedForecastEntity> = {}): EnhancedForecastEntity {
+  return {
+    id: "row", beach_id: CAPPED_ID, forecast_at: "2026-05-01T18:00:00Z", forecast_date: "2026-05-01",
+    wave_height: "3 ft", wave_period: "13s", swell_1_height: "3 ft", swell_1_period: "13s", swell_1_direction: "W",
+    wind_speed: "4 mph", wind_direction: "E", tide_height: "3 ft", tide_status: "Rising",
+    confidence_score: 80, data_source: "NOAA_NWS",
+    ...overrides,
+  } as EnhancedForecastEntity;
+}
+
+const CASES: Array<[string, Partial<EnhancedForecastEntity>]> = [
+  ["a clean day", {}],
+  ["a day too big for the sandbar", { wave_height: `${CAP_FT + 0.5} ft`, swell_1_height: `${CAP_FT + 0.5} ft` }],
+  ["strong side-shore wind", { wind_speed: "17 mph", wind_direction: "S" }],
+  ["strong offshore wind", { wind_speed: "23 mph", wind_direction: "E" }],
+  ["a tide outside the beach's range", { tide_height: "7 ft" }],
+];
+
+describe("one rating", () => {
+  beforeAll(() => jest.useFakeTimers({ now: NOW, doNotFake: ["nextTick", "setImmediate"] }));
+  afterAll(() => jest.useRealTimers());
+
+  it.each(CASES)("rates %s the same on every surface", async (_name, overrides) => {
+    const rows = [row(overrides)];
+    const beginner = scoreWindowConditionScore(rows[0], beach, "beginner");
+    const intermediate = scoreWindowConditionScore(rows[0], beach, "intermediate");
+
+    expect(calculateDayScore(rows, beach)).toBe(beginner);
+    expect(aggregateDayForecasts(rows, beach, { skillLevel: "intermediate" })[0].score).toBe(intermediate);
+
+    mockGetFeaturedBeaches.mockResolvedValue({ beaches: [{ id: CAPPED_ID, name: "Sandbar" }], isNearby: false });
+    mockGetRatingBeaches.mockResolvedValue(new Map([[CAPPED_ID, beach]]));
+    mockForecasts.mockResolvedValue(new Map([[CAPPED_ID, { forecasts: rows }]]));
+    const featured = await (await GET(new NextRequest("http://localhost/api/beaches/featured"))).json();
+    expect(featured.data.beaches[0].score ?? 0).toBe(beginner);
+
+    const event = {
+      key: "e", kind: "swell", source: "forecast", directionDeg: 270, arrivalAt: "2026-05-01T12:00:00Z",
+      peakAt: "2026-05-01T18:00:00Z", fadeAt: "2026-05-02T12:00:00Z", peakLocalDate: "2026-05-01",
+    } as unknown as InternalRegionEvent;
+    const build = {
+      timezone: "America/Los_Angeles", events: [event], rowsByBeach: { [CAPPED_ID]: rows },
+      beaches: [{ ...beach, punchiness: null, ratingBeach: beach }],
+    } as unknown as RegionBuild;
+    expect(rateEventBeaches(build, event, [CAPPED_ID], "intermediate", NOW).get(CAPPED_ID)?.label)
+      .toBe(scoreLabel(intermediate));
+  });
+});
+
+describe("pickBestRatedHour", () => {
+  const weak = row({ id: "weak", wave_height: "0.3 ft" });
+
+  it("picks the highest-rated hour", () => {
+    expect(pickBestRatedHour([weak, row({ id: "best", wave_height: "2 ft" })], beach)?.forecast.id).toBe("best");
+  });
+
+  it("never rates a FALLBACK row", () => {
+    const synthetic = row({ id: "synthetic", data_source: "FALLBACK" });
+    expect(pickBestRatedHour([weak, synthetic], beach)?.forecast.id).toBe("weak");
+    expect(pickBestRatedHour([synthetic], beach)).toBeNull();
+  });
+
+  it("prefers daylight hours, and uses night hours only when there are no others", () => {
+    const night = row({ id: "night", forecast_at: "2026-05-01T09:00:00Z" });
+    const afternoon = row({ id: "afternoon", forecast_at: "2026-05-01T21:00:00Z", wind_speed: "9 mph", wind_direction: "W" });
+    const pick = (rows: EnhancedForecastEntity[]) => pickBestRatedHour(rows, beach, "intermediate", "America/Los_Angeles")?.forecast.id;
+    expect(pick([night, afternoon])).toBe("afternoon");
+    expect(pick([night])).toBe("night");
+  });
+});

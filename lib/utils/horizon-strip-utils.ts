@@ -11,13 +11,8 @@ import type { Beach } from '@/types/database';
 import {
   type UserScoringPreferences,
 } from '@/lib/scoring/types';
-import {
-  displayTideBand,
-  pickBestNativeForecastSlot,
-  type NativeScoredForecast,
-} from '@/lib/scoring/native-condition-score';
+import { pickBestRatedHour } from '@/lib/services/discovery/window-selector/window-scorer';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
-import type { TideBand } from '@/lib/domains/scoring/tide-swing';
 import {
   DEFAULT_TIMEZONE,
   getLocalDateString,
@@ -152,15 +147,12 @@ function groupForecastsByDate(
  */
 function findBestForecast(
   dayForecasts: EnhancedForecastEntity[],
+  beach: Beach,
   skillLevel?: SkillLevel | string | null,
   beachTz?: string,
   _userPreferences?: UserScoringPreferences,
-  tideBand?: TideBand | null,
-  windBeach?: Beach,
-): NativeScoredForecast | null {
-  if (dayForecasts.length === 0) return null;
-
-  return pickBestNativeForecastSlot(dayForecasts, skillLevel, { beachTz, tideBand, windBeach });
+): ReturnType<typeof pickBestRatedHour> {
+  return pickBestRatedHour(dayForecasts, beach, skillLevel, beachTz);
 }
 
 /**
@@ -251,7 +243,6 @@ export function aggregateDayForecasts(
 ): DaySummary[] {
   const { maxDays = 12, timezone = beach.timezone || DEFAULT_TIMEZONE } = options;
   const userPreferences = options.userPreferences;
-  const tideBand = displayTideBand(beach);
 
   if (!forecasts || forecasts.length === 0) {
     return [];
@@ -281,7 +272,7 @@ export function aggregateDayForecasts(
     const dayForecasts = forecastsByDate.get(dateStr) || [];
 
     // Find best forecast for scoring
-    const bestResult = findBestForecast(dayForecasts, options.skillLevel, timezone, userPreferences, tideBand, beach);
+    const bestResult = findBestForecast(dayForecasts, beach, options.skillLevel, timezone, userPreferences);
 
     if (!bestResult) continue;
 

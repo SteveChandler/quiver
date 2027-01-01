@@ -11,7 +11,10 @@ import type { BeachWithThresholds } from "@/lib/scoring/types";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { CompositeScore } from "@/lib/domains/scoring";
 import type { TideBand } from "@/lib/domains/scoring/tide-swing";
+import { DAYLIGHT_END_HOUR, DAYLIGHT_START_HOUR } from "@/lib/services/magic-hour/constants";
+import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
+import { getLocalHour } from "@/lib/utils/timezone-utils";
 import type { BoardClass, RideabilityBand } from "@/lib/domains/rideability";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { beachToSpotProfile, forecastToSnapshot } from "@/lib/domains/scoring";
@@ -265,6 +268,38 @@ export function scoreWindowConditionScore(
     boardClasses,
     confirmedTideBand,
   ).score;
+}
+
+/** The beach columns the shared rating reads. Select all of them wherever a query feeds it. */
+export const RATING_BEACH_COLUMNS =
+  "id, name, slug, lat, lon, timezone, break_type, skill_level, aspect_deg, mop_shore_normal_deg, shoaling_factors, swell_window_min_deg, swell_window_max_deg, swell_window_center_deg, swell_window_halfwidth_deg, wind_offshore_deg, wind_offshore_tol_deg, wind_onshore_bad_kt, wind_cross_shore_ok_kt, preferred_tide_ft_min, preferred_tide_ft_max, preferred_tide_direction, tide_direction_sensitivity, max_wind_onshore_mph, max_wind_any_mph, learned_conditions";
+
+/**
+ * The best-rated hour of a day, in daylight when a timezone is given and the day has daylight rows.
+ * Rates each hour as every other surface does, so a day never reads better than its own hours.
+ * No skill level means a beginner, as it does for the public hourly scores.
+ */
+export function pickBestRatedHour<Forecast extends EnhancedForecastEntity>(
+  forecasts: readonly Forecast[],
+  beach: BeachWithThresholds,
+  skillLevel?: SkillLevel | string | null,
+  beachTz?: string,
+): { forecast: Forecast; score: number } | null {
+  // A FALLBACK row's null wave height parses as 0 ft and would score as a real flat slot.
+  const rows = forecasts.filter((forecast) => !isFallbackForecastRow(forecast));
+  const daylight = beachTz
+    ? rows.filter(({ forecast_at }) => {
+        const hour = getLocalHour(new Date(forecast_at), beachTz);
+        return hour >= DAYLIGHT_START_HOUR && hour < DAYLIGHT_END_HOUR;
+      })
+    : rows;
+  const skill = resolveNativeSkillLevel(skillLevel);
+  let best: { forecast: Forecast; score: number } | null = null;
+  for (const forecast of daylight.length > 0 ? daylight : rows) {
+    const score = scoreWindowConditionScore(forecast, beach, skill);
+    if (!best || score > best.score) best = { forecast, score };
+  }
+  return best;
 }
 
 /**

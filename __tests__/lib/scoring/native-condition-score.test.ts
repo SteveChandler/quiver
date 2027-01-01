@@ -4,10 +4,8 @@ import {
   OUT_OF_BAND_SCORE_CEILING,
   nativeScoreInputsFromForecast,
   nativeTideTermPoints,
-  pickBestNativeForecastSlot,
   scoreNativeConditionBreakdown,
   scoreNativeConditionInputs,
-  scoreNativeForecastDay,
   scoreNativeForecastSlot,
 } from "@/lib/scoring/native-condition-score";
 import type { EnhancedForecastEntity } from "@/types/forecast";
@@ -378,65 +376,6 @@ describe("native-condition-score", () => {
 
     expect(scoreNativeForecastSlot(row, "beginner")).toBe(80);
     expect(scoreNativeForecastSlot(row, "advanced")).toBe(36);
-  });
-
-  it("selects the highest-scored slot from a group", () => {
-    const weak = forecast({ id: "weak", wave_height: "0.3 ft" });
-    const best = forecast({ id: "best", wave_height: "2 ft" });
-
-    expect(pickBestNativeForecastSlot([weak, best], "beginner")).toMatchObject({
-      forecast: { id: "best" },
-      score: 100,
-    });
-  });
-
-  it("never selects or scores a FALLBACK row", () => {
-    const real = forecast({ id: "real", wave_height: "0.3 ft" });
-    const synthetic = forecast({ id: "synthetic", wave_height: "2 ft", data_source: "FALLBACK" });
-    const pending = forecast({ id: "pending", wave_height: null, data_source: "FALLBACK" });
-
-    expect(pickBestNativeForecastSlot([real, synthetic, pending], "beginner")).toMatchObject({
-      forecast: { id: "real" },
-    });
-    expect(pickBestNativeForecastSlot([synthetic, pending], "beginner")).toBeNull();
-    expect(scoreNativeForecastDay([pending], "beginner")).toBe(0);
-  });
-
-  it("selects from daylight rows when a beach timezone is provided", () => {
-    const night = forecast({
-      id: "night",
-      forecast_at: "2026-07-29T09:00:00Z",
-    });
-    const afternoon = forecast({
-      id: "afternoon",
-      forecast_at: "2026-07-29T21:00:00Z",
-      wind_speed: "8 mph",
-      wave_period: "10s",
-      swell_1_period: "10s",
-    });
-
-    expect(
-      pickBestNativeForecastSlot([night, afternoon], "intermediate", {
-        beachTz: "America/Los_Angeles",
-      }),
-    ).toMatchObject({
-      forecast: { id: "afternoon" },
-    });
-  });
-
-  it("falls back to night rows when no daylight ranking row exists", () => {
-    const night = forecast({
-      id: "night",
-      forecast_at: "2026-07-29T09:00:00Z",
-    });
-
-    expect(
-      pickBestNativeForecastSlot([night], "intermediate", {
-        beachTz: "America/Los_Angeles",
-      }),
-    ).toMatchObject({
-      forecast: { id: "night" },
-    });
   });
 
   describe("tide term", () => {
