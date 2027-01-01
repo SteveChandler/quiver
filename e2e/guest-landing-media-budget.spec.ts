@@ -60,9 +60,22 @@ for (const { name, viewport } of MEDIA_VIEWPORTS) {
       expect(response!.status()).toBe(200);
 
       const film = page.getByTestId("landing-v2-film");
+      await expect(
+        page.locator('[data-testid="landing-v2-hero"] + [data-testid="landing-v2-film"]'),
+      ).toHaveCount(1);
       await film.scrollIntoViewIfNeeded();
+      await expect(
+        film.getByRole("heading", { name: "See your best time to surf in 30 seconds." }),
+      ).toBeVisible();
       const play = film.getByRole("button", { name: "Play the 30-second film" });
       await expect(play).toBeVisible();
+      // The play mark must stay clear of the middle of the poster (the word GOOD).
+      const poster = await play.boundingBox();
+      const mark = await play.locator("span").first().boundingBox();
+      expect(poster).not.toBeNull();
+      expect(mark).not.toBeNull();
+      expect(mark!.x).toBeGreaterThan(poster!.x + poster!.width * 0.75);
+      expect(mark!.y + mark!.height).toBeLessThan(poster!.y + poster!.height * 0.4);
       expect(videoRequests).toEqual([]);
 
       await play.click();
