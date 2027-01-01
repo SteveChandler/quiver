@@ -64,7 +64,7 @@ const QR_ONLY_CLASS =
 
 const HERO_QR_CLASS = cn(
   QR_ONLY_CLASS,
-  "[&_svg]:h-[56px] [&_svg]:w-[56px] [&>div>div:first-child>div]:size-[56px]",
+  "[&_svg]:h-[92px] [&_svg]:w-[92px] [&>div>div:first-child>div]:size-[92px]",
 );
 
 /**
