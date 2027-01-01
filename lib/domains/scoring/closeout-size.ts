@@ -3,6 +3,7 @@ import type { ScoringDecisionEffect } from "./types";
 
 /** Under 40 so the canonical decision reads "no" (`applyVerdictCeiling`). */
 export const CLOSEOUT_SIZE_VERDICT_CEILING = 39;
+export const CLOSEOUT_SIZE_EFFECT_CODE = "closeout_size";
 
 /** Effect for a capped sand beach whose face height is above its cap; null otherwise. */
 export function closeoutSizeEffect(
@@ -13,7 +14,7 @@ export function closeoutSizeEffect(
   if (cap === null || faceHeightFt == null || !Number.isFinite(faceHeightFt)) return null;
   if (faceHeightFt <= cap) return null;
   return {
-    code: "closeout_size",
+    code: CLOSEOUT_SIZE_EFFECT_CODE,
     severity: "severe",
     verdictCeiling: CLOSEOUT_SIZE_VERDICT_CEILING,
     message: "Likely closing out at this size",

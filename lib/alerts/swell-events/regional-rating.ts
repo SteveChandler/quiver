@@ -2,6 +2,8 @@ import { zonedFormatter } from "@/lib/utils/zoned-formatter";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { RegionBeachRating, RegionSwellConfidence, RegionSwellEvent } from "@/types/region-swell-events";
 import { SKILL_WAVE_RANGES, type SkillLevel } from "@/lib/domains/user-preferences";
+import { CLOSEOUT_SIZE_EFFECT_CODE } from "@/lib/domains/scoring/closeout-size";
+import { STRONG_WIND_EFFECT_CODE } from "@/lib/domains/scoring/strong-wind";
 import { formatWindowLabel } from "@/lib/notifications/copy/daily-call-copy";
 import {
   nativeScoreInputsFromForecast,
@@ -48,7 +50,7 @@ interface ScoredHour {
   row: RatingRow;
   localDate: string;
   inputs: ScoreInputs;
-  breakdown: Pick<WindowConditionScoreDetails, "score" | "components">;
+  breakdown: Pick<WindowConditionScoreDetails, "score" | "components" | "appliedEffects">;
   label: string;
 }
 
@@ -100,12 +102,15 @@ function faceText(waveHeight: RatingRow["wave_height"]): string | null {
 }
 
 /**
- * Why a rated beach isn't working, from its weakest score component and its exposure, in this
- * order: wind, size over the skill's range, unknown exposure, sheltered, big on an open beach.
+ * Why a rated beach isn't working: the wind or close-out limit that lowered it, else its weakest
+ * score component and its exposure, in this order: wind, size over the skill's range, unknown exposure, sheltered, big on an open beach.
  * Null when none fits.
  */
 function notWorkingReason(hour: ScoredHour, exposure: Exposure, skill: SkillLevel): string | null {
-  const { components } = hour.breakdown;
+  const { components, appliedEffects } = hour.breakdown;
+  // A limit that lowered the rating is the reason, whatever the components say.
+  if (appliedEffects.includes(STRONG_WIND_EFFECT_CODE)) return BLOWN_OUT;
+  if (appliedEffects.includes(CLOSEOUT_SIZE_EFFECT_CODE)) return CLOSING_OUT;
   const windKnown = hour.inputs.windSpeedMph !== null;
   const sizeShare = components.waveFit / COMPONENT_MAX.waveFit;
   const windShare = components.wind / COMPONENT_MAX.wind;

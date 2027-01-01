@@ -55,6 +55,19 @@ function row(overrides: Partial<EnhancedForecastEntity> = {}): EnhancedForecastE
   } as EnhancedForecastEntity;
 }
 
+const EVENT = {
+  key: "e", kind: "swell", source: "forecast", directionDeg: 270, arrivalAt: "2026-05-01T12:00:00Z",
+  peakAt: "2026-05-01T18:00:00Z", fadeAt: "2026-05-02T12:00:00Z", peakLocalDate: "2026-05-01",
+} as unknown as InternalRegionEvent;
+
+function eventRating(rated: Beach, rows: EnhancedForecastEntity[], skill: "intermediate" | "advanced") {
+  const build = {
+    timezone: "America/Los_Angeles", events: [EVENT], rowsByBeach: { [rated.id]: rows },
+    beaches: [{ ...rated, punchiness: null, ratingBeach: rated }],
+  } as unknown as RegionBuild;
+  return rateEventBeaches(build, EVENT, [rated.id], skill, NOW).get(rated.id);
+}
+
 const CASES: Array<[string, Partial<EnhancedForecastEntity>]> = [
   ["a clean day", {}],
   ["a day too big for the sandbar", { wave_height: `${CAP_FT + 0.5} ft`, swell_1_height: `${CAP_FT + 0.5} ft` }],
@@ -81,16 +94,21 @@ describe("one rating", () => {
     const featured = await (await GET(new NextRequest("http://localhost/api/beaches/featured"))).json();
     expect(featured.data.beaches[0].score ?? 0).toBe(beginner);
 
-    const event = {
-      key: "e", kind: "swell", source: "forecast", directionDeg: 270, arrivalAt: "2026-05-01T12:00:00Z",
-      peakAt: "2026-05-01T18:00:00Z", fadeAt: "2026-05-02T12:00:00Z", peakLocalDate: "2026-05-01",
-    } as unknown as InternalRegionEvent;
-    const build = {
-      timezone: "America/Los_Angeles", events: [event], rowsByBeach: { [CAPPED_ID]: rows },
-      beaches: [{ ...beach, punchiness: null, ratingBeach: beach }],
-    } as unknown as RegionBuild;
-    expect(rateEventBeaches(build, event, [CAPPED_ID], "intermediate", NOW).get(CAPPED_ID)?.label)
-      .toBe(scoreLabel(intermediate));
+    expect(eventRating(beach, rows, "intermediate")?.label).toBe(scoreLabel(intermediate));
+  });
+});
+
+describe("swell event reasons", () => {
+  const [smallCapId, smallCapFt] = Object.entries(SAND_BEACH_SIZE_CAPS_FT).sort((a, b) => a[1] - b[1])[0];
+
+  it("says a beach over its own size limit is closing out, in light wind and under 8 ft", () => {
+    const wave = `${smallCapFt + 1} ft`;
+    expect(eventRating({ ...beach, id: smallCapId }, [row({ beach_id: smallCapId, wave_height: wave, swell_1_height: wave })], "advanced"))
+      .toMatchObject({ label: "MEH", reason: "closing out" });
+  });
+
+  it("says strong offshore wind is blown out", () => {
+    expect(eventRating(beach, [row({ wind_speed: "23 mph" })], "intermediate")).toMatchObject({ label: "MEH", reason: "blown out" });
   });
 });
 
