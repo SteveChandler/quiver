@@ -287,7 +287,7 @@ describe("identifyGoldenWindows", () => {
 
   it("identifies a single golden window from contiguous high-score slots", () => {
     const slots = [
-      makeSlot(add3h(BASE, 0), 65),
+      makeSlot(add3h(BASE, 0), 72),
       makeSlot(add3h(BASE, 1), 75),
       makeSlot(add3h(BASE, 2), 70),
     ];
@@ -299,7 +299,7 @@ describe("identifyGoldenWindows", () => {
 
   it("separates non-contiguous golden slots into multiple windows", () => {
     const slots = [
-      makeSlot(add3h(BASE, 0), 65),
+      makeSlot(add3h(BASE, 0), 72),
       makeSlot(add3h(BASE, 1), 40), // gap
       makeSlot(add3h(BASE, 2), 70),
       makeSlot(add3h(BASE, 3), 80),
@@ -309,7 +309,7 @@ describe("identifyGoldenWindows", () => {
   });
 
   it("endTime is 3 hours after last slot start time", () => {
-    const slots = [makeSlot(add3h(BASE, 0), 65)];
+    const slots = [makeSlot(add3h(BASE, 0), 72)];
     const windows = identifyGoldenWindows(slots);
     expect(windows).toHaveLength(1);
     const expectedEnd = new Date(
@@ -320,9 +320,9 @@ describe("identifyGoldenWindows", () => {
 
   it("durationMinutes is correct for a 3-slot window (9h = 540min)", () => {
     const slots = [
-      makeSlot(add3h(BASE, 0), 65),
+      makeSlot(add3h(BASE, 0), 72),
       makeSlot(add3h(BASE, 1), 70),
-      makeSlot(add3h(BASE, 2), 65),
+      makeSlot(add3h(BASE, 2), 72),
     ];
     const windows = identifyGoldenWindows(slots);
     expect(windows).toHaveLength(1);
@@ -330,14 +330,14 @@ describe("identifyGoldenWindows", () => {
   });
 
   it("durationMinutes for a single slot is 180min (one 3h slot)", () => {
-    const slots = [makeSlot(add3h(BASE, 0), 65)];
+    const slots = [makeSlot(add3h(BASE, 0), 72)];
     const windows = identifyGoldenWindows(slots);
     expect(windows[0].durationMinutes).toBe(180);
   });
 
   it("includes peakWavesPerHour from the peak slot", () => {
     const slots = [
-      makeSlot(add3h(BASE, 0), 65, 8),
+      makeSlot(add3h(BASE, 0), 72, 8),
       makeSlot(add3h(BASE, 1), 80, 15), // peak
       makeSlot(add3h(BASE, 2), 70, 10),
     ];
@@ -350,10 +350,9 @@ describe("identifyGoldenWindows", () => {
     expect(identifyGoldenWindows([])).toHaveLength(0);
   });
 
-  it("handles slot exactly at threshold (score = 60)", () => {
-    const slots = [makeSlot(add3h(BASE, 0), 60)];
-    const windows = identifyGoldenWindows(slots);
-    expect(windows).toHaveLength(1);
+  it("handles slot exactly at threshold (score = 70)", () => {
+    expect(identifyGoldenWindows([makeSlot(add3h(BASE, 0), 70)])).toHaveLength(1);
+    expect(identifyGoldenWindows([makeSlot(add3h(BASE, 0), 69)])).toHaveLength(0);
   });
 
   it("does not include slot just below threshold (score = 59)", () => {
