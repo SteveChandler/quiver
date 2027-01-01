@@ -320,7 +320,7 @@ describe("LandingFilmBand", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows the launch film from files that are in public/", () => {
+  it("shows the 30-second film from files that are in public/", () => {
     expect(LANDING_FILM).not.toBeNull();
     for (const path of [LANDING_FILM?.src ?? "", LANDING_FILM?.poster ?? ""]) {
       expect(existsSync(join(process.cwd(), "public", path))).toBe(true);
@@ -336,11 +336,37 @@ describe("LandingFilmBand", () => {
     expect(video).not.toBeNull();
     expect(video).toHaveAttribute("preload", "none");
     expect(video).not.toHaveAttribute("src");
-    expect(screen.getByText("See Quiver in 42 seconds.")).toBeInTheDocument();
+    expect(screen.getByText("See Quiver in 30 seconds.")).toBeInTheDocument();
 
     HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Play the 42-second film" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play the 30-second film" }));
     expect(document.querySelector("video")).toHaveAttribute("src", "/videos/film.mp4");
+  });
+
+  it("sends landing_film_play once for the play click, and nothing before it", () => {
+    HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
+    const { rerender } = render(<LandingFilmBand />);
+    rerender(<LandingFilmBand />);
+    expect(track).not.toHaveBeenCalled();
+
+    fireEvent.click(within(screen.getByTestId("landing-v2-film")).getByRole("button"));
+    rerender(<LandingFilmBand />);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("landing_film_play");
+  });
+
+  it("plays the film when the tracker throws", () => {
+    const play = jest.fn(async () => undefined);
+    HTMLMediaElement.prototype.play = play;
+    jest.mocked(track).mockImplementationOnce(() => {
+      throw new Error("tracker down");
+    });
+    render(<LandingFilmBand />);
+
+    fireEvent.click(within(screen.getByTestId("landing-v2-film")).getByRole("button"));
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("video")).toHaveAttribute("src", LANDING_FILM?.src);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 });
 

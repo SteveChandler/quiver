@@ -6,7 +6,7 @@ import {
   setupErrorDetection,
 } from "./utils/error-detection";
 
-const FILM_PATH = "/videos/quiver-launch-film-720.mp4";
+const FILM_PATH = "/videos/quiver-film-30s-720.mp4";
 const VIDEO_ROOT = "/videos/";
 
 const MEDIA_VIEWPORTS = [
@@ -61,7 +61,7 @@ for (const { name, viewport } of MEDIA_VIEWPORTS) {
 
       const film = page.getByTestId("landing-v2-film");
       await film.scrollIntoViewIfNeeded();
-      const play = film.getByRole("button", { name: "Play the 42-second film" });
+      const play = film.getByRole("button", { name: "Play the 30-second film" });
       await expect(play).toBeVisible();
       expect(videoRequests).toEqual([]);
 

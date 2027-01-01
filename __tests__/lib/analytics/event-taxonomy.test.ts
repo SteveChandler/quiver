@@ -271,3 +271,9 @@ it("keeps the guest home header click in PostHog only, never in user_events", ()
   expect(VALID_EVENTS).not.toContain("landing_nav_click");
   expect(ANONYMOUS_ALLOWED_EVENTS).not.toContain("landing_nav_click");
 });
+
+it("keeps the guest home film play in PostHog only, never in user_events", () => {
+  expect(EXTERNAL_ANALYTICS_ONLY_EVENTS).toContain("landing_film_play");
+  expect(VALID_EVENTS).not.toContain("landing_film_play");
+  expect(ANONYMOUS_ALLOWED_EVENTS).not.toContain("landing_film_play");
+});
