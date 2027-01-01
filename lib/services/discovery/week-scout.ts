@@ -778,7 +778,6 @@ function buildDraftWindow(args: {
     userSkillLevel: skillLevel,
     beachSkillLevel: args.beach.skill_level,
   });
-  // The learner gate needs the best board, so skill-aware windows read the score details.
   const details = args.skillAware
     ? (args.deps.scoreWindowConditionDetails ?? defaultScoreWindowConditionDetails)(
       forecast,
@@ -813,7 +812,6 @@ function buildDraftWindow(args: {
   );
   const { label, character } = resolveRecommendationLabel({
     beach: args.beach, forecast, score: conditionScore,
-    ...(details ? { learner: { skill: skillLevel, boardClass: details.boardClass } } : {}),
   });
   const slotScores = windowForecasts
     .map((row) => args.deps.scoreWindowCondition(

@@ -20,9 +20,6 @@ import { createSupabaseServiceRoleClient } from '@/lib/supabase/server';
 import { withApprovedPhotos } from '@/lib/supabase/query-builders';
 import { FALLBACK_IMAGE_BY_NAME } from '@/lib/constants/featured-beaches-config';
 import type { RecommendationLabel } from '@/lib/scoring';
-import type { ConditionCharacterCategory, SmallWeakReason } from '@/lib/domains/scoring';
-import { getRideabilityBand, type BoardClass } from '@/lib/domains/rideability';
-import type { SkillLevel } from '@/lib/domains/user-preferences';
 import { joinSentences } from '@/lib/domains/scoring/reason-sentences';
 
 // Re-export FALLBACK_IMAGE_BY_NAME for backward compatibility
@@ -157,97 +154,6 @@ export function getRecommendationLabel(score: number): RecommendationLabel {
   if (score >= 70) return 'Worth it';
   if (score >= 40) return 'Maybe';
   return 'Skip';
-}
-
-/**
- * Character categories whose conditions are positive enough to earn a
- * "Worth it" recommendation. Anything else (medium-rough, medium-mixed,
- * small-weak, large-rough, flat) caps at "Maybe" even when the score is
- * in the perfect/excellent band.
- *
- * Closes the PR 4 Horseshoe-screenshot gap: a 75-ish score (excellent
- * band) with `medium-mixed` character no longer surfaces as "Worth it"
- * just because the wind subscore is dominated by other factors.
- */
-const POSITIVE_CHARACTER_CATEGORIES: ReadonlySet<ConditionCharacterCategory> =
-  new Set<ConditionCharacterCategory>([
-    'large-clean',
-    'medium-clean',
-    'small-quality',
-    'small-clean',
-  ]);
-
-// A small, soft day that caps an experienced surfer is a good day for a
-// learner. Onshore chop and marginal small-weak days stay capped.
-const LEARNER_MEDIUM_MIXED_MAX_FT = 3;
-const LEARNER_WEAK_SWELL_MIN_FT = 1;
-const LEARNER_WEAK_SWELL_MIN_PERIOD_S = 6;
-
-interface LearnerGateContext {
-  skill: SkillLevel;
-  boardClass: BoardClass | null;
-  waveHeightFt: number;
-  wavePeriodS: number;
-  smallWeakReason: SmallWeakReason | null;
-}
-
-/**
- * Recommendation label gated on the character category, not score alone.
- *
- * Score gives the headline number; character gates whether the headline
- * promotes the day to "Worth it" or caps it at "Maybe". This is the
- * defensive layer that catches the "high score on a windy day" edge case.
- *
- * Falls back to the score-only `getRecommendationLabel` when no character
- * is available (legacy callers, character-classification failed).
- *
- * @param score - Total composite score (0-100)
- * @param characterCategory - Optional character category from getConditionCharacter
- * @param learner - Optional rating context; a learner gets extra "Worth it" cases
- * @returns Recommendation label
- */
-export function getRecommendationLabelGated(
-  score: number,
-  characterCategory: ConditionCharacterCategory | null | undefined,
-  learner?: LearnerGateContext
-): RecommendationLabel {
-  const baseLabel = getRecommendationLabel(score);
-
-  // Only the positive label needs gating. Maybe / Skip already match the
-  // bad-character verdict.
-  if (baseLabel !== 'Worth it') return baseLabel;
-
-  if (!characterCategory) return baseLabel;
-
-  if (POSITIVE_CHARACTER_CATEGORIES.has(characterCategory)) return 'Worth it';
-
-  if (!learner || !isLearnerContext(learner.skill, learner.boardClass)) return 'Maybe';
-
-  return isLearnerWorthIt(characterCategory, learner) ? 'Worth it' : 'Maybe';
-}
-
-export function isLearnerContext(skill: SkillLevel, boardClass: BoardClass | null): boolean {
-  return (
-    skill === 'beginner' ||
-    (boardClass !== null && getRideabilityBand(skill, boardClass).prefersClean)
-  );
-}
-
-function isLearnerWorthIt(
-  characterCategory: ConditionCharacterCategory,
-  learner: LearnerGateContext
-): boolean {
-  if (characterCategory === 'medium-mixed') {
-    return learner.waveHeightFt < LEARNER_MEDIUM_MIXED_MAX_FT;
-  }
-  if (characterCategory === 'small-weak') {
-    return (
-      learner.smallWeakReason === 'weak-swell' &&
-      learner.waveHeightFt >= LEARNER_WEAK_SWELL_MIN_FT &&
-      learner.wavePeriodS >= LEARNER_WEAK_SWELL_MIN_PERIOD_S
-    );
-  }
-  return false;
 }
 
 // ============================================================================

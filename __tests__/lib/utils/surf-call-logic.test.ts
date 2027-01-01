@@ -1573,15 +1573,13 @@ describe('computeSurfCall', () => {
   });
 
   // ==========================================================================
-  // PR 4 character-gated recommendation label
+  // The score decides the verdict, whatever the condition character
   // ==========================================================================
   //
-  // High-score days where the wind has trashed the wave shape no longer
-  // promote to YES. The character classifier reads `windQuality` from the
-  // composite, lands the day in `medium-mixed` / `medium-rough` /
-  // `large-rough`, and the recommendation-label gate caps at MAYBE.
-  describe('character-gated verdict (PR 4)', () => {
-    it('downgrades YES to MAYBE for high-score medium-mixed (Horseshoe scenario)', () => {
+  // The score already counts wind, tide and swell period, and the hourly bars
+  // print it, so "mixed" conditions do not hold a GOOD score at MAYBE.
+  describe('verdict follows the score', () => {
+    it('keeps YES for a high-score medium-mixed hour (Horseshoe scenario)', () => {
       // 2.3 ft / 13s / NW 10 mph at offshoreDeg=45° (NE-facing). 10 mph
       // sideshore on long-period 2-3 ft → windQuality ~67, character
       // medium-mixed (windQuality < 70 → not medium-clean, but
@@ -1608,13 +1606,13 @@ describe('computeSurfCall', () => {
         waveHeight: '2-3 ft',
       });
       const result = computeSurfCall(window, forecasts, beach);
-      // PR 4 gate: 75 score + medium-mixed character → cap at MAYBE
-      expect(result.verdict).toBe('MAYBE');
+      expect(result.character?.category).toBe('medium-mixed');
+      expect(result.verdict).toBe('YES');
     });
 
-    it('still allows YES on medium-clean (offshore 5 mph, long period)', () => {
+    it('allows YES on medium-clean (offshore 5 mph, long period)', () => {
       // Default offshore-aligned forecast (5 mph E, 12s, 3-4ft). At score 75
-      // with a positive character, the gate lets YES through.
+      // the verdict is YES.
       const result = computeSurfCall(makeWindow({ score: 75 }), [makeForecast()], makeBeach());
       expect(result.verdict).toBe('YES');
     });

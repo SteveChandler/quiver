@@ -116,7 +116,7 @@ describe("Pipes public spot report on December 24 PST", () => {
     expect(result.presentCall).toBeUndefined();
   });
 
-  it("ends a strong call on a wind shift even when both scores clear 70", async () => {
+  it("keeps a strong call through a wind shift while the score stays at 70 or more", async () => {
     const point = {
       ...pipes, name: "Stoners Point (San Blas)", lat: 21.5122, lon: -105.2642, timezone: "America/Mazatlan",
       break_type: "point", skill_level: "advanced", aspect_deg: 165, wind_offshore_deg: 345, wind_offshore_tol_deg: 30,
@@ -134,11 +134,11 @@ describe("Pipes public spot report on December 24 PST", () => {
     ];
     const before = await readAt("11:59", false, false, grid, point);
     expect(before.report.verdict).toBe("YES");
-    expect(before.forecastContext?.displayWindowEnd).toBe(iso("12:00"));
+    expect(before.forecastContext?.displayWindowEnd).toBe(iso("12:30"));
     const after = await readAt("12:15", false, false, grid, point);
     expect(after.presentCall?.score).toBeGreaterThanOrEqual(70);
-    expect(after.presentCall?.verdict).toBe("MAYBE");
-    expect(after.report.verdict).toBe("MAYBE");
+    expect(after.presentCall?.verdict).toBe("YES");
+    expect(after.report.verdict).toBe("YES");
   });
 
   it("removes the active band and the present call when a hold covers the session", async () => {
@@ -248,7 +248,8 @@ describe("Pipes public spot report on December 24 PST", () => {
       selectedRowTime: "2026-12-25T18:00:00.000Z", displayWindowStart: "2026-12-25T18:00:00.000Z",
       displayWindowEnd: "2026-12-25T20:30:00.000Z",
     });
-    expect(result.report).toMatchObject({ verdict: "MAYBE", recommendationAvailability: { state: "available" } });
+    expect(result.report).toMatchObject({ verdict: "YES", recommendationAvailability: { state: "available" } });
+    expect(result.report.score).toBeGreaterThanOrEqual(70);
     expect(result.presentCall).toBeUndefined();
   });
 });

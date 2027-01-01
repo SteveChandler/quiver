@@ -12,7 +12,7 @@
  *   skip → flat → small → medium → large → fallback
  */
 
-import { getConditionCharacter, getConditionCharacterDetails, getSkipCause } from '@/lib/domains/scoring/condition-character';
+import { getConditionCharacter, getSkipCause } from '@/lib/domains/scoring/condition-character';
 import { baseConditionsScorer, setupRiskScorer, windQualityScorer } from '@/lib/domains/scoring';
 import type { CompositeScore } from '@/lib/domains/scoring';
 import type { SpotProfile } from '@/lib/domains/spot-profile';
@@ -441,35 +441,24 @@ describe('getConditionCharacter (domain engine port)', () => {
     }
 
     it.each([
-      ['onshore-chop', 1.5, 7, 'onshore', 8],
-      ['weak-swell', 1.5, 7, 'offshore', 3],
-      ['onshore-chop', 1.5, 9, 'onshore', 8],
-      ['marginal', 1.5, 9, 'cross', 10],
-    ] as const)('names the %s small-weak branch', (reason, heightFt, periodS, wind, mph) => {
-      const details = getConditionCharacterDetails(
+      ['Small & choppy — onshore wind', 1.5, 7, 'onshore', 8],
+      ['Weak swell — minimal energy', 1.5, 7, 'offshore', 3],
+      ['Small & choppy — onshore wind', 1.5, 9, 'onshore', 8],
+      ['Small — marginal conditions', 1.5, 9, 'cross', 10],
+    ] as const)('labels a small-weak hour "%s"', (label, heightFt, periodS, wind, mph) => {
+      const character = getConditionCharacter(
         snapshotWith({ heightFt, periodS }, wind, mph),
         profile,
         baseComposite
       );
-      expect(details.character.category).toBe('small-weak');
-      expect(details.smallWeakReason).toBe(reason);
-    });
-
-    it('returns no reason outside small-weak', () => {
-      const details = getConditionCharacterDetails(
-        snapshotWith({ heightFt: 3, periodS: 9 }, 'cross', 10),
-        profile,
-        makeComposite({ windQuality: 50, tideFit: 50 })
-      );
-      expect(details.character.category).toBe('medium-mixed');
-      expect(details.smallWeakReason).toBeNull();
+      expect(character.category).toBe('small-weak');
+      expect(character.label).toBe(label);
     });
 
     it('keeps the character object shape', () => {
       const snap = snapshotWith({ heightFt: 1.5, periodS: 7 }, 'onshore', 8);
       const character = getConditionCharacter(snap, profile, baseComposite);
       expect(Object.keys(character).sort()).toEqual(['category', 'label']);
-      expect(getConditionCharacterDetails(snap, profile, baseComposite).character).toEqual(character);
     });
   });
 

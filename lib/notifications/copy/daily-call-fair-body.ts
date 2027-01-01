@@ -52,8 +52,6 @@ export interface FairScoreFacts {
   appliedEffects: readonly string[];
   idealMinFt: number;
   idealMaxFt: number;
-  /** True when the score band says "Worth it" and the condition character lowers it to "Maybe". */
-  characterGated?: boolean;
 }
 
 export interface DailyCallFairBodyInput extends DailyCallBodyInput {
@@ -292,11 +290,6 @@ export function provedReasons(input: DailyCallFairBodyInput): Map<string, Reason
   if (family !== null) {
     // A binding ceiling is the reason, or there is none.
     reasons = family === "tide" || family === "wind" ? factReasons(input, facts, family) : new Map();
-  } else if (facts.characterGated) {
-    // The character gate made the day a Maybe: a short swell, else an onshore wind, else no clause.
-    const period = shownPeriodSeconds(source, input.beach);
-    const shown = period === null ? null : Math.round(period);
-    reasons = factReasons(input, facts, shown !== null && shown > 0 && shown < SHORT_PERIOD_S ? "short" : "onshore");
   } else {
     // The weak parts, lowest share first: the first one whose fact holds is the reason.
     reasons = new Map();
