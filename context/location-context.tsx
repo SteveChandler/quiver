@@ -15,6 +15,7 @@ import {
   matchToMetroArea,
   DEFAULT_LOCATION,
 } from "@/lib/location/ip-location";
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
 
 /**
  * LocationContext provides IP-based and browser location throughout the application.
@@ -53,9 +54,10 @@ const LocationContext = createContext<LocationContextType | undefined>(undefined
  * Get cookie value by name (client-side only)
  */
 export function getCookieValue(name: string): string | undefined {
-  if (typeof document === "undefined") return undefined;
+  const cookieString = readDocumentCookie();
+  if (!cookieString) return undefined;
 
-  const cookies = document.cookie.split(";");
+  const cookies = cookieString.split(";");
   for (const cookie of cookies) {
     const [cookieName, cookieValue] = cookie.trim().split("=");
     if (cookieName === name) {

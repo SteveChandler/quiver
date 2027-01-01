@@ -4,6 +4,7 @@ import {
   createServerClient as createSupabaseServerClient,
 } from "@supabase/ssr";
 import type { Database } from "@/types/database.generated";
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
 
 /**
  * Create a fetch wrapper that forces "no-store" semantics.
@@ -70,20 +71,12 @@ const createBrowserClient = () => {
     }
   };
 
-  if (typeof document !== "undefined") {
-    try {
-      // The SSR client reads cookies asynchronously during auth initialization.
-      void document.cookie;
-    } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "SecurityError") {
-        throw error;
-      }
-
-      return createClient<Database>(supabaseUrl, supabaseAnonKey, {
-        ...options,
-        auth: { ...options.auth, persistSession: false },
-      });
-    }
+  // The SSR client reads cookies asynchronously during auth initialization.
+  if (typeof document !== "undefined" && readDocumentCookie() === undefined) {
+    return createClient<Database>(supabaseUrl, supabaseAnonKey, {
+      ...options,
+      auth: { ...options.auth, persistSession: false },
+    });
   }
 
   return createSupabaseBrowserClient<Database>(supabaseUrl, supabaseAnonKey, options);

@@ -15,6 +15,8 @@
  * - qvr_landing_page: Original landing page URL
  */
 
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
+
 // Cookie configuration
 const COOKIE_PREFIX = "qvr_";
 const COOKIE_EXPIRY_DAYS = 90;
@@ -88,10 +90,11 @@ export function hasUTMParams(urlOrSearch: string | URL | URLSearchParams): boole
  * Get cookie value by name (client-side)
  */
 function getCookie(name: string): string | null {
-  if (typeof document === "undefined") return null;
+  const cookieString = readDocumentCookie();
+  if (!cookieString) return null;
 
   const cookieName = name.startsWith(COOKIE_PREFIX) ? name : `${COOKIE_PREFIX}${name}`;
-  const cookies = document.cookie.split(";");
+  const cookies = cookieString.split(";");
 
   for (const cookie of cookies) {
     const [key, value] = cookie.trim().split("=");
