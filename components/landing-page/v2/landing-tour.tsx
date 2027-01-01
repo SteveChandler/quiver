@@ -213,7 +213,7 @@ export function LandingTour({ platform }: { platform: FirstTouchPlatform }): Rea
           />
         )}
         {/* Full width, so it takes its own row under the install controls. */}
-        <p className="w-full text-sm text-[#11100D]/72 md:text-right">{LANDING_TOUR_FREE_LINE}</p>
+        <p className="w-full text-sm text-[#11100D]/70 md:text-right">{LANDING_TOUR_FREE_LINE}</p>
       </div>
     </section>
   );
