@@ -25,6 +25,7 @@ import { resolveWaterQualityHolds } from '@/lib/recommendations/major-event-hold
 import { surfCallWaterQuality, type SurfCallWaterQuality } from '@/lib/services/surf-call/water-quality-notice';
 import { resolveScopedRecommendationAvailability } from '@/lib/services/discovery/discovery-availability';
 import { loadNowRecommendation } from '@/lib/services/discovery/now-recommendation';
+import { STRONG_WIND_EFFECT_CODE } from '@/lib/domains/scoring/strong-wind';
 import { CURRENT_TIDE_SKIP } from '@/lib/services/discovery/current-tide';
 import {
   FORECAST_ALIGNMENT_TOLERANCE_MINUTES,
@@ -327,14 +328,23 @@ function buildCanonicalSurfCall(
           boardClass,
         ).note
       : null;
-  const personalReasons =
-    selection?.evidence.personalMatch?.reasons.join(' ') ?? '';
+  const personalMatch = selection?.evidence.personalMatch;
+  // A skip gives the reason it is a skip, never what suits the surfer about it.
+  const personalReasons = reportVerdict === 'NO' && personalMatch?.label !== 'MEH'
+    ? ''
+    : personalMatch?.reasons.join(' ') ?? '';
   const tideSkip = decision.effects?.find((effect) => effect.code === CURRENT_TIDE_SKIP);
+  const windSkip = reportVerdict === 'NO'
+    ? decision.effects?.find((effect) => effect.code === STRONG_WIND_EFFECT_CODE)
+    : undefined;
   const whySentence = appendBoardNote(
     decision.decisionBasis === 'safety_override'
       ? safetyReason(decision, beach.name, skillDefaulted)
-      : tideSkip?.message || personalReasons || baseline.whySentence,
-    boardNote,
+      : tideSkip?.message
+        || (windSkip ? `${windSkip.message}.` : '')
+        || personalReasons
+        || baseline.whySentence,
+    windSkip ? null : boardNote,
   );
   const report = {
     ...baseline,

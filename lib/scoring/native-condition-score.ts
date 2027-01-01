@@ -23,6 +23,7 @@ import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind
 import { learnedSwellPointsForRow, type LearnedSwellSource } from '@/lib/scoring/learned-swell-points';
 import { ratingTideRangeFt } from '@/lib/domains/shared/learned-conditions';
 import type { WindOrientationSource } from '@/lib/domains/shared/wind-orientation';
+import { isStrongWind, STRONG_WIND_SCORE_CEILING } from '@/lib/domains/scoring/strong-wind';
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
 import { isTideSwingEnabled } from '@/lib/flags/tide-swing';
 import { isWaveFitPlateauEnabled } from '@/lib/flags/wave-fit-plateau';
@@ -48,6 +49,8 @@ interface NativeScoreInputs {
   onshoreWindPenalty?: number;
   /** 0-1 share of the light-offshore plus; absent when the caller has no beach orientation. */
   lightOffshoreShare?: number;
+  /** Wind strong enough to skip the surf (`isStrongWind`): holds the score in MEH. */
+  strongWind?: boolean;
   /** Points from what surfers taught us about this beach's swell; absent when nothing is learned. */
   learnedSwellPoints?: number;
 }
@@ -209,6 +212,7 @@ export function nativeScoreInputsFromForecast(
     ...(tideBand ? { tideBand } : {}),
     ...(onshoreWindPenalty > 0 ? { onshoreWindPenalty } : {}),
     ...(offshoreShare > 0 ? { lightOffshoreShare: offshoreShare } : {}),
+    ...(isStrongWind(windSpeedMph, windDirectionDeg, beach) ? { strongWind: true } : {}),
     ...(swellPoints !== 0 ? { learnedSwellPoints: swellPoints } : {}),
   };
 }
@@ -381,7 +385,10 @@ function scoreNativeConditionBreakdownForBand(
   if (!isOutOfBand) {
     const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints + swellPoints;
     return {
-      score: Math.max(0, Math.min(100, Math.round((rawScore * 100) / maxPoints))),
+      score: Math.max(0, Math.min(
+        inputs.strongWind ? STRONG_WIND_SCORE_CEILING : 100,
+        Math.round((rawScore * 100) / maxPoints),
+      )),
       components,
       outOfBand: false,
     };

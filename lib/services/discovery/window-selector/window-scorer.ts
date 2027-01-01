@@ -32,6 +32,7 @@ import { memoizedComposite } from "@/lib/domains/scoring/scoring-memo";
 import { isDirectionScoringEnabledForBeach } from "@/lib/flags/direction-scoring";
 import { classifyDirection, isChoppyOnshoreWind } from "@/lib/domains/scoring/scorers/wind-quality-scorer";
 import { windChopCeiling } from "@/lib/domains/scoring/wind-chop-ceiling";
+import { STRONG_WIND_EFFECT_CODE, STRONG_WIND_SCORE_CEILING } from "@/lib/domains/scoring/strong-wind";
 import { CLOSEOUT_SIZE_VERDICT_CEILING, closeoutSizeEffect } from "@/lib/domains/scoring/closeout-size";
 import type { NativeDirectionScoreInput } from "@/lib/scoring/native-condition-score";
 
@@ -176,13 +177,20 @@ export function scoreWindowConditionDetails(
   const effectDetails = isFullBeach(beach)
     ? decisionEffectDetails(forecast, beach)
     : partialBeachEffectDetails(forecast, beach);
-  const { ceiling } = effectDetails;
-  const applyCeiling = (score: number): number => Math.min(score, ceiling);
-  const appliedEffects = (score: number): string[] =>
-    score > ceiling ? effectDetails.effects : [];
   const direction = directionInput(forecast, beach);
   // A prediction from the hourly series uses the same explicit range as the tide cutoff.
   const inputs = nativeScoreInputsFromForecast(forecast, confirmedTideBand ?? displayTideBand(beach), beach);
+  // The condition score already holds strong wind in MEH, on partial beach rows too, so a score
+  // at that ceiling was held there.
+  const ceiling = inputs.strongWind
+    ? Math.min(effectDetails.ceiling, STRONG_WIND_SCORE_CEILING)
+    : effectDetails.ceiling;
+  const effects = inputs.strongWind && !effectDetails.effects.includes(STRONG_WIND_EFFECT_CODE)
+    ? [...effectDetails.effects, STRONG_WIND_EFFECT_CODE]
+    : effectDetails.effects;
+  const applyCeiling = (score: number): number => Math.min(score, ceiling);
+  const appliedEffects = (score: number): string[] =>
+    score > ceiling || (inputs.strongWind && score === STRONG_WIND_SCORE_CEILING) ? effects : [];
   const baselineScore = scoreNativeConditionInputs(inputs, resolvedSkillLevel, null, direction);
 
   if (uniqueBoardClasses.length === 0) {

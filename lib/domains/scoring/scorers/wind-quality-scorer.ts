@@ -214,11 +214,15 @@ function resolveTier(
   };
 }
 
-/** True when onshore or side-shore wind sits in the choppy tier or worse, at any wave size. */
-export function isChoppyOnshoreWind(speedMph: number, direction: WindDirectionClass): boolean {
-  if (direction === 'offshore') return false;
+/** True when the wind sits in the choppy tier or worse for its direction, at any wave size. */
+export function isChoppyWindTier(speedMph: number, direction: WindDirectionClass): boolean {
   const { tier } = resolveTier(speedMph, direction);
   return tier === 'choppyPoor' || tier === 'blownOut';
+}
+
+/** True when onshore or side-shore wind sits in the choppy tier or worse, at any wave size. */
+export function isChoppyOnshoreWind(speedMph: number, direction: WindDirectionClass): boolean {
+  return direction !== 'offshore' && isChoppyWindTier(speedMph, direction);
 }
 
 /** True when this wind sits in the tier the scorer skips on. */

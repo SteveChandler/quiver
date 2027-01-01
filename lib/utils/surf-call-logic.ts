@@ -531,6 +531,7 @@ function buildWhySentence(
 /** The skip cause the condition label names, in that hour's numbers. */
 function skipWhySentence(cause: SkipCause): string {
   if (cause.kind === 'wind') {
+    if (cause.direction === null) return `Blown out — too windy at ${cause.speedMph} mph.`;
     if (cause.direction === 'onshore') {
       return `Blown out — ${cause.speedMph} mph onshore wind, choppy and hard to read.`;
     }

@@ -210,13 +210,21 @@ describe('beach with no orientation data', () => {
     }
   });
 
-  it('scores exactly as if wind were excluded, at any wind', () => {
+  it('scores exactly as if wind were excluded, below the speed every direction skips', () => {
     const excluded = ENGINE_WITHOUT_WIND.score(engineInput(NO_DATA, { speedMph: 10, directionDeg: EAST }));
-    for (const [dir, speed] of [[EAST, 10], [WEST, 25], [0, 40]]) {
+    for (const [dir, speed] of [[EAST, 10], [WEST, 18], [0, 21.9]]) {
       const composite = createDiscoveryScoringEngine().score(engineInput(NO_DATA, { speedMph: speed, directionDeg: dir }));
       expect(composite.total).toBe(excluded.total);
       expect(composite.subscores.has('windQuality')).toBe(false);
       expect([...composite.reasons, ...composite.warnings].join(' ')).not.toMatch(WIND_WORDS);
+    }
+  });
+
+  it('skips wind that is too strong from every direction, without guessing one', () => {
+    for (const [dir, speed] of [[WEST, 22], [EAST, 25], [0, 40]]) {
+      const composite = createDiscoveryScoringEngine().score(engineInput(NO_DATA, { speedMph: speed, directionDeg: dir }));
+      expect(composite.total).toBeLessThan(40);
+      expect([...composite.reasons, ...composite.warnings].join(' ')).not.toMatch(/offshore|onshore|side-shore/i);
     }
   });
 
