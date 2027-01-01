@@ -28,7 +28,6 @@ const LANDING_TOUR_SLIDES = [
     tab: "When to go",
     title: "Know when to go.",
     body: "The best window for the boards you ride. Rate five sessions, and Quiver learns the size, wind and tide you like.",
-    pro: true,
     screen: LANDING_TOUR_SCREENS.whenToGo,
     alt: "App screen: the best session in the next three days",
   },
@@ -36,7 +35,6 @@ const LANDING_TOUR_SLIDES = [
     tab: "Week Scout",
     title: "Your week, scouted.",
     body: "One pick for each day of the week ahead: the break, the window and the wave height.",
-    pro: true,
     screen: LANDING_TOUR_SCREENS.weekScout,
     alt: "App screen: Week Scout, the best window of each day",
   },
@@ -44,13 +42,12 @@ const LANDING_TOUR_SLIDES = [
     tab: "Your forecast",
     title: "Your forecast, not everyone's.",
     body: "The same swell is a different day on a longboard and on a shortboard. Quiver rates each break for the board you ride.",
-    pro: true,
     screen: LANDING_TOUR_SCREENS.yourForecast,
     alt: "App screen: the rating and best window at one break, for the board the surfer rides",
   },
 ] as const;
 
-const LANDING_TOUR_PRO_MARK = "Pro · 14-day free trial";
+const LANDING_TOUR_FREE_LINE = "Free to start. Pro has a 14-day free trial.";
 
 function prefersReducedMotion(): boolean {
   return (
@@ -156,15 +153,9 @@ export function LandingTour({ platform }: { platform: FirstTouchPlatform }): Rea
             className="grid min-w-0 flex-[0_0_100%] snap-start items-center gap-[30px] px-5 pb-11 pt-[26px] md:grid-cols-2 md:gap-10 md:px-[72px] md:pb-12 md:pt-[34px]"
           >
             <div>
-              {slide.pro ? (
-                <p
-                  className="mb-3 text-xs font-bold uppercase tracking-[0.08em] text-[#11100D]/55"
-                  data-testid="landing-v2-pro-mark"
-                >
-                  {LANDING_TOUR_PRO_MARK}
-                </p>
-              ) : null}
-              <h2 className="max-w-[12ch] font-heading text-[32px] leading-[1.02] text-[#11100D] md:text-[clamp(30px,5vw,52px)]">
+              {/* 14ch holds "Know when to go." on one line. From md the width is fixed: on a
+                  tablet the title is wider than its column, and the gap has room for it. */}
+              <h2 className="max-w-[14ch] font-heading text-[32px] leading-[1.02] text-[#11100D] md:w-[14ch] md:text-[clamp(30px,5vw,52px)]">
                 {slide.title}
               </h2>
               <p className="mt-3.5 max-w-[34ch] text-[17px] text-[#11100D]/72">{slide.body}</p>
@@ -221,6 +212,8 @@ export function LandingTour({ platform }: { platform: FirstTouchPlatform }): Rea
             placement="tour"
           />
         )}
+        {/* Full width, so it takes its own row under the install controls. */}
+        <p className="w-full text-sm text-[#11100D]/72 md:text-right">{LANDING_TOUR_FREE_LINE}</p>
       </div>
     </section>
   );
