@@ -6,6 +6,7 @@
 
 import { getDirectionDegrees } from '@/lib/utils/number-parsing';
 import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind-direction-points';
+import { isStrongWind } from "@/lib/domains/scoring/strong-wind";
 import { createClient } from "@supabase/supabase-js";
 import { currentWaterQuality } from "@/lib/services/water-quality/current-status";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
@@ -609,6 +610,7 @@ export class IntelGenerationService {
         ...(tideBand ? { tideBand } : {}),
         onshoreWindPenalty: onshoreWindPenaltyPoints(...windInputs),
         lightOffshoreShare: lightOffshoreShare(...windInputs),
+        strongWind: isStrongWind(...windInputs),
         learnedSwellPoints: intel.learnedSwellPoints ?? 0,
       });
     }

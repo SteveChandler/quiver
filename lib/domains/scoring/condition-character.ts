@@ -45,6 +45,7 @@ import {
 } from './scorers/wind-quality-scorer';
 import { FLAT_CONDITIONS_SKIP_REASON } from './scorers/base-conditions-scorer';
 import { LOW_TIDE_HEAVY_SWELL_WARNING } from './scorers/setup-risk-scorer';
+import { STRONG_WIND_EFFECT_CODE } from './strong-wind';
 
 /**
  * Condition character categories (mirrors legacy `lib/scoring/types.ts`).
@@ -203,10 +204,15 @@ export function getSkipCause(
   composite: CompositeScore
 ): SkipCause | null {
   const skipReason = composite.skipReason;
-  if (!skipReason) return null;
+  const wind = hourWind(snapshot, profile);
+  if (!skipReason) {
+    // Strong wind rates MEH before the scorer calls it blown out; the label must say why.
+    return wind && composite.effects?.some((effect) => effect.code === STRONG_WIND_EFFECT_CODE)
+      ? { kind: 'wind', speedMph: Math.round(wind.speedMph), direction: wind.direction }
+      : null;
+  }
   if (skipReason === LOW_TIDE_HEAVY_SWELL_WARNING) return { kind: 'setup-risk' };
 
-  const wind = hourWind(snapshot, profile);
   if (skipReason === FLAT_CONDITIONS_SKIP_REASON) {
     // The flat check ends scoring before the wind scorer runs, so a flat
     // hour's reason never says the wind blows it out. Blown out outranks flat.
