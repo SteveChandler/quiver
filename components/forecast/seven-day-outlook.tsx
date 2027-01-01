@@ -13,7 +13,7 @@
 
 import type { RegionalForecastSummary } from "@/lib/utils/regional-forecast-utils";
 import { formatWaveHeightRange } from "@/lib/formatters/surf-data";
-import { getScoreColorClasses, scoreLabel } from "@/lib/utils/score-color-utils";
+import { getScoreColorClasses, SCORE_THRESHOLDS, scoreLabel } from "@/lib/utils/score-color-utils";
 import { SwellArc, type SwellArcPoint } from "./swell-arc";
 
 interface SevenDayOutlookProps {
@@ -28,17 +28,21 @@ function daySubtitle(
 ): string {
   if (scoreLabel(score) === "EPIC")
     return windConditions === "offshore" ? "Glassy, all timing." : "Firing.";
-  if (score >= 60)
+  if (score >= SCORE_THRESHOLDS.GOOD)
     return windConditions === "offshore"
       ? "Offshore AM, get on it."
       : "Solid — pick your window.";
-  if (score >= 40)
+  if (score >= SCORE_THRESHOLDS.FAIR)
+    return windConditions === "onshore"
+      ? "Decent, some wind on it."
+      : "Decent, not great.";
+  if (score >= SCORE_THRESHOLDS.RIDEABLE)
     return windConditions === "onshore"
       ? "Wind-chopped but rideable."
       : "Small but fun.";
   return windConditions === "onshore"
     ? "Call it a no."
-    : "Marginal — longboard day.";
+    : "One to skip.";
 }
 
 function windLabel(

@@ -25,6 +25,7 @@ import { parseWindSpeedOrNull } from "@/lib/utils/number-parsing";
 import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
 
 /**
  * Weekday for a calendar date. The date is pinned to UTC noon and read back in
@@ -164,7 +165,7 @@ export interface DaySummary {
     windowStart?: string;
     windowEnd?: string;
   }>;
-  /** Count of beaches with good conditions (score > 60) */
+  /** Count of beaches with good conditions (rated GOOD) */
   beachesWithGoodConditions: number;
 }
 
@@ -679,7 +680,7 @@ export function aggregateRegionalForecast(
       });
 
     // Count beaches with good conditions
-    const beachesWithGoodConditions = beachScores.filter((b) => b.score > 60).length;
+    const beachesWithGoodConditions = beachScores.filter((b) => b.score >= SCORE_THRESHOLDS.GOOD).length;
 
     // Calculate aggregate day score
     const dayScore =
