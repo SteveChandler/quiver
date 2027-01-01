@@ -415,24 +415,6 @@ describe("fair reason facts", () => {
     expect(body?.body).toMatch(/^Decent, not great\. .*, and calm, but the swell is short at 9s\./);
   });
 
-  describe("a Maybe from the character gate", () => {
-    const gated = (overrides: Partial<DailyCallFairBodyInput> = {}, components = { waveFit: 44, period: 20, wind: 25, tide: 9 }) =>
-      input({ facts: facts({ components, characterGated: true }), ...overrides });
-
-    it("names the short swell when the period shown is under 10 s, even when another part is weaker", () => {
-      expect(reasons(gated({}, { waveFit: 10, period: 18, wind: 25, tide: 9 }))).toEqual(["r-short-at", "r-short-jumbled"]);
-    });
-
-    it("names the onshore bump when the swell is not short", () => {
-      const onshore = gated({ sourceForecast: row({ wave_period: "12", wind_speed: "8", wind_direction: "W", wind_direction_deg: 270 }) });
-      expect(reasons(onshore)).toEqual(["r-wind-onshore"]);
-    });
-
-    it("names nothing when no fact holds", () => {
-      expect(reasons(gated({ sourceForecast: row({ wave_period: "12" }) }))).toEqual([]);
-    });
-  });
-
   it("drops the close, and still writes the body, when no close fits", () => {
     // Title f05 takes c-quick; a 50-minute window past noon has no c-hour and no c-early; r-wind-by takes the timed closes.
     const value = REASON_FIXTURES["r-wind-by"]();
@@ -638,11 +620,6 @@ describe("fair reasons read the swell period the app shows", () => {
     expect(provedReasons(value).get("r-short-at")?.clause).toBe("but the swell is short at 9s");
     const written = composeFairBody(value, { shape: "s-verdict", verdict: "v-decent", reason: "r-short-at", close: "c-hour" });
     expect(written?.body).not.toContain("14s");
-  });
-
-  it("proves the short swell from the character gate (source 2) at the 9s the app shows", () => {
-    const value = input({ sourceForecast: ljs, beach: westBeach, facts: facts({ components: FULL, characterGated: true }) });
-    expect(reasons(value)).toEqual(["r-short-at", "r-short-jumbled"]);
   });
 
   it("uses the raw wave_period when the row has no swell_1 fields", () => {

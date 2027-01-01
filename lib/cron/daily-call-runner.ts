@@ -28,9 +28,6 @@ import { HAZARD_SENTENCES, type FirstSightingHazard } from "@/lib/alerts/swell-o
 import { recommendBoard, type PersonalBoard } from "@/lib/scoring/personal-board";
 import { NATIVE_SKILL_THRESHOLDS, resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
 import { getSkillLevelOrDefault, parseSkillLevel } from "@/lib/domains/user-preferences";
-import type { RecommendationLabel } from "@/lib/scoring";
-import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
-import { getRecommendationLabel } from "@/lib/services/discovery/response-formatter";
 import {
   fairTitleTags,
   writeDailyCallFairBody,
@@ -242,7 +239,7 @@ export interface DailyCallDeps {
   isBestGoWindowEnabled?: () => boolean;
   /** Off (or absent) sends today's pick; on also needs the v2 body. */
   isHomeFirstEnabled?: () => boolean;
-  /** The fair row's score facts and labels; injectable so tests can pin them. */
+  /** The fair row's score facts; injectable so tests can pin them. */
   fairRowFacts?: (args: { profile: DailyCallProfile; pool: PoolBeach; forecast: EnhancedForecastEntity; score: number }) => FairRowFacts;
   writeFairBody?: typeof writeDailyCallFairBody;
 }
@@ -256,12 +253,6 @@ export interface DailyCallHistoryEntry {
 }
 
 export interface FairRowFacts {
-  /** The plain score-band label for the score. */
-  bandLabel: RecommendationLabel;
-  /** The label with the character gate only, as Week Scout prints it. */
-  characterLabel: RecommendationLabel;
-  /** The label with the learner context too (go-check path); equal to characterLabel without go checks. */
-  learnerLabel: RecommendationLabel;
   /** Null when the facts' score does not match the row's verdict score, so no reason is claimed. */
   facts: FairScoreFacts | null;
 }
@@ -1310,8 +1301,7 @@ function isWindowOpen(window: WeekScoutWindowResponse, now: Date): boolean {
 }
 
 /**
- * The row's score parts, and the labels its verdict came from, by the same scoring path evaluateForecast
- * uses (boards and the learner gate only on the go-check path).
+ * The row's score parts, by the same scoring path evaluateForecast uses (boards only on the go-check path).
  */
 function readFairRowFacts(args: {
   profile: DailyCallProfile;
@@ -1328,25 +1318,15 @@ function readFairRowFacts(args: {
   const details = goChecks
     ? scoreWindowConditionDetails(forecast, beach, skill, null, profile.boardClasses)
     : scoreWindowConditionDetails(forecast, beach, profile.experienceLevel);
-  const bandLabel = getRecommendationLabel(score);
-  // The character gate alone (Week Scout's label), then with the learner context on the go-check path.
-  const characterLabel = resolveRecommendationLabel({ beach, forecast, score }).label;
-  const learnerLabel = goChecks
-    ? resolveRecommendationLabel({ beach, forecast, score, learner: { skill, boardClass: details.boardClass } }).label
-    : characterLabel;
   const ideal = details.rideabilityBand?.ideal
     ?? { min: NATIVE_SKILL_THRESHOLDS[skill].idealMinFt, max: NATIVE_SKILL_THRESHOLDS[skill].idealMaxFt };
   return {
-    bandLabel,
-    characterLabel,
-    learnerLabel,
     facts: details.score === score
       ? {
         components: details.components,
         appliedEffects: details.appliedEffects,
         idealMinFt: ideal.min,
         idealMaxFt: ideal.max,
-        characterGated: bandLabel === "Worth it" && characterLabel === "Maybe",
       }
       : null,
   };
@@ -1395,7 +1375,7 @@ interface FairCall {
 }
 
 /** Why the cron rows did not back one fair window; each is its own run counter. */
-type FairRowSkip = "fair_no_rows" | "fair_below_floor" | "fair_peak_no" | "fair_learner_gate" | "fair_decision_no";
+type FairRowSkip = "fair_no_rows" | "fair_below_floor" | "fair_peak_no" | "fair_decision_no";
 
 /** The cron rows' check of one fair window (rule: the row behind the push must be fair too). */
 async function evaluateFairCandidate(
@@ -1415,7 +1395,7 @@ async function evaluateFairCandidate(
   };
   const serving = forecastsServingWindow(forecasts, display, now);
   if (serving.length === 0) return { skip: "fair_no_rows" };
-  // The cron label has no character gate without go checks, so a fair window's row may read go here.
+  // The cron row can carry a different score from the window's own, so a fair window's row may read go here.
   const best = evaluations.filter((value) => serving.includes(value.forecast) && value.verdict !== "no")
     .sort((left, right) => right.score - left.score)[0];
   if (!best || !isFairOrBetterRow(best)) return { skip: "fair_below_floor" };
@@ -1427,8 +1407,6 @@ async function evaluateFairCandidate(
   // The row the app rated (nearest the peak) is the source, so the reason describes that row.
   const source = isFairOrBetterRow(peakEvaluation) ? peakEvaluation : best;
   const rowFacts = (deps.fairRowFacts ?? readFairRowFacts)({ profile, pool: entry, forecast: source.forecast, score: source.score });
-  // A Maybe that only the learner gate gives is not fair; a character-gate or ceiling Maybe is.
-  if (rowFacts.characterLabel === "Worth it" && rowFacts.learnerLabel === "Maybe") return { skip: "fair_learner_gate" };
   // Fair-or-better rows count as inside the window, so the refiner finds the tide and wind that end it.
   const daylight = getDaylightWindow(entry.beach.lat, entry.beach.lon, new Date(display.start));
   const refined = refineWindow({

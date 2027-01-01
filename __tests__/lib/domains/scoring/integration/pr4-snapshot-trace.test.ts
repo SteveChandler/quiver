@@ -1,13 +1,12 @@
 /**
  * PR 4 snapshot-diff walk: Horseshoe (medium-mixed) and OB Pier (small-weak)
- * scenarios, asserted against scoreBeachWithEngine + getRecommendationLabelGated.
+ * scenarios, asserted against scoreBeachWithEngine.
  */
 import { scoreBeachWithEngine, createDiscoveryScoringEngine, beachToSpotProfile, forecastToSnapshot, getConditionCharacter } from '@/lib/domains/scoring';
-import { getRecommendationLabelGated, getRecommendationLabel } from '@/lib/services/discovery/response-formatter';
 import { createBeach, createForecast } from '../../__fixtures__';
 
 describe('PR 4 snapshot diff — Horseshoe + OB Pier', () => {
-  it('Horseshoe: 2.3ft / 13s / NW 10 mph cross-shore at offshoreDeg=45° flips Worth it -> Maybe', () => {
+  it('Horseshoe: 2.3ft / 13s / NW 10 mph cross-shore at offshoreDeg=45° reads medium-mixed', () => {
     const beach = createBeach({
       id: 'horseshoe',
       name: 'Horseshoe',
@@ -34,21 +33,12 @@ describe('PR 4 snapshot diff — Horseshoe + OB Pier', () => {
     const composite = engine.score({ profile, snapshot, window: null, preferences: null });
     const character = getConditionCharacter(snapshot, profile, composite);
 
-    const scoreOnlyLabel = getRecommendationLabel(detailed.total);
-    const gatedLabel = getRecommendationLabelGated(detailed.total, character.category);
-
     console.log('Horseshoe trace:', {
       total: detailed.total,
       windQuality: composite.subscores.get('windQuality'),
       character: character.category,
-      scoreOnlyLabel,
-      gatedLabel,
     });
     expect(character.category).toBe('medium-mixed');
-    // The score-only label may be Worth it; the gated label should NOT be.
-    if (scoreOnlyLabel === 'Worth it') {
-      expect(gatedLabel).toBe('Maybe');
-    }
   });
 
   it('OB Pier: 1.4ft / 6s / NW 12 mph onshore at offshoreDeg=90° flips Skip -> Maybe', () => {
@@ -170,12 +160,10 @@ describe('PR 4 snapshot diff — Horseshoe + OB Pier', () => {
     const snapshot = forecastToSnapshot(forecast as any);
     const composite = engine.score({ profile, snapshot, window: null, preferences: null });
     const character = getConditionCharacter(snapshot, profile, composite);
-    const gatedLabel = getRecommendationLabelGated(detailed.total, character.category);
 
     expect(composite.subscores.get('windQuality')).toBeLessThan(35);
     expect(detailed.total).toBeLessThan(55);
     expect(detailed.matchQuality).toBe('fair');
     expect(character.category).toBe('medium-rough');
-    expect(gatedLabel).toBe('Maybe');
   });
 });

@@ -1,6 +1,5 @@
 import { isDaylightInterval, nextUsableLight } from "@/lib/services/discovery/daylight-eligibility";
 import {
-  scoreWindowConditionDetails,
   scoreWindowWithComposite,
 } from "@/lib/services/discovery/window-selector/window-scorer";
 import { type PersonalBoard } from "@/lib/scoring/personal-board";
@@ -47,7 +46,7 @@ export interface BulkDecisionContext {
   matches: Map<string, SimilarityRecommendation>;
   rowDurationsMs: Map<string, number>;
   waterQuality: WaterQualityHoldClient;
-  // Set only for an allowlisted user: rate a no-skill user as beginner and gate labels for learners.
+  // Set only for an allowlisted user: rate a no-skill user as beginner.
   skillAware?: true;
 }
 
@@ -263,15 +262,6 @@ export function bulkSessionDecision(
     beach,
     forecast,
     score,
-    ...(skill
-      ? {
-          learner: {
-            skill,
-            boardClass: scoreWindowConditionDetails(forecast, beach, skill, null, context.boardClasses)
-              .boardClass,
-          },
-        }
-      : {}),
   });
   const decision = buildCanonicalSessionDecision({
     anchorTime: at.toISOString(),
