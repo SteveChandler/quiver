@@ -59,7 +59,7 @@ LandingV2             no <main>: the providers' <main id="main-content"> holds i
   LandingHero         photo, subhead, BeachSearchAutocomplete, chips and a small QR (desktop) or one store badge (phone)
   LandingFilmBand     30 s film with sound (LANDING_FILM), click to play (track landing_film_play); one quote (LANDING_FILM_QUOTE); null = no band
   LandingTomorrowCards  client fetch of /api/landing/tomorrow?region=<slug>
-  LandingTour         3 app screens, scroll-snap, tabs, arrows, store buttons
+  LandingTour         3 app screens, scroll-snap, tabs, arrows, store buttons, one free/trial line under them
   LandingProof        PUBLIC_BREAK_COUNT_LABEL, 14-day, every 3 hours
   LandingQuotesCarousel  4 quotes (LANDING_CAROUSEL_QUOTES, all but the film band's), 6 s auto-advance, holds on hover/focus
   LandingFinalCta     photo + LandingStoreButtons

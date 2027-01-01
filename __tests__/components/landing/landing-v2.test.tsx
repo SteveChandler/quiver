@@ -284,13 +284,35 @@ describe("LandingTour", () => {
     expect(next).not.toBeDisabled();
   });
 
-  it("marks each slide as Pro", () => {
+  it.each(["desktop", "ios", "android"] as const)(
+    "says what is free once, after the install controls, and puts no Pro mark on a slide (%s)",
+    (platform) => {
+      render(<LandingTour platform={platform} />);
+      const slides = screen.getAllByRole("group").filter((group) => /^\d of 3$/.test(group.getAttribute("aria-label") ?? ""));
+      expect(slides).toHaveLength(3);
+      for (const slide of slides) {
+        expect(slide).not.toHaveTextContent(/\bPro\b|free trial/);
+      }
+
+      const line = screen.getByText("Free to start. Pro has a 14-day free trial.");
+      expect(screen.getAllByText(/free trial/i)).toEqual([line]);
+      const installControls = [...screen.queryAllByTestId("ios-cta"), ...screen.queryAllByTestId("android-cta")];
+      expect(installControls.length).toBeGreaterThan(0);
+      for (const control of installControls) {
+        expect(control.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
+    },
+  );
+
+  // jsdom has no layout. In Space Grotesk Bold with the theme's 0.01em
+  // tracking, the title is 8.75em wide and 1ch is 0.648em: it needs 13.5ch.
+  it("gives 'Know when to go.' enough width for one line", () => {
     render(<LandingTour platform="desktop" />);
-    const slides = screen.getAllByRole("group").filter((group) => /^\d of 3$/.test(group.getAttribute("aria-label") ?? ""));
-    expect(slides).toHaveLength(3);
-    expect(within(slides[0]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
-    expect(within(slides[1]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
-    expect(within(slides[2]).getByText("Pro · 14-day free trial")).toBeInTheDocument();
+    const title = screen.getByRole("heading", { level: 2, name: "Know when to go." });
+    const maxCh = Number(/(?:^|\s)max-w-\[([\d.]+)ch\]/.exec(title.className)?.[1]);
+    const tabletCh = Number(/(?:^|\s)md:w-\[([\d.]+)ch\]/.exec(title.className)?.[1]);
+    expect(maxCh).toBeGreaterThanOrEqual(13.5);
+    expect(tabletCh).toBeGreaterThanOrEqual(13.5);
   });
 });
 
