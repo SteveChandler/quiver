@@ -17,15 +17,18 @@ import { getStalenessThreshold } from "@/lib/config/forecast-staleness";
  *
  * @param updatedAt - Timestamp when the forecast was last updated
  * @param dataSource - The forecast data source (e.g., "CDIP", "NOAA_NWS")
+ * @param nowMs - Clock shared with the displayed window
  * @returns true if the data is stale based on source-specific threshold
  */
 export function isDataStale(
-  updatedAt: string | Date,
-  dataSource?: string | null
+  updatedAt: string | Date | null | undefined,
+  dataSource?: string | null,
+  nowMs: number = Date.now(),
 ): boolean {
+  if (updatedAt == null) return false;
   const threshold = getStalenessThreshold(dataSource);
   const updatedTime = new Date(updatedAt).getTime();
-  const hoursSinceUpdate = (Date.now() - updatedTime) / (1000 * 60 * 60);
+  const hoursSinceUpdate = (nowMs - updatedTime) / (1000 * 60 * 60);
 
   return hoursSinceUpdate > threshold;
 }

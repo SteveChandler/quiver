@@ -1,4 +1,7 @@
 import { getLocalDateFormatter } from "@/lib/services/discovery/window-selector/time-slot-utils";
+import { beachTideBand } from "@/lib/services/discovery/window-selector/condition-limit";
+import { tideWindowForRows } from "@/lib/services/discovery/hourly-bridge-rows";
+import { loadTideSeriesByBeach, type TideSeriesClient } from "@/lib/services/tide-series-loader";
 import { recommendBoard, type RecommendedBoard } from "@/lib/scoring/personal-board";
 import { conditionLabelForVerdict, recommendationLabelForVerdict } from "@/lib/recommendations/canonical-decision/engine";
 import type { CanonicalDecisionReasonCode } from "@/lib/recommendations/canonical-decision/types";
@@ -959,6 +962,17 @@ export async function bulkForecastHandler(
     const isCalibratedMap: Record<string, boolean> = {};
     const scoringBeachRows = decisionContext?.beaches ?? [];
     const beachById = new Map(scoringBeachRows.map((beach) => [beach.id, beach]));
+    const tideIds = fetchWindow.selectedAt ? [] : scoringBeachRows
+      .filter((beach) => forecastsByBeach.has(beach.id) && beachTideBand(beach))
+      .map((beach) => beach.id);
+    const tideWindow = tideWindowForRows(tideIds.flatMap((id) => forecastsByBeach.get(id) ?? []));
+    const tides = tideWindow ? await loadTideSeriesByBeach(
+      supabase as unknown as TideSeriesClient, tideIds, tideWindow.startIso, tideWindow.endIso,
+    ).catch((error: unknown) => {
+      console.warn("[bulk] Hourly tide read failed. Using the forecast rows.", error);
+      return null;
+    }) : null;
+    signal.throwIfAborted();
     const displaySwellMap: Record<string, DisplaySwell> = {};
 
     for (const [beachId, row] of swellPartitionRows) {
@@ -1008,6 +1022,7 @@ export async function bulkForecastHandler(
         );
         const headline = resolveTodayHeadline({
           forecasts: todayForecasts,
+          tideSeries: tides?.get(beach.id),
           beach,
           now,
           userPrefs: null,
@@ -1016,7 +1031,7 @@ export async function bulkForecastHandler(
           userSkillLevel: ratingSkillLevel,
           ...(decisionContext?.skillAware ? { boardClasses } : {}),
         });
-        if (headline) {
+        if (headline && headline.window.currentConditionsEndStatus !== "unknown") {
           const { window } = headline;
           todayHeadlineMap[beach.id] = {
             label: headline.display.label,

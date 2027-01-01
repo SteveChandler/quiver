@@ -300,9 +300,12 @@ export function UnifiedSurfCard({
   const tideState = tideStatus?.trim() || null;
   const tideValue = tideHeight || tideState;
 
-  // Show "Best at X" only for windows > 3 hours (180 minutes)
-  const showBestAtTag =
-    surfCall.windowMinutes != null && surfCall.windowMinutes > 180 && peakTimeCasual;
+  // Show "Best at X" only for windows > 3 hours (180 minutes). The length is
+  // that of the window on screen: the raw window can be longer than the band.
+  const shownMinutes = displayWindow?.start && displayWindow.end
+    ? (Date.parse(displayWindow.end) - Date.parse(displayWindow.start)) / 60_000
+    : surfCall.windowMinutes;
+  const showBestAtTag = shownMinutes != null && shownMinutes > 180 && peakTimeCasual;
 
   return (
     <Card className="overflow-hidden rounded-[8px] border-2 border-[#11100D] shadow-[4px_4px_0_#11100D] animate-container-fade-slide-up motion-reduce:animate-none">

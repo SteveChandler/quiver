@@ -43,9 +43,10 @@ export interface ForecastRecommendationContext {
   selectedWindowEnd: string | null;
   displayWindowStart?: string | null;
   displayWindowEnd?: string | null;
-  /** Additive: where the current conditions end, capped at last light; only on the window they cover. */
+  displayEndReason?: PersonalizedForecastWindow['displayEndReason'];
+  /** Additive, NOW only: the end of today's best display band while now is inside it. */
   currentConditionsEnd?: string | null;
-  /** Additive: 'unknown' when no supported end exists; show no countdown. */
+  /** Hide the public time if the end is uncertain or NOW is outside the best band. */
   currentConditionsEndStatus?: 'unknown';
   displayTimeLabel: string;
   selectedRowTime: string | null;
@@ -467,6 +468,7 @@ export function buildForecastRecommendationContext({
       selectedWindowEnd: endTime,
       displayWindowStart,
       displayWindowEnd,
+      ...(window.displayEndReason ? { displayEndReason: window.displayEndReason } : {}),
       ...(currentConditionsEnd ? { currentConditionsEnd } : {}),
       ...(window.currentConditionsEndStatus ? { currentConditionsEndStatus: window.currentConditionsEndStatus } : {}),
       displayTimeLabel: displayWindowStart && displayWindowEnd

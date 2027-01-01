@@ -18,6 +18,7 @@ import {
 import { applyV51DisplayOverrideToForecasts } from "@/lib/services/forecast/v5-display-gate";
 import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector/window-scorer";
 import { resolveTodayHeadline } from "@/lib/services/forecast/today-headline";
+import { loadTideSeriesByBeach } from "@/lib/services/tide-series-loader";
 import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
 import {
   createMockRequest,
@@ -246,6 +247,10 @@ function mockDisplayForForecast(
     context,
   };
 }
+
+jest.mock("@/lib/services/tide-series-loader", () => ({
+  loadTideSeriesByBeach: jest.fn().mockResolvedValue(new Map()),
+}));
 
 jest.mock("@/lib/services/forecast/today-headline", () => ({
   resolveTodayHeadline: jest.fn(
@@ -1101,6 +1106,25 @@ describe("/api/forecasts/bulk", () => {
     expect(continuationStartedBeforeRowsResolved).toBe(true);
   });
 
+  it("batches hourly tides for headlines only at breaks with a tide range", async () => {
+    const rows = [forecastRow("beach-1", "2.5"), forecastRow("beach-2", "3.2"), forecastRow("beach-3", "1.8")];
+    const range = { preferred_tide_ft_min: 1, preferred_tide_ft_max: 3 };
+    mockBulkQueries({
+      forecastRows: rows,
+      beachRows: [beachRow("beach-1", range), beachRow("beach-2"), beachRow("beach-3", range)],
+    });
+    const samples = [{ ts: rows[0].forecast_at, heightFt: 1.8 }];
+    jest.mocked(loadTideSeriesByBeach).mockResolvedValueOnce(new Map([["beach-1", samples]]));
+    const response = await GET(createHourlyTimelineRequest(
+      "http://localhost:3000/api/forecasts/bulk?beachIds=beach-1,beach-2,beach-3",
+    ));
+    await expectSuccessResponse<BulkForecastResponse>(response, 200);
+    expect(loadTideSeriesByBeach).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(loadTideSeriesByBeach).mock.calls[0][1]).toEqual(["beach-1", "beach-3"]);
+    expect(jest.mocked(resolveTodayHeadline).mock.calls.map(([options]) => options.tideSeries))
+      .toEqual([samples, undefined, undefined]);
+  });
+
   it("fetches forecasts for multiple beaches", async () => {
     const { forecastChain } = mockBulkQueries({
       forecastRows: [
@@ -1227,7 +1251,7 @@ describe("/api/forecasts/bulk", () => {
     const selectedRow = forecastRow("beach-1", "3.7", 2);
     mockBulkQueries({
       forecastRows: [currentRow, selectedRow],
-      beachRows: [beachRow("beach-1")],
+      beachRows: [beachRow("beach-1", { preferred_tide_ft_min: 1, preferred_tide_ft_max: 3 })],
     });
 
     const response = await GET(
@@ -1245,6 +1269,7 @@ describe("/api/forecasts/bulk", () => {
     });
     expect(data.data.forecasts).toEqual({ "beach-1": 3.7 });
     expect(data.data.todayHeadlines).toEqual({});
+    expect(loadTideSeriesByBeach).not.toHaveBeenCalled();
     expect(resolveTodayHeadline).not.toHaveBeenCalled();
     expect(scoreWindowConditionScore).toHaveBeenCalledWith(
       selectedRow,

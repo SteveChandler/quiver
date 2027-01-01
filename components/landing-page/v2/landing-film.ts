@@ -1,5 +1,5 @@
 /*
- * The 42-second launch film. With null the band renders nothing (no
+ * The 30-second film. It has sound. With null the band renders nothing (no
  * placeholder box). The band text names the length, so change it with the file.
  */
 export interface LandingFilm {
@@ -8,6 +8,6 @@ export interface LandingFilm {
 }
 
 export const LANDING_FILM: LandingFilm | null = {
-  src: "/videos/quiver-launch-film-720.mp4",
-  poster: "/images/landing-v2/launch-film-poster.jpg",
+  src: "/videos/quiver-film-30s-720.mp4",
+  poster: "/images/landing-v2/film-30s-poster.jpg",
 };

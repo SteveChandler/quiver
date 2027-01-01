@@ -46,8 +46,8 @@ const OVERSIZED_MEDIA_ALLOWLIST = new Map<string, string>([
     "desktop-quality fallback retained but not used for landing autoplay",
   ],
   [
-    "public/videos/quiver-launch-film-720.mp4",
-    "42 s launch film, click to play: the page does not request it before the click",
+    "public/videos/quiver-film-30s-720.mp4",
+    "30 s film with sound (4.1 MB), click to play: the page does not request it before the click",
   ],
 ]);
 
