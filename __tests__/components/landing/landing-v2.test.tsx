@@ -31,10 +31,13 @@ jest.mock("@/components/pricing/android-waitlist-cta", () => ({
   ),
 }));
 jest.mock("@/components/app-store/send-to-phone-cta", () => ({
-  SendToPhoneCta: ({ source, variant, showEmailForm }: { source: string; variant?: string; showEmailForm?: boolean }) => (
+  SendToPhoneCta: ({ source, surface, placement, variant, showEmailForm, className }: { source: string; surface: string; placement: string; variant?: string; showEmailForm?: boolean; className?: string }) => (
     <div
       data-testid="send-to-phone"
+      className={className}
       data-source={source}
+      data-surface={surface}
+      data-placement={placement}
       data-variant={variant}
       data-email={String(showEmailForm)}
     />
@@ -155,9 +158,51 @@ describe("LandingV2 sections", () => {
     );
   });
 
+  it.each(["desktop", "ios", "android"] as const)("says what Quiver is under the h1 on %s", async (platform) => {
+    render(<LandingV2 platform={platform} />);
+    await screen.findByText("La Jolla Shores");
+
+    const subhead = screen.getByText("A surf forecast app that rates each break for the board you ride.");
+    expect(subhead.tagName).toBe("P");
+    expect(subhead.previousElementSibling).toBe(screen.getByRole("heading", { level: 1 }));
+  });
+
+  it("shows a small QR under the desktop hero chips, tagged apart from the tour's QR", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    const hero = within(screen.getByTestId("landing-v2-hero"));
+    const block = hero.getByTestId("landing-v2-hero-qr");
+    expect(block.previousElementSibling).toContainElement(hero.getByRole("link", { name: "Tides" }));
+    expect(within(block).getByText("Scan to get the app.")).toBeInTheDocument();
+    expect(within(block).getByText("iPhone and Android.")).toBeInTheDocument();
+    // The static HTML is the desktop one: a phone must not paint the QR first.
+    expect(block).toHaveClass("hidden", "md:flex");
+
+    const heroQr = within(block).getByTestId("send-to-phone");
+    expect(heroQr).toHaveAttribute("data-source", "landing_hero");
+    expect(heroQr).toHaveAttribute("data-surface", "landing");
+    expect(heroQr).toHaveAttribute("data-placement", "hero");
+    expect(heroQr).toHaveAttribute("data-email", "false");
+    expect(heroQr).toHaveClass("[&_svg]:h-[92px]");
+
+    const tourQr = within(screen.getByTestId("landing-v2-tour")).getByTestId("send-to-phone");
+    expect(tourQr).toHaveAttribute("data-source", "landing_tour");
+    expect(tourQr).toHaveAttribute("data-placement", "tour");
+    expect(tourQr).toHaveClass("[&_svg]:h-[92px]");
+  });
+
+  it.each(["ios", "android"] as const)("shows no hero QR on %s", async (platform) => {
+    render(<LandingV2 platform={platform} />);
+    await screen.findByText("La Jolla Shores");
+
+    expect(screen.queryByTestId("landing-v2-hero-qr")).toBeNull();
+    expect(screen.queryByText("Scan to get the app.")).toBeNull();
+  });
+
   // Apple permits one App Store badge per layout. The desktop hero shows
-  // chips, so the tour holds desktop's one badge pair and the QR.
-  it("gives desktop one badge pair and one QR, in the tour, and text store links in the final CTA", async () => {
+  // chips and a QR, so the tour holds desktop's one badge pair.
+  it("gives desktop one badge pair, in the tour, a QR in the hero and the tour, and text store links in the final CTA", async () => {
     render(<LandingV2 platform="desktop" />);
     await screen.findByText("La Jolla Shores");
 
@@ -165,11 +210,11 @@ describe("LandingV2 sections", () => {
     const playBadges = document.querySelectorAll('[data-store-badge="google_play"]');
     expect(appStoreBadges).toHaveLength(1);
     expect(playBadges).toHaveLength(1);
-    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(1);
+    expect(screen.getAllByTestId("send-to-phone")).toHaveLength(2);
     const tourSection = screen.getByTestId("landing-v2-tour");
     expect(tourSection).toContainElement(appStoreBadges[0] as HTMLElement);
     expect(tourSection).toContainElement(playBadges[0] as HTMLElement);
-    expect(tourSection).toContainElement(screen.getByTestId("send-to-phone"));
+    expect(within(tourSection).getAllByTestId("send-to-phone")).toHaveLength(1);
     expect(screen.getAllByText("App Store")).toHaveLength(1);
     expect(screen.getAllByText("Google Play")).toHaveLength(1);
     const iosSources = screen.getAllByTestId("ios-cta").map((cta) => cta.getAttribute("data-source"));
