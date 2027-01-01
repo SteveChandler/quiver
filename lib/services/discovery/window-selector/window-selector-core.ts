@@ -27,7 +27,7 @@ import {
   type TimeSlot,
 } from '@/types/personalization';
 import type { getUserSurfPreferences } from '@/lib/services/preference-learning-service';
-import type { BoardClass, RideabilityBand } from '@/lib/domains/rideability';
+import type { SizeClass, RideabilityBand } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 import { resolveBeachTimezone } from '@/lib/utils/timezone-utils';
 import { createContextLogger } from '@/lib/logger';
@@ -99,7 +99,7 @@ function prepareForecasts(
   now: Date,
   todayDateStr: string,
   rideabilityBand: RideabilityBand | null,
-  boardClasses: readonly BoardClass[],
+  boardClasses: readonly SizeClass[],
   userSkillLevel: SkillLevel | string | null,
   rowLiveness: RowLiveness,
   tidePassForecasts?: WindowSelectorOptions['tidePassForecasts'],
@@ -445,7 +445,7 @@ interface NormalizedWindowSelectorOptions {
   forecastPreparationCache?: WindowSelectorOptions['forecastPreparationCache'];
   onWindowRanked?: WindowSelectorOptions['onWindowRanked'];
   rideabilityBand: RideabilityBand | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
   userSkillLevel: SkillLevel | string | null;
 }
 

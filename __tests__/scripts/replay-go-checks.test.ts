@@ -55,7 +55,7 @@ describe("replay-go-checks", () => {
     expect(boardReadMismatch(0, [], [])).toBeNull();
     expect(boardReadMismatch(2, ["shortboard", "longboard"], ["shortboard", "longboard"])).toBeNull();
     expect(boardReadMismatch(3, ["longboard"], [])).toBe(
-      "boards table has 3 active rows (longboard), but fetchBoardClassesByUser returned none",
+      "boards table has 3 active rows (longboard), but fetchSizeClassesByUser returned none",
     );
     expect(boardReadMismatch(2, ["shortboard", "longboard"], ["longboard", "shortboard"])).not.toBeNull();
     // Rows with no known class give no classes on both sides; the row count tells this apart from no boards.

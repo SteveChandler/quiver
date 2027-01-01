@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { BOARD_CLASSES, normalizeBoardClass, type BoardClass } from "@/lib/domains/rideability";
+import { BOARD_CLASSES, normalizeBoardClass, type BoardClass, type SizeClass } from "@/lib/domains/rideability";
+import { fetchSmallDaySurfers, withSmallDays } from "@/lib/profile/small-days";
 import type { Database } from "@/types/database.generated";
 import { chunk as splitIntoChunks } from "@/lib/utils/chunk";
 
@@ -67,19 +68,35 @@ async function fetchChunkBoardTypes(
   }
 }
 
-export async function fetchBoardClassesByUser(
+/** A surfer's board classes, plus SMALL_DAYS when their sessions earned it. */
+export async function fetchUserSizeClasses(
+  supabase: SupabaseClient<Database>,
+  userId: string
+): Promise<SizeClass[]> {
+  const [boardClasses, smallDaySurfers] = await Promise.all([
+    fetchUserBoardClasses(supabase, userId),
+    fetchSmallDaySurfers(supabase, [userId]),
+  ]);
+  return withSmallDays(boardClasses, smallDaySurfers.has(userId));
+}
+
+export async function fetchSizeClassesByUser(
   supabase: SupabaseClient<Database>,
   userIds: readonly string[]
-): Promise<Map<string, BoardClass[]>> {
+): Promise<Map<string, SizeClass[]>> {
   const ids = Array.from(new Set(userIds));
-  const boardClassesByUser = new Map<string, BoardClass[]>();
+  const sizeClassesByUser = new Map<string, SizeClass[]>();
+  const smallDaySurfers = await fetchSmallDaySurfers(supabase, ids);
 
   for (const chunk of splitIntoChunks(ids, BOARD_USER_CHUNK_SIZE)) {
     const boardTypesByUser = await fetchChunkBoardTypes(supabase, chunk);
     for (const userId of chunk) {
-      boardClassesByUser.set(userId, orderBoardClasses(toBoardClasses(boardTypesByUser?.get(userId) ?? [])));
+      sizeClassesByUser.set(userId, withSmallDays(
+        orderBoardClasses(toBoardClasses(boardTypesByUser?.get(userId) ?? [])),
+        smallDaySurfers.has(userId),
+      ));
     }
   }
 
-  return boardClassesByUser;
+  return sizeClassesByUser;
 }

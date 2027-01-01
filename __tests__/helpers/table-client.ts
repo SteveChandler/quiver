@@ -43,6 +43,9 @@ export function createTableClient(spec?: {
       or: () => query,
       order: () => query,
       gte: () => query,
+      gt: () => query,
+      lte: () => query,
+      not: () => query,
       lt: () => query,
       limit: () => query,
       in: (_column: string, values: readonly unknown[]) => {

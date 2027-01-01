@@ -6,7 +6,7 @@ import {
   type SwellEventBeach,
   type SwellEventForecastRow,
 } from '@/lib/alerts/swell-events';
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import { angleDifference } from '@/lib/domains/shared/angle-utils';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 
@@ -28,7 +28,7 @@ export interface CarryOverInput {
   forecastsByBeach: ReadonlyMap<string, readonly SwellEventForecastRow[]>;
   beachesById: ReadonlyMap<string, SwellEventBeach & { timezone?: string | null }>;
   skillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
   now: Date;
 }
 

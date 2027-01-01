@@ -9,7 +9,7 @@ import {
   getCanonicalRecommendationLabel,
 } from '@/lib/recommendations/canonical-decision/discovery-adapter';
 import { getProfileExperienceLevel } from '@/lib/profile/skill-level';
-import { fetchUserBoardClasses, orderBoardClasses } from '@/lib/profile/board-classes';
+import { fetchUserSizeClasses } from '@/lib/profile/board-classes';
 import { batchFetchForecasts } from '@/lib/services/discovery/forecast-batch-fetcher';
 import { getBatchSunTimes } from '@/lib/services/discovery/surf-discovery-orchestrator';
 import {
@@ -43,7 +43,7 @@ import {
   getSkillLevelOrDefault,
   type SkillLevel,
 } from '@/lib/domains/user-preferences';
-import type { BoardClass } from '@/lib/domains/rideability';
+import type { SizeClass } from '@/lib/domains/rideability';
 import type { SpotProfile } from '@/lib/domains/spot-profile/types';
 import type { Beach } from '@/types/database';
 import type { EnhancedForecastEntity } from '@/types/forecast';
@@ -117,6 +117,7 @@ import {
   reasonsForVerdict,
   type ReasonCode,
 } from '@/lib/domains/scoring/reason-sentences';
+import { orderSizeClasses } from '@/lib/domains/rideability';
 
 const WEEK_SCOUT_SCORER_VERSION = 'week-scout-v2:day-window-authority-v1';
 /** Window ids hash the scorer version, so bridged scoring gets its own ids and flag-off ids stay. */
@@ -355,7 +356,7 @@ interface GeneratedWeekScoutContext {
   userSkillLevel: SkillLevel | null;
   /** The skill the engine rates with: beginner for a missing skill under skill-aware go checks. */
   ratingSkillLevel: SkillLevel | null;
-  boardClasses: BoardClass[];
+  boardClasses: SizeClass[];
   generatedAt: string;
   now: Date;
   coverage: WeekScoutCoverage;
@@ -388,7 +389,7 @@ export interface WeekScoutServiceDependencies {
   ) => Promise<Map<string, { sunrises: Date[]; sunsets: Date[] }>>;
   fetchRankingContext: typeof fetchWeekScoutRankingContext;
   fetchSkill: (userId: string) => Promise<SkillLevel | null>;
-  fetchBoardClasses?: (userId: string) => Promise<BoardClass[]>;
+  fetchBoardClasses?: (userId: string) => Promise<SizeClass[]>;
   fetchMatchEvidence: typeof fetchWeekScoutMatchEvidence;
   calculatePersonalizationBonus: (
     beach: Beach,
@@ -400,13 +401,13 @@ export interface WeekScoutServiceDependencies {
     forecast: EnhancedForecastEntity,
     beach: Beach,
     skillLevel?: SkillLevel | null,
-    boardClasses?: readonly BoardClass[],
+    boardClasses?: readonly SizeClass[],
   ) => number;
   scoreWindowConditionDetails?: (
     forecast: EnhancedForecastEntity,
     beach: Beach,
     skillLevel?: SkillLevel | null,
-    boardClasses?: readonly BoardClass[],
+    boardClasses?: readonly SizeClass[],
   ) => Pick<WindowConditionScoreDetails, 'score' | 'boardClass'>;
   scoreBeach: (
     beach: Beach,
@@ -654,7 +655,7 @@ function isSafe(score: DetailedScore): boolean {
 function isRideable(
   forecast: EnhancedForecastEntity,
   skillLevel: SkillLevel | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
 ): boolean {
   const waveHeight = weekScoutWaveHeightFt(forecast.wave_height);
   if (waveHeight === null) return false;
@@ -704,7 +705,7 @@ function defaultDependencies(now: Date): WeekScoutServiceDependencies {
     fetchSkill: async (userId) => (
       getProfileExperienceLevel(createSupabaseServiceRoleClient(), userId)
     ),
-    fetchBoardClasses: (userId) => fetchUserBoardClasses(createSupabaseServiceRoleClient(), userId),
+    fetchBoardClasses: (userId) => fetchUserSizeClasses(createSupabaseServiceRoleClient(), userId),
     fetchMatchEvidence: fetchWeekScoutMatchEvidence,
     calculatePersonalizationBonus,
     selectBestWindows,
@@ -756,7 +757,7 @@ function buildDraftWindow(args: {
   isBeachDayBest: boolean;
   forecasts: EnhancedForecastEntity[];
   userSkillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
   personalizationContext: PersonalizationContext | null;
   generatedAt: string;
   distanceMiles?: number;
@@ -1449,7 +1450,7 @@ async function generateWeekScoutForecastScoped(
     timeStage('ws-read-context', () => deps.fetchRankingContext(userId)),
     timeStage('ws-read-skill', () => deps.fetchSkill(userId)),
     timeStage('ws-read-boards', () => deps.fetchBoardClasses?.(userId).then((classes) => (
-      skillAware ? orderBoardClasses(classes) : classes
+      skillAware ? orderSizeClasses(classes) : classes
     )) ?? Promise.resolve([])),
     timeStage('ws-read-tide', () => tideRequest),
   ]);

@@ -1,5 +1,5 @@
 import {
-  fetchBoardClassesByUser,
+  fetchSizeClassesByUser,
   fetchUserBoardClasses,
   orderBoardClasses,
 } from "@/lib/profile/board-classes";
@@ -39,10 +39,10 @@ describe("fetchUserBoardClasses", () => {
   });
 });
 
-describe("fetchBoardClassesByUser", () => {
+describe("fetchSizeClassesByUser", () => {
   it("splits 250 users into chunks of 100 and pages past 1000 rows", async () => {
     const fullPage = Array.from({ length: 1000 }, (_, index) => row(index, "u0", "longboard"));
-    const { client, inCalls, rangeCalls } = createTableClient({
+    const { client, inCallsFor, rangeCalls } = createTableClient({
       queue: {
         boards: [
           page(fullPage),
@@ -53,14 +53,30 @@ describe("fetchBoardClassesByUser", () => {
       },
     });
 
-    const result = await fetchBoardClassesByUser(client, userIds(250));
+    const result = await fetchSizeClassesByUser(client, userIds(250));
 
-    expect(inCalls.map((values) => values.length)).toEqual([100, 100, 100, 50]);
-    expect(rangeCalls).toEqual([[0, 999], [1000, 1999], [0, 999], [0, 999]]);
+    expect(inCallsFor("boards").map((values) => values.length)).toEqual([100, 100, 100, 50]);
+    // Three reads of the sessions, one per chunk, come first.
+    expect(rangeCalls.slice(3)).toEqual([[0, 999], [1000, 1999], [0, 999], [0, 999]]);
     expect(result.get("u0")).toEqual(["longboard"]);
     expect(result.get("u99")).toEqual(["mid-length"]);
     expect(result.get("u200")).toEqual([]);
     expect(result.size).toBe(250);
+  });
+
+  it("adds small days beside the boards, for the surfer who earned it only", async () => {
+    const small = (user_id: string, rating: number) => ({ id: `${user_id}${rating}`, user_id, rating });
+    const { client } = createTableClient({
+      rows: {
+        boards: [row(1, "u1", "shortboard"), row(2, "u2", "shortboard")],
+        sessions: [small("u1", 4), small("u1", 3), small("u1", 5), small("u2", 2), small("u2", 3), small("u2", 2)],
+      },
+    });
+
+    const result = await fetchSizeClassesByUser(client, ["u1", "u2"]);
+
+    expect(result.get("u1")).toEqual(["shortboard", "small-days"]);
+    expect(result.get("u2")).toEqual(["shortboard"]);
   });
 
   it("gives a user with no board rows an empty list", async () => {
@@ -68,7 +84,7 @@ describe("fetchBoardClassesByUser", () => {
       rows: { boards: [row(1, "u1", "longboard")] },
     });
 
-    const result = await fetchBoardClassesByUser(client, ["u1", "u2"]);
+    const result = await fetchSizeClassesByUser(client, ["u1", "u2"]);
 
     expect(result.get("u1")).toEqual(["longboard"]);
     expect(result.get("u2")).toEqual([]);
@@ -81,7 +97,7 @@ describe("fetchBoardClassesByUser", () => {
     });
 
     try {
-      const result = await fetchBoardClassesByUser(client, userIds(150));
+      const result = await fetchSizeClassesByUser(client, userIds(150));
 
       expect(result.get("u0")).toEqual(["longboard"]);
       expect(result.get("u120")).toEqual([]);
@@ -100,7 +116,7 @@ describe("fetchBoardClassesByUser", () => {
       const { client } = createTableClient({
         rows: { boards: boardTypes.map((boardType, index) => row(index, "u0", boardType)) },
       });
-      return (await fetchBoardClassesByUser(client, ["u0"])).get("u0");
+      return (await fetchSizeClassesByUser(client, ["u0"])).get("u0");
     };
 
     await expect(read(["shortboard", "fish", "longboard"])).resolves.toEqual([
@@ -118,7 +134,7 @@ describe("fetchBoardClassesByUser", () => {
   it("makes no query for no users", async () => {
     const { client, from } = createTableClient();
 
-    await expect(fetchBoardClassesByUser(client, [])).resolves.toEqual(new Map());
+    await expect(fetchSizeClassesByUser(client, [])).resolves.toEqual(new Map());
     expect(from).not.toHaveBeenCalled();
   });
 });
@@ -135,7 +151,7 @@ describe("orderBoardClasses", () => {
       });
 
       const singleClasses = await fetchUserBoardClasses(single.client, "u0");
-      const batchClasses = (await fetchBoardClassesByUser(batch.client, ["u0"])).get("u0");
+      const batchClasses = (await fetchSizeClassesByUser(batch.client, ["u0"])).get("u0");
 
       // precondition: the single read keeps row order, so the two reads differ without the helper
       expect(singleClasses).toEqual(rows);
