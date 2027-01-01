@@ -6,12 +6,14 @@ import {
   parseSwellDirectionToDegrees,
   parseWindSpeedToKt,
 } from "@/lib/alerts/forecast-parsers";
-import type { AlertConditions, ForecastHour } from "@/lib/alerts/types";
+import type { AlertConditions, BeachAlertMeta, ForecastHour } from "@/lib/alerts/types";
 import type { AlertRevalidationBeachMeta } from "@/lib/alerts/payload-builder";
 import { getMinRideable, MINIMUM_VIABLE_WINDOW_MINUTES } from "@/lib/utils/surf-call-logic";
 import type { Beach } from "@/types/database";
 import { expandForecastHoursToHourly, type AlertTideSample } from "@/lib/alerts/hourly-forecast-hours";
+import { createAlertHourRater, type AlertHourRater, type AlertSurfer } from "@/lib/alerts/rate-alert-hour";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import type { EnhancedForecastEntity } from "@/types/forecast";
 
 export type EnhancedForecastAlertRow = Record<string, unknown> & {
   id?: string;
@@ -33,6 +35,7 @@ interface SelectFreshAlertWindowInput {
   conditions: AlertConditions;
   forecastRows: EnhancedForecastAlertRow[];
   beach: AlertRevalidationBeachMeta;
+  surfer: AlertSurfer;
   now?: Date;
   diagnosticAt?: string;
   /** Match on hourly rows (ALERT_HOURLY_WINDOWS); the caller resolves the flag for the rule's owner. */
@@ -40,12 +43,12 @@ interface SelectFreshAlertWindowInput {
   tideSamples?: AlertTideSample[] | null;
 }
 
-/** The one preparation both alert crons use: parse, optionally expand to hourly, keep daylight. */
+/** The one preparation both alert crons use: parse, optionally expand to hourly, keep daylight, rate. */
 export function prepareAlertForecastHours(
   forecastRows: EnhancedForecastAlertRow[],
-  beach: { lat: number; lon: number },
-  options: { hourly: boolean; tideSamples?: AlertTideSample[] | null },
-): { daylight: ForecastHour[]; maxWaveByForecastAt: Map<string, number> } {
+  beach: BeachAlertMeta,
+  options: { hourly: boolean; surfer: AlertSurfer; tideSamples?: AlertTideSample[] | null },
+): { daylight: ForecastHour[]; maxWaveByForecastAt: Map<string, number>; rateHour: AlertHourRater } {
   // FALLBACK rows carry no model wave data. Their null heights would pass the
   // surfability gate's fail-open and let a wind or tide rule fire.
   const modelRows = forecastRows.filter((row) => !isFallbackForecastRow(row));
@@ -54,13 +57,21 @@ export function prepareAlertForecastHours(
   const { hours, maxWaveByForecastAt } = options.hourly
     ? expandForecastHoursToHourly({ hours: parsed, maxWaveByForecastAt: rowMaxWave, tideSamples: options.tideSamples })
     : { hours: parsed, maxWaveByForecastAt: rowMaxWave };
-  return { daylight: filterToDaylight(hours, beach.lat, beach.lon), maxWaveByForecastAt };
+  const rateHour = createAlertHourRater({
+    rows: modelRows as unknown as EnhancedForecastEntity[],
+    beach,
+    surfer: options.surfer,
+    hourly: options.hourly,
+    tideSamples: options.tideSamples,
+  });
+  return { daylight: filterToDaylight(hours, beach.lat, beach.lon), maxWaveByForecastAt, rateHour };
 }
 
 export function selectFreshAlertWindow({
   conditions,
   forecastRows,
   beach,
+  surfer,
   now = new Date(),
   diagnosticAt,
   hourly = false,
@@ -68,10 +79,12 @@ export function selectFreshAlertWindow({
 }: SelectFreshAlertWindowInput): { window: FoundWindow | null; diagnostic?: string } {
   if (forecastRows.length === 0) return { window: null, diagnostic: "no_forecasts" };
 
-  const { daylight, maxWaveByForecastAt } = prepareAlertForecastHours(forecastRows, beach, { hourly, tideSamples });
+  const { daylight, maxWaveByForecastAt, rateHour } = prepareAlertForecastHours(
+    forecastRows, beach, { hourly, surfer, tideSamples },
+  );
   if (daylight.length === 0) return { window: null, diagnostic: "no_daylight_forecasts" };
 
-  const allWindows = findMatchingWindows(conditions, daylight, beach);
+  const allWindows = findMatchingWindows(conditions, daylight, beach, rateHour);
   if (allWindows.length === 0) {
     // Describe the hour nearest the queued best hour, rather than implying every hour failed identically.
     const targetMs = diagnosticAt ? Date.parse(diagnosticAt) : now.getTime();

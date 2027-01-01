@@ -1,9 +1,17 @@
-import { findMatchingWindows } from "@/lib/alerts/window-finder";
+import { findMatchingWindows as findWindows } from "@/lib/alerts/window-finder";
 import type {
   AlertConditions,
   BeachAlertMeta,
   ForecastHour,
 } from "@/lib/alerts/types";
+
+// Window grouping does not depend on the rating, so the biggest wave stands for the best hour.
+const findMatchingWindows = (
+  conditions: AlertConditions,
+  forecasts: ForecastHour[],
+  beach: BeachAlertMeta,
+  rateHour = (hour: ForecastHour) => (hour.wave_height ?? 0) / 10,
+) => findWindows(conditions, forecasts, beach, rateHour);
 
 const mockBeach: BeachAlertMeta = {
   id: "beach-1",
@@ -105,6 +113,13 @@ describe("findMatchingWindows", () => {
     ];
     const windows = findMatchingWindows(conditions, forecasts, mockBeach);
     expect(windows[0].best_hour).toBe(forecasts[1].forecast_at);
+  });
+
+  it("takes the best hour and its score from the surfer's rating, not from the alert limits", () => {
+    const forecasts = [makeForecast(7, { wave_height: 9 }), makeForecast(8), makeForecast(9)];
+    const [window] = findMatchingWindows(conditions, forecasts, mockBeach,
+      (hour) => (hour.forecast_at === forecasts[2].forecast_at ? 0.72 : 0.3));
+    expect(window).toMatchObject({ best_hour: forecasts[2].forecast_at, best_score: 0.72 });
   });
 
   it("snapshots conditions at best hour", () => {

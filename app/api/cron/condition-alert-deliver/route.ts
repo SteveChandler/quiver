@@ -21,6 +21,7 @@ import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import type { QueueItemWithMeta } from "@/lib/alerts/payload-builder";
 import { isForecastAlertDeliveryEnabled } from "@/lib/flags/forecast-alert-delivery";
+import { RATING_BEACH_COLUMNS } from "@/lib/services/discovery/window-selector/window-scorer";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import {
   CONTEXT_TAG,
@@ -201,13 +202,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
             id, user_id, rule_id, beach_id, alert_date, send_at,
             window_start, window_end, best_hour, best_score, conditions_snapshot, sent,
             alert_rules!inner(name, preset_type, notify_email, notify_push, conditions),
-            beaches!inner(
-              id, name, slug, timezone, lat, lon,
-              wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions,
-              preferred_tide_ft_min, preferred_tide_ft_max, preferred_tide_direction,
-              swell_window_center_deg, swell_window_halfwidth_deg,
-              break_type, skill_level
-            )
+            beaches!inner(${RATING_BEACH_COLUMNS})
           `,
           )
           .eq("sent", false)
@@ -245,11 +240,12 @@ async function handleGet(request: Request): Promise<NextResponse> {
             "watched_call_update",
         );
 
-        const items = await refreshForecastItems(ctx, forecastItems);
+        // 3. Recipients come first: each alert is rated for its own surfer.
+        const recipients = await loadRecipientProfiles(supabase, queueRows);
+        const items = await refreshForecastItems(ctx, forecastItems, recipients.surferByUser);
         const scoreEligibleItems = await withholdLowScoreItems(ctx, items);
 
-        // 3. Recipients: profiles, recent sent attempts (throttle) and email gate inputs.
-        const recipients = await loadRecipientProfiles(supabase, queueRows);
+        // 4. Recent sent attempts (throttle) and email gate inputs.
         const recentSent = await loadRecentSentAttempts(supabase);
         const emailGate = await loadEmailGateInputs(
           supabase,
@@ -257,7 +253,7 @@ async function handleGet(request: Request): Promise<NextResponse> {
           scoreEligibleItems,
         );
 
-        // 4. Resolve active operator holds and record the canonical decision
+        // 5. Resolve active operator holds and record the canonical decision
         // for shadow observability before applying delivery gates.
         const deliverableItems = await applyHoldAndVerdictGates(
           ctx,

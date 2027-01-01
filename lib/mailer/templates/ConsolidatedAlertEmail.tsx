@@ -350,7 +350,7 @@ export function formatEmailRuleName(ruleName: string): string {
 // Renders the conditions row using the same units + rounding as the live web
 // CURRENT CONDITIONS card. Snapshot fields are independently optional so a
 // partial forecast still produces a clean line (no "undefined NW" / "NaN mph").
-// `wind_speed` is in knots per ForecastHour (lib/alerts/best-hour.ts); convert
+// `wind_speed` is in knots per ForecastHour (lib/alerts/types.ts); convert
 // to mph here to match the website. Exported for unit tests.
 //
 // Metrics use uppercase Space-Mono labels (SWELL / WIND / TIDE) separated by

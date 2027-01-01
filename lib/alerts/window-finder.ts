@@ -1,12 +1,13 @@
 import type { AlertConditions, BeachAlertMeta, ForecastHour } from "./types";
 import { evaluateConditions } from "./condition-evaluator";
-import { scoreForecastHour } from "./best-hour";
+import type { AlertHourRater } from "./rate-alert-hour";
 
 export interface FoundWindow {
   window_start: string;
   window_end: string;
   best_hour: string;
   forecast_id?: string;
+  /** The surfer's rating of best_hour, 0 to 1. */
   best_score: number;
   conditions_snapshot: Record<string, unknown>;
 }
@@ -18,6 +19,7 @@ export function findMatchingWindows(
   conditions: AlertConditions,
   forecasts: ForecastHour[],
   beach: BeachAlertMeta,
+  rateHour: AlertHourRater,
 ): FoundWindow[] {
   const windows: FoundWindow[] = [];
   let currentWindow: ForecastHour[] = [];
@@ -26,20 +28,20 @@ export function findMatchingWindows(
     if (evaluateConditions(conditions, forecast, beach)) {
       const previous = currentWindow[currentWindow.length - 1];
       if (previous && isSparseGap(previous.forecast_at, forecast.forecast_at)) {
-        windows.push(buildWindow(conditions, currentWindow));
+        windows.push(buildWindow(conditions, currentWindow, rateHour));
         currentWindow = [];
       }
       currentWindow.push(forecast);
     } else {
       if (currentWindow.length > 0) {
-        windows.push(buildWindow(conditions, currentWindow));
+        windows.push(buildWindow(conditions, currentWindow, rateHour));
         currentWindow = [];
       }
     }
   }
 
   if (currentWindow.length > 0) {
-    windows.push(buildWindow(conditions, currentWindow));
+    windows.push(buildWindow(conditions, currentWindow, rateHour));
   }
 
   return windows;
@@ -58,12 +60,13 @@ function isSparseGap(
 function buildWindow(
   conditions: AlertConditions,
   hours: ForecastHour[],
+  rateHour: AlertHourRater,
 ): FoundWindow {
   let bestIdx = 0;
   let bestScore = -Infinity;
 
   for (let i = 0; i < hours.length; i++) {
-    const score = scoreForecastHour(conditions, hours[i]);
+    const score = rateHour(hours[i]);
     if (score > bestScore) {
       bestScore = score;
       bestIdx = i;

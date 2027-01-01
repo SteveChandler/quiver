@@ -1,5 +1,6 @@
 import type { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import type { QueueItemWithMeta } from "@/lib/alerts/payload-builder";
+import type { AlertSurfer } from "@/lib/alerts/rate-alert-hour";
 import type { AttemptStatus } from "@/lib/alerts/throttle";
 import { getUtcDayBounds } from "@/lib/alerts/timezone-utils";
 import {
@@ -41,6 +42,7 @@ type DeliverRunState = {
   addShadowChannel: (items: QueueItemWithMeta[], channel: Channel) => void;
   refreshQueueItemFromLatestForecasts: (
     item: QueueItemWithMeta,
+    surfer: AlertSurfer,
   ) => Promise<{ item: QueueItemWithMeta | null; diagnostic?: string }>;
   persistRefreshedQueueItem: (item: QueueItemWithMeta) => Promise<boolean>;
 };
@@ -144,6 +146,7 @@ export function createDeliverRunState(
 
   async function refreshQueueItemFromLatestForecasts(
     item: QueueItemWithMeta,
+    surfer: AlertSurfer,
   ): Promise<{ item: QueueItemWithMeta | null; diagnostic?: string }> {
     if (!item.conditions || !item.beach_meta) return { item };
 
@@ -177,6 +180,7 @@ export function createDeliverRunState(
       conditions: item.conditions,
       forecastRows: forecastRows as EnhancedForecastAlertRow[],
       beach: item.beach_meta,
+      surfer,
       diagnosticAt: item.best_hour,
       hourly,
       tideSamples,

@@ -1,9 +1,13 @@
 import {
   parseEnhancedForecastHour,
-  selectFreshAlertWindow,
+  selectFreshAlertWindow as selectWindow,
 } from "@/lib/alerts/revalidate-alert-window";
 import type { AlertConditions } from "@/lib/alerts/types";
 import type { AlertRevalidationBeachMeta } from "@/lib/alerts/payload-builder";
+
+const intermediate = { skillLevel: "intermediate", sizeClasses: null };
+const selectFreshAlertWindow = (input: Omit<Parameters<typeof selectWindow>[0], "surfer">) =>
+  selectWindow({ surfer: intermediate, ...input });
 
 const missionBeach: AlertRevalidationBeachMeta = {
   id: "mission-beach-id",
