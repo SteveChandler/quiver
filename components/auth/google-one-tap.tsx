@@ -1,8 +1,10 @@
 "use client";
 
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/constants/public-services";
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
+import { useRoutePathname } from "@/hooks/use-route-pathname";
+import { getFirstTouchPlatform } from "@/lib/analytics/web-context";
 import { createClient } from "@/lib/supabase/client";
 import {
   trackAuthProviderSelected,
@@ -79,12 +81,18 @@ function isLocalHostname(hostname: string): boolean {
  *
  * Behavior:
  * - Only shows for unauthenticated users
+ * - Never shows on the guest home page "/" on a phone, where the sheet covers the first screen
  * - Delays 3 seconds after mount to avoid disrupting initial page load
  * - Remembers dismissal for 24 hours via localStorage
  * - Fires analytics events matching the existing auth event system
  */
 export function GoogleOneTap() {
   const { user, isLoading } = useAuth();
+  const pathname = useRoutePathname();
+  // A boolean, not the pathname: the prompt effect must not restart (and cancel
+  // an open prompt) on every navigation.
+  const isPhoneHome = pathname === "/" && getFirstTouchPlatform() !== "desktop";
+  const isPhoneHomeRef = useRef(isPhoneHome);
   const scriptLoadedRef = useRef(false);
   const promptShownRef = useRef(false);
   const startTimeRef = useRef(0);
@@ -166,10 +174,16 @@ export function GoogleOneTap() {
     []
   );
 
+  // Layout effect: the ref must be current before the prompt effect's cleanup runs.
+  useLayoutEffect(() => {
+    isPhoneHomeRef.current = isPhoneHome;
+  }, [isPhoneHome]);
+
   useEffect(() => {
     // Guard: only for anonymous users, only after auth resolves
     if (isLoading) return;
     if (user) return;
+    if (isPhoneHome) return;
     if (promptShownRef.current) return;
 
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? GOOGLE_WEB_CLIENT_ID;
@@ -188,6 +202,8 @@ export function GoogleOneTap() {
     const initializeOneTap = () => {
       if (!window.google?.accounts?.id) return;
       if (promptShownRef.current) return;
+      // The script can finish loading after the visitor moves to the home page.
+      if (isPhoneHomeRef.current) return;
 
       startTimeRef.current = Date.now();
 
@@ -201,7 +217,8 @@ export function GoogleOneTap() {
       });
 
       window.google.accounts.id.prompt((notification) => {
-        if (notification.isDismissedMoment()) {
+        // Our own cancel() on arrival at the home page also reports a dismissal.
+        if (notification.isDismissedMoment() && !isPhoneHomeRef.current) {
           // User explicitly closed the prompt — cool down for 24 hours
           safeSetItem(ONE_TAP_DISMISSED_KEY, String(Date.now()));
         }
@@ -251,7 +268,7 @@ export function GoogleOneTap() {
         // Ignore cleanup errors
       }
     };
-  }, [user, isLoading, handleCredentialResponse]);
+  }, [user, isLoading, isPhoneHome, handleCredentialResponse]);
 
   // This component renders nothing — the One Tap prompt is a Google-managed overlay
   return null;
