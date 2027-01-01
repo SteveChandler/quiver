@@ -56,19 +56,37 @@ const createBrowserClient = () => {
     } as any;
   }
 
-  return createSupabaseBrowserClient<Database>(supabaseUrl, supabaseAnonKey, {
+  const options = {
     auth: {
       autoRefreshToken: !disableE2EAuthRefresh,
       persistSession: true,
       detectSessionInUrl: true,
-      flowType: 'pkce'
+      flowType: "pkce" as const,
     },
     global: {
       headers: {
         "x-application-name": "quiver-surf-app",
       },
     }
-  });
+  };
+
+  if (typeof document !== "undefined") {
+    try {
+      // The SSR client reads cookies asynchronously during auth initialization.
+      void document.cookie;
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "SecurityError") {
+        throw error;
+      }
+
+      return createClient<Database>(supabaseUrl, supabaseAnonKey, {
+        ...options,
+        auth: { ...options.auth, persistSession: false },
+      });
+    }
+  }
+
+  return createSupabaseBrowserClient<Database>(supabaseUrl, supabaseAnonKey, options);
 };
 
 // Create a singleton instance for client components
