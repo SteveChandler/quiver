@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 
-import { LANDING_QUOTES } from "./landing-quotes";
+import { LANDING_CAROUSEL_QUOTES } from "./landing-quotes";
 
 const LANDING_QUOTE_INTERVAL_MS = 6000;
 
@@ -20,7 +20,7 @@ export function LandingQuotesCarousel(): ReactElement {
   const visibleRef = useRef(false);
   const reduceRef = useRef(false);
   const [at, setAt] = useState(0);
-  const count = LANDING_QUOTES.length;
+  const count = LANDING_CAROUSEL_QUOTES.length;
 
   function go(index: number): void {
     const track = trackRef.current;
@@ -138,7 +138,7 @@ export function LandingQuotesCarousel(): ReactElement {
         className="flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#F78E42] [&::-webkit-scrollbar]:hidden"
         data-testid="landing-v2-quotes-track"
       >
-        {LANDING_QUOTES.map((item, index) => (
+        {LANDING_CAROUSEL_QUOTES.map((item, index) => (
           <figure
             key={item.label}
             role="group"
@@ -153,7 +153,7 @@ export function LandingQuotesCarousel(): ReactElement {
         ))}
       </div>
       <div className="mt-4 flex items-center justify-center gap-0.5">
-        {LANDING_QUOTES.map((item, index) => (
+        {LANDING_CAROUSEL_QUOTES.map((item, index) => (
           <button
             key={item.label}
             type="button"
