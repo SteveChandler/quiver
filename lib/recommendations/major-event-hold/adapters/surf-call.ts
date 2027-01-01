@@ -75,6 +75,7 @@ function sanitizeUnavailableSurfCall(
     verdict: "NO",
     bestWindowStart: null,
     bestWindowEnd: null,
+    currentConditionsEnd: null,
     windowMinutes: null,
     shortWindow: false,
     whySentence: "",

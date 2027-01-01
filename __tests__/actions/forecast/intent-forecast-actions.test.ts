@@ -793,13 +793,13 @@ describe("getIntentForecastSummary usable light", () => {
 
   // The hold adapter binds each candidate to peak ±30 min; that interval covers
   // the clipped window, so a hold on any part of it still applies.
-  it("clips a window at last light and keeps the hold check on the full peak interval", async () => {
+  it("ends a window at the mark before last light and keeps the hold check on the full peak interval", async () => {
     jest.useFakeTimers({ now: new Date("2026-11-30T17:00:00Z") });
     mockTables([row("2026-12-01T00:30:00Z", "3.0")], sunRows); // 4:30 PM PST
 
     const result = await getIntentForecastSummary([beach], "best-time");
 
-    expect(result?.bestWindow).toMatchObject({ start: "4:00 PM", end: "4:50 PM" });
+    expect(result?.bestWindow).toMatchObject({ start: "4:00 PM", end: "4:45 PM" });
     expect(mockEvaluateMajorEventHoldCandidates).toHaveBeenCalledWith(
       expect.objectContaining({
         candidates: [
@@ -826,7 +826,7 @@ describe("getIntentForecastSummary usable light", () => {
 
     const result = await getIntentForecastSummary([beach], "best-time");
 
-    expect(result?.bestWindow).toMatchObject({ start: "5:15 PM", end: "6:00 PM" });
+    expect(result?.bestWindow).toMatchObject({ start: "5:15 PM", end: "5:45 PM" });
   });
 
   it("labels a Hawaii beach in Hawaii time from its state when the row has no zone", async () => {

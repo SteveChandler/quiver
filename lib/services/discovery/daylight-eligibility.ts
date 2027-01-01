@@ -1,4 +1,7 @@
 import { localDateTimeToUTC } from '@/lib/utils/forecast-time-resolver';
+import { getDaylightWindow } from '@/lib/alerts/sunrise';
+import { resolveBeachTimezone } from '@/lib/utils/timezone-utils';
+import type { Beach } from '@/types/database';
 import { currentHourForecastRow } from '@/lib/services/current-conditions/current-row';
 import { getLocalDateStr } from './window-selector/time-slot-utils';
 import { FORECAST_WINDOW_DURATION_MINUTES } from './window-selector/constants';
@@ -6,6 +9,32 @@ import { FORECAST_WINDOW_DURATION_MINUTES } from './window-selector/constants';
 export interface BeachSunTimes {
   sunrises: Date[];
   sunsets: Date[];
+}
+
+/** Keep stored solar times when available and compute only the missing local dates. */
+export function sunTimesForForecasts(
+  beach: Pick<Beach, 'lat' | 'lon' | 'timezone'>,
+  forecasts: readonly { forecast_at: string }[],
+  cached?: BeachSunTimes,
+): BeachSunTimes | undefined {
+  if (!Number.isFinite(beach.lat) || !Number.isFinite(beach.lon)) return cached;
+  const zone = resolveBeachTimezone(beach.timezone);
+  const missing = new Set<string>();
+  for (const row of forecasts) {
+    const time = new Date(row.forecast_at);
+    if (Number.isFinite(time.getTime())) missing.add(getLocalDateStr(time, zone));
+  }
+  for (const sunset of cached?.sunsets ?? []) missing.delete(getLocalDateStr(sunset, zone));
+  if (missing.size === 0) return cached;
+  const sunrises = [...(cached?.sunrises ?? [])];
+  const sunsets = [...(cached?.sunsets ?? [])];
+  for (const date of missing) {
+    const { sunrise, sunset } = getDaylightWindow(beach.lat, beach.lon, localDateTimeToUTC(date, '12:00:00', zone));
+    if (!(sunrise < sunset)) continue;
+    sunrises.push(sunrise);
+    sunsets.push(sunset);
+  }
+  return { sunrises, sunsets };
 }
 
 interface UsableLightInterval {

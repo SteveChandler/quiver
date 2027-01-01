@@ -35,6 +35,8 @@ import {
 import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import { learnedSwellPointsForRow } from "@/lib/scoring/learned-swell-points";
 import { displayTideBand, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
+import { beachTideBand } from "@/lib/services/discovery/window-selector/condition-limit";
+import { loadTideSeriesByBeach, type TideSeriesClient, type TideSeriesSample } from "@/lib/services/tide-series-loader";
 import {
   getBatchSunTimes,
   selectBeachDayWindows,
@@ -43,6 +45,7 @@ import {
 
 interface DailyForecastContext {
   rows: EnhancedForecastEntity[];
+  tideSeries?: TideSeriesSample[];
   fullDayForecasts: ForecastSlice["forecasts"];
   morningSlice: ForecastSlice;
   localDate: string;
@@ -92,7 +95,8 @@ export class IntelGenerationService {
     const forecasts = await this.fetchForecasts(
       beachId,
       effectiveTimezone,
-      generatedAt
+      generatedAt,
+      Boolean(beach && beachTideBand(beach))
     );
 
     // 3. Fetch water quality (optional — missing rows are handled gracefully)
@@ -116,13 +120,13 @@ export class IntelGenerationService {
     const bestDayWindow = beach
       ? selectBeachDayWindows({
           forecasts: forecasts.rows,
+          tideSeries: forecasts.tideSeries,
           beach: { ...beach, timezone: effectiveTimezone },
           userPrefs: null,
           now: generatedAt,
           sunTimesCache,
+          prioritizeActiveWindow: true,
           localDate: forecasts.localDate,
-          // The stored payload is read after generation; keep the band end.
-          extendToCurrentConditions: false,
         }).bestDayWindow
       : null;
 
@@ -138,7 +142,7 @@ export class IntelGenerationService {
       targetTime,
       effectiveTimezone,
       generatedAt,
-      bestDayWindow,
+      bestDayWindow?.currentConditionsEndStatus === 'unknown' ? null : bestDayWindow,
       effectiveWq
         ? {
             ...effectiveWq,
@@ -259,7 +263,8 @@ export class IntelGenerationService {
   private async fetchForecasts(
     beachId: string,
     tz: string,
-    now: Date
+    now: Date,
+    includeTideSeries: boolean
   ): Promise<DailyForecastContext> {
     const today = formatInTimeZone(now, tz, "yyyy-MM-dd");
     const nextDate = new Date(`${today}T00:00:00.000Z`);
@@ -272,13 +277,23 @@ export class IntelGenerationService {
     const morningStart = fromZonedTime(`${today}T04:00:00`, tz);
     const morningEnd = fromZonedTime(`${today}T13:00:00`, tz);
 
-    const { data: forecasts, error } = await this.supabase
+    const forecastQuery = this.supabase
       .from("enhanced_forecasts")
       .select("*")
       .eq("beach_id", beachId)
       .gte("forecast_at", dayStart.toISOString())
       .lt("forecast_at", dayEnd.toISOString())
       .order("forecast_at", { ascending: true });
+    const tides = includeTideSeries
+      ? loadTideSeriesByBeach(this.supabase as unknown as TideSeriesClient, [beachId], dayStart.toISOString(), dayEnd.toISOString())
+        .catch((error: unknown) => {
+          console.warn("[IntelGenerationService] Tide series unavailable", {
+            beachId, message: error instanceof Error ? error.message : "Unknown error",
+          });
+          return null;
+        })
+      : null;
+    const [{ data: forecasts, error }, tidesByBeach] = await Promise.all([forecastQuery, tides]);
 
     if (error) {
       throw new Error(`Failed to fetch forecasts: ${error.message}`);
@@ -329,6 +344,7 @@ export class IntelGenerationService {
 
     return {
       rows,
+      tideSeries: tidesByBeach?.get(beachId),
       fullDayForecasts: parsedForecasts,
       morningSlice: {
         forecasts: morningForecasts,

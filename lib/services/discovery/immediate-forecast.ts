@@ -2,7 +2,8 @@ import { currentHourForecastRow } from '@/lib/services/current-conditions/curren
 import { resolveNativeSkillLevel } from '@/lib/scoring/native-condition-score';
 import { isFallbackForecastRow } from '@/lib/utils/forecast-row-source';
 import { resolveForecastTime } from '@/lib/utils/forecast-time-resolver';
-import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
+import type { TideBand } from '@/lib/domains/scoring/tide-swing';
+import { conditionScoreTier } from './window-selector/window-scorer';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import { getLocalDateStr, scoreWindowConditionScore, type WindowSelectorOptions } from './window-selector';
 
@@ -17,46 +18,18 @@ interface ImmediateForecastBucket {
   end: Date;
 }
 
-/** Selection skips model-less rows, but a countdown cannot claim surf through one. */
-export function currentConditionsEnd(
-  run: { start: Date; end: Date; score?: number | null },
-  now: Date,
-  forecasts: readonly EnhancedForecastEntity[],
-  timezone: string,
-): Date {
-  // A coarse grid can switch to an upcoming poor row before it starts.
-  // Its bucket lifetime says nothing about how long the current surf lasts.
-  if (run.start > now && run.score != null && run.score < SCORE_THRESHOLDS.RIDEABLE) return run.start;
-  let end = run.end;
-  for (const row of forecasts) {
-    if (!isFallbackForecastRow(row)) continue;
-    const at = resolveForecastTime(row, timezone);
-    if (at > run.start && at < end) end = at;
-  }
-  return end;
-}
+type ImmediateScorer = (forecast: EnhancedForecastEntity, currentTideBand?: TideBand | null) => number;
 
-/** Raw score band of a reading; 0 below RIDEABLE. */
-export function conditionScoreTier(score: number): number {
-  // Raw score bands, not the display label: turning EPIC off must not stretch a window.
-  return [
-    SCORE_THRESHOLDS.EPIC,
-    SCORE_THRESHOLDS.GOOD,
-    SCORE_THRESHOLDS.FAIR,
-    SCORE_THRESHOLDS.RIDEABLE,
-  ].find((floor) => score >= floor) ?? 0;
-}
-
-/** The scorer the immediate run reads, so a caller can rate another row on the same scale. */
-export function immediateConditionScorer(
+function immediateConditionScorer(
   { beach, userSkillLevel, boardClasses = [] }: Pick<WindowSelectorOptions, 'beach' | 'userSkillLevel' | 'boardClasses'>,
-): (forecast: EnhancedForecastEntity) => number {
-  return (forecast) => scoreWindowConditionScore(
+): ImmediateScorer {
+  return (forecast, currentTideBand) => scoreWindowConditionScore(
     forecast,
     beach,
     boardClasses.length > 0 ? userSkillLevel : resolveNativeSkillLevel(userSkillLevel),
     null,
     boardClasses,
+    currentTideBand,
   );
 }
 
@@ -64,7 +37,8 @@ function findImmediateForecastBucket(
   forecasts: EnhancedForecastEntity[],
   beachTz: string,
   now: Date,
-  scoreForecast: (forecast: EnhancedForecastEntity) => number,
+  scoreForecast: ImmediateScorer,
+  currentTideBand?: TideBand | null,
 ): ImmediateForecastBucket | null {
   const sortedForecasts = forecasts
     .map((forecast) => ({
@@ -109,7 +83,7 @@ function findImmediateForecastBucket(
     forecast.swell_1_period ?? forecast.wave_period,
   ].every((value) => value != null && Number.isFinite(parseFloat(String(value))));
   if (!hasConditions(activeBucket.forecast)) return activeBucket;
-  const currentScore = scoreForecast(activeBucket.forecast);
+  const currentScore = scoreForecast(activeBucket.forecast, currentTideBand);
   if (!Number.isFinite(currentScore)) return activeBucket;
   const threshold = conditionScoreTier(currentScore);
   if (threshold === 0) return activeBucket;
@@ -134,9 +108,9 @@ function findImmediateForecastBucket(
 }
 
 export function resolveImmediateForecast(
-  { forecasts: allForecasts, beach, userSkillLevel, boardClasses = [] }: Pick<
+  { forecasts: allForecasts, beach, userSkillLevel, boardClasses = [], currentTideBand }: Pick<
     WindowSelectorOptions, 'forecasts' | 'beach' | 'userSkillLevel' | 'boardClasses'
-  >,
+  > & { currentTideBand?: TideBand | null },
   beachTz: string,
   now: Date,
   rowRule: 'containing' | 'current-hour',
@@ -156,6 +130,6 @@ export function resolveImmediateForecast(
 
   const scoreForecast = immediateConditionScorer({ beach, userSkillLevel, boardClasses });
   const bucketAt = currentHourRow ? resolveForecastTime(currentHourRow, beachTz) : now;
-  const bucket = findImmediateForecastBucket(forecasts, beachTz, bucketAt, scoreForecast);
-  return bucket ? { ...bucket, score: scoreForecast(bucket.forecast) } : null;
+  const bucket = findImmediateForecastBucket(forecasts, beachTz, bucketAt, scoreForecast, currentTideBand);
+  return bucket ? { ...bucket, score: scoreForecast(bucket.forecast, currentTideBand) } : null;
 }

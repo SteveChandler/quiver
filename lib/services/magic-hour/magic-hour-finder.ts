@@ -36,6 +36,8 @@ import {
 } from "@/lib/services/discovery/daylight-eligibility";
 import { getLocalDateStr } from "@/lib/services/discovery/window-selector/time-slot-utils";
 
+const END_MARK_MS = 15 * 60 * 1000;
+
 /**
  * Replaces the fixed 6 AM-8 PM band with Discovery's usable-light rule
  * (sunrise -30 min to sunset +20 min; 06:00-18:00 local without sun data).
@@ -156,9 +158,14 @@ function findLitMagicHour(
   const lightOf = (at: Date): { start: Date; end: Date } =>
     usableLightIntervalForDate(getLocalDateStr(at, rule.timezone), rule.timezone, rule.sunTimes);
 
+  // Last light is not the end of a surf window: a cut window stops at the 15-minute mark before it.
+  const lastMarkOf = (light: { end: Date }): number =>
+    Math.floor((light.end.getTime() - 1) / END_MARK_MS) * END_MARK_MS;
+
+  // A slot after that mark cannot be the peak of a window that ends there.
   const litSlots = slots.filter((slot) => {
     const light = lightOf(slot.local_time);
-    return slot.local_time >= light.start && slot.local_time < light.end;
+    return slot.local_time >= light.start && slot.local_time.getTime() <= lastMarkOf(light);
   });
 
   const peak = findWeightedPeak(litSlots, beach, weights);
@@ -166,7 +173,8 @@ function findLitMagicHour(
 
   const light = lightOf(peak.peakTime);
   const startMs = Math.max(peak.peakTime.getTime() - WINDOW_HALF_SIZE_MS, light.start.getTime());
-  const endMs = Math.min(peak.peakTime.getTime() + WINDOW_HALF_SIZE_MS, light.end.getTime());
+  const halfEndMs = peak.peakTime.getTime() + WINDOW_HALF_SIZE_MS;
+  const endMs = halfEndMs < light.end.getTime() ? halfEndMs : lastMarkOf(light);
   const windowStartAt = new Date(startMs);
   const windowEndAt = new Date(endMs);
 

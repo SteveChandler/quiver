@@ -138,6 +138,7 @@ jest.mock("@/lib/surf/tide-direction", () => ({
   getTideAlert: jest.fn(() => null),
 }));
 jest.mock("@/lib/utils/date-time", () => ({
+  ...jest.requireActual("@/lib/utils/date-time"),
   formatTimeInBeachTimezone: jest.fn(() => "7:00 AM"),
 }));
 
@@ -447,7 +448,12 @@ describe("ForecastTab", () => {
     });
 
     describe("loading flags for BestSurfWindow", () => {
-      const report = { verdict: "YES" } as SurfCallResult;
+      // A tomorrow call names its window at any clock time.
+      const report = {
+        verdict: "YES",
+        bestWindowStart: "2026-12-02T16:00:00Z",
+        bestWindowEnd: "2026-12-02T18:00:00Z",
+      } as SurfCallResult;
       const provided = { ...mockNoDecision, isProvided: true, isAuthenticated: true };
 
       beforeEach(() => {
@@ -474,7 +480,7 @@ describe("ForecastTab", () => {
 
       it("stops flagging once the resolved report has reached this tab", () => {
         mockDecision = { ...provided, report };
-        render(<ForecastTab {...defaultProps} surfCall={report} />);
+        render(<ForecastTab {...defaultProps} surfCall={report} surfCallIsTomorrow />);
 
         expect(surfCallLoading()).toBe("false");
       });
