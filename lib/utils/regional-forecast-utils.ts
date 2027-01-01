@@ -22,7 +22,7 @@ import {
 } from "@/lib/utils/wind-classification";
 import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { parseWindSpeedOrNull } from "@/lib/utils/number-parsing";
-import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/window-scorer";
+import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 

@@ -49,6 +49,9 @@ export {
 
 // Re-export window refiner
 
+// Re-export hour ratings
+export { rateForecastHour, rateForecastHourDetails } from './hour-rating';
+
 // Re-export window scorer
 export {
   scoreWindowConditionDetails,

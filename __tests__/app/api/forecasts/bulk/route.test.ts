@@ -281,6 +281,11 @@ jest.mock("@/lib/services/forecast/today-headline", () => ({
   ),
 }));
 
+jest.mock("@/lib/services/discovery/window-selector/hour-rating", () => ({
+  rateForecastHour: (...args: unknown[]) =>
+    jest.requireMock("@/lib/services/discovery/window-selector/window-scorer").scoreWindowConditionScore(...args),
+}));
+
 jest.mock("@/lib/services/discovery/window-selector/window-scorer", () => ({
   scoreWindowConditionScore: jest.fn(() => 72),
   scoreWindowConditionDetails: jest.fn(() => ({ score: 72, boardClass: null })),

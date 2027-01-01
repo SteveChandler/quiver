@@ -41,7 +41,7 @@ jest.mock("@/lib/analyzers/wind-analyzer", () => ({
   })),
 }));
 
-import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector/window-scorer";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { IntelGenerationService } from "@/lib/services/intel-generation-service";
 import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
@@ -221,7 +221,7 @@ describe("IntelGenerationService", () => {
     const intel = await service.generateIntel("beach-1", "06:00", "America/Los_Angeles");
     await service.saveIntel("beach-1", intel, "06:00", "America/Los_Angeles");
 
-    const shared = scoreWindowConditionScore(
+    const shared = rateForecastHour(
       atSix as unknown as EnhancedForecastEntity, beachRow as unknown as Beach, "beginner");
     expect(intelQuery.upsert.mock.calls[0][0]).toMatchObject({ conditions_score: shared });
     expect(intel.payload.recommendation.decision).toBe(shared >= 70 ? "worth_it" : shared >= 40 ? "maybe" : "skip");

@@ -11,7 +11,7 @@ import type { Beach } from '@/types/database';
 import {
   type UserScoringPreferences,
 } from '@/lib/scoring/types';
-import { pickBestRatedHour } from '@/lib/services/discovery/window-selector/window-scorer';
+import { pickBestRatedHour } from '@/lib/services/discovery/window-selector/hour-rating';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 import {
   DEFAULT_TIMEZONE,

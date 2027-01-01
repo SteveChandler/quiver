@@ -33,7 +33,7 @@ import {
 } from "@/lib/domains/shared/wind-orientation";
 import { preferredTideRangeFt } from "@/lib/domains/shared/learned-conditions";
 import { DEFAULT_SKILL_LEVEL } from "@/lib/domains/user-preferences/skill-level";
-import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector/window-scorer";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { beachTideBand } from "@/lib/services/discovery/window-selector/condition-limit";
 import { loadTideSeriesByBeach, type TideSeriesClient, type TideSeriesSample } from "@/lib/services/tide-series-loader";
 import {
@@ -137,7 +137,7 @@ export class IntelGenerationService {
     const ratedRow = this.rowNearest(morningRows, targetTime, effectiveTimezone);
     // The shared rating at the report's hour, for a beginner like every rating without a surfer.
     const conditionScore = beach && ratedRow
-      ? scoreWindowConditionScore(ratedRow, beach, DEFAULT_SKILL_LEVEL)
+      ? rateForecastHour(ratedRow, beach, DEFAULT_SKILL_LEVEL)
       : null;
     const intel = this.analyzeForecasts(
       forecasts.morningSlice,
