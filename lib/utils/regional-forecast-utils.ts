@@ -22,7 +22,7 @@ import {
 } from "@/lib/utils/wind-classification";
 import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
 import { parseWindSpeedOrNull } from "@/lib/utils/number-parsing";
-import { displayTideBand, scoreNativeForecastDay } from "@/lib/scoring/native-condition-score";
+import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/window-scorer";
 import { DEFAULT_TIMEZONE } from "@/lib/utils/timezone-constants";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 
@@ -329,7 +329,7 @@ export function calculateDayScore(
   forecasts: EnhancedForecastEntity[],
   beach: Beach
 ): number {
-  return scoreNativeForecastDay(forecasts, undefined, { tideBand: displayTideBand(beach), windBeach: beach });
+  return pickBestRatedHour(forecasts, beach)?.score ?? 0;
 }
 
 /**
