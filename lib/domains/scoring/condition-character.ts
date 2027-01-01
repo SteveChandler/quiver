@@ -170,7 +170,8 @@ function isWindOnshoreForCharacter(
  * and the Daily Call why sentence can't name different causes.
  */
 export type SkipCause =
-  | { kind: 'wind'; speedMph: number; direction: WindDirectionClass }
+  /** `direction` is null when the hour is too windy from any side and nobody knows which. */
+  | { kind: 'wind'; speedMph: number; direction: WindDirectionClass | null }
   | { kind: 'flat' }
   /** A flat skip on a row with no wave height: the scorer read the missing height as 0 ft. */
   | { kind: 'no-data' }
@@ -207,8 +208,9 @@ export function getSkipCause(
   const wind = hourWind(snapshot, profile);
   if (!skipReason) {
     // Strong wind rates MEH before the scorer calls it blown out; the label must say why.
-    return wind && composite.effects?.some((effect) => effect.code === STRONG_WIND_EFFECT_CODE)
-      ? { kind: 'wind', speedMph: Math.round(wind.speedMph), direction: wind.direction }
+    const speedMph = snapshot.wind.speedMph;
+    return speedMph !== null && composite.effects?.some((effect) => effect.code === STRONG_WIND_EFFECT_CODE)
+      ? { kind: 'wind', speedMph: Math.round(speedMph), direction: wind?.direction ?? null }
       : null;
   }
   if (skipReason === LOW_TIDE_HEAVY_SWELL_WARNING) return { kind: 'setup-risk' };

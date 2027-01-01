@@ -1,3 +1,4 @@
+import { beachToSpotProfile, forecastToSnapshot, getConditionCharacter } from "@/lib/domains/scoring";
 import { isStrongWind, strongWindEffect } from "@/lib/domains/scoring/strong-wind";
 import { nativeScoreInputsFromForecast, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
 import { scoreWindowConditionDetails, scoreWindowWithComposite } from "@/lib/services/discovery/window-selector/window-scorer";
@@ -60,6 +61,16 @@ describe("strong wind in the rating", () => {
       const { warnings } = scoreWindowWithComposite(row, BEACH);
       expect(warnings.filter((warning) => / mph/.test(warning))).toHaveLength(1);
     }
+  });
+
+  it("labels a windy hour as blown out even when the direction is unknown", () => {
+    const label = (mph: number, deg: number | null) => {
+      const row = hour(mph, deg);
+      return getConditionCharacter(forecastToSnapshot(row), beachToSpotProfile(BEACH), scoreWindowWithComposite(row, BEACH)).label;
+    };
+    expect(label(23, 160)).toBe("Blown out — too much wind");
+    expect(label(23, null)).toBe("Blown out — too much wind");
+    expect(label(21, null)).not.toMatch(/blown out/i);
   });
 
   it("is not lifted back to a maybe by a strong personal match", () => {
