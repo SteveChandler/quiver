@@ -32,3 +32,12 @@ export const LANDING_QUOTES: readonly LandingQuote[] = [
     label: "Andrew, Santa Cruz surfer",
   },
 ];
+
+/** Shows in the film band, so the carousel leaves it out: no quote shows twice. */
+export const LANDING_FILM_QUOTE: LandingQuote | undefined = LANDING_QUOTES.find(
+  (item) => item.label === "Kahner, tracks custom spots",
+);
+
+export const LANDING_CAROUSEL_QUOTES: readonly LandingQuote[] = LANDING_QUOTES.filter(
+  (item) => item !== LANDING_FILM_QUOTE,
+);
