@@ -21,6 +21,7 @@ import { isStrongWind, STRONG_WIND_SCORE_CEILING } from '@/lib/domains/scoring/s
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
 import { isTideSwingEnabled } from '@/lib/flags/tide-swing';
 import { isWaveFitPlateauEnabled } from '@/lib/flags/wave-fit-plateau';
+import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
 
 interface NativeSkillThresholds {
   waveMinFt: number;
@@ -456,7 +457,7 @@ export function getNativeConditionMatchQuality(
 ): "perfect" | "excellent" | "good" | "fair" | "minimal" | "skip" {
   if (score >= 95) return "perfect";
   if (score >= 80) return "excellent";
-  if (score >= 60) return "good";
+  if (score >= SCORE_THRESHOLDS.GOOD) return "good";
   if (score >= 40) return "fair";
   if (score > 0) return "minimal";
   return "skip";
