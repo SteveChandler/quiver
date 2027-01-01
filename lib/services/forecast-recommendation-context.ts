@@ -10,7 +10,7 @@ import {
   type DisplaySwellWindow,
 } from "@/lib/domains/conditions/display-swell";
 import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
-import { resolveOffshoreDeg } from "@/lib/domains/shared/wind-orientation";
+import { windWord, type WindWord } from "@/lib/domains/scoring/wind-word";
 import { getDirectionDegrees } from "@/lib/utils/number-parsing";
 import { currentHourForecastRow, designateCurrentRow } from "@/lib/services/current-conditions/current-row";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
@@ -62,6 +62,8 @@ export interface ForecastRecommendationContext {
   secondarySwellDirection?: string | null;
   windSpeed: string | null;
   windDirection: string | null;
+  /** What the wind does to the waves, from the limits the rating uses; null when it cannot be judged. */
+  windWord?: WindWord | null;
   score: number | null;
   confidence: number | null;
   primaryDataSource?: string | null;
@@ -205,29 +207,12 @@ function formatRange(start: Date, end: Date, timezone: string): string {
   return `${startLabel}-${endLabel}`;
 }
 
-/** At or below this the wind is calm whatever its direction or the beach's orientation. */
-const CALM_WIND_MPH = 3;
-
-/**
- * Quality word for the wind. Above a calm it needs the wind direction and the
- * beach orientation; without them a speed-only "clean" or "blown out" would be
- * a guess about how the wind meets the beach.
- */
-function describeWind(
-  windSpeed: string | null | undefined,
-  windDirection: string | null | undefined,
-  beach: Beach,
-): string | null {
-  const mph = parseNumber(windSpeed);
-  if (mph == null) return null;
-  if (mph > CALM_WIND_MPH) {
-    const hasDirection = getDirectionDegrees(null, windDirection) != null;
-    if (!hasDirection || resolveOffshoreDeg(beach) == null) return null;
-  }
-  if (mph <= 6) return "clean";
-  if (mph <= 12) return "manageable";
-  if (mph <= 18) return "textured";
-  return "blown out";
+function forecastWindWord(row: EnhancedForecastEntity | null | undefined, beach: Beach): WindWord | null {
+  return windWord(
+    parseNumber(row?.wind_speed),
+    getDirectionDegrees(row?.wind_direction_deg ?? null, row?.wind_direction ?? null),
+    beach,
+  );
 }
 
 function buildConditionDrivers({
@@ -250,7 +235,7 @@ function buildConditionDrivers({
     ? [
         sourceForecast?.wind_speed,
         sourceForecast?.wind_direction,
-        describeWind(sourceForecast?.wind_speed, sourceForecast?.wind_direction, beach),
+        forecastWindWord(sourceForecast, beach),
       ]
         .filter(Boolean)
         .join(" ") || null
@@ -389,6 +374,7 @@ function contextFromRow(args: {
     ...swell,
     windSpeed: args.row.wind_speed ?? null,
     windDirection: args.row.wind_direction ?? null,
+    windWord: forecastWindWord(args.row, args.beach),
     score: args.score,
     confidence: args.row.confidence_score ?? null,
     ...provenance,
@@ -484,6 +470,7 @@ export function buildForecastRecommendationContext({
       ...swell,
       windSpeed: selectedForecast?.wind_speed ?? sourceForecast?.wind_speed ?? null,
       windDirection: selectedForecast?.wind_direction ?? sourceForecast?.wind_direction ?? null,
+      windWord: forecastWindWord(selectedForecast?.wind_speed != null ? selectedForecast : sourceForecast, beach),
       score: window.score ?? null,
       confidence: window.confidence ?? selectedForecast?.confidence_score ?? sourceForecast?.confidence_score ?? null,
       ...provenance,
