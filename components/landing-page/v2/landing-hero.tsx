@@ -7,7 +7,7 @@ import { Search } from "lucide-react";
 
 import { BeachSearchAutocomplete } from "@/components/beach/beach-search-autocomplete";
 import type { FirstTouchPlatform } from "@/lib/analytics/web-context";
-import { LandingStoreButtons } from "./store-badge";
+import { LandingHeroQr, LandingStoreButtons } from "./store-badge";
 
 const LANDING_HERO_PHOTO = "/images/hero/hero-3-windansea.webp";
 
@@ -22,7 +22,7 @@ export function LandingHero({ platform }: { platform: FirstTouchPlatform }): Rea
 
   return (
     <section
-      className="relative flex min-h-[400px] flex-col items-center justify-center bg-[#0D1020] px-4 pb-12 pt-10 text-center text-white md:min-h-[520px] md:px-[18px] md:pb-16 md:pt-14"
+      className="relative flex min-h-[400px] flex-col items-center justify-center bg-[#0D1020] px-4 pb-12 pt-10 text-center text-white md:min-h-[520px] md:px-[18px] md:pb-10 md:pt-12"
       data-testid="landing-v2-hero"
     >
       {!photoFailed ? (
@@ -47,6 +47,9 @@ export function LandingHero({ platform }: { platform: FirstTouchPlatform }): Rea
         <h1 className="max-w-[14ch] font-heading text-[40px] leading-none text-white [text-shadow:0_2px_18px_rgba(13,16,32,.55)] md:text-[clamp(36px,6.4vw,68px)]">
           Know where to paddle out.
         </h1>
+        <p className="mt-3 max-w-[34ch] text-[17px] leading-[1.4] text-white [text-shadow:0_2px_18px_rgba(13,16,32,.55)]">
+          A surf forecast app that rates each break for the board you ride.
+        </p>
 
         <div className="relative mt-[26px] w-full max-w-[560px] text-left">
           <Search
@@ -65,17 +68,20 @@ export function LandingHero({ platform }: { platform: FirstTouchPlatform }): Rea
         </div>
 
         {platform === "desktop" ? (
-          <div className="mt-3.5 flex flex-wrap justify-center gap-2">
-            {HERO_CHIPS.map((chip) => (
-              <Link
-                key={chip.href}
-                href={chip.href}
-                className="rounded-full bg-[#FFFFFF] px-4 py-[9px] text-sm font-bold text-[#11100D] hover:bg-[#F6F1E6]"
-              >
-                {chip.label}
-              </Link>
-            ))}
-          </div>
+          <>
+            <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+              {HERO_CHIPS.map((chip) => (
+                <Link
+                  key={chip.href}
+                  href={chip.href}
+                  className="rounded-full bg-[#FFFFFF] px-4 py-[9px] text-sm font-bold text-[#11100D] hover:bg-[#F6F1E6]"
+                >
+                  {chip.label}
+                </Link>
+              ))}
+            </div>
+            <LandingHeroQr className="mt-4" />
+          </>
         ) : (
           <LandingStoreButtons
             platform={platform}
