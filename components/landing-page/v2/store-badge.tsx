@@ -62,6 +62,37 @@ function StoreBadge({ store }: { store: Store }): ReactElement {
 const QR_ONLY_CLASS =
   "shrink-0 rounded-[10px] border-0 bg-[#FFFFFF] p-1.5 text-[#11100D] shadow-none ring-1 ring-[#11100D]/15 [&>div]:block [&>div>div:first-child]:m-0 [&>div>div:first-child]:rounded-none [&>div>div:first-child]:border-0 [&>div>div:first-child]:bg-[#FFFFFF] [&>div>div:first-child]:p-0 [&>div>div:first-child]:shadow-none [&>div>div:last-child]:hidden [&_svg]:h-[92px] [&_svg]:w-[92px] [&>div>div:first-child>div]:size-[92px]";
 
+const HERO_QR_CLASS = cn(
+  QR_ONLY_CLASS,
+  "[&_svg]:h-[56px] [&_svg]:w-[56px] [&>div>div:first-child>div]:size-[56px]",
+);
+
+/**
+ * Desktop hero QR. The static HTML renders as desktop before the platform is
+ * known, so the breakpoint keeps it off a phone's first paint.
+ */
+export function LandingHeroQr({ className }: { className?: string }): ReactElement {
+  return (
+    <div
+      className={cn("hidden items-center gap-3 text-left md:flex", className)}
+      data-testid="landing-v2-hero-qr"
+    >
+      <SendToPhoneCta
+        source="landing_hero"
+        surface="landing"
+        placement="hero"
+        variant={LANDING_V2_VARIANT}
+        showEmailForm={false}
+        className={HERO_QR_CLASS}
+      />
+      <div className="text-sm leading-[1.4] text-white [text-shadow:0_2px_18px_rgba(13,16,32,.55)]">
+        <p className="font-bold">Scan to get the app.</p>
+        <p>iPhone and Android.</p>
+      </div>
+    </div>
+  );
+}
+
 interface LandingStoreButtonsProps {
   platform: FirstTouchPlatform;
   source: string;
