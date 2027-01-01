@@ -7,7 +7,7 @@ import { LandingV2 } from "@/components/landing-page/v2/landing-v2";
 import { LandingFilmBand } from "@/components/landing-page/v2/landing-film-band";
 import { LANDING_FILM } from "@/components/landing-page/v2/landing-film";
 import { LandingQuotesCarousel } from "@/components/landing-page/v2/landing-quotes-carousel";
-import { LANDING_QUOTES } from "@/components/landing-page/v2/landing-quotes";
+import { LANDING_CAROUSEL_QUOTES, LANDING_FILM_QUOTE, LANDING_QUOTES } from "@/components/landing-page/v2/landing-quotes";
 import { LandingTomorrowCards } from "@/components/landing-page/v2/landing-tomorrow-cards";
 import { LandingTour } from "@/components/landing-page/v2/landing-tour";
 import { LandingNav } from "@/components/landing-page/v2/landing-nav";
@@ -126,6 +126,26 @@ describe("LandingV2 sections", () => {
     expect(document.querySelector("main")).toBeNull();
 
     await screen.findByText("La Jolla Shores");
+  });
+
+  it("puts the film directly under the hero and before the break cards", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    const film = screen.getByTestId("landing-v2-film");
+    expect(film.previousElementSibling).toBe(screen.getByTestId("landing-v2-hero"));
+    expect(film.nextElementSibling).toBe(screen.getByTestId("landing-v2-tomorrow"));
+  });
+
+  it("shows each of the five quotes once on the page", async () => {
+    render(<LandingV2 platform="desktop" />);
+    await screen.findByText("La Jolla Shores");
+
+    for (const item of LANDING_QUOTES) {
+      expect(screen.getAllByText(`“${item.quote}”`)).toHaveLength(1);
+      expect(screen.getAllByText(item.label)).toHaveLength(1);
+    }
+    expect(screen.getByTestId("landing-v2-film")).toContainElement(screen.getByText("Kahner, tracks custom spots"));
   });
 
   it("credits the Apple and Google trademarks once, where the badges show", async () => {
@@ -290,7 +310,7 @@ describe("LandingQuotesCarousel", () => {
     return screen.getAllByRole("button", { name: /^Quote \d$/ }).find((dot) => dot.getAttribute("aria-current") === "true")?.getAttribute("aria-label") ?? null;
   }
 
-  it("shows the five quotes and labels word for word", () => {
+  it("keeps the five quotes word for word and shows the four that the film band does not", () => {
     render(<LandingQuotesCarousel />);
     expect(LANDING_QUOTES).toEqual([
       { quote: "Your model has proven to give me accurate data on Topanga. Which is my daily spot.", label: "FJ, surfs Topanga each day" },
@@ -299,11 +319,29 @@ describe("LandingQuotesCarousel", () => {
       { quote: "I liked how easy it was to find exactly what I was looking for.", label: "Max, Clam Beach regular" },
       { quote: "…the experience of using quiver most definitely helped call whether I wanted to go surf or not.", label: "Andrew, Santa Cruz surfer" },
     ]);
-    for (const item of LANDING_QUOTES) {
+    expect(LANDING_CAROUSEL_QUOTES.map((item) => item.label)).toEqual([
+      "FJ, surfs Topanga each day",
+      "Jessica, weekend sessions",
+      "Max, Clam Beach regular",
+      "Andrew, Santa Cruz surfer",
+    ]);
+    for (const item of LANDING_CAROUSEL_QUOTES) {
       expect(screen.getByText(`“${item.quote}”`)).toBeInTheDocument();
       expect(screen.getByText(item.label)).toBeInTheDocument();
     }
+    expect(screen.queryByText("Kahner, tracks custom spots")).toBeNull();
+    expect(screen.getByRole("group", { name: "What surfers say, 4 quotes" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "4 of 4" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Quote \d$/ })).toHaveLength(4);
     expect(screen.queryByRole("button", { name: /pause/i })).toBeNull();
+  });
+
+  it("goes back to the first quote after the fourth", () => {
+    render(<LandingQuotesCarousel />);
+    act(() => jest.advanceTimersByTime(18000));
+    expect(current()).toBe("Quote 4");
+    act(() => jest.advanceTimersByTime(6000));
+    expect(current()).toBe("Quote 1");
   });
 
   it("advances every 6 seconds", () => {
@@ -381,11 +419,28 @@ describe("LandingFilmBand", () => {
     expect(video).not.toBeNull();
     expect(video).toHaveAttribute("preload", "none");
     expect(video).not.toHaveAttribute("src");
-    expect(screen.getByText("See Quiver in 30 seconds.")).toBeInTheDocument();
+    expect(screen.getByText("See your best time to surf in 30 seconds.")).toBeInTheDocument();
 
     HTMLMediaElement.prototype.play = jest.fn(async () => undefined);
     fireEvent.click(screen.getByRole("button", { name: "Play the 30-second film" }));
     expect(document.querySelector("video")).toHaveAttribute("src", "/videos/film.mp4");
+  });
+
+  it("puts the play mark in the top-right corner and keeps the whole poster as the click target", () => {
+    render(<LandingFilmBand />);
+    const play = screen.getByRole("button", { name: "Play the 30-second film" });
+    expect(play).toHaveClass("absolute", "inset-0", "items-start", "justify-end");
+    expect(play).not.toHaveClass("items-center");
+    expect(play).not.toHaveClass("justify-center");
+  });
+
+  it("shows the one quote with its label under the map credit", () => {
+    render(<LandingFilmBand />);
+    const quote = screen.getByTestId("landing-v2-film-quote");
+    expect(LANDING_FILM_QUOTE).toBe(LANDING_QUOTES[1]);
+    expect(quote.querySelector("blockquote")?.textContent).toBe(`“${LANDING_QUOTES[1].quote}”`);
+    expect(quote.querySelector("figcaption")?.textContent).toBe("Kahner, tracks custom spots");
+    expect(quote.previousElementSibling).toHaveTextContent("© Mapbox © OpenStreetMap");
   });
 
   it("sends landing_film_play once for the play click, and nothing before it", () => {
