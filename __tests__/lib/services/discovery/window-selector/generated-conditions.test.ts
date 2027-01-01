@@ -151,8 +151,9 @@ describe('generated conditions', () => {
               scoreWindowConditionScore(forecastRow(9, day, { mph, deg }), beach, SKILL);
             const onshore = score(OFFSHORE_DEG + 180);
             const offshore = score(OFFSHORE_DEG);
-            // Past a light breeze onshore has to cost something. A tide cap can hold both at the same score.
-            const ignored = !range && mph >= 7 && onshore === offshore && offshore > 0;
+            // Past a light breeze onshore has to cost something. A tide cap can hold both at the same score,
+            // and from 22 mph both are a skip.
+            const ignored = !range && mph >= 7 && mph < 22 && onshore === offshore && offshore > 0;
             if (onshore > offshore || ignored || onshore > lighter) failures.push(`${mph} mph: ${JSON.stringify(day)}`);
             lighter = onshore;
           }
