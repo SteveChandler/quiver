@@ -1,4 +1,5 @@
 import type { QueueItemWithMeta } from "@/lib/alerts/payload-builder";
+import type { AlertSurfer } from "@/lib/alerts/rate-alert-hour";
 import {
   enabledChannels,
   parseQueuedBestScore,
@@ -97,6 +98,7 @@ export function toQueueItem(row: AlertQueueRowWithBestScore): QueueItemWithMeta 
 export async function refreshForecastItems(
   ctx: DeliverRunContext,
   forecastItems: QueueItemWithMeta[],
+  surferByUser: ReadonlyMap<string, AlertSurfer>,
 ): Promise<QueueItemWithMeta[]> {
   const {
     refreshQueueItemFromLatestForecasts,
@@ -108,7 +110,10 @@ export async function refreshForecastItems(
   const items: QueueItemWithMeta[] = [];
   const staleItems: Array<{ item: QueueItemWithMeta; skipReason: string }> = [];
   for (const item of forecastItems) {
-    const { item: refreshed, diagnostic } = await refreshQueueItemFromLatestForecasts(item);
+    const { item: refreshed, diagnostic } = await refreshQueueItemFromLatestForecasts(
+      item,
+      surferByUser.get(item.user_id) ?? { skillLevel: null, sizeClasses: null },
+    );
     if (refreshed && Date.parse(refreshed.window_end) > Date.now()) {
       const persisted = await persistRefreshedQueueItem(refreshed);
       if (!persisted) {

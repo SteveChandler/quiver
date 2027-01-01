@@ -5,7 +5,8 @@ import {
   alertEmailDaysEngagedByUser,
 } from "@/lib/alerts/email-gate";
 import { selectAllPages } from "@/lib/services/wave-stations/paging";
-import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-aware-go-checks";
+import { alertSurferFor, fetchAlertSizeClasses } from "@/lib/alerts/alert-surfer";
+import type { AlertSurfer } from "@/lib/alerts/rate-alert-hour";
 import type { ServiceRoleClient } from "./run-state";
 import { CONTEXT_TAG, type AlertQueueRowWithBestScore } from "./types";
 
@@ -32,6 +33,8 @@ export type ProfileRow = {
 export type RecipientProfiles = {
   profilesByUser: Map<string, ProfileRow>;
   ratingSkillByUser: Map<string, string | null>;
+  /** Who each alert is rated for. A queue row whose profile is gone has no entry. */
+  surferByUser: Map<string, AlertSurfer>;
 };
 
 export type RecentSentAttempt = {
@@ -68,14 +71,15 @@ export async function loadRecipientProfiles(
   const profilesByUser = new Map<string, ProfileRow>();
   // One rating skill per user, so the hold gate and every decision rate the same skill.
   const ratingSkillByUser = new Map<string, string | null>();
+  const surferByUser = new Map<string, AlertSurfer>();
+  const sizeClassesByUser = await fetchAlertSizeClasses(supabase, userIds);
   for (const row of (profileRows ?? []) as ProfileRow[]) {
+    const surfer = alertSurferFor(row.id, row.experience_level, sizeClassesByUser);
     profilesByUser.set(row.id, row);
-    ratingSkillByUser.set(
-      row.id,
-      ratingExperience(row.experience_level, isSkillAwareGoChecksOn(row.id)),
-    );
+    surferByUser.set(row.id, surfer);
+    ratingSkillByUser.set(row.id, surfer.skillLevel);
   }
-  return { profilesByUser, ratingSkillByUser };
+  return { profilesByUser, ratingSkillByUser, surferByUser };
 }
 
 /**
