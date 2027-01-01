@@ -4,6 +4,7 @@ import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { AuthenticatedForecastDecisionProvider } from "@/components/beach-detail/authenticated-forecast-decision";
@@ -197,6 +198,7 @@ export default async function MexicoBeachDetailPage(props: PageProps) {
             beach={publicBeach}
             slug={params.beachSlug}
             beachTimezone={beachTimezone}
+            footerSlot={<ZineFooter beach={publicBeach} />}
             beachPhoto={beachPhoto}
             heroHeadingLevel="h2"
             heroForecastSlot={

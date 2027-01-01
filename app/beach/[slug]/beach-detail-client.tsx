@@ -59,6 +59,7 @@ interface BeachDetailClientProps {
   heroSummarySlot?: ReactNode;
   heroSummaryAboveMedia?: boolean;
   heroForecastSlot?: ReactNode;
+  footerSlot?: ReactNode;
   beforeTabsContent?: ReactNode;
   afterTabsContent?: ReactNode;
 }
@@ -79,6 +80,7 @@ export function BeachDetailClient({
   heroSummarySlot,
   heroSummaryAboveMedia,
   heroForecastSlot,
+  footerSlot,
   beforeTabsContent,
   afterTabsContent,
 }: BeachDetailClientProps) {
@@ -316,6 +318,7 @@ export function BeachDetailClient({
         heroSummarySlot={heroSummarySlot}
         heroSummaryAboveMedia={heroSummaryAboveMedia}
         heroForecastSlot={heroForecastSlot}
+        footerSlot={footerSlot}
         beforeTabsContent={beforeTabsContent}
         afterTabsContent={afterTabsContent}
         personalizationData={personalizationData}

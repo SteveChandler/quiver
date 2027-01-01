@@ -7,7 +7,6 @@ import type { ZineBeachPhoto } from "./types";
 import { RoughEdgeFilter } from "./atoms";
 import { ZineHero } from "./zine-hero";
 import type { ZineHeroHeadingLevel } from "./zine-hero";
-import { ZineFooter } from "./zine-footer";
 
 interface ZinePageShellProps {
   beach: Beach;
@@ -18,6 +17,7 @@ interface ZinePageShellProps {
   heroSummarySlot?: ReactNode;
   heroSummaryAboveMedia?: boolean;
   heroForecastSlot?: ReactNode;
+  footerSlot?: ReactNode;
   /**
    * The tabs container is rendered here so the cream-paper styling wraps
    * the tabs row and tab content. Sits between the hero and the footer.
@@ -39,6 +39,7 @@ export function ZinePageShell({
   heroSummarySlot,
   heroSummaryAboveMedia,
   heroForecastSlot,
+  footerSlot,
   children,
 }: ZinePageShellProps) {
   return (
@@ -63,7 +64,7 @@ export function ZinePageShell({
             <div className="zine-tabs-slot mt-7 min-w-0">{children}</div>
           </ZineHero>
 
-          <ZineFooter city={beach.city} state={beach.state} />
+          {footerSlot}
         </div>
       </div>
     </div>

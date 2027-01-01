@@ -7,6 +7,7 @@ import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
 import { RelatedGuidesSection } from "@/components/beach-detail/related-guides-section";
@@ -352,6 +353,7 @@ export default async function GenericBeachDetailPage(props: PageProps) {
           beach={publicBeach}
           slug={beachSlug}
           beachTimezone={beachTimezone}
+          footerSlot={<ZineFooter beach={publicBeach} />}
           amenities={amenitiesResult}
           waterQuality={waterQualityResult}
           beachPhoto={beachPhoto}
