@@ -3,6 +3,8 @@
  *
  * Every place that rates a beach gives the shared rating for the same hours.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 
 const mockGetFeaturedBeaches = jest.fn();
@@ -23,10 +25,16 @@ jest.mock("@/lib/middleware/api-wrappers", () => ({
 }));
 
 import { GET } from "@/app/api/beaches/featured/route";
+import { createAlertHourRater } from "@/lib/alerts/rate-alert-hour";
 import { rateEventBeaches } from "@/lib/alerts/swell-events/regional-rating";
 import type { InternalRegionEvent, RegionBuild } from "@/lib/alerts/swell-events/regional";
 import { SAND_BEACH_SIZE_CAPS_FT } from "@/lib/data/sand-beach-size-caps";
 import { scoreForecastSlots } from "@/app/api/forecasts/scored/[beachId]/route";
+import { windWord } from "@/lib/domains/scoring/wind-word";
+import { isStrongWind } from "@/lib/domains/scoring/strong-wind";
+import { buildSurfWindowRecommendations } from "@/lib/recommendations/surf-window-recommendations";
+import { buildOutlookDays } from "@/lib/services/discovery/swell-outlook-days";
+import { scoreWindowConditionScore } from "@/lib/services/discovery/window-selector";
 import { pickBestRatedHour, rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import { aggregateDayForecasts } from "@/lib/utils/horizon-strip-utils";
 import { calculateDayScore } from "@/lib/utils/regional-forecast-utils";
@@ -95,6 +103,31 @@ describe("one rating", () => {
 
     expect(eventRating(beach, rows, "intermediate")?.label).toBe(scoreLabel(intermediate));
     expect(scoreForecastSlots(rows, beach, "intermediate")[0].compositeScore).toBe(intermediate);
+
+    const outlook = buildOutlookDays({ rows, beach, now: NOW, horizonDays: 1, skillLevel: "intermediate", boardClasses: [] });
+    expect(outlook?.[0].score).toBe(intermediate);
+
+    const rateAlertHour = createAlertHourRater({
+      rows: rows as never, beach: beach as never, surfer: { skillLevel: "intermediate", sizeClasses: null }, hourly: false, tideSamples: [],
+    });
+    expect(rateAlertHour({ forecast_at: rows[0].forecast_at } as never)).toBe(intermediate / 100);
+  });
+
+  it.each(CASES)("rates the best window of %s with the shared rating", (_name, overrides) => {
+    const rows = [row(overrides)];
+    const [window] = buildSurfWindowRecommendations({ beach, forecasts: rows }, { now: NOW, userSkill: "intermediate" }).recommendations;
+    expect(window?.score).toBe(scoreWindowConditionScore(rows[0], beach, "intermediate"));
+  });
+
+  it("says blown out exactly when strong wind makes the hour a skip", () => {
+    for (const direction of [90, 135, 180, 270]) {
+      for (const mph of [0, 3, 6, 10, 14, 15, 18, 21, 22, 30]) {
+        const held = isStrongWind(mph, direction, beach);
+        const score = rateForecastHour(row({ wind_speed: `${mph} mph`, wind_direction: null, wind_direction_deg: direction }), beach, "intermediate");
+        expect(windWord(mph, direction, beach) === "blown out").toBe(held);
+        expect(held && score > 39).toBe(false);
+      }
+    }
   });
 
   it("makes an hour a skip once the tide is over a quarter foot outside the beach's range", () => {
@@ -106,6 +139,27 @@ describe("one rating", () => {
     expect(rate("-0.5 ft")).toBe(39);
     expect(rate(null)).toBeGreaterThanOrEqual(70);
     expect(rate("7 ft", { ...beach, preferred_tide_ft_min: null, preferred_tide_ft_max: null } as Beach)).toBeGreaterThanOrEqual(40);
+  });
+});
+
+// A place that calls the base formula itself skips the strong-wind, tide and close-out limits.
+// Rate an hour with `rateForecastHour`, or a surf window with `scoreWindowConditionScore`.
+describe("the base formula", () => {
+  const ROOT = process.cwd();
+  const ALLOWED = ["lib/scoring/native-condition-score.ts", "lib/services/discovery/window-selector/window-scorer.ts"];
+
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) return entry.name === "__tests__" || entry.name === "node_modules" ? [] : sourceFiles(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+  }
+
+  it("is called only by the shared rating", () => {
+    const callers = ["app", "actions", "components", "hooks", "lib"].flatMap(sourceFiles)
+      .filter((path) => /\bscoreNative\w+/.test(readFileSync(join(ROOT, path), "utf8")));
+    expect(callers.sort()).toEqual(ALLOWED);
   });
 });
 
