@@ -2,6 +2,7 @@ import type {
   DaySummary,
   RegionalForecastSummary,
 } from "@/lib/utils/regional-forecast-utils";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
 import { parseMajorEventHoldCandidate } from "../evaluator";
 import type {
   MajorEventHoldCandidate,
@@ -85,7 +86,7 @@ function sanitizeDay(
     ...day,
     score,
     topBeaches: allowedPool.slice(0, displayLimit),
-    beachesWithGoodConditions: allowedPool.filter(({ score }) => score > 60)
+    beachesWithGoodConditions: allowedPool.filter(({ score }) => score >= SCORE_THRESHOLDS.GOOD)
       .length,
   };
 }

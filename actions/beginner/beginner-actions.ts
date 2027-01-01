@@ -31,6 +31,16 @@ import type {
 import type { BeginnerNotesContent } from "@/types/editorial-content";
 import { getOptimizedImageUrl } from "@/lib/image-proxy";
 import {
+  CURRENT_CONDITIONS_TOLERANCE_MS,
+  currentHourForecastRow,
+} from "@/lib/services/current-conditions/current-row";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
+import { RATING_BEACH_COLUMNS } from "@/lib/services/discovery/window-selector/window-scorer";
+import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
+import type { Beach } from "@/types/database";
+import type { EnhancedForecastEntity } from "@/types/forecast";
+import {
   evaluateBeginnerWindow,
   type BeginnerWindowEvaluation,
 } from "@/lib/beginner/beginner-window-evaluator";
@@ -160,32 +170,41 @@ function parseTideHeightOrNull(tideHeight: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-async function getTodayLatestForecastMap(
+/** The rows that can describe the current hour, for `currentHourForecastRow` to choose from. */
+function currentHourRange(now: Date): { from: string; to: string } {
+  const reachMs = CURRENT_CONDITIONS_TOLERANCE_MS + 60 * 60 * 1000;
+  return {
+    from: new Date(now.getTime() - reachMs).toISOString(),
+    to: new Date(now.getTime() + reachMs).toISOString(),
+  };
+}
+
+async function getCurrentForecastMap(
   supabase: ReturnType<typeof createPublicReadClient>,
   beachIds: string[],
 ): Promise<Map<string, BeginnerForecastForRanking>> {
   if (beachIds.length === 0) return new Map();
 
-  const today = new Date().toISOString().split("T")[0];
-  const nextDay = new Date(new Date(today + "T00:00:00Z").getTime() + 86400000)
-    .toISOString()
-    .split("T")[0];
-
+  const now = new Date();
+  const { from, to } = currentHourRange(now);
   const { data: forecasts } = await supabase
     .from("enhanced_forecasts")
     .select("beach_id, wave_height, wind_speed, wind_direction, wind_direction_deg, tide_status, tide_height, forecast_at")
     .in("beach_id", beachIds)
-    .gte("forecast_at", `${today}T00:00:00Z`)
-    .lt("forecast_at", `${nextDay}T00:00:00Z`)
+    .gte("forecast_at", from)
+    .lt("forecast_at", to)
     .order("forecast_at", { ascending: false });
 
   const forecastMap = new Map<string, BeginnerForecastForRanking>();
-  if (!forecasts) return forecastMap;
-
-  for (const forecast of forecasts as BeginnerForecastForRanking[]) {
-    if (!forecastMap.has(forecast.beach_id)) {
-      forecastMap.set(forecast.beach_id, forecast);
-    }
+  const rowsByBeach = new Map<string, BeginnerForecastForRanking[]>();
+  for (const forecast of (forecasts ?? []) as BeginnerForecastForRanking[]) {
+    const rows = rowsByBeach.get(forecast.beach_id);
+    if (rows) rows.push(forecast);
+    else rowsByBeach.set(forecast.beach_id, [forecast]);
+  }
+  for (const [beachId, rows] of rowsByBeach) {
+    const current = currentHourForecastRow(rows, now);
+    if (current) forecastMap.set(beachId, current);
   }
 
   return forecastMap;
@@ -260,7 +279,7 @@ async function findTopBeginnerBeach(
   const { data, error } = await supabase
     .from("beaches")
     .select(
-      "id, name, slug, timezone, average_rating, break_type, skill_level, features, preference_model, preferred_tide_ft_min, preferred_tide_ft_max, wind_offshore_deg, wind_offshore_tol_deg, aspect_deg, learned_conditions",
+      `${RATING_BEACH_COLUMNS}, average_rating, features, preference_model`,
     )
     .or(
       `city.ilike.%${escapedCity}%,city.ilike.%${escapeLikePattern(citySlug)}%`,
@@ -272,8 +291,8 @@ async function findTopBeginnerBeach(
 
   if (error || !data || data.length === 0) return null;
 
-  const beaches = data as BeginnerBeachRankingMeta[];
-  const forecastMap = await getTodayLatestForecastMap(
+  const beaches = data as unknown as BeginnerBeachRankingMeta[];
+  const forecastMap = await getCurrentForecastMap(
     supabase,
     beaches.map((beach) => beach.id),
   );
@@ -287,35 +306,22 @@ async function findTopBeginnerBeach(
   return rankedBeaches[0] ?? null;
 }
 
-async function getLatestForecast(
+async function getCurrentForecast(
   supabase: ReturnType<typeof createPublicReadClient>,
   beachId: string,
-): Promise<Record<string, any> | null> {
-  const today = new Date().toISOString().split("T")[0];
-  const nextDay = new Date(new Date(today + "T00:00:00Z").getTime() + 86400000)
-    .toISOString()
-    .split("T")[0];
-
-  const { data: todayData, error: todayError } = await supabase
+): Promise<EnhancedForecastEntity | null> {
+  const now = new Date();
+  const { from, to } = currentHourRange(now);
+  const { data, error } = await supabase
     .from("enhanced_forecasts")
     .select("*")
     .eq("beach_id", beachId)
-    .gte("forecast_at", `${today}T00:00:00Z`)
-    .lt("forecast_at", `${nextDay}T00:00:00Z`)
-    .order("forecast_at", { ascending: false })
-    .limit(1);
+    .gte("forecast_at", from)
+    .lt("forecast_at", to)
+    .order("forecast_at", { ascending: false });
 
-  if (!todayError && todayData && todayData.length > 0) return todayData[0];
-
-  const { data: fallbackData, error: fallbackError } = await supabase
-    .from("enhanced_forecasts")
-    .select("*")
-    .eq("beach_id", beachId)
-    .order("forecast_at", { ascending: false })
-    .limit(1);
-
-  if (fallbackError || !fallbackData || fallbackData.length === 0) return null;
-  return fallbackData[0];
+  if (error || !data) return null;
+  return currentHourForecastRow(data as unknown as EnhancedForecastEntity[], now);
 }
 
 function parseWaveHeightMax(waveHeight: string | null): number {
@@ -349,31 +355,28 @@ function formatWaterTemp(waterTemp: string | null): string {
   return `${Math.round(temp)}\u00B0F`;
 }
 
+const STATUS_ORDER: readonly BeginnerConditionStatus[] = ["great", "fair", "challenging"];
+
+/**
+ * The shared rating for a beginner decides. A beach with its own learner window (size, tide, time
+ * of day) can only lower that, never lift it. Null when the hour has no surf to rate.
+ */
 function determineConditionStatus(
-  waveHeightMax: number,
-  windSpeedNum: number | null,
-  relation: WindRelation | null,
-  beginnerWindow: BeginnerWindowEvaluation | null = null,
-): BeginnerConditionStatus {
-  if (beginnerWindow?.applies) {
-    if (beginnerWindow.rating === "ideal") return "great";
-    if (beginnerWindow.rating === "acceptable") return "fair";
-    if (beginnerWindow.rating === "unknown") return "fair";
-    return "challenging";
-  }
-
-  // Unknown wind (null) neither blocks nor helps.
-  const isStrongOnshore =
-    relation === "onshore" && windSpeedNum != null && windSpeedNum > 12;
-
-  if (waveHeightMax > 6 || (windSpeedNum ?? 0) > 18 || isStrongOnshore)
-    return "challenging";
-  if (
-    (waveHeightMax >= 4 && waveHeightMax <= 6) ||
-    (windSpeedNum != null && windSpeedNum >= 12 && windSpeedNum <= 18)
-  )
-    return "fair";
-  return "great";
+  forecast: EnhancedForecastEntity,
+  beach: BeginnerBeachRankingMeta,
+  beginnerWindow: BeginnerWindowEvaluation,
+): BeginnerConditionStatus | null {
+  if (isFallbackForecastRow(forecast) || parseWaveHeightMaxOrNull(forecast.wave_height) === null) return null;
+  const score = rateForecastHour(forecast, beach as unknown as Beach, "beginner");
+  const rated: BeginnerConditionStatus =
+    score >= SCORE_THRESHOLDS.GOOD ? "great" : score >= SCORE_THRESHOLDS.RIDEABLE ? "fair" : "challenging";
+  const learner: BeginnerConditionStatus =
+    beginnerWindow.rating === "poor"
+      ? "challenging"
+      : beginnerWindow.rating === "acceptable" || beginnerWindow.rating === "unknown"
+        ? "fair"
+        : "great";
+  return STATUS_ORDER[Math.max(STATUS_ORDER.indexOf(rated), STATUS_ORDER.indexOf(learner))];
 }
 
 function statusToLabel(status: BeginnerConditionStatus): string {
@@ -383,7 +386,7 @@ function statusToLabel(status: BeginnerConditionStatus): string {
     case "fair":
       return "Fair for Beginners";
     case "challenging":
-      return "Challenging Today";
+      return "Not Ideal for Beginners Today";
   }
 }
 
@@ -432,7 +435,12 @@ function getWindMetric(
   if (!wind.known || speed == null || value == null) return undefined;
   // Speed alone can't say the surface is clean; that needs direction and beach orientation.
   if (speed < 8) return { value, label: "Light wind", status: "good" };
-  if (speed <= 15) return { value, label: "Moderate chop", status: "caution" };
+  if (speed <= 15)
+    return {
+      value,
+      label: wind.relation === "offshore" ? "Offshore breeze" : "Moderate chop",
+      status: "caution",
+    };
   return { value, label: "Choppy - not ideal", status: "warning" };
 }
 
@@ -486,6 +494,7 @@ function getTideMetric(
 }
 
 function generateSummary(
+  status: BeginnerConditionStatus | null,
   waveStatus: MetricStatus,
   windStatus: MetricStatus | null,
   crowdStatus: MetricStatus,
@@ -495,12 +504,12 @@ function generateSummary(
   const statuses = [waveStatus, windStatus, crowdStatus, tideStatus].filter(
     (s): s is MetricStatus => s !== null,
   );
-  if (statuses.every((s) => s === "good"))
+  if (status === "challenging" || statuses.includes("warning"))
+    return "Consider waiting for conditions to improve";
+  if (status === "great" && statuses.every((s) => s === "good"))
     return windStatus === null
       ? "Small, early, and low-to-mid tide - a strong learner window"
       : "Small, clean, early, and low-to-mid tide - a strong learner window";
-  if (statuses.includes("warning"))
-    return "Consider waiting for conditions to improve";
   return "Decent learner setup, but check the details before paddling out";
 }
 
@@ -524,21 +533,20 @@ export async function getBeginnerConditionsData(
     const beach = await findTopBeginnerBeach(supabase, citySlug, stateSlug);
     if (!beach) return { badge: null, rightNow: null };
 
-    const forecast = await getLatestForecast(supabase, beach.id);
+    const forecast = await getCurrentForecast(supabase, beach.id);
     if (!forecast) return { badge: null, rightNow: null };
 
     // Badge
-    const waveHeightMax = parseWaveHeightMax(forecast.wave_height);
     const beginnerWaveHeightMax = parseWaveHeightMaxOrNull(
-      forecast.wave_height,
+      forecast.wave_height ?? null,
     );
     const wind = readBeginnerWind(beach, forecast);
     const judgedWindMph = wind.known ? wind.speedMph : null;
     const windReading = formatWind(
       wind.speedMph,
-      wind.relation ? forecast.wind_direction : null,
+      wind.relation ? (forecast.wind_direction ?? null) : null,
     );
-    const tideHeightNum = parseTideHeightOrNull(forecast.tide_height);
+    const tideHeightNum = parseTideHeightOrNull(forecast.tide_height ?? null);
     const beginnerWindow = evaluateBeginnerWindow({
       beach,
       waveHeightFtMax: beginnerWaveHeightMax,
@@ -548,19 +556,14 @@ export async function getBeginnerConditionsData(
       forecastAt: forecast.forecast_at,
       timezone: beach.timezone,
     });
-    const status = determineConditionStatus(
-      waveHeightMax,
-      judgedWindMph,
-      wind.relation,
-      beginnerWindow,
-    );
+    const status = determineConditionStatus(forecast, beach, beginnerWindow);
 
-    const badge: BeginnerConditionsBadge = {
+    const badge: BeginnerConditionsBadge | null = status && {
       status,
       statusLabel: statusToLabel(status),
-      waveHeight: formatWaveHeight(forecast.wave_height),
+      waveHeight: formatWaveHeight(forecast.wave_height ?? null),
       wind: windReading,
-      waterTemp: formatWaterTemp(forecast.water_temp),
+      waterTemp: formatWaterTemp(forecast.water_temp ?? null),
       spotName: beach.name,
       spotSlug: beach.slug ?? "",
     };
@@ -582,10 +585,10 @@ export async function getBeginnerConditionsData(
           beginnerWindow.labels.wind,
         )
       : rawWindMetric;
-    const waterTempMetric = getWaterTempMetric(forecast.water_temp);
+    const waterTempMetric = getWaterTempMetric(forecast.water_temp ?? null);
     const tideMetric = getTideMetric(
-      forecast.tide_status,
-      forecast.tide_height,
+      forecast.tide_status ?? null,
+      forecast.tide_height ?? null,
       beginnerWindow,
     );
     const crowdEstimate = getCrowdEstimate();
@@ -644,6 +647,7 @@ export async function getBeginnerConditionsData(
         ],
       },
       summary: generateSummary(
+        status,
         waveHeightMetric.status,
         windMetric?.status ?? null,
         crowdMetric.status,
@@ -696,7 +700,7 @@ export async function getBeginnerBeachesWithEditorial(
       { compare: () => 0 },
     );
     if (beachRows.length === 0) return [];
-    const forecastMap = await getTodayLatestForecastMap(
+    const forecastMap = await getCurrentForecastMap(
       supabase,
       beachRows.map((beach) => beach.id),
     );

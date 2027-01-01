@@ -43,6 +43,7 @@ import { readEntitlementRow, UNKNOWN_PLAN_FEATURE_ACCESS } from "@/lib/subscript
 import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
 import { bridgeForecastsHourly } from "@/lib/services/forecast/hourly-bridge";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
 import { aggregateOutlookDays, type OutlookDay } from "@/lib/utils/ecmwf-outlook-days";
 import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { rateOutlookDays, type RatedOutlookDay } from "@/lib/utils/outlook-size-rating";
@@ -338,10 +339,9 @@ export function scoreForecastSlots(
 }
 
 /**
- * Identify golden windows: contiguous runs of slots with compositeScore >= 60.
+ * Identify golden windows: contiguous runs of slots with a GOOD rating.
  */
 export function identifyGoldenWindows(slots: TimeSlot[]): GoldenWindow[] {
-  const GOLDEN_THRESHOLD = 60;
   const slotDurations = scoredSlotDurationsMs(slots);
 
   const windows: GoldenWindow[] = [];
@@ -381,7 +381,7 @@ export function identifyGoldenWindows(slots: TimeSlot[]): GoldenWindow[] {
   };
 
   for (const slot of slots) {
-    if (slot.compositeScore >= GOLDEN_THRESHOLD) {
+    if (slot.compositeScore >= SCORE_THRESHOLDS.GOOD) {
       runSlots.push(slot);
     } else {
       flushRun();
