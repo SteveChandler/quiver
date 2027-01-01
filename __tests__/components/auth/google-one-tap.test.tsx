@@ -10,12 +10,17 @@ import {
   trackLoginSuccess,
   clearSignupFlow,
 } from "@/lib/analytics/auth-events";
+import { useRoutePathname } from "@/hooks/use-route-pathname";
 import { reloadAfterOneTap } from "@/lib/auth/one-tap-reload";
 import { createClient } from "@/lib/supabase/client";
-import { safeGetItem } from "@/lib/utils/safe-storage";
+import { safeGetItem, safeSetItem } from "@/lib/utils/safe-storage";
 
 jest.mock("@/context/auth-context", () => ({
   useAuth: jest.fn(),
+}));
+
+jest.mock("@/hooks/use-route-pathname", () => ({
+  useRoutePathname: jest.fn(),
 }));
 
 jest.mock("@/lib/supabase/client", () => ({
@@ -73,6 +78,7 @@ describe("GoogleOneTap", () => {
     process.env.NEXT_PUBLIC_ENABLE_GOOGLE_ONE_TAP_LOCALHOST = "true";
 
     (useAuth as jest.Mock).mockReturnValue({ user: null, isLoading: false });
+    (useRoutePathname as jest.Mock).mockReturnValue("/");
     (safeGetItem as jest.Mock).mockReturnValue(null);
     (trackSignupStarted as jest.Mock).mockReturnValue({
       flow_id: "test-flow-id",
@@ -274,5 +280,127 @@ describe("GoogleOneTap", () => {
     });
     expect(clearSignupFlow).toHaveBeenCalledTimes(1);
     expect(clearSignupFlow).toHaveBeenCalledWith("test-flow-id");
+  });
+
+  describe("phone guest home page", () => {
+    const IPHONE_UA =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+    const ANDROID_UA =
+      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    const DESKTOP_UA =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    let userAgent: jest.SpyInstance<string, []>;
+
+    beforeEach(() => {
+      userAgent = jest.spyOn(window.navigator, "userAgent", "get");
+    });
+
+    afterEach(() => {
+      userAgent.mockRestore();
+    });
+
+    function visit(path: string): void {
+      (useRoutePathname as jest.Mock).mockReturnValue(path);
+    }
+
+    function prompt(): jest.Mock {
+      return window.google?.accounts.id.prompt as jest.Mock;
+    }
+
+    function cancel(): jest.Mock {
+      return window.google?.accounts.id.cancel as jest.Mock;
+    }
+
+    async function passDelay(): Promise<void> {
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+    }
+
+    it.each([
+      ["iPhone", IPHONE_UA],
+      ["Android", ANDROID_UA],
+    ])("does not prompt on / (%s)", async (_name, ua) => {
+      userAgent.mockReturnValue(ua);
+      visit("/");
+
+      render(<GoogleOneTap />);
+      await passDelay();
+
+      expect(initialize).not.toHaveBeenCalled();
+      expect(prompt()).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a phone on another page", IPHONE_UA, "/map"],
+      ["desktop on /", DESKTOP_UA, "/"],
+    ])("prompts for %s", async (_name, ua, path) => {
+      userAgent.mockReturnValue(ua);
+      visit(path);
+
+      render(<GoogleOneTap />);
+      await passDelay();
+
+      expect(prompt()).toHaveBeenCalledTimes(1);
+    });
+
+    it("prompts after a phone visitor goes from / to another page", async () => {
+      userAgent.mockReturnValue(IPHONE_UA);
+      visit("/");
+      const { rerender } = render(<GoogleOneTap />);
+      await passDelay();
+      expect(prompt()).not.toHaveBeenCalled();
+
+      visit("/map");
+      rerender(<GoogleOneTap />);
+      await passDelay();
+
+      expect(prompt()).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes an open sheet on arrival at / without a 24-hour cooldown", async () => {
+      userAgent.mockReturnValue(IPHONE_UA);
+      visit("/map");
+      const { rerender } = render(<GoogleOneTap />);
+      await passDelay();
+      const notify = prompt().mock.calls[0][0];
+      // Google reports cancel() as a dismissed moment.
+      cancel().mockImplementation(() => notify({ isDismissedMoment: () => true }));
+
+      visit("/");
+      rerender(<GoogleOneTap />);
+
+      expect(cancel()).toHaveBeenCalledTimes(1);
+      expect(safeSetItem).not.toHaveBeenCalled();
+    });
+
+    it("does not prompt on / when the Google script from the last page loads late", async () => {
+      document.head.innerHTML = "";
+      userAgent.mockReturnValue(IPHONE_UA);
+      visit("/map");
+      const { rerender } = render(<GoogleOneTap />);
+      await passDelay();
+
+      visit("/");
+      rerender(<GoogleOneTap />);
+      document.head.querySelector("script")?.dispatchEvent(new Event("load"));
+
+      expect(prompt()).not.toHaveBeenCalled();
+    });
+
+    it("keeps an open desktop prompt during navigation", async () => {
+      userAgent.mockReturnValue(DESKTOP_UA);
+      visit("/");
+      const { rerender } = render(<GoogleOneTap />);
+      await passDelay();
+
+      visit("/map");
+      rerender(<GoogleOneTap />);
+      await passDelay();
+
+      expect(cancel()).not.toHaveBeenCalled();
+      expect(prompt()).toHaveBeenCalledTimes(1);
+    });
   });
 });
