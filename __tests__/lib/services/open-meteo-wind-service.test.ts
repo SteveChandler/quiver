@@ -100,10 +100,31 @@ describe('fetchHourlyWindOrThrow / fetchHourlyWind', () => {
     expectConsoleWarnings([/Open-Meteo wind fetch failed/]);
   });
 
-  it('returns [] on a non-2xx response without throwing', async () => {
-    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503 }) as unknown as typeof fetch;
+  it('uses the retry time budget and treats a body timeout as an HTTP response', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, json: jest.fn().mockRejectedValue(Object.assign(new Error('timed out'), { name: 'TimeoutError' })),
+    });
 
-    await expect(fetchHourlyWindOrThrow(32.7, -117.2)).resolves.toEqual([]);
-    expectConsoleWarnings([/returned 503/]);
+    try {
+      const error = await fetchHourlyWindOrThrow(32.7, -117.2, 'primary', 250).catch((err: unknown) => err);
+      expect(timeout).toHaveBeenCalledWith(250);
+      expect(error).toMatchObject({ message: 'Open-Meteo wind response body could not be read' });
+      expect(isOpenMeteoUpstreamError(error)).toBe(false);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it.each([429, 503])('throws HTTP %i without triggering host failover', async (status) => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false, status, text: async () => 'API request limit exceeded',
+    });
+
+    const error = await fetchHourlyWindOrThrow(32.7, -117.2).catch((err: unknown) => err);
+    expect(error).toMatchObject({ status, reason: status === 429 ? 'API request limit exceeded' : '' });
+    expect(isOpenMeteoUpstreamError(error)).toBe(false);
+    await expect(fetchHourlyWind(32.7, -117.2)).resolves.toEqual([]);
+    expectConsoleWarnings([/Open-Meteo wind fetch failed/]);
   });
 });

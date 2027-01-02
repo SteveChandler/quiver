@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 /**
  * Hourly wind update cron.
  *
- * Fetches wind from Open-Meteo Weather API for all beaches and updates
+ * Fetches wind from Open-Meteo Weather API for beaches with writable forecast rows and updates
  * enhanced_forecasts wind columns. Only overwrites wind when the existing
  * wind_source is lower priority than OPEN_METEO_WIND.
  *
@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
  */
 import { createSupabaseServiceRoleClient } from '@/lib/supabase/server';
 import { validateCronRequest, createSuccessResponse, createErrorResponse } from '@/lib/middleware/api-wrappers';
-import { fetchHourlyWindOrThrow, isOpenMeteoUpstreamError, type OpenMeteoWindHost } from '@/lib/services/open-meteo-wind-service';
+import { fetchHourlyWindOrThrow, isOpenMeteoUpstreamError, OPEN_METEO_WIND_FORECAST_DAYS, OpenMeteoWindHttpError, type OpenMeteoWindHost } from '@/lib/services/open-meteo-wind-service';
 import { withObservedCron } from '@/lib/cron/observability';
 import { withCronOutcome } from '@/lib/cron/outcome';
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -22,6 +22,7 @@ export const maxDuration = 120;
 // Stop before the 120 s kill so the run records its own outcome. A batch that
 // starts just under this limit can take ~10 s (fetch timeout) plus its RPCs.
 const RUN_DEADLINE_MS = 90_000;
+const RATE_LIMIT_PAUSE_MS = 5_000;
 // Batches in a row where every attempted fetch got no HTTP response.
 const UPSTREAM_DOWN_BATCH_LIMIT = 2;
 const JOB = '/api/cron/wind/update';
@@ -52,15 +53,40 @@ async function _GET(request: Request): Promise<Response> {
 
   const supabase = createSupabaseServiceRoleClient();
 
-  // Fetch all beaches with coordinates
-  const { data: beaches, error: beachError } = await supabase
-    .from('beaches')
-    .select('id, lat, lon, name')
-    .not('lat', 'is', null)
-    .not('lon', 'is', null);
+  const deadline = startedAt + RUN_DEADLINE_MS;
+  const forecastStart = new Date(startedAt);
+  forecastStart.setUTCHours(0, 0, 0, 0);
+  const forecastEnd = new Date(forecastStart);
+  forecastEnd.setUTCDate(forecastEnd.getUTCDate() + OPEN_METEO_WIND_FORECAST_DAYS);
 
-  if (beachError || !beaches?.length) {
-    return createErrorResponse('Failed to fetch beaches');
+  const columns = 'id, lat, lon, name';
+  let beaches: { id: string; lat: number | null; lon: number | null; name: string }[] = [];
+  const pageSize = 500;
+  try {
+    for (let offset = 0; ; offset += pageSize) {
+      // Limit each embed to one row since we only need to know whether the RPC can write.
+      const { data, error } = await supabase
+        .from('beaches')
+        .select(`${columns}, enhanced_forecasts!inner(beach_id)`)
+        .not('lat', 'is', null)
+        .not('lon', 'is', null)
+        .gte('enhanced_forecasts.forecast_at', forecastStart.toISOString())
+        .lt('enhanced_forecasts.forecast_at', forecastEnd.toISOString())
+        .or('wind_source.is.null,wind_source.not.in.(HRRR,NWS)', { referencedTable: 'enhanced_forecasts' })
+        .limit(1, { referencedTable: 'enhanced_forecasts' })
+        .order('id')
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      beaches.push(...data);
+      if (data.length < pageSize) break;
+    }
+  } catch (err) {
+    console.warn('[Wind] Could not read wind eligibility; falling back to all beaches', err);
+    const { data, error } = await supabase.from('beaches').select(columns)
+      .not('lat', 'is', null)
+      .not('lon', 'is', null);
+    if (error || !data?.length) return createErrorResponse('Failed to fetch beaches');
+    beaches = data;
   }
 
   console.log(`[Wind] Updating wind for ${beaches.length} beaches`);
@@ -70,7 +96,11 @@ async function _GET(request: Request): Promise<Response> {
   let errors = 0;
   let fetchErrors = 0;
   let upstreamFetchErrors = 0;
-  let attemptedBeaches = 0;
+  let rateLimitedFetches = 0;
+  let rateLimitReason = '';
+  const attempted = new Set<string>();
+  const covered = new Set<string>();
+  const refused: { beach: (typeof beaches)[number]; host: OpenMeteoWindHost }[] = [];
   let upstreamDownBatches = 0;
   let windHost: OpenMeteoWindHost = 'primary';
   let primaryDownDetail: string | null = null;
@@ -82,32 +112,47 @@ async function _GET(request: Request): Promise<Response> {
   const BATCH_SIZE = 10; // Parallel API fetches per batch (avoid rate limiting)
   const DELAY_BETWEEN_BATCHES_MS = 200;
 
-  for (let i = 0; i < beaches.length; i += BATCH_SIZE) {
-    const elapsedMs = Date.now() - startedAt;
-    if (elapsedMs > RUN_DEADLINE_MS) {
+  let retrying = false;
+  for (let i = 0; i < beaches.length || refused.length > 0; i += BATCH_SIZE) {
+    if (i >= beaches.length && !retrying) {
+      if (Date.now() + RATE_LIMIT_PAUSE_MS >= deadline) break;
+      await sleep(RATE_LIMIT_PAUSE_MS);
+      retrying = true;
+    }
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      if (retrying) break;
       stoppedReason = 'deadline_exceeded';
       stopDetail = `Open-Meteo wind run passed ${RUN_DEADLINE_MS / 1000} s after ${i} of ${beaches.length} beaches`;
       break;
     }
 
-    const batch = beaches.slice(i, i + BATCH_SIZE);
+    const batch = retrying
+      ? refused.splice(0, BATCH_SIZE)
+      : beaches.slice(i, i + BATCH_SIZE).map((beach) => ({ beach, host: windHost }));
     let batchAttempted = 0;
     let batchUpstreamFailures = 0;
     const batchUpstreamErrorNames = new Set<string>();
 
     const results = await Promise.allSettled(
-      batch.map(async (beach) => {
+      batch.map(async ({ beach, host }) => {
         if (beach.lat == null || beach.lon == null) {
           return { beach: beach.name, updated: 0, skipped: 0 };
         }
         let windPoints: Awaited<ReturnType<typeof fetchHourlyWindOrThrow>>;
         batchAttempted++;
+        attempted.add(beach.id);
         try {
-          windPoints = await fetchHourlyWindOrThrow(beach.lat, beach.lon, windHost);
+          windPoints = await fetchHourlyWindOrThrow(beach.lat, beach.lon, host, retrying ? remainingMs : undefined);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
           const message = `${beach.name}: ${reason}`;
           fetchErrors++;
+          if (err instanceof OpenMeteoWindHttpError && err.status === 429) {
+            rateLimitedFetches++;
+            rateLimitReason ||= err.reason;
+            if (!retrying) refused.push({ beach, host });
+          }
           if (isOpenMeteoUpstreamError(err)) {
             batchUpstreamFailures++;
             const causeCode = ((err as Error).cause as { code?: unknown } | undefined)?.code;
@@ -118,6 +163,9 @@ async function _GET(request: Request): Promise<Response> {
           }
           return { beach: beach.name, updated: 0, skipped: 0 };
         }
+
+        if (windPoints.length) covered.add(beach.id);
+        if (retrying && Date.now() >= deadline) return { beach: beach.name, updated: 0, skipped: 0 };
 
         const rpcPoints: OpenMeteoWindRpcPoint[] = windPoints
           .filter((wp): wp is typeof wp & { wind_speed_mph: number } => wp.wind_speed_mph != null)
@@ -169,9 +217,12 @@ async function _GET(request: Request): Promise<Response> {
       }
     }
 
-    attemptedBeaches += batchAttempted;
     upstreamFetchErrors += batchUpstreamFailures;
     batchUpstreamErrorNames.forEach((name) => allUpstreamErrorNames.add(name));
+    if (retrying) {
+      if (refused.length > 0) await sleep(DELAY_BETWEEN_BATCHES_MS);
+      continue;
+    }
     const batchUpstreamDown = batchAttempted > 0 && batchUpstreamFailures === batchAttempted;
     upstreamDownBatches = batchUpstreamDown ? upstreamDownBatches + 1 : 0;
     // The stop reason names only the errors of the consecutive failed batches.
@@ -181,7 +232,7 @@ async function _GET(request: Request): Promise<Response> {
     if (upstreamDownBatches >= UPSTREAM_DOWN_BATCH_LIMIT && windHost === 'primary') {
       // Retry the failed batches, and the rest of the run, on the fallback host.
       primaryDownDetail = `primary host gave no HTTP response in ${upstreamDownBatches} consecutive batches `
-        + `(${[...upstreamErrorNames].sort().join(', ')}) after ${attemptedBeaches} of ${beaches.length} beaches`;
+        + `(${[...upstreamErrorNames].sort().join(', ')}) after ${attempted.size} of ${beaches.length} beaches`;
       console.warn(`[Wind] Switching to the Open-Meteo fallback host: ${primaryDownDetail}`);
       windHost = 'fallback';
       upstreamDownBatches = 0;
@@ -192,7 +243,7 @@ async function _GET(request: Request): Promise<Response> {
     if (upstreamDownBatches >= UPSTREAM_DOWN_BATCH_LIMIT) {
       stoppedReason = 'upstream_unavailable';
       stopDetail = `Open-Meteo wind gave no HTTP response in ${upstreamDownBatches} consecutive batches on both hosts `
-        + `(${[...upstreamErrorNames].sort().join(', ')}); stopped after ${attemptedBeaches} of ${beaches.length} beaches`;
+        + `(${[...upstreamErrorNames].sort().join(', ')}); stopped after ${attempted.size} of ${beaches.length} beaches`;
       break;
     }
 
@@ -207,11 +258,18 @@ async function _GET(request: Request): Promise<Response> {
     console.warn(`[Wind] ${fetchErrors} Open-Meteo fetch errors (${upstreamFetchErrors} without HTTP response: ${[...allUpstreamErrorNames].sort().join(', ') || 'none'})`, sampleErrors);
   }
 
+  if (rateLimitedFetches > 0) {
+    console.warn(`[Wind] Open-Meteo returned HTTP 429 ${rateLimitedFetches} times: ${rateLimitReason || 'reason unavailable'}`);
+  }
+
+  const attemptedBeaches = attempted.size;
+  const coveredBeaches = covered.size;
+  const lowCoverage = coveredBeaches < 0.9 * attemptedBeaches;
   let failureReason = stoppedReason === 'deadline_exceeded' && windHost === 'primary'
     ? `${stoppedReason}: ${stopDetail}` : null;
   const rowErrorLimit = Math.ceil(0.05 * attemptedBeaches);
 
-  const outcome = stoppedReason || errors > 0 ? 'degraded' : 'ok';
+  const outcome = stoppedReason || errors > 0 || lowCoverage ? 'degraded' : 'ok';
 
   const summary = {
     beaches: beaches.length,
@@ -220,7 +278,9 @@ async function _GET(request: Request): Promise<Response> {
     errors,
     fetchErrors,
     upstreamFetchErrors,
+    rateLimitedFetches,
     attemptedBeaches,
+    coveredBeaches,
     windHost,
     primaryDownDetail,
     stoppedReason,
@@ -234,9 +294,20 @@ async function _GET(request: Request): Promise<Response> {
       unit: 'wind_rows_updated',
       expectedMin: 1,
       getProduced: (value) => value.updated,
-      legitimatelyZero: (value) => value.errors > 0 && value.errors <= rowErrorLimit && value.fetchErrors === 0
-        ? { reason: 'Wind row errors within tolerated limit' } : undefined,
-      failureReason: () => failureReason ?? (errors > rowErrorLimit ? 'Wind update completed with row errors' : null),
+      legitimatelyZero: (value) => {
+        if (value.beaches === 0) return { reason: 'No beaches with writable wind forecast rows' };
+        if (value.errors > 0 && value.errors <= rowErrorLimit && value.fetchErrors === 0) {
+          return { reason: 'Wind row errors within tolerated limit' };
+        }
+      },
+      failureReason: () => {
+        if (failureReason) return failureReason;
+        if (errors > rowErrorLimit) return 'Wind update completed with row errors';
+        if (lowCoverage && (!stoppedReason || rateLimitedFetches > 0)) {
+          return `Open-Meteo wind covered ${coveredBeaches} of ${attemptedBeaches} beaches (minimum 90%)`;
+        }
+        return null;
+      },
       upstreamGap: {
         active: (value) => value.stoppedReason === 'upstream_unavailable'
           || (value.stoppedReason === 'deadline_exceeded' && value.windHost === 'fallback'),

@@ -24,8 +24,8 @@ jest.mock("node:timers/promises", () => ({
 }));
 
 jest.mock("@/lib/services/open-meteo-wind-service", () => ({
+  ...jest.requireActual("@/lib/services/open-meteo-wind-service"),
   fetchHourlyWindOrThrow: jest.fn(),
-  isOpenMeteoUpstreamError: jest.requireActual("@/lib/services/open-meteo-wind-service").isOpenMeteoUpstreamError,
 }));
 
 jest.mock("@/lib/supabase/server", () => ({
@@ -58,7 +58,8 @@ jest.mock("@/lib/middleware/api-wrappers", () => ({
   validateCronRequest: jest.fn(() => true),
 }));
 
-import { fetchHourlyWindOrThrow as fetchHourlyWind } from "@/lib/services/open-meteo-wind-service";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fetchHourlyWindOrThrow as fetchHourlyWind, OpenMeteoWindHttpError } from "@/lib/services/open-meteo-wind-service";
 import { withCronOutcome } from "@/lib/cron/outcome";
 import { expectConsoleWarnings } from "@/__tests__/setup/test-utils";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
@@ -67,6 +68,15 @@ import { GET } from "@/app/api/cron/wind/update/route";
 import * as Sentry from "@sentry/nextjs";
 
 const mockInsertOutcome = jest.fn();
+const mockEligibilityQuery = {
+  not: jest.fn().mockReturnThis(),
+  gte: jest.fn().mockReturnThis(),
+  lt: jest.fn().mockReturnThis(),
+  or: jest.fn().mockReturnThis(),
+  limit: jest.fn().mockReturnThis(),
+  order: jest.fn().mockReturnThis(),
+  range: jest.fn(),
+};
 
 type Beach = { id: string; lat: number; lon: number; name: string };
 type CronQueryMock = Record<'select' | 'eq' | 'gt' | 'order' | 'limit' | 'maybeSingle' | 'insert', jest.Mock>;
@@ -102,13 +112,15 @@ function mockClient(
     data: { ran_at: new Date().toISOString() }, error: null,
   },
 ): CronQueryMock {
+  const beaches = makeBeaches(beachCount);
   const beachesQuery = {
-    select: jest.fn().mockReturnValue({
-      not: jest.fn().mockReturnValue({
-        not: jest.fn().mockResolvedValue({ data: makeBeaches(beachCount), error: null }),
-      }),
-    }),
+    select: jest.fn((columns: string) => columns.includes('!inner')
+      ? mockEligibilityQuery
+      : { not: jest.fn().mockReturnValue({ not: jest.fn().mockResolvedValue({ data: beaches, error: null }) }) }),
   };
+  mockEligibilityQuery.range.mockImplementation(async (from: number, to: number) => ({
+    data: beaches.slice(from, to + 1), error: null,
+  }));
   const cronQuery = {
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
     gt: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
@@ -155,25 +167,7 @@ describe("GET /api/cron/wind/update", () => {
 
     (fetchHourlyWind as jest.Mock).mockImplementation(async () => makeWindPoints(48));
 
-    const beachesQuery = {
-      select: jest.fn().mockReturnValue({
-        not: jest.fn().mockReturnValue({
-          not: jest.fn().mockResolvedValue({ data: makeBeaches(40), error: null }),
-        }),
-      }),
-    };
-
-    (createSupabaseServiceRoleClient as jest.Mock).mockReturnValue({
-      from: jest.fn((table: string) => {
-        if (table === "beaches") return beachesQuery;
-        if (table === "cron_runs") return { insert: mockInsertOutcome };
-        throw new Error(`unexpected table: ${table}`);
-      }),
-      rpc: jest.fn(async (fn: string, args: Record<string, unknown>) => {
-        rpcCalls.push({ fn, args });
-        return { data: { updated_count: 8, skipped_count: 40 }, error: null };
-      }),
-    });
+    mockClient(40, () => ({ data: { updated_count: 8, skipped_count: 40 }, error: null }), rpcCalls);
   });
 
   afterEach(() => {
@@ -226,28 +220,9 @@ describe("GET /api/cron/wind/update", () => {
   });
 
   it("returns an error response when an RPC call fails", async () => {
-    const beachesQuery = {
-      select: jest.fn().mockReturnValue({
-        not: jest.fn().mockReturnValue({
-          not: jest.fn().mockResolvedValue({ data: makeBeaches(5), error: null }),
-        }),
-      }),
-    };
-
-    (createSupabaseServiceRoleClient as jest.Mock).mockReturnValue({
-      from: jest.fn((table: string) => {
-        if (table === "beaches") return beachesQuery;
-        if (table === "cron_runs") return { insert: mockInsertOutcome };
-        throw new Error(`unexpected table: ${table}`);
-      }),
-      rpc: jest.fn(async (fn: string, args: Record<string, unknown>) => {
-        rpcCalls.push({ fn, args });
-        if (args.p_beach_id === "beach-1") {
-          return { data: null, error: { message: "simulated supabase RST", code: "08006" } };
-        }
-        return { data: { updated_count: 8, skipped_count: 40 }, error: null };
-      }),
-    });
+    mockClient(5, (args) => args.p_beach_id === "beach-1"
+      ? { data: null, error: { message: "simulated supabase RST", code: "08006" } }
+      : { data: { updated_count: 8, skipped_count: 40 }, error: null }, rpcCalls);
 
     const response = await GET(makeRequest());
     expect(response.status).toBe(500);
@@ -264,26 +239,8 @@ describe("GET /api/cron/wind/update", () => {
     expect(mockInsertOutcome).toHaveBeenCalledWith(expect.objectContaining({ status: 'ok' }));
   });
 
-  it("keeps the cron successful when one Open-Meteo fetch fails", async () => {
-    const beachesQuery = {
-      select: jest.fn().mockReturnValue({
-        not: jest.fn().mockReturnValue({
-          not: jest.fn().mockResolvedValue({ data: makeBeaches(3), error: null }),
-        }),
-      }),
-    };
-
-    (createSupabaseServiceRoleClient as jest.Mock).mockReturnValue({
-      from: jest.fn((table: string) => {
-        if (table === "beaches") return beachesQuery;
-        if (table === "cron_runs") return { insert: mockInsertOutcome };
-        throw new Error(`unexpected table: ${table}`);
-      }),
-      rpc: jest.fn(async (fn: string, args: Record<string, unknown>) => {
-        rpcCalls.push({ fn, args });
-        return { data: { updated_count: 8, skipped_count: 40 }, error: null };
-      }),
-    });
+  it("returns a degraded summary when one of three Open-Meteo fetches fails", async () => {
+    mockClient(3, () => ({ data: { updated_count: 8, skipped_count: 40 }, error: null }), rpcCalls);
     (fetchHourlyWind as jest.Mock)
       .mockResolvedValueOnce(makeWindPoints(48))
       .mockRejectedValueOnce(new TypeError("fetch failed"))
@@ -300,9 +257,100 @@ describe("GET /api/cron/wind/update", () => {
       skipped: 80,
       errors: 0,
       fetchErrors: 1,
+      rateLimitedFetches: 0,
+      outcome: "degraded",
       sampleErrors: ["Beach 1: fetch failed"],
     });
     expectConsoleWarnings([/\[Wind\] \d+ Open-Meteo fetch errors/]);
+  });
+
+  it("fetches a mixed beach and excludes a beach with only HRRR and NWS rows", async () => {
+    const [, mixed] = makeBeaches(2);
+    const now = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-02T07:45:00Z"));
+    mockEligibilityQuery.range.mockResolvedValueOnce({
+      data: [{ ...mixed, enhanced_forecasts: [{ beach_id: mixed.id }] }], error: null,
+    });
+
+    try {
+      const body = await (await GET(makeRequest())).json();
+      expect(mockEligibilityQuery.or).toHaveBeenCalledWith(
+        "wind_source.is.null,wind_source.not.in.(HRRR,NWS)", { referencedTable: "enhanced_forecasts" },
+      );
+      expect(mockEligibilityQuery.gte).toHaveBeenCalledWith("enhanced_forecasts.forecast_at", "2027-01-02T00:00:00.000Z");
+      expect(mockEligibilityQuery.lt).toHaveBeenCalledWith("enhanced_forecasts.forecast_at", "2027-01-04T00:00:00.000Z");
+      expect(mockEligibilityQuery.limit).toHaveBeenCalledWith(1, { referencedTable: "enhanced_forecasts" });
+      expect(fetchHourlyWind).toHaveBeenCalledTimes(1);
+      expect(rpcCalls[0].args.p_beach_id).toBe(mixed.id);
+      expect(body.data).toMatchObject({ attemptedBeaches: 1, coveredBeaches: 1 });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("records zero eligible beaches as a legitimate zero", async () => {
+    mockEligibilityQuery.range.mockResolvedValueOnce({ data: [], error: null });
+    const body = await (await GET(makeRequest())).json();
+
+    expect(fetchHourlyWind).not.toHaveBeenCalled();
+    expect(body.data).toMatchObject({ attemptedBeaches: 0, coveredBeaches: 0, outcome: "ok" });
+    expect(mockInsertOutcome).toHaveBeenCalledWith(expect.objectContaining({
+      status: "ok", legitimately_zero_reason: "No beaches with writable wind forecast rows",
+    }));
+  });
+
+  it("falls back to all beaches when the eligibility read fails", async () => {
+    mockEligibilityQuery.range.mockResolvedValueOnce({ data: null, error: { message: "read timed out" } });
+    const body = await (await GET(makeRequest())).json();
+
+    expect(body.data).toMatchObject({ attemptedBeaches: 40, coveredBeaches: 40 });
+    expectConsoleWarnings([/Could not read wind eligibility/]);
+  });
+
+  it.each([false, true])("counts and retries 429s once on the same host (recovers: %p)", async (recovers) => {
+    mockClient(2, () => ({ data: { updated_count: 8, skipped_count: 40 }, error: null }), rpcCalls);
+    const warn = jest.spyOn(console, "warn");
+    const refusal = new OpenMeteoWindHttpError(429, "API request limit exceeded");
+    const fetchWind = jest.mocked(fetchHourlyWind).mockRejectedValueOnce(refusal)
+      .mockResolvedValueOnce(makeWindPoints(48));
+    if (!recovers) fetchWind.mockRejectedValueOnce(refusal);
+
+    try {
+      const response = await GET(makeRequest());
+      const body = await response.json();
+      expect(fetchWind.mock.calls.map(([lat, , host]) => [lat, host])).toEqual([
+        [30, "primary"], [30.01, "primary"], [30, "primary"],
+      ]);
+      expect(jest.mocked(sleep).mock.invocationCallOrder[0]).toBeLessThan(fetchWind.mock.invocationCallOrder[2]);
+      expect(body.data).toMatchObject({
+        fetchErrors: recovers ? 1 : 2, rateLimitedFetches: recovers ? 1 : 2, attemptedBeaches: 2,
+        coveredBeaches: recovers ? 2 : 1, upstreamFetchErrors: 0, outcome: recovers ? "ok" : "degraded",
+      });
+      expect(mockInsertOutcome).toHaveBeenCalledWith(expect.objectContaining({ status: recovers ? "ok" : "failed" }));
+      expect(warn.mock.calls.flat().filter((arg) => String(arg).includes("API request limit exceeded"))).toHaveLength(1);
+      expectConsoleWarnings([/Open-Meteo.*429/, /Open-Meteo fetch errors/]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("skips the 429 retry if the pause would reach the deadline", async () => {
+    mockClient(1, () => ({ data: null, error: null }), rpcCalls);
+    let now = 1_000_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    jest.mocked(fetchHourlyWind).mockImplementationOnce(async () => {
+      now += 89_999;
+      throw new OpenMeteoWindHttpError(429, "API request limit exceeded");
+    });
+
+    try {
+      const body = await (await GET(makeRequest())).json();
+      expect(fetchHourlyWind).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+      expect(body.data).toMatchObject({ attemptedBeaches: 1, coveredBeaches: 0, rateLimitedFetches: 1, outcome: "degraded" });
+      expectConsoleWarnings([/Open-Meteo.*429/, /Open-Meteo fetch errors/]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("filters null wind speeds before calling the RPC", async () => {
@@ -345,6 +393,7 @@ describe("GET /api/cron/wind/update", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
 
+    expect(mockEligibilityQuery.range.mock.calls).toEqual([[0, 499], [500, 999]]);
     // 20 on the primary host, then the same 20 again on the fallback host.
     expect(fetchHourlyWind).toHaveBeenCalledTimes(40);
     const hosts = (fetchHourlyWind as jest.Mock).mock.calls.map((c) => c[2]);
@@ -353,7 +402,7 @@ describe("GET /api/cron/wind/update", () => {
     expect(rpcCalls).toHaveLength(0);
     expect(body.data).toMatchObject({
       beaches: 580,
-      attemptedBeaches: 40,
+      attemptedBeaches: 20,
       updated: 0,
       fetchErrors: 40,
       upstreamFetchErrors: 40,
@@ -566,9 +615,8 @@ describe("GET /api/cron/wind/update", () => {
 
     expect(fetchHourlyWind).toHaveBeenCalledTimes(30);
     expect(response.status).toBe(200);
-    expect(body.data).toMatchObject({ fetchErrors: 30, upstreamFetchErrors: 0, stoppedReason: null });
-    // Zero rows still fails the outcome through expectedMin; it is just not an upstream stop.
-    expect(lastFailureReason(body.data)).toBeNull();
+    expect(body.data).toMatchObject({ fetchErrors: 30, upstreamFetchErrors: 0, rateLimitedFetches: 0, stoppedReason: null });
+    expect(lastFailureReason(body.data)).toMatch(/covered 0 of 30/);
     expectConsoleWarnings([/\[Wind\] \d+ Open-Meteo fetch errors/]);
   });
 
@@ -589,6 +637,8 @@ describe("GET /api/cron/wind/update", () => {
     expect(new Set(rpcCalls.map((c) => c.args.p_beach_id)).size).toBe(40);
     expect(body.data).toMatchObject({
       updated: 40 * 8,
+      attemptedBeaches: 40,
+      coveredBeaches: 40,
       windHost: "fallback",
       stoppedReason: null,
     });
