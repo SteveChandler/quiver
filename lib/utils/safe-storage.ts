@@ -26,3 +26,14 @@ export function safeRemoveItem(key: string): void {
     // Access denied — silently degrade
   }
 }
+
+export function readDocumentCookie(): string | undefined {
+  if (typeof document === "undefined") return undefined;
+
+  try {
+    return document.cookie;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+    throw error;
+  }
+}

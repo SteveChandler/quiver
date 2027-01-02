@@ -11,6 +11,7 @@ import {
   type LandingTomorrowPayload,
 } from "@/lib/landing/tomorrow-cards-contract";
 import { readVisitorRegionSlug } from "@/lib/landing/visitor-region";
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
 
 type CardsState =
   | { status: "loading"; regionSlug: string | null }
@@ -85,7 +86,7 @@ export function LandingTomorrowCards(): ReactElement | null {
 
   useEffect(() => {
     let cancelled = false;
-    const regionSlug = readVisitorRegionSlug(document.cookie);
+    const regionSlug = readVisitorRegionSlug(readDocumentCookie() ?? "");
     setState({ status: "loading", regionSlug });
     fetchTomorrowCards(regionSlug ?? LANDING_TOMORROW_DEFAULT_REGION).then(
       (payload) => {

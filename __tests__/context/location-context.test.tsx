@@ -120,6 +120,22 @@ describe("LocationContext", () => {
       expect(ipLocationModule.parseIPLocationCookie).toHaveBeenCalledWith(undefined);
     });
 
+    it("resolves the default location when the browser refuses cookie access", () => {
+      const cookieGetter = jest.spyOn(document, "cookie", "get").mockImplementation(() => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      });
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <LocationProvider>{children}</LocationProvider>
+      );
+
+      try {
+        const { result } = renderHook(() => useLocation(), { wrapper });
+        expect(result.current.location).toMatchObject({ source: "default", isLoading: false });
+      } finally {
+        cookieGetter.mockRestore();
+      }
+    });
+
     it("should handle empty cookie string", () => {
       // Clear all cookies by setting them to expire
       const cookies = document.cookie.split(";");

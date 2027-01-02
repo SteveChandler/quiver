@@ -7,6 +7,8 @@ import {
   getPageName,
   getWebAnalyticsContext,
 } from "@/lib/analytics/web-context";
+import { getAttributionFromCookies } from "@/lib/attribution";
+import { getBrowserSessionId } from "@/lib/utils/browser-session-id";
 
 jest.mock("@/lib/utils/browser-session-id", () => ({
   getBrowserSessionId: jest.fn(() => "browser-session-123"),
@@ -95,6 +97,29 @@ describe("web analytics context", () => {
       signup_channel: "web_app",
       signup_channel_source: "web_auth",
     });
+  });
+
+  it("builds page context when the browser refuses cookies and session storage", () => {
+    const attribution = jest.requireActual<typeof import("@/lib/attribution")>("@/lib/attribution");
+    const session = jest.requireActual<typeof import("@/lib/utils/browser-session-id")>("@/lib/utils/browser-session-id");
+    jest.mocked(getAttributionFromCookies).mockImplementationOnce(attribution.getAttributionFromCookies);
+    jest.mocked(getBrowserSessionId).mockImplementationOnce(session.getBrowserSessionId);
+    const denyAccess = (): never => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    };
+    const cookieGetter = jest.spyOn(document, "cookie", "get").mockImplementation(denyAccess);
+    const storageGetter = jest.spyOn(window, "sessionStorage", "get").mockImplementation(denyAccess);
+
+    try {
+      const context = getWebAnalyticsContext({ pathname: "/vs/surfline" });
+      expect(context.pathname).toBe("/vs/surfline");
+      expect(context.utm_source).toBeUndefined();
+      expect(context.browser_session_id).toEqual(expect.any(String));
+      expect(context.browser_session_id).toBe(session.getBrowserSessionId());
+    } finally {
+      cookieGetter.mockRestore();
+      storageGetter.mockRestore();
+    }
   });
 
   it.each([

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
 
 const SESSION_KEY = "quiver_search_referral";
 
@@ -73,9 +74,7 @@ function detectSearchEngine(referrer: string): string | null {
 }
 
 function detectFromCookie(): string | null {
-  if (typeof document === "undefined") return null;
-
-  const cookies = document.cookie.split(";");
+  const cookies = (readDocumentCookie() ?? "").split(";");
   for (const cookie of cookies) {
     const [key, value] = cookie.trim().split("=");
     if (key === "qvr_referrer" && value) {

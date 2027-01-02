@@ -166,6 +166,21 @@ describe("BestRightNow", () => {
       ).toBeInTheDocument();
     });
 
+    it("uses 'Best Right Now' when the browser refuses cookie access", () => {
+      const cookieGetter = jest.spyOn(document, "cookie", "get").mockImplementation(() => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      });
+      mockFetcher(mockTopBeaches);
+      try {
+        render(<BestRightNow />);
+        expect(
+          screen.getByRole("heading", { level: 2, name: /best right now/i })
+        ).toBeInTheDocument();
+      } finally {
+        cookieGetter.mockRestore();
+      }
+    });
+
     it("uses 'Best Near You' when cookie provides coords", async () => {
       const ip = JSON.stringify({
         latitude: 32.7157,

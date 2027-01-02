@@ -1,0 +1,42 @@
+diff --git a/node_modules/@supabase/phoenix/priv/static/phoenix.cjs.js b/node_modules/@supabase/phoenix/priv/static/phoenix.cjs.js
+--- a/node_modules/@supabase/phoenix/priv/static/phoenix.cjs.js
++++ b/node_modules/@supabase/phoenix/priv/static/phoenix.cjs.js
+@@ -1172,7 +1172,16 @@
+     this.primaryPassedHealthCheck = false;
+     this.longPollFallbackMs = opts.longPollFallbackMs;
+     this.fallbackTimer = null;
+-    this.sessionStore = opts.sessionStorage || global && global.sessionStorage;
++    try {
++      this.sessionStore = opts.sessionStorage || global && global.sessionStorage;
++    } catch (error) {
++      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
++      const storage = new Map();
++      this.sessionStore = {
++        getItem: (key) => storage.get(key) ?? null,
++        setItem: (key, value) => { storage.set(key, value); }
++      };
++    }
+     this.establishedConnections = 0;
+     this.defaultEncoder = serializer_default.encode.bind(serializer_default);
+     this.defaultDecoder = serializer_default.decode.bind(serializer_default);
+diff --git a/node_modules/@supabase/phoenix/priv/static/phoenix.mjs b/node_modules/@supabase/phoenix/priv/static/phoenix.mjs
+--- a/node_modules/@supabase/phoenix/priv/static/phoenix.mjs
++++ b/node_modules/@supabase/phoenix/priv/static/phoenix.mjs
+@@ -1140,7 +1140,16 @@
+     this.primaryPassedHealthCheck = false;
+     this.longPollFallbackMs = opts.longPollFallbackMs;
+     this.fallbackTimer = null;
+-    this.sessionStore = opts.sessionStorage || global && global.sessionStorage;
++    try {
++      this.sessionStore = opts.sessionStorage || global && global.sessionStorage;
++    } catch (error) {
++      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
++      const storage = new Map();
++      this.sessionStore = {
++        getItem: (key) => storage.get(key) ?? null,
++        setItem: (key, value) => { storage.set(key, value); }
++      };
++    }
+     this.establishedConnections = 0;
+     this.defaultEncoder = serializer_default.encode.bind(serializer_default);
+     this.defaultDecoder = serializer_default.decode.bind(serializer_default);
