@@ -874,7 +874,7 @@ describe('computeSurfCall', () => {
       });
 
       it.each([
-        ['5', 270, 'clean wind'],
+        ['5', 180, 'clean wind'],
         ['5', 90, 'clean winds'],
         ['13', 180, 'textured wind'],
         ['13', 270, 'onshore wind'],

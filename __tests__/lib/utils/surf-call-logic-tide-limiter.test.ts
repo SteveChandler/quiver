@@ -120,7 +120,7 @@ describe('computeSurfCall tide limiter', () => {
       ['tourmaline', '00', 45, 'Rideable 1.7 ft surf — keep an eye on conditions.'],
       ['lower-trestles', '00', 55, 'Rideable 2.1 ft surf — keep an eye on conditions.'],
       ['tourmaline', '18', 45, TOURMALINE_11AM_FLAG_OFF],
-      ['pb-point', '18', 45, 'Small for this break — 1.4 ft with clean wind.'],
+      ['pb-point', '18', 45, 'Small for this break — 1.4 ft with onshore wind.'],
     ] as const)('%s at %s:00Z', (slug, hour, score, sentence) => {
       expect(callAt(slug, hour, score).whySentence).toBe(sentence);
     });

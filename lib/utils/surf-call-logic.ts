@@ -1206,7 +1206,7 @@ export function computeSurfCall(
   // Build explanation — override for small-wave MAYBE to explain the nuance
   const word = forecastWindWord(representativeForecast, beach);
   const cleanWind = (wind.type === 'glassy' || wind.type === 'offshore') && (!word || word === 'clean');
-  const windText = word !== 'clean' && wind.type === 'onshore' ? 'onshore' : word ?? 'manageable';
+  const windText = wind.type === 'onshore' ? 'onshore' : word ?? 'manageable';
   const smallSize = waveHeight ? ` — ${waveHeight}` : '';
   const smallWaveOverride = (wavesBelowMin || windowWavesBelowMin) && verdict === 'MAYBE'
     ? cleanWind
