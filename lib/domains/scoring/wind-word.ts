@@ -1,4 +1,5 @@
 import { resolveWindOrientation, type WindOrientationSource } from "@/lib/domains/shared/wind-orientation";
+import { getDirectionDegrees } from "@/lib/utils/number-parsing";
 import { classifyDirection, isLightWindTier } from "./scorers/wind-quality-scorer";
 import { strongWind } from "./strong-wind";
 
@@ -29,4 +30,17 @@ export function windWord(
   if (direction === "offshore") return isLightWindTier(speedMph, direction) ? "clean" : "strong offshore";
   if (speedMph <= CLEAN_ANY_DIRECTION_MPH) return "clean";
   return isLightWindTier(speedMph, direction) ? "manageable" : "textured";
+}
+
+/** The word for a stored forecast row. A range ("5-10 mph") is judged on its top speed. */
+export function forecastWindWord(
+  row: { wind_speed?: unknown; wind_direction_deg?: number | string | null; wind_direction?: string | null } | null | undefined,
+  beach: WindOrientationSource | null | undefined,
+): WindWord | null {
+  const speeds = String(row?.wind_speed ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  return windWord(
+    speeds.length > 0 ? Math.max(...speeds) : null,
+    getDirectionDegrees(row?.wind_direction_deg ?? null, row?.wind_direction ?? null),
+    beach,
+  );
 }

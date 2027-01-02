@@ -85,7 +85,7 @@ describe("Pipes public spot report on December 24 PST", () => {
       recommendationAvailability: { state: "available" },
     });
     expect(result.presentCall).toEqual({ verdict: "MAYBE", score: 57 });
-    expect(result.report.whySentence).toBe("Small for this break — 1.2 ft with manageable wind.");
+    expect(result.report.whySentence).toBe("Small for this break — 1.2 ft with clean wind.");
     expect(selectPublicForecastReportFacts(result.report)?.currentConditionsEnd)
       .toEqual(expect.stringMatching(/^2026-12-24T21:40:/));
     expect(selectPublicDecisionWindow(result.forecastContext, result.report)).toEqual({

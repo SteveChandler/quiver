@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { forecastWindWord } from '@/lib/domains/scoring/wind-word';
 import { computeSurfCall, computeSurfCallTiers } from '@/lib/utils/surf-call-logic';
 import { LOW_TIDE_HEAVY_SWELL_WARNING } from '@/lib/domains/scoring';
 import type { PersonalizedForecastWindow } from '@/types/personalization';
@@ -853,6 +854,35 @@ describe('computeSurfCall', () => {
         // Should use the second forecast (first with tide_status), not the third
         expect(result.tidePhase).toBe('falling');
         expect(result.tideDescription).toBe('falling');
+      });
+    });
+
+    describe('the sentence never contradicts the wind word printed beside it', () => {
+      // East wind is offshore at this beach, west is onshore, south is from the side.
+      it.each([
+        ['light onshore', 'clean', 55, '5', 270, /^Rideable/],
+        ['light side-shore', 'clean', 55, '5', 180, /^Rideable/],
+        ['light onshore on a skip', 'clean', 20, '5', 270, /^Not worth paddling out/],
+        ['textured onshore', 'textured', 55, '13', 270, /onshore wind hurts shape/],
+        ['clean offshore', 'clean', 80, '8', 90, /^Clean offshore/],
+        ['strong offshore', 'strong offshore', 80, '18', 90, /^Rising tide/],
+        ['textured wind at the edge of offshore', 'textured', 80, '13', 130, /^Rising tide/],
+      ])('%s (%s)', (_name, word, score, speed, deg, sentence) => {
+        const row = makeForecast({ wind_speed: speed, wind_direction: null, wind_direction_deg: deg, next_tide_type: null, next_tide_at: null } as any);
+        expect(forecastWindWord(row, makeBeach())).toBe(word);
+        expect(computeSurfCall(makeWindow({ score }), [row], makeBeach()).whySentence).toMatch(sentence);
+      });
+
+      it.each([
+        ['5', 180, 'clean wind'],
+        ['5', 90, 'clean winds'],
+        ['13', 180, 'textured wind'],
+        ['13', 270, 'onshore wind'],
+        ['18', 90, 'strong offshore wind'],
+      ])('small waves in %s mph from %s read "%s"', (speed, deg, text) => {
+        const row = makeForecast({ wave_height: '0.8 ft', wind_speed: speed, wind_direction: null, wind_direction_deg: deg } as any);
+        const call = computeSurfCall(makeWindow({ score: 55, waveHeight: '0.8 ft' }), [row], makeBeach());
+        expect(call.whySentence).toMatch(new RegExp(` with ${text}\\.$`));
       });
     });
 
