@@ -4,6 +4,7 @@ import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachFAQSchema } from "@/components/seo/faq-schema";
 import { BeachDetailClient } from "./beach-detail-client";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { NearbyBeachesEnriched } from "@/components/beach-detail/nearby-spots-enriched";
 import { enrichBeachesWithConditions } from "@/lib/utils/nearby-beach-enrichment";
@@ -124,6 +125,7 @@ export default async function BeachDetailBySlugPage(
           beach={beach}
           slug={params.slug}
           beachTimezone={beachTimezone}
+          footerSlot={<ZineFooter beach={beach} />}
           amenities={amenities}
           waterQuality={waterQuality}
         />

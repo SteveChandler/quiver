@@ -244,6 +244,7 @@ interface BeachDetailProps {
   heroSummarySlot?: ReactNode;
   heroSummaryAboveMedia?: boolean;
   heroForecastSlot?: ReactNode;
+  footerSlot?: ReactNode;
   beforeTabsContent?: ReactNode;
   afterTabsContent?: ReactNode;
   personalizationData?: {
@@ -277,6 +278,7 @@ function BeachDetailContent({
   heroSummarySlot,
   heroSummaryAboveMedia,
   heroForecastSlot,
+  footerSlot,
   beforeTabsContent,
   afterTabsContent,
   personalizationData,
@@ -991,6 +993,7 @@ function BeachDetailContent({
         heroHeadingSuffix={heroHeadingSuffix}
         heroSummarySlot={heroSummarySlot}
         heroSummaryAboveMedia={heroSummaryAboveMedia}
+        footerSlot={footerSlot}
         heroForecastSlot={heroForecastSlot && (
           <ForecastDataLoadingContext value={forecastsLoading}>
             {heroForecastSlot}

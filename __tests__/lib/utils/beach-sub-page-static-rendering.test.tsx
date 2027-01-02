@@ -15,6 +15,7 @@ import { isGscPerformanceProtected } from "@/lib/seo/gsc-performance-protection"
 import { getBeachBySlugOrId } from "@/lib/utils/beach-lookup-utils";
 import { renderBeachSubPage } from "@/lib/utils/beach-sub-page-utils";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { WaterTempSummaryHero } from "@/components/beach-detail/water-temp-summary-hero";
 import { TideDatasetSchema } from "@/components/seo/tide-dataset-schema";
 import { BeachTideNow } from "@/components/beach-detail/beach-tide-now";
@@ -301,6 +302,18 @@ describe("renderBeachSubPage static rendering", () => {
     expect(children.some((child) => (child.type as { name?: string }).name === "TideSummaryHero")).toBe(false);
     expect((provider?.props as { value?: { schedule: unknown[] } }).value?.schedule).toHaveLength(2);
     jest.restoreAllMocks();
+  });
+
+  it.each(["tides", "water-temp"] as const)("passes the server-rendered footer to the %s page", async (pageType) => {
+    const page = await renderBeachSubPage({
+      beachSlug: "blacks",
+      pageType,
+      beachPath: "/ca/san-diego/blacks",
+    }) as PageTreeElement;
+    const beachDetail = getPageChildren(page).find((child) => child.type === BeachDetailClient);
+
+    expect((beachDetail?.props as { footerSlot?: ReactElement } | undefined)?.footerSlot)
+      .toMatchObject({ type: ZineFooter, props: { beach } });
   });
 
   it("wires available water-temperature data into the zine hero", async () => {

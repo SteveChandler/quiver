@@ -4,6 +4,7 @@ import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
 import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { BeachStay22Link } from "@/components/affiliates/stay22-lodging";
 import { PublicForecastAnswer } from "@/components/beach-detail/public-forecast-answer";
 import { PublicForecastHourly } from "@/components/beach-detail/public-forecast-hourly";
@@ -249,6 +250,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
             beach={publicBeach}
             slug={intlBeachSlug}
             beachTimezone={beachTimezone}
+            footerSlot={<ZineFooter beach={publicBeach} />}
             heroHeadingLevel="h2"
             heroForecastSlot={
               <PublicForecastAnswer
