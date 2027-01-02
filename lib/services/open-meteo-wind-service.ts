@@ -21,7 +21,16 @@ const BASE_URLS = {
   fallback: 'https://historical-forecast-api.open-meteo.com/v1/forecast',
 } as const;
 
+export const OPEN_METEO_WIND_FORECAST_DAYS = 2;
+const FETCH_TIMEOUT_MS = 10_000;
+
 export type OpenMeteoWindHost = keyof typeof BASE_URLS;
+
+export class OpenMeteoWindHttpError extends Error {
+  constructor(readonly status: number, readonly reason: string) {
+    super(`Open-Meteo wind API returned ${status}`);
+  }
+}
 
 export interface OpenMeteoWindPoint {
   ts: string;             // ISO8601 UTC
@@ -53,7 +62,7 @@ export function buildOpenMeteoWindUrl(
     longitude: String(lon),
     hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
     wind_speed_unit: 'mph',
-    forecast_days: '2',
+    forecast_days: String(OPEN_METEO_WIND_FORECAST_DAYS),
     timezone: 'UTC',
   });
   return `${BASE_URLS[host]}?${params.toString()}`;
@@ -94,27 +103,31 @@ export function isOpenMeteoUpstreamError(err: unknown): boolean {
 
 /**
  * Fetch hourly wind for a single beach location.
- * Returns up to 48 hours of wind data, or [] on a non-2xx response.
- * Throws when the request gets no HTTP response, so a batch caller can
- * tell an upstream outage from a quiet answer.
+ * Throws on failure so callers can distinguish HTTP errors from upstream outages.
  */
 export async function fetchHourlyWindOrThrow(
   lat: number,
   lon: number,
-  host: OpenMeteoWindHost = 'primary'
+  host: OpenMeteoWindHost = 'primary',
+  timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<OpenMeteoWindPoint[]> {
   const url = buildOpenMeteoWindUrl(lat, lon, host);
   const response = await fetch(url, {
     headers: { 'User-Agent': 'QuiverSurf/1.0 (wind-cron)' },
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(Math.min(timeoutMs, FETCH_TIMEOUT_MS)),
   });
 
   if (!response.ok) {
-    log.warn(`Open-Meteo wind API (${host}) returned ${response.status} for ${lat},${lon}`);
-    return [];
+    const reason = response.status === 429 ? await response.text().catch(() => '') : '';
+    throw new OpenMeteoWindHttpError(response.status, reason.trim().slice(0, 500));
   }
 
-  const data: OpenMeteoHourlyResponse = await response.json();
+  const data: OpenMeteoHourlyResponse = await response.json().catch((err: unknown) => {
+    if (isOpenMeteoUpstreamError(err)) {
+      throw new Error('Open-Meteo wind response body could not be read', { cause: err });
+    }
+    throw err;
+  });
   return parseOpenMeteoWindResponse(data);
 }
 
