@@ -56,6 +56,23 @@ describe("Mexico state page beach links", () => {
     expect(screen.queryByRole("link", { name: "Migrino surf report" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["guerrero", "Guerrero", "Puerto Marques", "Revolcadero surf report", "/mexico/guerrero/puerto-marques/revolcadero"],
+    ["nayarit", "Nayarit", "Chacala", "La Caleta (Chacala) surf report", "/mexico/nayarit/chacala/la-caleta-chacala"],
+    ["nayarit", "Nayarit", "Playa Novillero", "Playa Novillero surf report", "/mexico/nayarit/playa-novillero/playa-novillero"],
+  ])("links the isolated beach from %s without a Baja heading (%s, %s)", async (slug, state, city, name, href) => {
+    mockGetAllBeachLocations.mockResolvedValue({
+      success: true,
+      data: [{ country: "Mexico", state, city }],
+    } as Awaited<ReturnType<typeof getAllBeachLocations>>);
+
+    await renderState(slug);
+
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    expect(screen.getByRole("heading", { name: "Featured surf guides" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Featured Baja surf guides" })).not.toBeInTheDocument();
+  });
+
   it("shows no featured Baja links on a state outside the featured list", async () => {
     mockGetAllBeachLocations.mockResolvedValue({
       success: true,

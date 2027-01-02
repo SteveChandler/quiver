@@ -1,5 +1,7 @@
 import { isNextRouterSignal } from "@/lib/utils/next-router-signal";
 import { cache } from "react";
+import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
+import { runWithPublicBeachRowCache } from "@/lib/data/server/public-beach-row-cache";
 import { createPageLookupError } from "@/lib/errors/page-lookup-error";
 import { BeachPageStructuredData } from "@/components/seo/structured-data";
 import { BreadcrumbStructuredData } from "@/components/seo/breadcrumb-schema";
@@ -109,6 +111,30 @@ function pickBestInternationalBeachMatch(params: {
   });
 
   return sorted[0] ?? null;
+}
+
+type NearbySpotLink = Pick<Beach, "id" | "name" | "slug" | "city" | "state" | "country">;
+
+// A city hub can be noindex, so sibling beaches link each other, as on the US
+// and Mexico routes. A failed lookup drops the links, never the page.
+async function getNearbySpotLinks(beach: Beach): Promise<NearbySpotLink[]> {
+  const { lat, lon } = beach;
+  if (lat == null || lon == null) return [];
+
+  try {
+    const result = await runWithPublicBeachRowCache(() => getNearbyBeaches(lat, lon, 25));
+    if (!result.success || !result.data) return [];
+    return result.data
+      .filter((nearby) => nearby.id !== beach.id && nearby.slug !== beach.slug)
+      .slice(0, 3)
+      .map(({ id, name, slug, city, state, country }) => ({ id, name, slug, city, state, country }));
+  } catch (error) {
+    console.error("[InternationalBeachDetailPage] Nearby spots unavailable:", {
+      slug: beach.slug,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+    return [];
+  }
 }
 
 /**
@@ -260,6 +286,7 @@ export default async function InternationalBeachDetailPage(props: PageProps) {
                 generalCall={publicGeneralCall}
                 isTomorrow={surfCallIsTomorrow}
                 publicDecisionWindow={selectPublicDecisionWindow(forecastContext, surfCallReport)}
+                nearbyBeaches={getNearbySpotLinks(beach)}
                 headingLevel="h1"
                 returnTo={beachUrl}
               />
