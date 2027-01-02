@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * /api/forecasts/scored with HOURLY_BRIDGE_SURFACES=scored: the first 48 h of the response gains
+ * /api/forecasts/scored with HOURLY_BRIDGE_SURFACES=scored: the response gains
  * bridged hourly slots between the stored 3-hourly rows, read from PB Point's prod rows and tide
  * series for 2026-10-27. Golden windows and hold candidates must end on each slot's own cadence.
  */
@@ -268,7 +268,7 @@ describe("scored forecast hourly bridge", () => {
     expect(Date.parse(last?.endsAt ?? "") - Date.parse(rows[0].forecast_at)).toBe(24 * HOUR_MS);
   });
 
-  it("bridges only the first 48 h of a 14-day response and drops no stored row", async () => {
+  it("rates every hour of a 14-day response itself and drops no stored row", async () => {
     const start = "2026-10-27T06:00:00Z";
     const rows = gridRows(start, 116);
     const { body, bytes } = await get(rows, syntheticTides("2026-10-27T00:00:00Z", 15 * 24), "?range=14day");
@@ -278,18 +278,18 @@ describe("scored forecast hourly bridge", () => {
     expect(stored.map((slot) => slot.forecastAt)).toEqual(rows
       .filter((row) => Date.parse(row.forecast_at) >= responseStart && Date.parse(row.forecast_at) < NOW + 14 * 24 * HOUR_MS)
       .map((row) => row.forecast_at));
-    // 48 h from 03:30Z holds the stored rows 06Z…03Z two days on: 15 gaps of two hours each.
-    const bridged = slots.filter((slot) => slot.bridged);
-    expect(bridged.length).toBe(30);
-    expect(Math.max(...bridged.map((slot) => Date.parse(slot.forecastAt)))).toBeLessThan(responseStart + 48 * HOUR_MS);
+    // No hour between the first and last stored row is left to borrow a neighbour's rating.
+    const first = Date.parse(stored[0].forecastAt);
+    expect(slots.map((slot) => Date.parse(slot.forecastAt)))
+      .toEqual(Array.from({ length: (stored.length - 1) * 3 + 1 }, (_, hour) => first + hour * HOUR_MS));
 
     expect(slots.every((slot) => typeof slot.compositeScore === "number")).toBe(true);
 
     process.env.HOURLY_BRIDGE_ENABLED = "false";
     const off = await get(rows, syntheticTides("2026-10-27T00:00:00Z", 15 * 24), "?range=14day");
     expect(off.body.data.timeSlots).toHaveLength(stored.length);
-    // A slot is ~0.8 KB: 30 bridged slots on 114 stored add about a quarter (91.5 → 115.2 KB here).
-    expect(bytes / off.bytes).toBeLessThan(1.3);
+    // Three slots for each stored one; the slots repeat each other, so compressed it is far less.
+    expect(bytes / off.bytes).toBeLessThan(3.2);
   });
 
   it("issues no tide read and marks no slot with the flag off", async () => {

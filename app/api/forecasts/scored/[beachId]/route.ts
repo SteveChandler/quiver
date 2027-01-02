@@ -63,8 +63,6 @@ export const dynamic = "force-dynamic";
 
 const HOUR_MS = 60 * 60 * 1000;
 const SLOT_DURATION_MS = 3 * HOUR_MS;
-/** Hourly slots are filled for the first two days of the response only; later days stay 3-hourly. */
-const HOURLY_BRIDGE_SPAN_MS = 48 * HOUR_MS;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -568,8 +566,10 @@ const handleGet = withNoStore(withAuth(
     const startsAt = new Date(nowMs - (extended ? 8 : 0) * 3_600_000).toISOString();
     const endsAt = new Date(nowMs + (extended ? 14 : 1) * 24 * 3_600_000).toISOString();
     // Bridged after the fetch, so the row limit still counts stored rows and none is pushed out.
+    // The whole response is filled: an hour left out borrows its neighbour's rating in the app, while
+    // the surf call rates that exact hour.
     const bridgeStartMs = Date.parse(startsAt);
-    const bridgeEndMs = Math.min(Date.parse(endsAt), bridgeStartMs + HOURLY_BRIDGE_SPAN_MS);
+    const bridgeEndMs = Date.parse(endsAt);
     const bridgeHourly = isHourlyBridgeEnabledFor("scored");
 
     const [forecastsResult, latestObservation, tideSeries, mopSteps] = await Promise.all([
