@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { track } from "@/lib/analytics";
 
 const STORAGE_KEY_PREFIX = "quiver_dismissed_";
@@ -90,10 +90,12 @@ export function usePersistedDismissal(
     storage = "local",
   } = options;
 
-  const store = useMemo(() => {
-    if (typeof window === "undefined") return null;
-    return storage === "session" ? sessionStorage : localStorage;
-  }, [storage]);
+  // Reading the storage property can itself throw when the browser refuses
+  // site storage, so resolve it inside each try block, never during render.
+  const getStore = useCallback(
+    (): Storage => (storage === "session" ? sessionStorage : localStorage),
+    [storage],
+  );
 
   // Start as dismissed until we verify localStorage state
   const [isDismissed, setIsDismissed] = useState(true);
@@ -105,7 +107,8 @@ export function usePersistedDismissal(
     if (typeof window === "undefined") return;
 
     try {
-      const stored = store!.getItem(storageKey);
+      const store = getStore();
+      const stored = store.getItem(storageKey);
 
       if (!stored) {
         // No stored value - not dismissed
@@ -119,7 +122,7 @@ export function usePersistedDismissal(
         data = JSON.parse(stored);
       } catch {
         // Invalid JSON - clear and show
-        store!.removeItem(storageKey);
+        store.removeItem(storageKey);
         setIsDismissed(false);
         return;
       }
@@ -130,7 +133,7 @@ export function usePersistedDismissal(
 
       if (!dismissedDate) {
         // Invalid timestamp - clear and show
-        store!.removeItem(storageKey);
+        store.removeItem(storageKey);
         setIsDismissed(false);
         return;
       }
@@ -142,7 +145,7 @@ export function usePersistedDismissal(
 
       if (daysSinceDismiss >= durationDays) {
         // Expired - clear and show
-        store!.removeItem(storageKey);
+        store.removeItem(storageKey);
         setIsDismissed(false);
         return;
       }
@@ -154,7 +157,7 @@ export function usePersistedDismissal(
       console.warn("Storage not available:", error);
       setIsDismissed(false);
     }
-  }, [storageKey, durationDays, store]);
+  }, [storageKey, durationDays, getStore]);
 
   const handleDismiss = useCallback(() => {
     setIsDismissed(true);
@@ -166,7 +169,7 @@ export function usePersistedDismissal(
 
     if (typeof window !== "undefined") {
       try {
-        store!.setItem(
+        getStore().setItem(
           storageKey,
           JSON.stringify({ timestamp: new Date().toISOString() })
         );
@@ -174,19 +177,19 @@ export function usePersistedDismissal(
         console.warn("Storage not available:", error);
       }
     }
-  }, [storageKey, trackingEvent, trackingProps, store]);
+  }, [storageKey, trackingEvent, trackingProps, getStore]);
 
   const clearDismissal = useCallback(() => {
     setIsDismissed(false);
 
     if (typeof window !== "undefined") {
       try {
-        store!.removeItem(storageKey);
+        getStore().removeItem(storageKey);
       } catch (error) {
         console.warn("Storage not available:", error);
       }
     }
-  }, [storageKey, store]);
+  }, [storageKey, getStore]);
 
   return {
     isDismissed,
