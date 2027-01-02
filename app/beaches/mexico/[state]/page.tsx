@@ -90,19 +90,35 @@ const FEATURED_LINKS_BY_STATE: Record<string, readonly FeaturedLink[]> = {
       label: "Migrino surf report",
     },
   ],
+  guerrero: [
+    {
+      href: "/mexico/guerrero/puerto-marques/revolcadero",
+      label: "Revolcadero surf report",
+    },
+  ],
+  nayarit: [
+    {
+      href: "/mexico/nayarit/chacala/la-caleta-chacala",
+      label: "La Caleta (Chacala) surf report",
+    },
+    {
+      href: "/mexico/nayarit/playa-novillero/playa-novillero",
+      label: "Playa Novillero surf report",
+    },
+  ],
 };
 
-function FeaturedBajaLinks({ stateSlug }: { stateSlug: string }) {
+function FeaturedStateLinks({ stateSlug }: { stateSlug: string }) {
   const links = FEATURED_LINKS_BY_STATE[stateSlug];
   if (!links) return null;
 
   return (
-    <section aria-labelledby="featured-baja-links" className="mt-10">
+    <section aria-labelledby="featured-state-links" className="mt-10">
       <h2
-        id="featured-baja-links"
+        id="featured-state-links"
         className="text-xl font-semibold text-slate-900 mb-3"
       >
-        Featured Baja surf guides
+        {stateSlug.startsWith("baja-california") ? "Featured Baja surf guides" : "Featured surf guides"}
       </h2>
       <ul className="grid gap-2 sm:grid-cols-3">
         {links.map((link) => (
@@ -139,7 +155,7 @@ export default async function MexicoStatePage(
         <p className="mt-3 text-gray-600">
           We couldn&apos;t load this state right now. Try again soon.
         </p>
-        <FeaturedBajaLinks stateSlug={stateSlug} />
+        <FeaturedStateLinks stateSlug={stateSlug} />
       </div>
     );
   }
@@ -220,7 +236,7 @@ export default async function MexicoStatePage(
         </div>
       </section>
 
-      <FeaturedBajaLinks stateSlug={stateSlug} />
+      <FeaturedStateLinks stateSlug={stateSlug} />
     </div>
   );
 }
