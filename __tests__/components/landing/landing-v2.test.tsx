@@ -504,6 +504,20 @@ describe("LandingTomorrowCards", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/landing/tomorrow?region=southern-california");
   });
 
+  it("shows the default region when the browser refuses cookie access", async () => {
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+    const fetchMock = mockFetchOk();
+    render(<LandingTomorrowCards />);
+
+    await screen.findByText("La Jolla Shores");
+    expect(fetchMock).toHaveBeenCalledWith("/api/landing/tomorrow?region=southern-california");
+  });
+
   it("titles the row with the visitor's region from the IP cookie, by slug only", async () => {
     setCookie(SAN_DIEGO_COOKIE);
     const fetchMock = mockFetchOk();

@@ -18,6 +18,7 @@ import { useDataFetcher } from "@/hooks/use-data-fetcher";
 import { getTopBeachesNow } from "@/actions/forecast/get-top-beaches-now";
 import type { TopBeachEntry } from "@/lib/utils/forecast-hub-utils";
 import { getScoreLabelColorClasses } from "@/lib/utils/score-color-utils";
+import { readDocumentCookie } from "@/lib/utils/safe-storage";
 import {
   parseIPLocationCookie,
   getIPLocationCookieName,
@@ -127,7 +128,7 @@ export function BestRightNow({
       return;
     }
     const cookieName = getIPLocationCookieName();
-    const cookieEntry = document.cookie
+    const cookieEntry = (readDocumentCookie() ?? "")
       .split("; ")
       .find((c) => c.startsWith(`${cookieName}=`));
     if (cookieEntry) {
