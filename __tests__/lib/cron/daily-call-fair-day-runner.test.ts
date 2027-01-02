@@ -188,9 +188,6 @@ function mockVerdicts(): void {
 /** A 9 s swell is the clearly weakest part: the reason is the short swell. */
 function shortSwellFacts({ score }: { score: number }): FairRowFacts {
   return {
-    bandLabel: getRecommendationLabel(score),
-    characterLabel: getRecommendationLabel(score),
-    learnerLabel: getRecommendationLabel(score),
     facts: {
       components: { waveFit: 45, period: (9 / 13) * 18, wind: 25, tide: 9 },
       appliedEffects: [],
@@ -526,52 +523,6 @@ describe("fair-day Daily Call", () => {
       const { payloads, summary } = await run(deps());
       expect(payloads).toEqual([]);
       expect(summary).toMatchObject({ silent: 1, skippedCounts: expect.objectContaining({ fair_below_floor: 1, no_go_window: 1 }) });
-    });
-
-    it("stays silent when only the learner gate makes the row a Maybe", async () => {
-      fallbackScore = 80;
-      const mocked = deps(undefined, {
-        fairRowFacts: jest.fn(({ score }) => ({
-          ...shortSwellFacts({ score }), bandLabel: "Worth it" as const, characterLabel: "Worth it" as const, learnerLabel: "Maybe" as const,
-        })),
-      });
-      const { payloads, summary } = await run(mocked);
-      expect(payloads).toEqual([]);
-      expect(summary.skippedCounts).toMatchObject({ fair_learner_gate: 1, no_go_window: 1 });
-      expect(summary.skippedCounts.fair_below_floor).toBeUndefined();
-    });
-
-    it("sends a character-gated Maybe with the short-swell clause at 9 s", async () => {
-      fallbackScore = 92;
-      const mocked = deps(undefined, {
-        fairRowFacts: jest.fn(({ score }) => {
-          const base = shortSwellFacts({ score });
-          return {
-            ...base, bandLabel: "Worth it" as const, characterLabel: "Maybe" as const, learnerLabel: "Maybe" as const,
-            facts: { ...base.facts!, components: { waveFit: 44, period: 12, wind: 25, tide: 9 }, characterGated: true },
-          };
-        }),
-      });
-      const { payloads } = await run(mocked);
-      expect(payloads[0].fair_parts).toEqual(expect.arrayContaining([expect.stringMatching(/^r-short-/)]));
-      expect(payloads[0].reason).toMatch(/9s/);
-    });
-
-    it("sends a character-gated Maybe with no clause when no fact holds", async () => {
-      fallbackScore = 92;
-      const mocked = deps(undefined, {
-        loadBeachDay: jest.fn(async ({ beach }) => ({ forecasts: dayRows(beach.id, { wave_period: "12", swell_1_period: "12" }), tideSamples: null })),
-        fairRowFacts: jest.fn(({ score }) => {
-          const base = shortSwellFacts({ score });
-          return {
-            ...base, bandLabel: "Worth it" as const, characterLabel: "Maybe" as const, learnerLabel: "Maybe" as const,
-            facts: { ...base.facts!, components: { waveFit: 44, period: 15, wind: 25, tide: 9 }, characterGated: true },
-          };
-        }),
-      });
-      const { payloads } = await run(mocked);
-      expect(payloads[0].call_kind).toBe("fair");
-      expect((payloads[0].fair_parts as string[]).some((part) => part.startsWith("r-"))).toBe(false);
     });
 
     it("never sends fair for a beach whose skill is above the surfer (a no)", async () => {

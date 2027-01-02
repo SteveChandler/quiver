@@ -2006,7 +2006,8 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
           // 12Z and the interpolated 13Z are before sunrise (~13:10Z); the window now starts at 14Z.
           window_start: "2026-04-26T14:00:00.000Z",
           window_end: "2026-04-26T19:00:00.000Z",
-          best_hour: "2026-04-26T14:00:00.000Z",
+          // The stored rows read a falling tide, the filled hours a flat one, which rates 2 points lower.
+          best_hour: "2026-04-26T15:00:00Z",
           conditions_snapshot: expect.objectContaining({ wave_height: 2.1 }),
         },
       });
@@ -2022,7 +2023,7 @@ describe("condition-alert-deliver — kill switch + allowlist + per-attempt rows
             rule_id: RULE_1,
             beach_id: BEACH_1,
             window_start: "2026-04-26T14:00:00.000Z",
-            best_hour: "2026-04-26T14:00:00.000Z",
+            best_hour: "2026-04-26T15:00:00Z",
             wave_label: "2-3ft",
             snapshot_summary: "wave summary",
           }),

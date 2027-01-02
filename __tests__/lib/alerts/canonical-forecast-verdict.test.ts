@@ -252,7 +252,7 @@ describe("evaluateForecastVerdict with go checks", () => {
     });
   });
 
-  it("gates a flagged intermediate with no boards on the push path (D1b)", () => {
+  it("calls a mixed hour that scores GOOD a go, with or without go checks", () => {
     // precondition
     expect(
       resolveRecommendationLabel({ beach, forecast: mixed3, score: 75 }).character?.category,
@@ -273,6 +273,6 @@ describe("evaluateForecastVerdict with go checks", () => {
 
     expect(today.verdict).toBe("go");
     expect(checked.score).toBeGreaterThanOrEqual(70);
-    expect(checked.verdict).toBe("maybe");
+    expect(checked.verdict).toBe("go");
   });
 });

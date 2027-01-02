@@ -19,7 +19,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { getMinRideable, MINIMUM_VIABLE_WINDOW_MINUTES } from "@/lib/utils/surf-call-logic";
 import type { Beach } from "@/types/database";
 import { parseSkillLevel } from "@/lib/domains/user-preferences/skill-level";
-import { isSkillAwareGoChecksOn, ratingExperience } from "@/lib/flags/skill-aware-go-checks";
+import { alertSurferFor, fetchAlertSizeClasses } from "@/lib/alerts/alert-surfer";
 import { resolveNotificationMajorEventHold } from "@/lib/recommendations/major-event-hold/adapters/notification";
 import type { RecommendationHoldReasonCode } from "@/lib/recommendations/major-event-hold/types";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
@@ -242,14 +242,15 @@ async function handleGet(request: Request) {
           byUser.set(rule.user_id, existing);
         }
 
+        const sizeClassesByUser = await fetchAlertSizeClasses(supabase, [...byUser.keys()]);
+
         // 6. Evaluate each user's rules.
         for (const [userId, userRules] of byUser) {
           try {
             const profile = profilesById.get(userId)!;
             // The rating skill, not the raw one: deliver holds and decides with the same value.
-            const profileExperience = parseSkillLevel(
-              ratingExperience(profile.experience_level, isSkillAwareGoChecksOn(userId)),
-            );
+            const surfer = alertSurferFor(userId, profile.experience_level, sizeClassesByUser);
+            const profileExperience = parseSkillLevel(surfer.skillLevel);
             const homeBeachId = profile.home_beach_id;
             const homeBeach = homeBeachId ? beachesById.get(homeBeachId) : undefined;
             const now = new Date();
@@ -338,14 +339,14 @@ async function handleGet(request: Request) {
               // the upper. Hourly matching (ALERT_HOURLY_WINDOWS) interpolates both.
               const hourly = isAlertHourlyWindowsEnabledFor(userId);
               const tideSamples = hourly ? await tideFor(rule.beach_id, todayStart, todayEnd) : null;
-              const { daylight, maxWaveByForecastAt } = prepareAlertForecastHours(
+              const { daylight, maxWaveByForecastAt, rateHour } = prepareAlertForecastHours(
                 forecasts as EnhancedForecastAlertRow[],
                 beach,
-                { hourly, tideSamples },
+                { hourly, surfer, tideSamples },
               );
               if (daylight.length === 0) continue;
 
-              const allWindows = findMatchingWindows(conditions, daylight, beach);
+              const allWindows = findMatchingWindows(conditions, daylight, beach, rateHour);
               if (allWindows.length === 0) continue;
 
               // Surfability gate: a rule can match conditions the user picked

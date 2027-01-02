@@ -25,6 +25,7 @@ import { windChopCeiling } from "./wind-chop-ceiling";
 import { isTideSwingEnabled } from "@/lib/flags/tide-swing";
 import { TIDE_EFFECT_CODES } from "./tide-swing";
 import { CLOSEOUT_SIZE_VERDICT_CEILING, closeoutSizeEffect } from "./closeout-size";
+import { strongWindEffect } from "./strong-wind";
 
 /**
  * Scoring engine that orchestrates multiple scorer plugins.
@@ -76,6 +77,7 @@ export class ScoringEngine {
           return this.createSkipResult(
             result.skipReason ?? "Conditions not favorable",
             results,
+            input,
           );
         }
       } catch (error) {
@@ -128,6 +130,8 @@ export class ScoringEngine {
 
     const closeout = closeoutSizeEffect(input.profile.id, input.snapshot.waveHeight);
     if (closeout) allEffects.push(closeout);
+    const wind = strongWindEffect(input.snapshot.wind, input.profile.windThresholds);
+    if (wind) allEffects.push(wind);
 
     const rawTotal = Math.round(weightedSum);
 
@@ -164,6 +168,8 @@ export class ScoringEngine {
         if (
           effect.verdictCeiling !== undefined &&
           effect.verdictCeiling < rawTotal &&
+          // The chop sentence already names this wind; one warning is enough.
+          !(effect === wind && chopCeiling && chopCeiling.ceiling < rawTotal) &&
           !allWarnings.includes(effect.message)
         ) {
           allWarnings.push(effect.message);
@@ -235,7 +241,9 @@ export class ScoringEngine {
   private createSkipResult(
     reason: string,
     results: ScorerResult[],
+    input: ScorerInput,
   ): CompositeScore {
+    const wind = strongWindEffect(input.snapshot.wind, input.profile.windThresholds);
     const subscores = new Map<string, number>();
     results.forEach((r) => subscores.set(r.name, r.score));
 
@@ -252,7 +260,7 @@ export class ScoringEngine {
       ),
       skipReason: reason,
       confidence: 0,
-      effects: dedupeEffects(results.flatMap((result) => result.effects ?? [])),
+      effects: dedupeEffects([...results.flatMap((result) => result.effects ?? []), ...(wind ? [wind] : [])]),
     };
   }
 

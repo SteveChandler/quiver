@@ -49,7 +49,7 @@ const VERDICT_COPY: Record<
     label: "NO",
     headline: "Skip it",
     nextStep:
-      "Wait for a smaller, lighter-wind window or book a lesson at a protected beginner break.",
+      "Wait for a better window or book a lesson at a protected beginner break.",
     tone: "border-rose-300 bg-rose-50 text-rose-800",
   },
   // No rating means no verdict pill: "MAYBE" would read as a real rating.

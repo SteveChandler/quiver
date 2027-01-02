@@ -4,6 +4,7 @@ import {
   getBeginnerBeachesWithEditorial,
   getBeginnerConditionsData,
 } from "@/actions/beginner/beginner-actions";
+import { rateForecastHour } from "@/lib/services/discovery/window-selector/hour-rating";
 
 jest.mock("@/lib/supabase/server", () => ({
   createPublicReadClient: jest.fn(() => mockSupabase),
@@ -57,6 +58,7 @@ interface MockForecastRow {
   beach_id: string;
   forecast_at: string;
   wave_height: string | null;
+  wave_period?: string | null;
   wind_speed: string | null;
   wind_direction: string | null;
   wind_direction_deg?: number | null;
@@ -178,6 +180,7 @@ function makeForecast(overrides: Partial<MockForecastRow>): MockForecastRow {
     beach_id: "beach-1",
     forecast_at: "2026-05-22T14:00:00Z",
     wave_height: "1.5",
+    wave_period: "13 s",
     wind_speed: "4 mph",
     wind_direction: "E",
     tide_status: "Rising",
@@ -189,6 +192,8 @@ function makeForecast(overrides: Partial<MockForecastRow>): MockForecastRow {
 }
 
 beforeEach(() => {
+  // The pages read the current hour, so the clock sits on the default forecast row.
+  jest.useFakeTimers({ now: new Date("2026-05-22T14:00:00Z") });
   jest.clearAllMocks();
   mockRankBeaches.mockImplementation(
     async <T extends { id: string }>(
@@ -198,6 +203,10 @@ beforeEach(() => {
   );
   beaches.length = 0;
   forecasts.length = 0;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe("beginner actions", () => {
@@ -290,13 +299,6 @@ describe("beginner actions", () => {
   });
 
   describe("summary with an early weekday crowd", () => {
-    beforeEach(() => {
-      jest.useFakeTimers({ now: new Date(2026, 4, 20, 7, 0) });
-    });
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
     it("lets the other inputs make a strong learner window without claiming clean wind", async () => {
       beaches.push(makeBeach({}));
       forecasts.push(makeForecast({ wind_speed: null }));
@@ -322,16 +324,16 @@ describe("beginner actions", () => {
       return makeBeach({ preference_model: {}, ...overrides });
     }
 
-    it("does not let a speed with no direction change the beginner verdict", async () => {
+    it("leaves a speed with no direction out of the learner window; the shared rating still counts it", async () => {
       beaches.push(makeBeach({}));
       forecasts.push(makeForecast({ wind_speed: "13 mph", wind_direction: null }));
 
       const result = await getBeginnerConditionsData("huntington-beach", "ca");
 
-      expect(result.badge?.status).toBe("great");
+      expect(result.badge?.status).toBe("fair");
       expect(result.badge?.wind).toBe("13 mph");
       expect(result.rightNow?.metrics.wind).toBeUndefined();
-      expect(result.rightNow?.beginnerVerdict.rating).toBe("ideal");
+      expect(result.rightNow?.beginnerVerdict.rating).toBe("acceptable");
       expect(result.rightNow?.beginnerVerdict.reasons.map((r) => r.factor)).not.toContain("Wind");
     });
 
@@ -343,7 +345,7 @@ describe("beginner actions", () => {
 
       expect(result.badge?.wind).toBe("13 mph");
       expect(result.rightNow?.metrics.wind).toBeUndefined();
-      expect(result.rightNow?.beginnerVerdict.rating).toBe("ideal");
+      expect(result.rightNow?.beginnerVerdict.rating).toBe("acceptable");
     });
 
     it("drops speed-only chop labels and verdicts outside the beginner model", async () => {
@@ -352,7 +354,7 @@ describe("beginner actions", () => {
 
       const result = await getBeginnerConditionsData("huntington-beach", "ca");
 
-      expect(result.badge?.status).toBe("great");
+      expect(result.badge?.status).toBe("fair");
       expect(result.rightNow?.metrics.wind).toBeUndefined();
       expect(result.rightNow?.beginnerVerdict.reasons.map((r) => r.factor)).not.toContain("Wind");
     });
@@ -363,9 +365,9 @@ describe("beginner actions", () => {
 
       const result = await getBeginnerConditionsData("huntington-beach", "ca");
 
-      expect(result.badge?.status).toBe("fair");
+      expect(result.badge?.status).toBe("great");
       expect(result.badge?.wind).toBe("13 mph e");
-      expect(result.rightNow?.metrics.wind).toMatchObject({ label: "Moderate chop", status: "caution" });
+      expect(result.rightNow?.metrics.wind).toMatchObject({ label: "Offshore breeze", status: "caution" });
     });
 
     it("treats a calm reading as known even without a direction", async () => {
@@ -415,6 +417,68 @@ describe("beginner actions", () => {
         expect(beachSelect).toContain(column);
       }
       expect(forecastSelect).toContain("wind_direction_deg");
+    });
+  });
+
+  describe("one rating", () => {
+    const plain = (overrides: Partial<MockBeachRow> = {}) => makeBeach({ preference_model: {}, ...overrides });
+    const statusOf = async () => (await getBeginnerConditionsData("huntington-beach", "ca")).badge;
+
+    it("says what the hourly beginner rating says", async () => {
+      for (const [row, expected] of [
+        [{}, "great"],
+        [{ wave_height: "7" }, "challenging"],
+        [{ wind_speed: "18 mph", wind_direction: "W" }, "challenging"],
+        [{ tide_height: "5.4" }, "challenging"],
+      ] as const) {
+        beaches.length = 0;
+        forecasts.length = 0;
+        beaches.push(plain());
+        forecasts.push(makeForecast(row));
+        const score = rateForecastHour(forecasts[0] as never, beaches[0] as never, "beginner");
+        expect(score >= 70 ? "great" : score >= 40 ? "fair" : "challenging").toBe(expected);
+        expect((await statusOf())?.status).toBe(expected);
+      }
+    });
+
+    it("lets the beach's own learner window lower the rating, never lift it", async () => {
+      beaches.push(makeBeach({}));
+      forecasts.push(makeForecast({ wave_height: "4" }));
+      expect(await statusOf()).toMatchObject({
+        status: "challenging",
+        statusLabel: "Not Ideal for Beginners Today",
+      });
+    });
+
+    it("never says yes beside a badge that says no", async () => {
+      beaches.push(makeBeach({}));
+      // The learner window accepts a rising tide, but 5.4 ft is outside this beach's range.
+      forecasts.push(makeForecast({ tide_height: "5.4" }));
+      const { badge, rightNow } = await getBeginnerConditionsData("huntington-beach", "ca");
+      expect(badge?.status).toBe("challenging");
+      expect(rightNow?.beginnerVerdict.rating).toBe("poor");
+      expect(rightNow?.beginnerVerdict.reasons).toContainEqual({
+        factor: "Tide",
+        detail: "Outside this beach's tide range",
+      });
+      expect(rightNow?.metrics.tide.status).toBe("warning");
+    });
+
+    it("reads the current hour, not the last row of the day", async () => {
+      beaches.push(plain());
+      forecasts.push(
+        makeForecast({ forecast_at: "2026-05-22T23:00:00Z", wave_height: "7" }),
+        makeForecast({}),
+      );
+      expect(await statusOf()).toMatchObject({ status: "great", waveHeight: "1.5 ft" });
+    });
+
+    it("shows no rating when the hour has no surf or no row is near", async () => {
+      beaches.push(plain());
+      forecasts.push(makeForecast({ wave_height: null }));
+      expect(await statusOf()).toBeNull();
+      forecasts[0] = makeForecast({ forecast_at: "2026-05-20T14:00:00Z" });
+      expect(await statusOf()).toBeNull();
     });
   });
 });

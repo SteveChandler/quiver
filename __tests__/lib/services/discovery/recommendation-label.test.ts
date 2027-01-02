@@ -5,11 +5,8 @@ import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendat
 const mockScore = jest.fn();
 const mockProfile = { id: "profile" };
 const mockSnapshot = { id: "snapshot" };
-const mockCharacter = { label: "Clean", category: "medium-clean" };
-const mockGetRecommendationLabel = jest.fn((_score: number) => "Maybe");
-const mockGetRecommendationLabelGated = jest.fn(
-  (_score: number, _category: string | null | undefined) => "Worth it",
-);
+const mockCharacter = { label: "Decent", category: "medium-mixed" };
+const mockGetRecommendationLabel = jest.fn((score: number) => (score >= 70 ? "Worth it" : "Maybe"));
 
 jest.mock("@/lib/domains/scoring", () => ({
   beachToSpotProfile: jest.fn(() => mockProfile),
@@ -20,10 +17,6 @@ jest.mock("@/lib/domains/scoring", () => ({
 
 jest.mock("@/lib/services/discovery/response-formatter", () => ({
   getRecommendationLabel: (score: number) => mockGetRecommendationLabel(score),
-  getRecommendationLabelGated: (
-    score: number,
-    category: string | null | undefined,
-  ) => mockGetRecommendationLabelGated(score, category),
 }));
 
 describe("resolveRecommendationLabel", () => {
@@ -35,7 +28,7 @@ describe("resolveRecommendationLabel", () => {
     mockScore.mockReturnValue({ total: 64 });
   });
 
-  it("returns the gated label with its condition character", () => {
+  it("labels by the score alone, whatever the condition character", () => {
     expect(resolveRecommendationLabel({ beach, forecast, score: 72 })).toEqual({
       label: "Worth it",
       character: mockCharacter,
@@ -46,7 +39,6 @@ describe("resolveRecommendationLabel", () => {
       window: null,
       preferences: null,
     });
-    expect(mockGetRecommendationLabelGated).toHaveBeenCalledWith(72, "medium-clean");
   });
 
   it("falls back to the score-only label when character derivation fails", () => {

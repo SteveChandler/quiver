@@ -258,10 +258,10 @@ describe('composite skip ceiling', () => {
     expect(noBoard.score).toBe(39);
     expect(withBoards.score).toBe(39);
     expect(noBoard.decisionCeiling).toBe(39);
-    expect(noBoard.appliedEffects).toContain('composite_skip');
+    expect(noBoard.appliedEffects).toContain('strong_wind');
   });
 
-  it('leaves a strong offshore hour below the blown-out tier to the condition score', () => {
+  it('leaves a strong offshore hour below the skip speed to the condition score', () => {
     const choppy = hour('20 mph', 90);
     expect(scoreWindowWithComposite(choppy, obp()).skipReason).toBeNull();
 

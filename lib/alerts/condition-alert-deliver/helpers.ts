@@ -37,7 +37,9 @@ export function toRevalidationBeachMeta(
     return null;
   }
 
+  // The shared rating reads more beach columns than the alert conditions do, so keep them all.
   return {
+    ...(beach as Partial<AlertRevalidationBeachMeta>),
     id: beach.id ?? beachId,
     name: beach.name,
     slug: beach.slug ?? null,

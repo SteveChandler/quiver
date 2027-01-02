@@ -11,7 +11,7 @@ import type { TideSeriesSample } from '@/lib/services/tide-series-loader';
 import type { EnhancedForecastEntity } from '@/types/forecast';
 import type { CandidateRejection, PersonalizedForecastWindow, TimeSlot } from '@/types/personalization';
 import type { getUserSurfPreferences } from '@/lib/services/preference-learning-service';
-import type { BoardClass, RideabilityBand } from '@/lib/domains/rideability';
+import type { SizeClass, RideabilityBand } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences/skill-level';
 
 export interface TidePassForecast {
@@ -50,7 +50,7 @@ export interface WindowSelectorOptions {
   forecastPreparationCache?: Map<EnhancedForecastEntity[], ScoredForecast[]>;
   onWindowRanked?: (window: PersonalizedForecastWindow, rank: WindowSelectionRank) => void;
   rideabilityBand?: RideabilityBand | null;
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
   userSkillLevel?: SkillLevel | string | null;
 }
 

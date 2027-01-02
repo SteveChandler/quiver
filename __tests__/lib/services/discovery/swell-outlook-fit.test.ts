@@ -103,6 +103,18 @@ describe("swellFitFor", () => {
   });
 });
 
+describe("swellFitFor for a surfer who likes small days", () => {
+  it("counts a small swell as their size and names no board for it", () => {
+    expect(swellFitFor({ faceHeightFt: 1.5, skillLevel: "advanced", boardClasses: ["shortboard"] }).status).toBe("below_range");
+    expect(swellFitFor({ faceHeightFt: 1.5, skillLevel: "advanced", boardClasses: ["shortboard", "small-days"] }))
+      .toEqual({ status: "in_range", boards: [] });
+  });
+
+  it("still warns about a swell above their range", () => {
+    expect(swellFitFor({ faceHeightFt: 20, skillLevel: "advanced", boardClasses: ["small-days"] }).status).toBe("above_range");
+  });
+});
+
 describe("swellFitFor with separated acceptable bands", () => {
   let fitWithSeparatedBands: typeof swellFitFor;
 
@@ -111,12 +123,15 @@ describe("swellFitFor with separated acceptable bands", () => {
     jest.isolateModules(() => {
       jest.doMock("@/lib/domains/rideability", () => ({
         ...jest.requireActual("@/lib/domains/rideability"),
-        getRideabilityBand: (_skill: SkillLevel, board: BoardClass | null): RideabilityBand => ({
-          ideal: board === "longboard" ? { min: 1.2, max: 1.8 } : { min: 6.2, max: 6.8 },
-          acceptable: board === "longboard" ? { min: 1, max: 2 } : { min: 6, max: 7 },
-          prefersClean: false,
-          powerBias: 0,
-        }),
+        sizeBandsFor: (_skill: SkillLevel, boards: readonly BoardClass[]): Array<{ board: BoardClass; band: RideabilityBand }> => boards.map((board) => ({
+          board,
+          band: {
+            ideal: board === "longboard" ? { min: 1.2, max: 1.8 } : { min: 6.2, max: 6.8 },
+            acceptable: board === "longboard" ? { min: 1, max: 2 } : { min: 6, max: 7 },
+            prefersClean: false,
+            powerBias: 0,
+          },
+        })),
       }));
       fitWithSeparatedBands = require("@/lib/services/discovery/swell-outlook-fit").swellFitFor;
     });

@@ -30,6 +30,7 @@ import {
 import { calculateDistanceInMiles } from "@/lib/utils/distance-utils";
 import { pickPhotoThumbUrl } from "@/lib/utils/image-utils";
 import { rankBeaches } from "@/lib/recommendations/selection";
+import { RATING_BEACH_COLUMNS } from "@/lib/services/discovery/window-selector/window-scorer";
 import { WATER_QUALITY_HOLD_PREFETCH_BUFFER } from "@/lib/recommendations/major-event-hold/water-quality";
 import type { BeachPhotoSelect, Beach } from "@/types/database";
 import type { Coordinates } from "@/lib/types/coordinates";
@@ -502,6 +503,18 @@ async function _getFeaturedBeaches(options?: FeaturedBeachesOptions): Promise<Fe
     console.error("Error fetching featured beaches:", error);
     return { beaches: [], isNearby: false };
   }
+}
+
+/** The full beach rows the shared rating needs, by id. Empty on a failed read, so cards show no rating. */
+export async function getRatingBeaches(beachIds: string[]): Promise<Map<string, Beach>> {
+  if (beachIds.length === 0) return new Map();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("beaches").select(RATING_BEACH_COLUMNS).in("id", beachIds);
+  if (error) {
+    console.error("Database error fetching beaches to rate:", error);
+    return new Map();
+  }
+  return new Map(((data ?? []) as unknown as Beach[]).map((beach) => [beach.id, beach]));
 }
 
 /**

@@ -888,6 +888,16 @@ describe('Ponto public response parity', () => {
     jest.mocked(windowScorer.scoreWindowConditionScore).mockImplementation(jest.requireActual('@/lib/services/discovery/window-selector/window-scorer').scoreWindowConditionScore);
     jest.useRealTimers();
   });
+  it('gives the wind as the reason for a windy skip, not what suits the surfer', async () => {
+    jest.mocked(windowScorer.scoreWindowConditionScore).mockImplementation(jest.requireActual('@/lib/services/discovery/window-selector/window-scorer').scoreWindowConditionScore);
+    mockState.forecasts = mockState.forecasts.map((row) => ({ ...row, wind_speed: '24 mph' }));
+    const { GET: call } = require('@/app/api/surf/call/route');
+    const response = await call(new Request(`http://localhost/api/surf/call?beachId=${id}&forecastAt=2026-09-23T15:00:00Z`));
+    const { report, sessionDecision } = (await response.json()).data;
+    expect(sessionDecision.selection.evidence.personalMatch).toMatchObject({ label: 'FAIR' });
+    expect(report.verdict).toBe('NO');
+    expect(report.whySentence).toMatch(/^Too much .*wind at 24 mph\.$/);
+  });
   it('returns go / GOOD / 94 (EPIC off) with the same FAIR match on surf/call, bulk and discover now', async () => {
     const { GET: call } = require('@/app/api/surf/call/route');
     const { GET: discover } = require('@/app/api/surf/discover/route');
@@ -963,6 +973,42 @@ describe('Pipes surf call and Home NOW on the same forecast', () => {
       if (response.status !== 'ok') throw Error(response.status);
       expect(response.result.report).toMatchObject({ verdict: 'MAYBE', score: 57 });
     }
+  });
+
+  it('gives every later hour the rating its hourly bar has, tide limit included', async () => {
+    const { computeCanonicalSurfCall } = await import('@/lib/services/surf-call/canonical-surf-call');
+    const { createSupabaseServiceRoleClient } = await import('@/lib/supabase/server');
+    const { rateForecastHour } = await import('@/lib/services/discovery/window-selector/hour-rating');
+    mockBeach = { ...mockBeach, ...pipes, id };
+    mockState.userSkillLevel = null;
+    mockState.tides = tideSeries.map(({ ts, heightFt }) => ({
+      beach_id: id, ts, tide_ft: heightFt, source: 'noaa', station_id: 'test', created_at: ts,
+    }));
+    jest.setSystemTime(pipesAt('07:30'));
+    const call = async (at: Date) => {
+      const response = await computeCanonicalSurfCall({
+        supabase: createSupabaseServiceRoleClient(), userId: null, beachId: id, boardClass: null, forecastAt: at.toISOString(),
+      });
+      if (response.status !== 'ok') throw Error(response.status);
+      return response.result;
+    };
+    let skips = 0;
+    for (const row of mockState.forecasts as EnhancedForecastEntity[]) {
+      const at = new Date(row.forecast_at);
+      // At 7:30 the 10:00 row is the current one, which the present tide rates.
+      if (at <= pipesAt('10:00') || at > pipesAt('16:00')) continue;
+      const bar = rateForecastHour(row, mockBeach as never, 'beginner');
+      const { report, conditionLabel, sessionDecision } = await call(at);
+      expect([row.id, report.score]).toEqual([row.id, bar]);
+      if (sessionDecision.effects?.some((effect) => effect.code === 'current_tide_outside_band')) {
+        skips += 1;
+        expect(conditionLabel).toBe('MEH');
+        expect(report.whySentence).toMatch(/^Tide is too (low|high) for this spot at this hour\.$/);
+      }
+    }
+    expect(skips).toBeGreaterThan(0);
+    // A window peak between rows is judged on the tide at that time, not on its row's.
+    expect((await call(pipesAt('12:45'))).report.whySentence).not.toMatch(/Tide is too/);
   });
 
   async function readPipesCalls(time: string, swing: boolean) {

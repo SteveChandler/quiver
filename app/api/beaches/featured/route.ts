@@ -8,11 +8,12 @@ import {
 } from "@/lib/middleware/api-wrappers";
 import {
   getFeaturedBeaches,
+  getRatingBeaches,
   sortLandingFeaturedBeaches,
 } from "@/lib/data/server/featured-beaches";
 import { isValidLatitude, isValidLongitude } from "@/lib/coordinate-validation";
 import { getBatchFreshForecastsFromCache } from "@/lib/utils/forecast-service-utils";
-import { pickBestNativeForecastSlot } from "@/lib/scoring/native-condition-score";
+import { pickBestRatedHour } from "@/lib/services/discovery/window-selector/hour-rating";
 import type { EnrichedBeach } from "@/lib/data/server/featured-beaches";
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 
@@ -56,7 +57,10 @@ async function featuredBeachesHandler(request: NextRequest) {
 
     // Enrich beaches with forecast data
     const beachIds = beaches.map((b) => b.id);
-    const forecastMap = await getBatchFreshForecastsFromCache(beachIds, 24);
+    const [forecastMap, ratingBeaches] = await Promise.all([
+      getBatchFreshForecastsFromCache(beachIds, 24),
+      getRatingBeaches(beachIds),
+    ]);
 
     const enrichedBeaches: EnrichedBeach[] = beaches.map((beach) => {
       const forecastResult = forecastMap.get(beach.id);
@@ -67,8 +71,8 @@ async function featuredBeachesHandler(request: NextRequest) {
 
       const forecasts = forecastResult.forecasts;
 
-      const best = pickBestNativeForecastSlot(forecasts);
-      const score = best?.score ?? 0;
+      const ratingBeach = ratingBeaches.get(beach.id);
+      const score = ratingBeach ? pickBestRatedHour(forecasts, ratingBeach)?.score ?? 0 : 0;
 
       // Select the forecast closest to now (not the earliest in the window)
       const now = Date.now();

@@ -18,7 +18,7 @@ const iso = (hour: number): string => new Date(BASE + hour * HOUR).toISOString()
 
 describe('identifyGoldenWindows slot duration', () => {
   it('keeps 3-hour slots on the 3-hourly grid, the last slot included', () => {
-    expect(identifyGoldenWindows(slots([0, 3, 6, 9], [70, 65, 40, 80]))).toEqual([
+    expect(identifyGoldenWindows(slots([0, 3, 6, 9], [70, 75, 40, 80]))).toEqual([
       expect.objectContaining({ startTime: iso(0), endTime: iso(6), durationMinutes: 360 }),
       expect.objectContaining({ startTime: iso(9), endTime: iso(12), durationMinutes: 180 }),
     ]);
@@ -31,7 +31,7 @@ describe('identifyGoldenWindows slot duration', () => {
   });
 
   it('ends hourly golden windows on the hour after the last good slot, not two hours later', () => {
-    expect(identifyGoldenWindows(slots([0, 1, 2, 3, 4], [70, 72, 50, 61, 66]))).toEqual([
+    expect(identifyGoldenWindows(slots([0, 1, 2, 3, 4], [70, 72, 50, 71, 76]))).toEqual([
       expect.objectContaining({ startTime: iso(0), endTime: iso(2), durationMinutes: 120, peakTime: iso(1) }),
       expect.objectContaining({ startTime: iso(3), endTime: iso(5), durationMinutes: 120 }),
     ]);

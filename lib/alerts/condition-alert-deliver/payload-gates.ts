@@ -138,7 +138,7 @@ export function createPayloadGates(
 
   // A no verdict with a selection labels the alert "Not ideal"
   // (decisionLabel), which contradicts the user's own matched rule.
-  // Step 4 applies this per user; a channel's own matches (one beach,
+  // Step 5 applies this per user; a channel's own matches (one beach,
   // after throttle and notify flags) can still reach it, so check again
   // here. Only beginner windows, labelled "Beginner friendly", go out.
   async function withholdNotIdeal(

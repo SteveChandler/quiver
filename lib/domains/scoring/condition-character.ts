@@ -45,6 +45,7 @@ import {
 } from './scorers/wind-quality-scorer';
 import { FLAT_CONDITIONS_SKIP_REASON } from './scorers/base-conditions-scorer';
 import { LOW_TIDE_HEAVY_SWELL_WARNING } from './scorers/setup-risk-scorer';
+import { STRONG_WIND_EFFECT_CODE } from './strong-wind';
 
 /**
  * Condition character categories (mirrors legacy `lib/scoring/types.ts`).
@@ -75,22 +76,6 @@ export interface ConditionCharacter {
   /** Short descriptive label, e.g. "Small but powerful — long-period energy" */
   label: string;
   category: ConditionCharacterCategory;
-}
-
-/** Which small-weak branch the classifier took. */
-export type SmallWeakReason = 'onshore-chop' | 'weak-swell' | 'marginal';
-
-/**
- * The character plus the small-weak branch. The reason sits beside the
- * character, not on it, because callers serialize the whole character.
- */
-interface ConditionCharacterDetails {
-  character: ConditionCharacter;
-  smallWeakReason: SmallWeakReason | null;
-}
-
-function withoutReason(character: ConditionCharacter): ConditionCharacterDetails {
-  return { character, smallWeakReason: null };
 }
 
 /**
@@ -169,7 +154,8 @@ function isWindOnshoreForCharacter(
  * and the Daily Call why sentence can't name different causes.
  */
 export type SkipCause =
-  | { kind: 'wind'; speedMph: number; direction: WindDirectionClass }
+  /** `direction` is null when the hour is too windy from any side and nobody knows which. */
+  | { kind: 'wind'; speedMph: number; direction: WindDirectionClass | null }
   | { kind: 'flat' }
   /** A flat skip on a row with no wave height: the scorer read the missing height as 0 ft. */
   | { kind: 'no-data' }
@@ -203,10 +189,16 @@ export function getSkipCause(
   composite: CompositeScore
 ): SkipCause | null {
   const skipReason = composite.skipReason;
-  if (!skipReason) return null;
+  const wind = hourWind(snapshot, profile);
+  if (!skipReason) {
+    // Strong wind rates MEH before the scorer calls it blown out; the label must say why.
+    const speedMph = snapshot.wind.speedMph;
+    return speedMph !== null && composite.effects?.some((effect) => effect.code === STRONG_WIND_EFFECT_CODE)
+      ? { kind: 'wind', speedMph: Math.round(speedMph), direction: wind?.direction ?? null }
+      : null;
+  }
   if (skipReason === LOW_TIDE_HEAVY_SWELL_WARNING) return { kind: 'setup-risk' };
 
-  const wind = hourWind(snapshot, profile);
   if (skipReason === FLAT_CONDITIONS_SKIP_REASON) {
     // The flat check ends scoring before the wind scorer runs, so a flat
     // hour's reason never says the wind blows it out. Blown out outranks flat.
@@ -258,18 +250,6 @@ export function getConditionCharacter(
   profile: SpotProfile,
   composite: CompositeScore
 ): ConditionCharacter {
-  return getConditionCharacterDetails(snapshot, profile, composite).character;
-}
-
-/**
- * `getConditionCharacter` plus which small-weak branch it took
- * (null for every other category).
- */
-export function getConditionCharacterDetails(
-  snapshot: ConditionsSnapshot,
-  profile: SpotProfile,
-  composite: CompositeScore
-): ConditionCharacterDetails {
   const waveHeight = snapshot.waveHeight;
   const wavePeriod = snapshot.wavePeriod;
   const windSpeed = snapshot.wind.speedMph;
@@ -282,15 +262,15 @@ export function getConditionCharacterDetails(
   // 1. Skip conditions — label by the cause, so a flat row or a setup risk
   //    never reads as wind and a blown-out flat row never reads as flat.
   const skipCause = getSkipCause(snapshot, profile, composite);
-  if (skipCause) return withoutReason(getSkipCharacter(skipCause));
+  if (skipCause) return getSkipCharacter(skipCause);
 
   // A capped sand beach above its size reads as a closeout, never "Big and clean" beside MEH.
   const closeout = composite.effects?.find((effect) => effect.code === 'closeout_size');
-  if (closeout) return withoutReason({ category: 'skip', label: closeout.message });
+  if (closeout) return { category: 'skip', label: closeout.message };
 
   // 2. Flat — barely anything to surf, unless nobody measured it
   if (waveHeight < 0.5) {
-    return withoutReason({ category: 'flat', label: snapshot.waveHeightKnown === false ? NO_SIZE_FORECAST_LABEL : 'Flat — rest day' });
+    return { category: 'flat', label: snapshot.waveHeightKnown === false ? NO_SIZE_FORECAST_LABEL : 'Flat — rest day' };
   }
 
   // 3. Small waves (0.5–2ft)
@@ -298,15 +278,9 @@ export function getConditionCharacterDetails(
     // Small-weak: short period wind chop (checked early, like legacy)
     if (wavePeriod < 8) {
       if (isOnshore && windSpeed !== null && windSpeed > 5) {
-        return {
-          character: { category: 'small-weak', label: 'Small & choppy — onshore wind' },
-          smallWeakReason: 'onshore-chop',
-        };
+        return { category: 'small-weak', label: 'Small & choppy — onshore wind' };
       }
-      return {
-        character: { category: 'small-weak', label: 'Weak swell — minimal energy' },
-        smallWeakReason: 'weak-swell',
-      };
+      return { category: 'small-weak', label: 'Weak swell — minimal energy' };
     }
 
     // Small-quality: long period + good direction alignment + non-onshore.
@@ -320,42 +294,36 @@ export function getConditionCharacterDetails(
         snapshot.primarySwell?.directionDeg ?? snapshot.waveDirection ?? null;
       const directionFit = calculateSwellDirectionFit(swellDirection, profile);
       if (directionFit >= 0.85) {
-        return withoutReason({
+        return {
           category: 'small-quality',
           label: 'Small but powerful — long-period energy',
-        });
+        };
       }
       if (directionFit >= 0.4) {
-        return withoutReason({
+        return {
           category: 'small-quality',
           label: 'Small with some push — angled swell',
-        });
+        };
       }
     }
 
     // Unknown wind neither blocks nor earns "clean": a neutral small day.
     if (windUnknown) {
-      return withoutReason({ category: 'small-clean', label: 'Small but surfable' });
+      return { category: 'small-clean', label: 'Small but surfable' };
     }
 
     // Small-clean: light wind, not onshore (8s+ period).
     if (windSpeed !== null && windSpeed <= 5 && !isOnshore) {
-      return withoutReason({ category: 'small-clean', label: 'Small & clean — glassy conditions' });
+      return { category: 'small-clean', label: 'Small & clean — glassy conditions' };
     }
 
     // Small-weak: onshore wind (8-11s period)
     if (isOnshore && windSpeed !== null && windSpeed > 5) {
-      return {
-        character: { category: 'small-weak', label: 'Small & choppy — onshore wind' },
-        smallWeakReason: 'onshore-chop',
-      };
+      return { category: 'small-weak', label: 'Small & choppy — onshore wind' };
     }
 
     // Catch-all small fallback
-    return {
-      character: { category: 'small-weak', label: 'Small — marginal conditions' },
-      smallWeakReason: 'marginal',
-    };
+    return { category: 'small-weak', label: 'Small — marginal conditions' };
   }
 
   // 4. Medium waves (2–5ft)
@@ -365,36 +333,32 @@ export function getConditionCharacterDetails(
   if (waveHeight < 5) {
     const tideIsGood = tideFit >= TIDE_FIT_GOOD_THRESHOLD;
     if (windUnknown) {
-      return withoutReason(
-        tideIsGood && wavePeriod >= 10
-          ? { category: 'medium-clean', label: 'Lined up — good swell and tide' }
-          : { category: 'medium-mixed', label: 'Decent — some quality in the mix' }
-      );
+      return tideIsGood && wavePeriod >= 10
+        ? { category: 'medium-clean', label: 'Lined up — good swell and tide' }
+        : { category: 'medium-mixed', label: 'Decent — some quality in the mix' };
     }
     const windIsGood = windQuality >= WIND_QUALITY_GOOD_THRESHOLD;
     if (windIsGood && tideIsGood && wavePeriod >= 10) {
-      return withoutReason({ category: 'medium-clean', label: 'Lined up — clean wind, good tide' });
+      return { category: 'medium-clean', label: 'Lined up — clean wind, good tide' };
     }
     if (windQuality < WIND_QUALITY_ROUGH_THRESHOLD) {
-      return withoutReason({
+      return {
         category: 'medium-rough',
         label: 'Mixed and choppy — wind-affected',
-      });
+      };
     }
-    return withoutReason({ category: 'medium-mixed', label: 'Decent — some quality in the mix' });
+    return { category: 'medium-mixed', label: 'Decent — some quality in the mix' };
   }
 
   // 5. Large waves (5ft+)
   if (windUnknown) {
-    return withoutReason(
-      wavePeriod >= 10
+    return wavePeriod >= 10
         ? { category: 'large-clean', label: 'Big groundswell — experts only' }
-        : { category: 'large-rough', label: 'Big surf — experts only' }
-    );
+        : { category: 'large-rough', label: 'Big surf — experts only' };
   }
   const windIsClean = windQuality >= WIND_QUALITY_CLEAN_THRESHOLD;
   if (windIsClean && wavePeriod >= 10) {
-    return withoutReason({ category: 'large-clean', label: 'Big and clean — groundswell, light wind' });
+    return { category: 'large-clean', label: 'Big and clean — groundswell, light wind' };
   }
-  return withoutReason({ category: 'large-rough', label: 'Big and rough — experts only' });
+  return { category: 'large-rough', label: 'Big and rough — experts only' };
 }

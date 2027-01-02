@@ -603,12 +603,16 @@ describe('September 4 selected-window contract', () => {
 
     it("adds a quality word when the direction and the beach orientation are known", () => {
       expect(bestWindow("5 mph", "W", beach({ wind_offshore_deg: 90 }))).toBe("5 mph W clean");
-      expect(bestWindow("14 mph", "W", beach({ aspect_deg: 90 } as Partial<Beach>))).toBe("14 mph W textured");
+      // The same wind is clean where it blows offshore and textured where it blows onshore.
+      expect(bestWindow("14 mph", "W", beach({ aspect_deg: 90 } as Partial<Beach>))).toBe("14 mph W clean");
+      expect(bestWindow("14 mph", "W", beach({ aspect_deg: 270 } as Partial<Beach>))).toBe("14 mph W textured");
     });
 
     it("reads a plain speed and direction, with no quality word, when the beach has no orientation", () => {
       expect(bestWindow("5 mph", "W", beach())).toBe("5 mph W");
-      expect(bestWindow("22 mph", "E", beach())).toBe("22 mph E");
+      expect(bestWindow("21 mph", "E", beach())).toBe("21 mph E");
+      // From 22 mph the rating is a skip whatever the direction, so the word says so too.
+      expect(bestWindow("22 mph", "E", beach())).toBe("22 mph E blown out");
     });
 
     it("reads a plain speed, with no quality word, when the direction is missing", () => {

@@ -19,9 +19,9 @@ import { evaluateMajorEventHoldCandidates } from "@/lib/recommendations/major-ev
 import { resolveMajorEventHoldBoundary } from "@/lib/recommendations/major-event-hold/adapters/shared";
 import { calculateRideableWaves } from "@/lib/domains/wave-frequency/calculator";
 import { resolveNativeSkillLevel } from "@/lib/scoring/native-condition-score";
-import { scoreWindowConditionDetails } from "@/lib/services/discovery/window-selector/window-scorer";
+import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
 import { fetchUserBoardContext } from "@/lib/services/discovery/surf-discovery-orchestrator";
-import type { BoardClass } from "@/lib/domains/rideability";
+import type { BoardClass, SizeClass } from "@/lib/domains/rideability";
 import { getConditionBoardPick, toForecastForScoring, type BoardForPick } from "@/lib/scoring";
 import type { SkillLevel } from "@/lib/domains/user-preferences/skill-level";
 import { getProfileExperienceLevel } from "@/lib/profile/skill-level";
@@ -40,9 +40,11 @@ import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { Beach } from "@/types/database";
 import { resolveFeatureAccessFromRow } from "@/lib/alerts/entitlements";
 import { readEntitlementRow, UNKNOWN_PLAN_FEATURE_ACCESS } from "@/lib/subscription/read-entitlement-row";
+import { windWord, type WindWord } from "@/lib/domains/scoring/wind-word";
 import { isHourlyBridgeEnabledFor } from "@/lib/flags/tide-swing";
 import { bridgeForecastsHourly } from "@/lib/services/forecast/hourly-bridge";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
+import { SCORE_THRESHOLDS } from "@/lib/utils/score-color-utils";
 import { aggregateOutlookDays, type OutlookDay } from "@/lib/utils/ecmwf-outlook-days";
 import { extractForecastDate } from "@/lib/utils/forecast-at-adapter";
 import { rateOutlookDays, type RatedOutlookDay } from "@/lib/utils/outlook-size-rating";
@@ -55,6 +57,7 @@ import {
 import { withErrorNoStore } from "@/lib/middleware/api-wrappers/error-cache-wrapper";
 import { breakShapeForForecast, type BreakShape, type MopStepForShape } from "@/lib/domains/scoring/break-shape";
 import { fetchMopForecast, MopRequestError } from "@/lib/services/cdip-mop/mop-client";
+import { boardClassesOf } from '@/lib/domains/rideability';
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +90,8 @@ interface TimeSlot {
   windDirection: string;
   /** Null when the source gave no direction (e.g. calm); never a default. */
   windDirectionDeg: number | null;
+  /** What the wind does to the waves, from the limits the rating uses; null when it cannot be judged. */
+  windWord: WindWord | null;
   isOffshore: boolean;
   tideHeight: number;
   tideStatus: string;
@@ -221,20 +226,20 @@ export function scoreForecastSlots(
   forecasts: EnhancedForecastEntity[],
   beach: Beach,
   skillLevel?: SkillLevel | string | null,
-  boardClasses: readonly BoardClass[] = [],
+  boardClasses: readonly SizeClass[] = [],
   boardsForPicks: BoardForPick[] = [],
   mopSteps: readonly MopStepForShape[] | null = null,
 ): TimeSlot[] {
   return forecasts.map((forecast) => {
-    const scoreDetails = scoreWindowConditionDetails(
+    const scoreDetails = rateForecastHourDetails(
       forecast, beach,
-      boardClasses.length > 0 ? skillLevel : resolveNativeSkillLevel(skillLevel),
+      boardClassesOf(boardClasses).length > 0 ? skillLevel : resolveNativeSkillLevel(skillLevel),
       null, boardClasses,
     );
     // Additive board advice; scores and boardClass keep main's best-class meaning
     // so every surface reports the same score for the same hour.
     const recommendedBoard = recommendBoard(boardsForPicks, forecast, beach, skillLevel);
-    const generalScore = scoreWindowConditionDetails(
+    const generalScore = rateForecastHourDetails(
       forecast,
       beach,
       "beginner",
@@ -300,6 +305,7 @@ export function scoreForecastSlots(
       windSpeed: windSpeedMph,
       windDirection: forecast.wind_direction ?? "",
       windDirectionDeg,
+      windWord: windWord(windSpeedMph, windDirectionDeg, beach),
       isOffshore,
       tideHeight,
       tideStatus,
@@ -338,10 +344,9 @@ export function scoreForecastSlots(
 }
 
 /**
- * Identify golden windows: contiguous runs of slots with compositeScore >= 60.
+ * Identify golden windows: contiguous runs of slots with a GOOD rating.
  */
 export function identifyGoldenWindows(slots: TimeSlot[]): GoldenWindow[] {
-  const GOLDEN_THRESHOLD = 60;
   const slotDurations = scoredSlotDurationsMs(slots);
 
   const windows: GoldenWindow[] = [];
@@ -381,7 +386,7 @@ export function identifyGoldenWindows(slots: TimeSlot[]): GoldenWindow[] {
   };
 
   for (const slot of slots) {
-    if (slot.compositeScore >= GOLDEN_THRESHOLD) {
+    if (slot.compositeScore >= SCORE_THRESHOLDS.GOOD) {
       runSlots.push(slot);
     } else {
       flushRun();

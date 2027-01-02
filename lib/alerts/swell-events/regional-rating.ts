@@ -2,13 +2,16 @@ import { zonedFormatter } from "@/lib/utils/zoned-formatter";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { RegionBeachRating, RegionSwellConfidence, RegionSwellEvent } from "@/types/region-swell-events";
 import { SKILL_WAVE_RANGES, type SkillLevel } from "@/lib/domains/user-preferences";
+import { CLOSEOUT_SIZE_EFFECT_CODE } from "@/lib/domains/scoring/closeout-size";
+import { STRONG_WIND_EFFECT_CODE } from "@/lib/domains/scoring/strong-wind";
+import { TIDE_OUTSIDE_BAND_EFFECT_CODE } from "@/lib/domains/scoring/tide-swing";
 import { formatWindowLabel } from "@/lib/notifications/copy/daily-call-copy";
 import {
   nativeScoreInputsFromForecast,
-  scoreNativeConditionBreakdown,
-  type NativeConditionScoreBreakdown,
 } from "@/lib/scoring/native-condition-score";
 import { getLocalDateStr, getLocalHour } from "@/lib/services/discovery/window-selector/time-slot-utils";
+import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
+import type { WindowConditionScoreDetails } from "@/lib/services/discovery/window-selector/window-scorer";
 import { formatCompactWaveHeight } from "@/lib/surf-summary-display";
 import { scoreLabel } from "@/lib/utils/score-color-utils";
 
@@ -34,7 +37,7 @@ const LIKELY = "LIKELY";
 const EARLY_LOOK = "EARLY LOOK";
 /** Working labels, best first. EPIC only appears if the label is ever switched on. */
 const WORKING_RANK: Readonly<Record<string, number>> = { EPIC: 0, GOOD: 1, FAIR: 2, [LIKELY]: 3 };
-// Each component's ceiling in scoreNativeConditionBreakdown, so components compare as shares, not raw points.
+// Each component's ceiling in the condition score, so components compare as shares, not raw points.
 const COMPONENT_MAX = { waveFit: 45, period: 20, wind: 25, tide: 10 } as const;
 
 /** A not-working reason: the wind is the rating's weakest component. */
@@ -42,14 +45,15 @@ export const BLOWN_OUT = "blown out";
 const TOO_BIG = "too big for most";
 const SHELTERED = "small, sheltered";
 const CLOSING_OUT = "closing out";
+const WRONG_TIDE = "wrong tide";
 const EXPOSURE_UNKNOWN = "exposure unknown";
-const REASON_ORDER = [BLOWN_OUT, TOO_BIG, SHELTERED, CLOSING_OUT, EXPOSURE_UNKNOWN];
+const REASON_ORDER = [BLOWN_OUT, TOO_BIG, SHELTERED, CLOSING_OUT, WRONG_TIDE, EXPOSURE_UNKNOWN];
 
 interface ScoredHour {
   row: RatingRow;
   localDate: string;
   inputs: ScoreInputs;
-  breakdown: NativeConditionScoreBreakdown;
+  breakdown: Pick<WindowConditionScoreDetails, "score" | "components" | "appliedEffects">;
   label: string;
 }
 
@@ -101,12 +105,16 @@ function faceText(waveHeight: RatingRow["wave_height"]): string | null {
 }
 
 /**
- * Why a rated beach isn't working, from its weakest score component and its exposure, in this
- * order: wind, size over the skill's range, unknown exposure, sheltered, big on an open beach.
+ * Why a rated beach isn't working: the wind, close-out or tide limit that lowered it, else its weakest
+ * score component and its exposure, in this order: wind, size over the skill's range, unknown exposure, sheltered, big on an open beach.
  * Null when none fits.
  */
 function notWorkingReason(hour: ScoredHour, exposure: Exposure, skill: SkillLevel): string | null {
-  const { components } = hour.breakdown;
+  const { components, appliedEffects } = hour.breakdown;
+  // A limit that lowered the rating is the reason, whatever the components say.
+  if (appliedEffects.includes(STRONG_WIND_EFFECT_CODE)) return BLOWN_OUT;
+  if (appliedEffects.includes(CLOSEOUT_SIZE_EFFECT_CODE)) return CLOSING_OUT;
+  if (appliedEffects.includes(TIDE_OUTSIDE_BAND_EFFECT_CODE)) return WRONG_TIDE;
   const windKnown = hour.inputs.windSpeedMph !== null;
   const sizeShare = components.waveFit / COMPONENT_MAX.waveFit;
   const windShare = components.wind / COMPONENT_MAX.wind;
@@ -185,8 +193,9 @@ function rateBeach(
   const hours: ScoredHour[] = [...rows]
     .sort((left, right) => Date.parse(left.forecast_at) - Date.parse(right.forecast_at))
     .map((row) => {
-      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach);
-      const breakdown = scoreNativeConditionBreakdown(inputs, skill);
+      const ratingBeach = beach.ratingBeach ?? beach;
+      const inputs = nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, ratingBeach);
+      const breakdown = rateForecastHourDetails(row as EnhancedForecastEntity, ratingBeach, skill);
       const localDate = getLocalDateStr(new Date(row.forecast_at), timezone);
       return { row, localDate, inputs, breakdown, label: scoreLabel(breakdown.score) };
     });

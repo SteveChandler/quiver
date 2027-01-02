@@ -67,6 +67,9 @@ const learned = (label: string): SimilarityRecommendation => ({
 });
 const mockRpc = jest.fn();
 const mockFrom = jest.fn();
+/** Table reads outside the RPC, without the one small days read a signed-in request makes. */
+const readsWithoutSmallDays = (): string[] =>
+  mockFrom.mock.calls.map(([table]) => table as string).filter((table) => table !== "sessions");
 const mockResolveFeatureAccess = jest.fn(featureAccessOff);
 jest.mock("@/lib/flags/founding-access", () => ({
   resolveFeatureAccess: (...args: Parameters<typeof featureAccessOff>) =>
@@ -159,10 +162,7 @@ it.each(
   "uses no more reads than the baseline: %j",
   async ({ count, signedIn, selected }) => {
     const rows = Array.from({ length: count }, (_, i) => forecast(i + 1));
-    mockFrom.mockImplementation((table) => {
-      expect(table).toBe("enhanced_forecasts");
-      return query(rows);
-    });
+    mockFrom.mockImplementation((table) => query(table === "enhanced_forecasts" ? rows : []));
     const data = rpcData(count, NOW.toISOString());
     if (!signedIn) {
       data.profile = null;
@@ -191,7 +191,9 @@ it.each(
             score: body.conditionScores[id(1)],
           }).label,
     );
-    expect(mockFrom).toHaveBeenCalledTimes(1);
+    expect(readsWithoutSmallDays()).toEqual(["enhanced_forecasts"]);
+    // One flat read for small days, however many beaches are asked for.
+    expect(mockFrom).toHaveBeenCalledTimes(signedIn ? 2 : 1);
     expect(mockRpc).toHaveBeenCalledTimes(1);
     expect(mockRpc).toHaveBeenCalledWith(
       "get_bulk_forecast_decision_context",
@@ -382,7 +384,7 @@ it("applies loaded water-quality holds with no network reads", async () => {
     { client: context.waterQuality, now: NOW },
   );
   expect(result.heldBeachIds).toContain(id(1));
-  expect(mockFrom).not.toHaveBeenCalled();
+  expect(readsWithoutSmallDays()).toEqual([]);
   expect(mockRpc).toHaveBeenCalledTimes(1);
 });
 
@@ -418,7 +420,7 @@ it("withholds only County-covered beaches from the bulk snapshot when the County
 
   expect(result.state).toBe("resolved");
   expect(result.unverifiedBeachIds).toEqual([id(1)]);
-  expect(mockFrom).not.toHaveBeenCalled();
+  expect(readsWithoutSmallDays()).toEqual([]);
 });
 
 it.each([false, true])(
@@ -442,7 +444,7 @@ it.each([false, true])(
     expect(
       body.hourlySwellTimeline.partitionsByBeach[id(1)][0].recommendationLabel,
     ).toBe("Worth it");
-    expect(mockFrom).toHaveBeenCalledTimes(only ? 2 : 3);
+    expect(readsWithoutSmallDays()).toHaveLength(only ? 2 : 3);
     expect(mockRpc).toHaveBeenCalledTimes(1);
     expect(
       mockFrom.mock.calls.length + mockRpc.mock.calls.length,
@@ -514,7 +516,7 @@ it.each([false, true])('feature-detects board history with one RPC (present: %s)
   const context = await fetchBulkDecisionContext(id(800), [id(1)], [forecast(1)], NOW, NOW);
   expect(context.boards).toEqual(hasHistory ? [board] : []);
   expect(mockRpc).toHaveBeenCalledTimes(1);
-  expect(mockFrom).not.toHaveBeenCalled();
+  expect(readsWithoutSmallDays()).toEqual([]);
 });
 
 describe("board class order under skill-aware go checks", () => {
@@ -574,9 +576,9 @@ describe("skillAware", () => {
     ).toBe("medium-mixed");
   });
 
-  it("labels a learner's 2.5 ft medium-mixed row at 72 Worth it only with skillAware", () => {
+  it("calls a 2.5 ft medium-mixed row at 72 a go, with or without skillAware", () => {
     const withBoards = { ...context, boardClasses: ["longboard"] } as BulkDecisionContext;
-    expect(bulkSessionDecision(withBoards, spot, mixed25, 72, NOW).verdict).toBe("maybe");
+    expect(bulkSessionDecision(withBoards, spot, mixed25, 72, NOW).verdict).toBe("go");
     expect(
       bulkSessionDecision({ ...withBoards, skillAware: true }, spot, mixed25, 72, NOW).verdict,
     ).toBe("go");

@@ -3,14 +3,10 @@ import type { EnhancedForecastEntity } from "@/types/forecast";
 import type { getUserSurfPreferences } from "@/lib/services/preference-learning-service";
 import {
   selectBestWindows,
+  scoreWindowConditionScore,
   scoreWindowWithComposite,
   getDirectionDegrees,
 } from "@/lib/services/discovery/window-selector";
-import {
-  displayTideBand,
-  nativeScoreInputsFromForecast,
-  scoreNativeConditionInputs,
-} from "@/lib/scoring/native-condition-score";
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
 import { resolveWindOrientation } from "@/lib/domains/shared/wind-orientation";
 import { buildSurfWindowLinks } from "@/lib/recommendations/surf-window-links";
@@ -335,10 +331,7 @@ function buildRecommendation(
 ): SurfWindowRecommendation {
   const composite = scoreWindowWithComposite(row, group.beach);
   const score = clampScore(
-    window.score ?? scoreNativeConditionInputs(
-      nativeScoreInputsFromForecast(row, displayTideBand(group.beach), group.beach),
-      options.userSkill,
-    )
+    window.score ?? scoreWindowConditionScore(row, group.beach, options.userSkill)
   );
   const forecastConfidence = clampScore(row.confidence_score ?? composite.confidence);
   const confidenceScore = Math.round((forecastConfidence + clampScore(composite.confidence)) / 2);

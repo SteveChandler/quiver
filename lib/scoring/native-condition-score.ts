@@ -6,12 +6,6 @@ import {
   type SkillLevel,
 } from "@/lib/domains/user-preferences/skill-level";
 import {
-  DAYLIGHT_END_HOUR,
-  DAYLIGHT_START_HOUR,
-} from "@/lib/services/magic-hour/constants";
-import { getLocalHour } from "@/lib/utils/timezone-utils";
-import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
-import {
   getRideabilityBand,
   type BoardClass,
   type RideabilityBand,
@@ -23,9 +17,11 @@ import { lightOffshoreShare, onshoreWindPenaltyPoints } from '@/lib/scoring/wind
 import { learnedSwellPointsForRow, type LearnedSwellSource } from '@/lib/scoring/learned-swell-points';
 import { ratingTideRangeFt } from '@/lib/domains/shared/learned-conditions';
 import type { WindOrientationSource } from '@/lib/domains/shared/wind-orientation';
+import { isStrongWind, STRONG_WIND_SCORE_CEILING } from '@/lib/domains/scoring/strong-wind';
 import { resolveTideBand, TIDE_BAND_TOLERANCE_FT, type TideBand } from '@/lib/domains/scoring/tide-swing';
 import { isTideSwingEnabled } from '@/lib/flags/tide-swing';
 import { isWaveFitPlateauEnabled } from '@/lib/flags/wave-fit-plateau';
+import { SCORE_THRESHOLDS } from '@/lib/utils/score-color-utils';
 
 interface NativeSkillThresholds {
   waveMinFt: number;
@@ -48,6 +44,8 @@ interface NativeScoreInputs {
   onshoreWindPenalty?: number;
   /** 0-1 share of the light-offshore plus; absent when the caller has no beach orientation. */
   lightOffshoreShare?: number;
+  /** Wind strong enough to skip the surf (`isStrongWind`): holds the score in MEH. */
+  strongWind?: boolean;
   /** Points from what surfers taught us about this beach's swell; absent when nothing is learned. */
   learnedSwellPoints?: number;
 }
@@ -88,11 +86,6 @@ type NativeForecastSlot = Pick<EnhancedForecastEntity,
     "swell_1_height" | "swell_1_direction" | "swell_2_height" | "swell_2_period" | "swell_2_direction" |
     "wind_wave_height" | "wind_wave_period" | "wind_wave_direction" |
     "swell_height_om" | "swell_period_om" | "swell_direction_om">>;
-
-export interface NativeScoredForecast<Forecast = EnhancedForecastEntity> {
-  forecast: Forecast;
-  score: number;
-}
 
 const NATIVE_MAX_PERIOD_POINTS = 20;
 const NATIVE_MAX_WIND_POINTS = 25;
@@ -209,6 +202,7 @@ export function nativeScoreInputsFromForecast(
     ...(tideBand ? { tideBand } : {}),
     ...(onshoreWindPenalty > 0 ? { onshoreWindPenalty } : {}),
     ...(offshoreShare > 0 ? { lightOffshoreShare: offshoreShare } : {}),
+    ...(isStrongWind(windSpeedMph, windDirectionDeg, beach) ? { strongWind: true } : {}),
     ...(swellPoints !== 0 ? { learnedSwellPoints: swellPoints } : {}),
   };
 }
@@ -280,7 +274,7 @@ export function scoreNativeConditionBreakdown(
   );
 }
 
-function scoreNativeConditionBreakdownForBand(
+export function scoreNativeConditionBreakdownForBand(
   inputs: NativeScoreInputs,
   skillLevel?: SkillLevel | string | null,
   rideabilityBand?: RideabilityBand | null,
@@ -381,7 +375,10 @@ function scoreNativeConditionBreakdownForBand(
   if (!isOutOfBand) {
     const rawScore = waveScore + energyScore + effectiveWindScore + tideScore + (swellAlignment ?? 0) + windDirectionPoints + swellPoints;
     return {
-      score: Math.max(0, Math.min(100, Math.round((rawScore * 100) / maxPoints))),
+      score: Math.max(0, Math.min(
+        inputs.strongWind ? STRONG_WIND_SCORE_CEILING : 100,
+        Math.round((rawScore * 100) / maxPoints),
+      )),
       components,
       outOfBand: false,
     };
@@ -455,56 +452,12 @@ export function scoreNativeForecastSlot(
   );
 }
 
-export function pickBestNativeForecastSlot<Forecast extends NativeForecastSlot>(
-  forecasts: Forecast[],
-  skillLevel?: SkillLevel | string | null,
-  options: { beachTz?: string; tideBand?: TideBand | null; windBeach?: (WindOrientationSource & LearnedSwellSource) | null } = {}
-): NativeScoredForecast<Forecast> | null {
-  const { beachTz, tideBand, windBeach } = options;
-  // A FALLBACK row's null wave height parses as 0 ft and would score as a
-  // real flat slot.
-  const modelForecasts = forecasts.filter((forecast) => !isFallbackForecastRow(forecast));
-  const daylightForecasts = beachTz
-    ? modelForecasts.filter((forecast) => {
-        const localHour = getLocalHour(
-          new Date(forecast.forecast_at),
-          beachTz,
-        );
-        return (
-          localHour >= DAYLIGHT_START_HOUR &&
-          localHour < DAYLIGHT_END_HOUR
-        );
-      })
-    : modelForecasts;
-  const candidates = daylightForecasts.length > 0
-    ? daylightForecasts
-    : modelForecasts;
-  let best: NativeScoredForecast<Forecast> | null = null;
-
-  for (const forecast of candidates) {
-    const score = scoreNativeConditionInputs(nativeScoreInputsFromForecast(forecast, tideBand, windBeach), skillLevel);
-    if (!best || score > best.score) {
-      best = { forecast, score };
-    }
-  }
-
-  return best;
-}
-
-export function scoreNativeForecastDay(
-  forecasts: EnhancedForecastEntity[],
-  skillLevel?: SkillLevel | string | null,
-  options: { tideBand?: TideBand | null; windBeach?: (WindOrientationSource & LearnedSwellSource) | null } = {}
-): number {
-  return pickBestNativeForecastSlot(forecasts, skillLevel, options)?.score ?? 0;
-}
-
 export function getNativeConditionMatchQuality(
   score: number
 ): "perfect" | "excellent" | "good" | "fair" | "minimal" | "skip" {
   if (score >= 95) return "perfect";
   if (score >= 80) return "excellent";
-  if (score >= 60) return "good";
+  if (score >= SCORE_THRESHOLDS.GOOD) return "good";
   if (score >= 40) return "fair";
   if (score > 0) return "minimal";
   return "skip";

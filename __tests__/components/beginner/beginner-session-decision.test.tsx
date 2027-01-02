@@ -189,7 +189,7 @@ describe("BeginnerSessionDecision", () => {
     );
 
     expect(
-      screen.getByText(/wait for a smaller, lighter-wind window/i),
+      screen.getByText(/wait for a better window/i),
     ).toBeVisible();
     expect(screen.queryByText(/\bsafe\b/i)).not.toBeInTheDocument();
   });

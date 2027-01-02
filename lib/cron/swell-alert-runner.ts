@@ -48,8 +48,8 @@ import { getDaylightWindow } from "@/lib/alerts/sunrise";
 import { capToBestWindow, refineWindow, type RefinedWindow } from "@/lib/alerts/window-refiner";
 import { dailyCallSlotDate, groupGoForecasts, loadTideSamples, rankDayWithWeekScout, rowServesDay, type RankDay } from "@/lib/cron/daily-call-runner";
 import { driveRadiusMiles } from "@/lib/profile/drive-range";
-import { fetchBoardClassesByUser } from "@/lib/profile/board-classes";
-import type { BoardClass } from "@/lib/domains/rideability";
+import { fetchSizeClassesByUser } from "@/lib/profile/board-classes";
+import type { SizeClass } from "@/lib/domains/rideability";
 import { capNearbyPool, loadUserPool } from "@/lib/alerts/user-pool";
 import {
   forecastSlotCandidate,
@@ -182,7 +182,7 @@ export interface SwellAlertProfile {
    * Present only when the user was on the skill-aware go-check path at load
    * time; `[]` means no boards.
    */
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
   /**
    * The raw fix, profile zone and home beach, so a swell push takes the Daily Call's one-surf-push-a-day
    * slot date. Absent only on a profile built by hand, which dates the slot in `timezone`.
@@ -624,7 +624,7 @@ async function loadProfiles(
   if (error) throw new Error(`Failed to load swell alert users: ${error.message}`);
 
   const goCheckIds = new Set((data ?? []).map(({ id }) => id).filter(isSkillAwareGoChecksOn));
-  const boards = goCheckIds.size > 0 ? await fetchBoardClassesByUser(client, [...goCheckIds]) : new Map<string, BoardClass[]>();
+  const boards = goCheckIds.size > 0 ? await fetchSizeClassesByUser(client, [...goCheckIds]) : new Map<string, SizeClass[]>();
   return (data ?? []).map((value) => {
     const row = value as typeof value & {
       user_location_snapshots:
@@ -1056,7 +1056,7 @@ async function peakDayWindow(args: {
   timezone: string;
   now: Date;
   experienceLevel: string | null;
-  boardClasses?: readonly BoardClass[];
+  boardClasses?: readonly SizeClass[];
   verdictFor: (forecast: EnhancedForecastEntity, beach: Beach) => ForecastVerdict;
 }): Promise<RefinedWindow | null> {
   // The daily call's day: 05:00–20:00 local, so daylight resolves to this date.

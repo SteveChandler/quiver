@@ -6,10 +6,12 @@ import { loadRegionForecastEvents } from "@/lib/alerts/swell-events/regional";
 import { CLOSING_OUT_FACE_FT, ratingWindow } from "@/lib/alerts/swell-events/regional-rating";
 import { resolveWavePunchiness } from "@/lib/domains/spot-profile/wave-punchiness";
 import { angleDifference } from "@/lib/domains/shared/angle-utils";
-import { nativeScoreInputsFromForecast, scoreNativeConditionInputs } from "@/lib/scoring/native-condition-score";
+import type { Beach } from "@/types/database";
 import type { EnhancedForecastEntity } from "@/types/forecast";
 import { briefingInputHash, canonicalJson, sha256Hex } from "./swell-briefing-hash";
 import { addDays, localDate, zonedWallClockToUtc } from "./local-date";
+import { rateForecastHour } from "./window-selector/hour-rating";
+import { RATING_BEACH_COLUMNS } from "./window-selector/window-scorer";
 import { buildEarlyLookCandidates, buildEventCandidates, buildStoryCandidates, MAX_FACTS, storyEventKey, storyEventsFromRegion,
   type RegionalDaySignal } from "./week-scout-story-candidates";
 import { beachDayFactsFromBuild, beachFeel, breakerCharacter, eventFactsFromBuild, faceRangeFt, sizeWordsForHeights, windHoursFor } from "./week-scout-story-facts";
@@ -27,12 +29,19 @@ type BeachRow = Pick<Database["public"]["Tables"]["beaches"]["Row"],
   | "wave_punchiness_ai" | "wave_punchiness_ai_confidence" | "persona" | "break_type" | "skill_level">;
 // 9: events named by their open-ocean swell; near-beach copies of one swell joined.
 // 10: a swell that is not its day's biggest is sized from its own faces.
-export const STORY_SAMPLE_VERSION = "regional-swell-events-10";
+// 11: beaches are rated by the shared rating, with its close-out and wind limits.
+// 12: a tide outside the range a beach needs is a skip.
+export const STORY_SAMPLE_VERSION = "regional-swell-events-12";
 const SOURCE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 const PAGE_SIZE = 500;
 
 export class StoryInputError extends Error {
   constructor(code: string, readonly status = 503) { super(code); this.name = "StoryInputError"; }
+}
+
+/** The story speaks to a general reader, so it rates for an intermediate surfer. */
+function rateRow(row: Row, beach: BeachRow): number {
+  return rateForecastHour(row as EnhancedForecastEntity, beach as Beach, "intermediate");
 }
 
 function validTimezone(value: string): boolean {
@@ -65,7 +74,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
   const allBeaches: BeachRow[] = [];
   for (;;) {
     const { data, error } = await client.from("beaches")
-      .select("id, name, lat, lon, aspect_deg, swell_window_center_deg, swell_window_halfwidth_deg, wind_offshore_deg, wind_offshore_tol_deg, learned_conditions, wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type, skill_level").eq("region", region).is("deleted_at", null)
+      .select(`${RATING_BEACH_COLUMNS}, wave_punchiness_ai, wave_punchiness_ai_confidence, persona`).eq("region", region).is("deleted_at", null)
       .order("id", { ascending: true }).range(allBeaches.length, allBeaches.length + PAGE_SIZE - 1);
     if (error) throw new StoryInputError("story_beaches_read_failed");
     if (!data?.length) break;
@@ -87,7 +96,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
     let offset = 0;
     for (;;) {
       const { data, error } = await client.from("enhanced_forecasts")
-        .select("id, beach_id, forecast_at, wave_height, wave_period, wind_speed, tide_height, swell_direction_om, swell_period_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, wave_direction, wave_direction_om, data_source, wind_direction, tide_status, om_fetched_at, updated_at")
+        .select("id, beach_id, forecast_at, wave_height, wave_period, wind_speed, tide_height, swell_direction_om, swell_period_om, swell_1_height, swell_1_period, swell_1_direction, swell_2_height, swell_2_period, swell_2_direction, wind_wave_height, wind_wave_period, wind_wave_direction, swell_height_om, wave_direction, wave_direction_om, data_source, confidence_score, wind_direction, tide_status, om_fetched_at, updated_at")
         .in("beach_id", chunk).gte("forecast_at", from).lt("forecast_at", to)
         .order("forecast_at", { ascending: true }).order("beach_id", { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);
@@ -141,7 +150,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
     const peaking = events.filter((item) => localDate(new Date(item.peakAt), item.timezone) === date);
     const qualityScores = new Map(peaking.length === 0 ? [] : allBeaches.map((beach) => {
       const beachScores = regionalSamples.filter((row) => row.beach_id === beach.id)
-        .map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach), "intermediate"));
+        .map((row) => rateRow(row, beach));
       return [beach.id, beachScores.length ? Math.max(...beachScores) : null];
     }));
     const exposedBeaches = Object.fromEntries(peaking.map((event) => [storyEventKey(event), allBeaches.flatMap((beach) => {
@@ -179,7 +188,7 @@ export async function buildStoryInput(args: { client: Client; region: string; no
         .filter((item) => item.facts !== null)
         .sort((a, b) => (b.facts?.faceFt?.max ?? -1) - (a.facts?.faceFt?.max ?? -1))[0]?.event;
       const character = breakerCharacter(breakerEvent?.kind ?? "swell", breakerEvent?.periodS ?? medianPeriod);
-      const score = Math.max(...beachRows.map((row) => scoreNativeConditionInputs(nativeScoreInputsFromForecast(row as EnhancedForecastEntity, null, beach), "intermediate")));
+      const score = Math.max(...beachRows.map((row) => rateRow(row, beach)));
       const faceFt = faceRangeFt(beachRows.map((row) => row.wave_height));
       const punchiness = resolveWavePunchiness({ override: null, ai: beach.wave_punchiness_ai,
         aiConfidence: beach.wave_punchiness_ai_confidence, persona: beach.persona, break_type: beach.break_type, skill_level: beach.skill_level });

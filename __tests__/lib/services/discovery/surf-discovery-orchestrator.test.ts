@@ -434,7 +434,6 @@ jest.mock('@/lib/domains/scoring', () => ({
     dataSource: 'NOAA_NWS',
   })),
   getConditionCharacter: jest.fn(() => ({ label: 'Clean', category: 'good-clean' })),
-  getConditionCharacterDetails: jest.fn(() => ({ character: { label: 'Clean', category: 'good-clean' }, smallWeakReason: null })),
 }));
 
 jest.mock('@/lib/services/discovery/recommendation-label', () => {
@@ -499,7 +498,6 @@ import { discoverSurfSpots, fetchUserBoardContext } from '@/lib/services/discove
 import { recommendBoard } from '@/lib/scoring/personal-board';
 import { selectBestWindow, selectBestWindows, scoreWindowConditionScore } from '@/lib/services/discovery/window-selector';
 import { resolveRecommendationLabel } from '@/lib/services/discovery/recommendation-label';
-import { getConditionCharacterDetails } from '@/lib/domains/scoring';
 import { WORTH_THE_DRIVE_REASON } from '@/lib/services/discovery/distance-friction';
 import { expectConsoleErrors } from '@/__tests__/setup/test-utils';
 
@@ -5037,24 +5035,6 @@ describe('discoverSurfSpots - skill-aware go checks', () => {
     expect(result.recommendations.length).toBeGreaterThan(0);
     return result;
   }
-
-  it('passes the learner context to the label only for an allowlisted user', async () => {
-    // Top-level imports: a later suite resets the module registry.
-    const labelSpy = resolveRecommendationLabel as jest.Mock;
-    const characterDetails = getConditionCharacterDetails as jest.Mock;
-
-    await run(null, true);
-    expect(labelSpy.mock.calls.some(([input]) => input.learner !== undefined)).toBe(true);
-    expect(labelSpy).toHaveBeenCalledWith(expect.objectContaining({
-      learner: expect.objectContaining({ skill: 'beginner' }),
-    }));
-    expect(characterDetails).toHaveBeenCalled();
-
-    await run(null, false);
-    expect(labelSpy.mock.calls.length).toBeGreaterThan(0);
-    expect(labelSpy.mock.calls.every(([input]) => !('learner' in input))).toBe(true);
-    expect(characterDetails).not.toHaveBeenCalled();
-  });
 
   it('scores the gated row with the beginner rating skill only for an allowlisted no-skill user', async () => {
     const scorer = scoreWindowConditionScore as jest.Mock;

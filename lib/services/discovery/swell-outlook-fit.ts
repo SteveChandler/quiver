@@ -1,4 +1,4 @@
-import { getRideabilityBand, type BoardClass } from '@/lib/domains/rideability';
+import { sizeBandsFor, type SizeClass } from '@/lib/domains/rideability';
 import type { SkillLevel } from '@/lib/domains/user-preferences';
 
 import type { SwellFit } from './swell-outlook-types';
@@ -15,16 +15,13 @@ function contains(range: Range, value: number): boolean {
 export function swellFitFor(args: {
   faceHeightFt: number | null;
   skillLevel: SkillLevel | null;
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
 }): SwellFit {
   const { faceHeightFt, skillLevel } = args;
   if (faceHeightFt === null || !Number.isFinite(faceHeightFt) || skillLevel === null) {
     return { status: 'unknown', boards: [] };
   }
-  const boards = [...new Set(args.boardClasses)];
-  const bands = boards.length === 0
-    ? [{ board: null, band: getRideabilityBand(skillLevel, null) }]
-    : boards.map((board) => ({ board, band: getRideabilityBand(skillLevel, board) }));
+  const bands = sizeBandsFor(skillLevel, args.boardClasses);
 
   const ideal = bands.filter(({ band }) => contains(band.ideal, faceHeightFt));
   if (ideal.length > 0) {

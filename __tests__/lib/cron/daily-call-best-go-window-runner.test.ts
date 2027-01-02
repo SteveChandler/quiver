@@ -196,10 +196,7 @@ type Deps = Partial<DailyCallDeps & DailyCallRankingDeps>;
 
 /** The fair path's inputs for a morning fair window: a short-swell weak part and a tide that rises through it. */
 const fairMorningInputs: Deps = {
-  fairRowFacts: jest.fn(({ score }: { score: number }): FairRowFacts => ({
-    bandLabel: getRecommendationLabel(score),
-    characterLabel: getRecommendationLabel(score),
-    learnerLabel: getRecommendationLabel(score),
+  fairRowFacts: jest.fn((): FairRowFacts => ({
     facts: { components: { waveFit: 45, period: (9 / 13) * 18, wind: 25, tide: 9 }, appliedEffects: [], idealMinFt: 3, idealMaxFt: 8 },
   })),
   loadStationTideTurns: jest.fn(async () => [

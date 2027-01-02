@@ -49,6 +49,17 @@ describe("getConservativeRecommendation", () => {
   });
 });
 
+describe("the shared rating makes the call", () => {
+  it.each([
+    [75, "worth_it", ["conditions line up"]],
+    [60, "maybe", ["wind"]],
+    [39, "skip", ["wind"]],
+  ])("reads %s as %s whatever the factors say", (score, decision, reasons) => {
+    expect(getConservativeRecommendation(makeConditions("optimal", "poor", "optimal"), undefined, score))
+      .toMatchObject({ decision, reasons });
+  });
+});
+
 describe("unknown wind is neutral", () => {
   const excludedWind: ConditionEvaluation = { status: "acceptable", emoji: "⚠️", message: "", excluded: true };
 

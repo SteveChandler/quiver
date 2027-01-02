@@ -106,7 +106,7 @@ describe("regional story source snapshot", () => {
     });
     await buildStoryInput({ client: client(rows, six), region: "San Diego", now, persist: false });
     expect(mockBeachSelect).toHaveBeenCalledWith(expect.not.stringContaining("wave_punchiness,"));
-    expect(mockBeachSelect).toHaveBeenCalledWith(expect.stringContaining("wave_punchiness_ai, wave_punchiness_ai_confidence, persona, break_type"));
+    expect(mockBeachSelect).toHaveBeenCalledWith(expect.stringContaining("wave_punchiness_ai, wave_punchiness_ai_confidence, persona"));
     const signals = spy.mock.calls[0][0];
     expect(signals).toHaveLength(7);
     for (const day of signals) {
@@ -354,7 +354,7 @@ describe("regional story source snapshot", () => {
     const input = await buildStoryInput({ client: client(forecasts()), region: "San Diego", now });
     expect(input).toMatchObject({ schemaVersion: 3, region: "San Diego", editionDate: "2026-10-27" });
     expect(input.provenance.representativeBeachIds).toEqual(["a", "b", "c"]);
-    expect(input.provenance.generationInputVersion).toBe("regional-swell-events-10");
+    expect(input.provenance.generationInputVersion).toBe("regional-swell-events-12");
     expect(input.copyFacts.some((fact) => fact.slot === "cover")).toBe(true);
     expect(mockSaveInput).toHaveBeenCalledWith(expect.anything(), input);
   });

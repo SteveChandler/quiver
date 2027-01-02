@@ -2,11 +2,10 @@ import {
   buildCanonicalSessionDecision,
   type CanonicalSessionDecision,
 } from "@/lib/recommendations/canonical-decision";
-import type { BoardClass } from "@/lib/domains/rideability";
+import type { BoardClass, SizeClass } from "@/lib/domains/rideability";
 import { getSkillLevelOrDefault, parseSkillLevel } from "@/lib/domains/user-preferences";
 import type { RecommendationLabel } from "@/lib/scoring";
 import type { BeachWithThresholds } from "@/lib/scoring/types";
-import { resolveRecommendationLabel } from "@/lib/services/discovery/recommendation-label";
 import { getRecommendationLabel } from "@/lib/services/discovery/response-formatter";
 import {
   scoreWindowConditionDetails,
@@ -34,10 +33,10 @@ export interface ForecastVerdict {
 }
 
 interface ForecastGoCheckContext {
-  boardClasses: readonly BoardClass[];
+  boardClasses: readonly SizeClass[];
 }
 
-/** Rate a no-skill user as a beginner, score with their boards and gate the label for learners (D1, D1b, D3a, D3b). */
+/** Rate a no-skill user as a beginner, and score with their boards (D1, D1b, D3a). */
 function scoreWithGoChecks(
   forecast: EnhancedForecastEntity,
   beach: Beach,
@@ -51,15 +50,9 @@ function scoreWithGoChecks(
 } {
   const skill = getSkillLevelOrDefault(parseSkillLevel(experienceLevel));
   const details = scoreWindowConditionDetails(forecast, beach, skill, null, goChecks.boardClasses);
-  const { label } = resolveRecommendationLabel({
-    beach,
-    forecast,
-    score: details.score,
-    learner: { skill, boardClass: details.boardClass },
-  });
   return {
     score: details.score,
-    recommendationLabel: label,
+    recommendationLabel: getRecommendationLabel(details.score),
     profileExperience: skill,
     boardClass: details.boardClass,
   };

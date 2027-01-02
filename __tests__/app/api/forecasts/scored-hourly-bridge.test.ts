@@ -38,12 +38,12 @@ jest.mock("@/lib/services/forecast/v5-display-gate", () => ({
   applyV51DisplayOverrideToForecasts: jest.fn(async (rows: unknown[]) => rows),
 }));
 jest.mock("@/lib/services/observations/nowcast-anchor", () => ({ fetchLatestObservation: jest.fn(async () => null) }));
-jest.mock("@/lib/services/discovery/window-selector/window-scorer", () => {
-  const actual = jest.requireActual("@/lib/services/discovery/window-selector/window-scorer");
-  return { ...actual, scoreWindowConditionDetails: jest.fn(actual.scoreWindowConditionDetails) };
+jest.mock("@/lib/services/discovery/window-selector/hour-rating", () => {
+  const actual = jest.requireActual("@/lib/services/discovery/window-selector/hour-rating");
+  return { ...actual, rateForecastHourDetails: jest.fn(actual.rateForecastHourDetails) };
 });
 
-import { scoreWindowConditionDetails } from "@/lib/services/discovery/window-selector/window-scorer";
+import { rateForecastHourDetails } from "@/lib/services/discovery/window-selector/hour-rating";
 
 interface TideRow { beach_id: string; ts: string; tide_ft: number; tide_height_m: null; source: string; station_id: null; created_at: null }
 
@@ -213,9 +213,9 @@ describe("scored forecast hourly bridge", () => {
 
   it("ends hold candidates and golden windows on each slot's own cadence, the stored tail on 3 h", async () => {
     const good = new Set(["13", "14", "15", "23", "00"]);
-    jest.mocked(scoreWindowConditionDetails).mockImplementation((forecast) => ({
-      ...jest.requireActual("@/lib/services/discovery/window-selector/window-scorer")
-        .scoreWindowConditionDetails(forecast, beach, "intermediate"),
+    jest.mocked(rateForecastHourDetails).mockImplementation((forecast) => ({
+      ...jest.requireActual("@/lib/services/discovery/window-selector/hour-rating")
+        .rateForecastHourDetails(forecast, beach, "intermediate"),
       score: good.has(new Date(forecast.forecast_at).toISOString().slice(11, 13)) ? 70 : 40,
     }));
     const { body, candidates } = await get(dayRows, fixtureTides);
