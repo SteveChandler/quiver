@@ -61,6 +61,21 @@ describe("alert hour rating", () => {
     for (const hour of daylight) expect(rateHour(hour)).toBeGreaterThan(0.4);
   });
 
+  it("rates a matched hour on the tide that matched it, not the stored row's older tide", () => {
+    // The stored rows still say 6 ft (out of the 1-4 ft range); the station series says 2 ft.
+    const rows = [row(15, { tide_height: "6 ft" }), row(18, { tide_height: "6 ft" })];
+    const tideSamples = [14, 15, 16, 17, 18, 19].map((hour) => ({ time: `2026-06-20T${hour}:00:00+00:00`, heightFt: 2 }));
+    const { daylight, rateHour } = prepareAlertForecastHours(rows, beach, {
+      hourly: true, tideSamples, surfer: { skillLevel: "intermediate", sizeClasses: null },
+    });
+    const [window] = findMatchingWindows({ swell_height_min: 1, tide_height_max_ft: 4 }, daylight, beach, rateHour);
+    expect(window.best_score).toBeGreaterThan(0.4);
+    for (const hour of daylight) {
+      expect(hour.tide_height).toBe(2);
+      expect(rateHour(hour)).toBeGreaterThan(0.4);
+    }
+  });
+
   it("finds a big day good for an advanced surfer", () => {
     const { daylight, rateHour } = prepare([row(15, { wave_height: "7 ft", wave_period: "14s", swell_1_period: "14s" })], { skillLevel: "advanced" });
     const [window] = findMatchingWindows(getPreset("big_day")!.buildConditions(beach), daylight, beach, rateHour);

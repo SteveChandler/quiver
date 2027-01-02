@@ -39,6 +39,11 @@ export function createAlertHourRater(input: {
   return (hour) => {
     const row = rowByTime.get(Date.parse(hour.forecast_at));
     if (!row) return 0;
-    return rateForecastHour(row, beach, skill, null, surfer.sizeClasses) / 100;
+    // The hour matched on its own tide (the station series when there is one). A stored row keeps
+    // its older tide through the bridge, so rate the tide that matched, never two tides for one hour.
+    const matched = hour.tide_height == null
+      ? row
+      : { ...row, tide_height: `${hour.tide_height} ft`, tide_status: hour.tide_status ?? row.tide_status };
+    return rateForecastHour(matched, beach, skill, null, surfer.sizeClasses) / 100;
   };
 }
