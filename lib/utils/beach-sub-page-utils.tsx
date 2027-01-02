@@ -15,6 +15,7 @@ import { BeachDetailClient } from "@/app/beach/[slug]/beach-detail-client";
 import { BeachSubPageCtaSwitch } from "@/components/app-store/beach-subpage-cta-switch";
 import { getBeachHandoffRef } from "@/lib/app-store/beach-app-handoff";
 import { BeachTideNow } from "@/components/beach-detail/beach-tide-now";
+import { ZineFooter } from "@/components/beach-detail/zine/zine-footer";
 import { WaterTempSummaryHero } from "@/components/beach-detail/water-temp-summary-hero";
 import { getNearbyBeaches } from "@/actions/beach/beach-location-actions";
 import type { Beach } from "@/types/database";
@@ -292,6 +293,7 @@ export async function renderBeachSubPage({
           beach={beach}
           slug={beachSlug}
           beachTimezone={beachTimezone}
+          footerSlot={<ZineFooter beach={beach} />}
           defaultTab={config.defaultTab}
           defaultSubTab={config.defaultSubTab}
           heroHeadingLevel={hasWaterTempSummary || hasTideHero ? "h1" : "h2"}
