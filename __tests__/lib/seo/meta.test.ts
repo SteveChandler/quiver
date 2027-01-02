@@ -630,6 +630,21 @@ describe("SEO Meta Builder", () => {
         expect(plainTitle).not.toBe(otherTitle);
       });
 
+      it("gives the two Oregon Short Sands beaches distinct titles at 9-10 ft", () => {
+        const forecast = { wave_height: "9-10 ft" };
+        const oswaldWest = buildDynamicBeachMetadata({
+          beach: { name: "Short Sands (Oswald West)", slug: "short-sands-oswald-west", city: "Arch Cape", state: "OR" },
+          forecast,
+        });
+        const manzanita = buildDynamicBeachMetadata({
+          beach: { name: "Short Sands", slug: "short-sands-manzanita-or", city: "Manzanita", state: "OR" },
+          forecast,
+        });
+
+        expect(oswaldWest.title).toBe("Short Sands (Oswald West): 9-10 ft Surf Report");
+        expect(manzanita.title).toBe("Short Sands: 9-10 ft Surf Report & Forecast | OR");
+      });
+
       it.each([
         ["mission-beach-central", "Mission Beach (Central)", "San Diego", "CA", "4-5 ft", "Mission Beach (Central): 4-5 ft Surf Report"],
         ["1st-street-jetty-ocean-city-nj", "1st Street Jetty", "Ocean City", "NJ", "1-2 ft", "1st Street Jetty (Ocean City): 1-2 ft Surf Report"],

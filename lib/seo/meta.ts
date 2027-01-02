@@ -156,6 +156,7 @@ const COLLIDING_BEACH_SERP_NAMES: ReadonlyMap<string, string> = new Map([
   ["1st-street-jetty-virginia-beach-va", "1st Street Jetty Virginia Beach"],
   ["seaside-cove-oregon-seaside-or", "Seaside Cove (Oregon)"],
   ["ocean-shores-north-beaches", "Ocean Shores / North Beaches"],
+  ["short-sands-oswald-west", "Short Sands (Oswald West)"],
 ]);
 
 function getCollidingSerpName(slug: string | null | undefined): string | undefined {
