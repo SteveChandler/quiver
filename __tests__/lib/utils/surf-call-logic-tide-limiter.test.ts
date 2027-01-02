@@ -102,6 +102,11 @@ function withFlag(enabled: boolean): void {
   else delete process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
 }
 
+/** The same rows in wind that is no longer clean, for the sentences about wind. */
+function texturedRows(slug: Slug): EnhancedForecastEntity[] {
+  return rowsOf(slug).map((row) => ({ ...row, wind_speed: '10 mph' }));
+}
+
 afterEach(() => {
   if (originalFlag === undefined) delete process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED;
   else process.env.NEXT_PUBLIC_TIDE_SWING_ENABLED = originalFlag;
@@ -112,19 +117,19 @@ describe('computeSurfCall tide limiter', () => {
     beforeEach(() => withFlag(false));
 
     it.each([
-      ['tourmaline', '00', 45, 'Size is there, but onshore wind hurts shape.'],
-      ['lower-trestles', '00', 55, 'Size is there, but onshore wind hurts shape.'],
-      ['tourmaline', '18', 45, 'Size is there, but onshore wind hurts shape.'],
-      ['pb-point', '18', 45, 'Small for this break — 1.4 ft with onshore wind.'],
+      ['tourmaline', '00', 45, 'Rideable 1.7 ft surf — keep an eye on conditions.'],
+      ['lower-trestles', '00', 55, 'Rideable 2.1 ft surf — keep an eye on conditions.'],
+      ['tourmaline', '18', 45, TOURMALINE_11AM_FLAG_OFF],
+      ['pb-point', '18', 45, 'Small for this break — 1.4 ft with clean wind.'],
     ] as const)('%s at %s:00Z', (slug, hour, score, sentence) => {
       expect(callAt(slug, hour, score).whySentence).toBe(sentence);
     });
 
     it('hourly rows with a series rate change nothing', () => {
       expect(callAt('pb-point', '17', 45, hourlyRows('pb-point', LA_JOLLA_TIDE)).whySentence)
-        .toBe('Small for this break — 1.6 ft with manageable wind.');
+        .toBe('Small for this break — 1.6 ft with clean wind.');
       expect(callAt('lower-trestles', '00', 55, hourlyRows('lower-trestles', LOWER_TRESTLES_TIDE)).whySentence)
-        .toBe('Size is there, but onshore wind hurts shape.');
+        .toBe('Good swell, but tide is dropping through the window.');
       expect(callAt('tourmaline', '18', 45, glassySingleSwellTourmaline()).whySentence)
         .toBe(TOURMALINE_11AM_FLAG_OFF);
     });
@@ -165,7 +170,8 @@ describe('computeSurfCall tide limiter', () => {
     });
 
     it('keeps the wind line when another ceiling (crossing swells) sits below the tide\'s', () => {
-      expect(callAt('tourmaline', '18', 45).whySentence).toBe('Size is there, but onshore wind hurts shape.');
+      expect(callAt('tourmaline', '18', 45, texturedRows('tourmaline')).whySentence)
+        .toBe('Size is there, but onshore wind hurts shape.');
     });
 
     it('a tide back in range within the hour says when', () => {
@@ -228,7 +234,7 @@ describe('computeSurfCall tide handoff (bridged hourly rows)', () => {
   it('flag off leaves the neighbouring tide out', () => {
     withFlag(false);
     expect(pbFirstLight()).toBe(PB_FIRST_LIGHT_FLAG_OFF);
-    expect(trestlesMidday()).toBe('Size is there, but onshore wind hurts shape.');
+    expect(trestlesMidday()).toBe('Good swell, but tide is dropping through the window.');
     expect(pbAfterHigh()).toBe('Small for this break — 1.5 ft with onshore wind.');
   });
 
@@ -240,7 +246,7 @@ describe('computeSurfCall tide handoff (bridged hourly rows)', () => {
 
   it('names when a low tide drains a midday window', () => {
     withFlag(true);
-    expect(trestlesMidday()).toBe('Size is there, but onshore wind hurts shape — go early, it drains out from ~4 PM.');
+    expect(trestlesMidday()).toBe('Good swell, but tide is dropping through the window — go early, it drains out from ~4 PM.');
   });
 
   it('a window straight after a high-water stretch opens once the tide drops', () => {

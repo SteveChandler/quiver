@@ -10,8 +10,7 @@ import {
   type DisplaySwellWindow,
 } from "@/lib/domains/conditions/display-swell";
 import { pickDominantSwell, rowSwellPartitions } from "@/lib/domains/conditions/dominant-swell";
-import { windWord, type WindWord } from "@/lib/domains/scoring/wind-word";
-import { getDirectionDegrees } from "@/lib/utils/number-parsing";
+import { forecastWindWord, type WindWord } from "@/lib/domains/scoring/wind-word";
 import { currentHourForecastRow, designateCurrentRow } from "@/lib/services/current-conditions/current-row";
 import { isFallbackForecastRow } from "@/lib/utils/forecast-row-source";
 import { finiteNumberOrNull } from "@/lib/utils/guards";
@@ -205,14 +204,6 @@ function formatRange(start: Date, end: Date, timezone: string): string {
     return `${startLabel.replace(/\s?(AM|PM)$/i, "")}-${endLabel}`;
   }
   return `${startLabel}-${endLabel}`;
-}
-
-function forecastWindWord(row: EnhancedForecastEntity | null | undefined, beach: Beach): WindWord | null {
-  return windWord(
-    parseNumber(row?.wind_speed),
-    getDirectionDegrees(row?.wind_direction_deg ?? null, row?.wind_direction ?? null),
-    beach,
-  );
 }
 
 function buildConditionDrivers({

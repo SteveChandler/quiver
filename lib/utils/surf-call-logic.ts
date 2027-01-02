@@ -40,6 +40,7 @@ import {
   TIDE_BAND_TOLERANCE_FT,
   TIDE_EFFECT_CODES,
 } from '@/lib/domains/scoring/tide-swing';
+import { forecastWindWord, type WindWord } from '@/lib/domains/scoring/wind-word';
 import { windChopCeiling } from '@/lib/domains/scoring/wind-chop-ceiling';
 import { scoreWindowWithComposite } from '@/lib/services/discovery/window-selector/window-scorer';
 import { formatClock12, formatWindowLabel } from '@/lib/notifications/copy/daily-call-copy';
@@ -455,12 +456,16 @@ function buildWhySentence(
   noReason?: string,
   skipCause?: SkipCause | null,
   tideLimiter?: TideLimiter | null,
+  word?: WindWord | null,
 ): string {
   if (noReason) return noReason;
 
-  const isOffshore = wind.type === 'offshore';
+  // The same card prints the hour's wind word, so no sentence may say otherwise: light wind that
+  // leaves the face clean is not a limiter, and only a clean hour is called clean.
+  const isCleanOffshore = wind.type === 'offshore' && (word == null || word === 'clean');
   const isOnshore = wind.type === 'onshore';
   const isCross = wind.type === 'cross-shore';
+  const hurtsShape = word !== 'clean';
   const hasGoodTide = tide.phase === 'rising' || tide.phase === 'low slack';
 
   if (verdict === 'YES' && tideLimiter) {
@@ -470,7 +475,7 @@ function buildWhySentence(
   if (verdict === 'YES') {
     // Highlight the two strongest positives
     const parts: string[] = [];
-    if (isOffshore || wind.type === 'glassy') {
+    if (isCleanOffshore || wind.type === 'glassy') {
       parts.push(wind.type === 'glassy' ? 'Glassy conditions' : 'Clean offshore');
     }
     if (hasGoodTide && tide.phase) {
@@ -503,10 +508,10 @@ function buildWhySentence(
     if (tideLimiter) {
       return tideLimitSentence('Size is there', tideLimiter);
     }
-    if (isOnshore) {
+    if (isOnshore && hurtsShape) {
       return 'Size is there, but onshore wind hurts shape.';
     }
-    if (isCross) {
+    if (isCross && hurtsShape) {
       return 'Size is there, but cross-shore wind affects quality.';
     }
     if (tide.phase === 'falling' || tide.phase === 'high slack') {
@@ -519,7 +524,7 @@ function buildWhySentence(
   }
 
   // NO — state the primary fail gate
-  if (isOnshore) return 'Onshore wind all day, so it stays choppy.';
+  if (isOnshore && hurtsShape) return 'Onshore wind all day, so it stays choppy.';
   if (wind.description.includes('strong')) return 'Too windy to be fun right now.';
   if (shortWindow) return 'It only lines up for a few minutes. Not worth the drive.';
   return 'Not worth paddling out right now.';
@@ -1199,12 +1204,14 @@ export function computeSurfCall(
   }
 
   // Build explanation — override for small-wave MAYBE to explain the nuance
-  const cleanWind = wind.type === 'glassy' || wind.type === 'offshore';
+  const word = forecastWindWord(representativeForecast, beach);
+  const cleanWind = (wind.type === 'glassy' || wind.type === 'offshore') && (!word || word === 'clean');
+  const windText = word !== 'clean' && wind.type === 'onshore' ? 'onshore' : word ?? 'manageable';
   const smallSize = waveHeight ? ` — ${waveHeight}` : '';
   const smallWaveOverride = (wavesBelowMin || windowWavesBelowMin) && verdict === 'MAYBE'
     ? cleanWind
       ? `Small for this break but conditions look fun${smallSize} with clean winds.`
-      : `Small for this break${smallSize} with ${wind.type === 'onshore' ? 'onshore' : 'manageable'} wind.`
+      : `Small for this break${smallSize} with ${windText} wind.`
     : undefined;
   const setupRiskOverride = cautions.length > 0
     ? `${cautions[0]}.`
@@ -1224,6 +1231,7 @@ export function computeSurfCall(
     setupRiskOverride ?? (skipCause ? undefined : smallWaveTideOverride ?? smallWaveOverride),
     skipCause,
     tideLimiter,
+    word,
   );
   // A call the tide doesn't limit can still sit beside a stretch it does.
   const tideHandoff = isTideSwingEnabled() && verdict !== 'NO' && !setupRiskOverride && !skipCause && !tideLimiter
